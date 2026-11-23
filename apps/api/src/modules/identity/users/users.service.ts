@@ -1,0 +1,352 @@
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { User } from './entities/user.entity';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { RolesService } from '../roles/roles.service';
+import { OrganizationsService } from '../../organizations/organizations.service';
+import { PasswordHasherService } from '../../../infrastructure/security/password-hasher.service';
+import { AuditService } from '../../audit/audit.service';
+import { RoleName, OrganizationType, AgentType, AuditAction } from '../../../common/enums';
+import { Organization } from '../../organizations/entities/organization.entity';
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+    private readonly rolesService: RolesService,
+    private readonly organizationsService: OrganizationsService,
+    private readonly passwordHasher: PasswordHasherService,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async create(dto: CreateUserDto, authorId?: string): Promise<User> {
+    // 1. Unicité du username et de l'email
+    const existingUsername = await this.userRepository.findOne({ where: { username: dto.username } });
+    if (existingUsername) {
+      throw new ConflictException(`Le nom d'utilisateur "${dto.username}" est déjà utilisé.`);
+    }
+
+    const existingEmail = await this.userRepository.findOne({ where: { email: dto.email } });
+    if (existingEmail) {
+      throw new ConflictException(`L'adresse email "${dto.email}" est déjà utilisée.`);
+    }
+
+    // 2. Validation du rôle
+    const role = await this.rolesService.findById(dto.roleId);
+
+    // 3. Validation de l'organisation et cohérence métier
+    let organization: Organization | null = null;
+    if (dto.organizationId) {
+      organization = await this.organizationsService.findById(dto.organizationId);
+    }
+
+    // Règles métier strictes selon le rôle et le type d'organisation
+    this.validateRoleAndOrganizationCoherence(role.name, organization, dto.agentType);
+
+    // 4. Hachage du mot de passe avec Argon2id
+    const passwordHash = await this.passwordHasher.hash(dto.password);
+
+    // 5. Création de l'utilisateur
+    const user = this.userRepository.create({
+      username: dto.username,
+      email: dto.email,
+      passwordHash,
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      phoneNumber: dto.phoneNumber,
+      roleId: dto.roleId,
+      organizationId: dto.organizationId || undefined,
+      agentType: dto.agentType,
+      isActive: true,
+      isSuspended: false,
+    });
+
+    const savedUser = await this.userRepository.save(user);
+
+    // 6. Journalisation d'audit
+    await this.auditService.log({
+      userId: authorId,
+      action: AuditAction.USER_CREATE,
+      entity: 'User',
+      entityId: savedUser.id,
+      organizationId: savedUser.organizationId,
+      details: {
+        username: savedUser.username,
+        email: savedUser.email,
+        roleName: role.name,
+        agentType: savedUser.agentType,
+      },
+    });
+
+    return this.findById(savedUser.id);
+  }
+
+  private validateRoleAndOrganizationCoherence(
+    roleName: RoleName,
+    organization: Organization | null,
+    agentType?: AgentType,
+  ) {
+    switch (roleName) {
+      case RoleName.SUPER_ADMIN:
+        break;
+
+      case RoleName.COMPANY_MANAGER:
+        if (!organization) {
+          throw new BadRequestException(
+            "Un responsable d'entreprise (COMPANY_MANAGER) doit obligatoirement être rattaché à une organisation.",
+          );
+        }
+        if (organization.type !== OrganizationType.COMPANY) {
+          throw new BadRequestException(
+            `Un COMPANY_MANAGER ne peut être rattaché qu'à une organisation de type COMPANY (actuel : ${organization.type}).`,
+          );
+        }
+        break;
+
+      case RoleName.STOCK_MANAGER:
+        if (!organization) {
+          throw new BadRequestException(
+            "Le gestionnaire de stock (STOCK_MANAGER) doit être rattaché à l'organisation interne PHAOS.",
+          );
+        }
+        if (organization.type !== OrganizationType.PHAOS) {
+          throw new BadRequestException(
+            `Le rôle STOCK_MANAGER est réservé à l'organisation interne PHAOS (actuel : ${organization.type}).`,
+          );
+        }
+        break;
+
+      case RoleName.FIELD_AGENT:
+        if (!agentType) {
+          throw new BadRequestException(
+            "Un agent terrain (FIELD_AGENT) doit spécifier son type d'agent (INTERNAL, RESELLER, DISTRIBUTOR).",
+          );
+        }
+        if (agentType === AgentType.INTERNAL) {
+          if (organization && organization.type !== OrganizationType.PHAOS) {
+            throw new BadRequestException(
+              "Un agent terrain interne (INTERNAL) doit être rattaché à l'organisation PHAOS.",
+            );
+          }
+        } else if (agentType === AgentType.RESELLER) {
+          if (!organization || organization.type !== OrganizationType.RESELLER) {
+            throw new BadRequestException(
+              "Un agent revendeur (RESELLER) doit être rattaché à une organisation de type RESELLER.",
+            );
+          }
+        } else if (agentType === AgentType.DISTRIBUTOR) {
+          if (!organization || organization.type !== OrganizationType.DISTRIBUTOR) {
+            throw new BadRequestException(
+              "Un agent distributeur (DISTRIBUTOR) doit être rattaché à une organisation de type DISTRIBUTOR.",
+            );
+          }
+        }
+        break;
+
+      case RoleName.MINISTRY:
+        if (!organization) {
+          throw new BadRequestException(
+            "Un représentant ministériel (MINISTRY) doit être rattaché à une organisation.",
+          );
+        }
+        if (organization.type !== OrganizationType.MINISTRY) {
+          throw new BadRequestException(
+            `Un représentant ministériel doit appartenir à une organisation de type MINISTRY (actuel : ${organization.type}).`,
+          );
+        }
+        break;
+
+      case RoleName.DONOR:
+        if (!organization) {
+          throw new BadRequestException(
+            "Un bailleur de fonds (DONOR) doit être rattaché à une organisation.",
+          );
+        }
+        if (organization.type !== OrganizationType.DONOR) {
+          throw new BadRequestException(
+            `Un bailleur de fonds doit appartenir à une organisation de type DONOR (actuel : ${organization.type}).`,
+          );
+        }
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  async findAll(organizationId?: string): Promise<User[]> {
+    const qb = this.userRepository.createQueryBuilder('user')
+      .leftJoinAndSelect('user.role', 'role')
+      .leftJoinAndSelect('user.organization', 'organization')
+      .orderBy('user.createdAt', 'DESC');
+
+    if (organizationId) {
+      qb.where('user.organizationId = :organizationId', { organizationId });
+    }
+
+    return qb.getMany();
+  }
+
+  async findById(id: string): Promise<User> {
+    const user = await this.userRepository.findOne({
+      where: { id },
+      relations: {
+        role: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+        organization: true,
+      },
+    });
+    if (!user) {
+      throw new NotFoundException(`Utilisateur avec l'ID "${id}" introuvable.`);
+    }
+    return user;
+  }
+
+  async findByUsername(username: string): Promise<User | null> {
+    return this.userRepository.findOne({
+      where: { username },
+      relations: {
+        role: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+        organization: true,
+      },
+    });
+  }
+
+  async findByEmail(email: string): Promise<User | null> {
+    return this.userRepository.findOne({
+      where: { email },
+      relations: {
+        role: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+        organization: true,
+      },
+    });
+  }
+
+  async update(id: string, dto: UpdateUserDto, authorId?: string): Promise<User> {
+    const user = await this.findById(id);
+
+    if (dto.email && dto.email !== user.email) {
+      const existingEmail = await this.userRepository.findOne({ where: { email: dto.email } });
+      if (existingEmail) {
+        throw new ConflictException(`L'email "${dto.email}" est déjà utilisé.`);
+      }
+      user.email = dto.email;
+    }
+
+    if (dto.firstName) user.firstName = dto.firstName;
+    if (dto.lastName) user.lastName = dto.lastName;
+    if (dto.phoneNumber !== undefined) user.phoneNumber = dto.phoneNumber;
+
+    let roleName = user.role.name;
+    if (dto.roleId && dto.roleId !== user.roleId) {
+      const newRole = await this.rolesService.findById(dto.roleId);
+      user.roleId = dto.roleId;
+      user.role = newRole;
+      roleName = newRole.name;
+
+      await this.auditService.log({
+        userId: authorId,
+        action: AuditAction.ROLE_ASSIGN,
+        entity: 'User',
+        entityId: user.id,
+        organizationId: user.organizationId,
+        details: { oldRoleId: user.roleId, newRoleId: dto.roleId, roleName },
+      });
+    }
+
+    if (dto.organizationId !== undefined) {
+      user.organizationId = dto.organizationId;
+    }
+
+    if (dto.agentType !== undefined) {
+      user.agentType = dto.agentType;
+    }
+
+    // Validation de cohérence si organisation ou rôle a changé
+    if (dto.roleId || dto.organizationId || dto.agentType !== undefined) {
+      let org: Organization | null = null;
+      if (user.organizationId) {
+        org = await this.organizationsService.findById(user.organizationId);
+      }
+      this.validateRoleAndOrganizationCoherence(roleName, org, user.agentType);
+    }
+
+    if (dto.isActive !== undefined) {
+      user.isActive = dto.isActive;
+      await this.auditService.log({
+        userId: authorId,
+        action: AuditAction.USER_STATUS_CHANGE,
+        entity: 'User',
+        entityId: user.id,
+        organizationId: user.organizationId,
+        details: { isActive: dto.isActive },
+      });
+    }
+
+    if (dto.isSuspended !== undefined) {
+      user.isSuspended = dto.isSuspended;
+      await this.auditService.log({
+        userId: authorId,
+        action: AuditAction.USER_STATUS_CHANGE,
+        entity: 'User',
+        entityId: user.id,
+        organizationId: user.organizationId,
+        details: { isSuspended: dto.isSuspended },
+      });
+    }
+
+    await this.userRepository.save(user);
+
+    await this.auditService.log({
+      userId: authorId,
+      action: AuditAction.USER_UPDATE,
+      entity: 'User',
+      entityId: user.id,
+      organizationId: user.organizationId,
+      details: dto,
+    });
+
+    return this.findById(id);
+  }
+
+  async updatePassword(userId: string, newPasswordHash: string): Promise<void> {
+    await this.userRepository.update(userId, { passwordHash: newPasswordHash });
+  }
+
+  async updateLastLogin(userId: string): Promise<void> {
+    await this.userRepository.update(userId, { lastLoginAt: new Date() });
+  }
+
+  async delete(id: string, authorId?: string): Promise<void> {
+    const user = await this.findById(id);
+    await this.userRepository.softDelete(id);
+
+    await this.auditService.log({
+      userId: authorId,
+      action: 'USER_DELETE',
+      entity: 'User',
+      entityId: id,
+      organizationId: user.organizationId,
+      details: { username: user.username, email: user.email },
+    });
+  }
+}

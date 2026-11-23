@@ -1,0 +1,47 @@
+import {
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsOptional,
+  IsString,
+  IsUUID,
+} from 'class-validator';
+import { AgentType } from '../../../../common/enums';
+
+export class UpdateUserDto {
+  @IsEmail({}, { message: 'Adresse email invalide.' })
+  @IsOptional()
+  email?: string;
+
+  @IsString()
+  @IsOptional()
+  firstName?: string;
+
+  @IsString()
+  @IsOptional()
+  lastName?: string;
+
+  @IsString()
+  @IsOptional()
+  phoneNumber?: string;
+
+  @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
+  @IsOptional()
+  roleId?: string;
+
+  @IsUUID(4, { message: "L'identifiant de l'organisation doit être un UUID valide." })
+  @IsOptional()
+  organizationId?: string;
+
+  @IsEnum(AgentType, { message: "Type d'agent invalide." })
+  @IsOptional()
+  agentType?: AgentType;
+
+  @IsBoolean()
+  @IsOptional()
+  isActive?: boolean;
+
+  @IsBoolean()
+  @IsOptional()
+  isSuspended?: boolean;
+}
