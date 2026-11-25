@@ -33,3 +33,11 @@ export const superAdminConfig = registerAs('superAdmin', () => ({
   firstName: process.env.SUPER_ADMIN_FIRSTNAME || 'Phaos',
   lastName: process.env.SUPER_ADMIN_LASTNAME || 'Admin',
 }));
+
+export const dolibarrConfig = registerAs('dolibarr', () => ({
+  apiUrl: (process.env.DOLIBARR_API_URL || 'http://localhost:8081/api/index.php').replace(/\/+$/, ''),
+  apiKey: process.env.DOLIBARR_API_KEY || '',
+  timeout: parseInt(process.env.DOLIBARR_TIMEOUT || '10000', 10),
+  maxRetries: parseInt(process.env.DOLIBARR_MAX_RETRIES || '3', 10),
+  retryDelayMs: parseInt(process.env.DOLIBARR_RETRY_DELAY_MS || '1000', 10),
+}));

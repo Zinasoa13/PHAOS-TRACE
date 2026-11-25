@@ -85,6 +85,9 @@
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },
+    "transformIgnorePatterns": [
+      "node_modules/.pnpm/(?!(@nestjs\\+axios))"
+    ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"
     ],

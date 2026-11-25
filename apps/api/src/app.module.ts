@@ -1,15 +1,12 @@
 import { Module } from '@nestjs/common';
 import { CommonModule } from './common/common.module';
 import { ConfigModule } from '@nestjs/config';
-import { HttpModule } from '@nestjs/axios';
 import * as path from 'path';
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { TestApiController } from './modules/dolibarr/infrastructure/test-api.controller';
-import { DolibarrApiClient } from './modules/dolibarr/infrastructure/dolibarr-api.client';
 
-import { appConfig, databaseConfig, redisConfig, jwtConfig, superAdminConfig } from './config/configuration';
+import { appConfig, databaseConfig, redisConfig, jwtConfig, superAdminConfig, dolibarrConfig } from './config/configuration';
 import { validate } from './config/env.validation';
 
 import { DatabaseModule } from './database/database.module';
@@ -22,6 +19,7 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
 import { SessionsModule } from './modules/identity/sessions/sessions.module';
 import { UsersModule } from './modules/identity/users/users.module';
 import { AuthModule } from './modules/identity/auth/auth.module';
+import { DolibarrModule } from './modules/dolibarr/dolibarr.module';
 
 @Module({
   imports: [
@@ -29,7 +27,7 @@ import { AuthModule } from './modules/identity/auth/auth.module';
     // Configuration centralisée avec validation
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, databaseConfig, redisConfig, jwtConfig, superAdminConfig],
+      load: [appConfig, databaseConfig, redisConfig, jwtConfig, superAdminConfig, dolibarrConfig],
       validate,
       envFilePath: [
         path.resolve(process.cwd(), '.env'),
@@ -51,10 +49,10 @@ import { AuthModule } from './modules/identity/auth/auth.module';
     UsersModule,
     AuthModule,
 
-    // Modules existants préservés
-    HttpModule,
+    // Module d'intégration Dolibarr (tiers, produits, stock)
+    DolibarrModule,
   ],
-  controllers: [AppController, TestApiController],
-  providers: [AppService, DolibarrApiClient],
+  controllers: [AppController],
+  providers: [AppService],
 })
 export class AppModule {}
