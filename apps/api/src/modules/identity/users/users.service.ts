@@ -65,6 +65,8 @@ export class UsersService {
       roleId: dto.roleId,
       organizationId: dto.organizationId || undefined,
       agentType: dto.agentType,
+      subRole: dto.subRole || dto.sous_role,
+      dolibarrTiersId: dto.dolibarrTiersId || dto.dolibarr_tiers_id,
       isActive: true,
       isSuspended: false,
     });
@@ -271,6 +273,14 @@ export class UsersService {
         organizationId: user.organizationId,
         details: { oldRoleId: user.roleId, newRoleId: dto.roleId, roleName },
       });
+    }
+
+    if (dto.subRole !== undefined || dto.sous_role !== undefined) {
+      user.subRole = dto.subRole ?? dto.sous_role;
+    }
+
+    if (dto.dolibarrTiersId !== undefined || dto.dolibarr_tiers_id !== undefined) {
+      user.dolibarrTiersId = dto.dolibarrTiersId ?? dto.dolibarr_tiers_id;
     }
 
     if (dto.organizationId !== undefined) {

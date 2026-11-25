@@ -37,6 +37,22 @@ export class CreateUserDto {
   @IsOptional()
   phoneNumber?: string;
 
+  @IsString()
+  @IsOptional()
+  subRole?: string;
+
+  @IsString()
+  @IsOptional()
+  sous_role?: string;
+
+  @IsString()
+  @IsOptional()
+  dolibarrTiersId?: string;
+
+  @IsString()
+  @IsOptional()
+  dolibarr_tiers_id?: string;
+
   @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
   @IsNotEmpty({ message: 'Le rôle est obligatoire.' })
   roleId: string;

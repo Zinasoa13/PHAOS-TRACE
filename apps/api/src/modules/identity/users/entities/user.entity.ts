@@ -41,6 +41,13 @@ export class User {
   @Column({ type: 'varchar', length: 50, nullable: true })
   phoneNumber?: string;
 
+  @Column({ type: 'varchar', length: 50, nullable: true, name: 'sub_role' })
+  subRole?: string;
+
+  @Index('IDX_users_dolibarr_tiers_id')
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'dolibarr_tiers_id' })
+  dolibarrTiersId?: string;
+
   @Column({ type: 'boolean', default: true })
   isActive: boolean;
 
@@ -83,4 +90,49 @@ export class User {
 
   @DeleteDateColumn({ type: 'timestamptz', nullable: true })
   deletedAt?: Date;
+
+  // Accesseurs français (compatibilité diagramme de classe et Tâche 1.1)
+  get nom_utilisateur(): string {
+    return this.username;
+  }
+  set nom_utilisateur(value: string) {
+    this.username = value;
+  }
+
+  get mot_de_passe_hash(): string {
+    return this.passwordHash;
+  }
+  set mot_de_passe_hash(value: string) {
+    this.passwordHash = value;
+  }
+
+  get sous_role(): string | undefined {
+    return this.subRole;
+  }
+  set sous_role(value: string | undefined) {
+    this.subRole = value;
+  }
+
+  get dolibarr_tiers_id(): string | undefined {
+    return this.dolibarrTiersId;
+  }
+  set dolibarr_tiers_id(value: string | undefined) {
+    this.dolibarrTiersId = value;
+  }
+
+  get est_actif(): boolean {
+    return this.isActive;
+  }
+  set est_actif(value: boolean) {
+    this.isActive = value;
+  }
+
+  get date_creation(): Date {
+    return this.createdAt;
+  }
+  set date_creation(value: Date) {
+    this.createdAt = value;
+  }
 }
+
+export { User as Utilisateur };
