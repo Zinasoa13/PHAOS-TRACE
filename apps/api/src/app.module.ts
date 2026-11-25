@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CommonModule } from './common/common.module';
 import { ConfigModule } from '@nestjs/config';
 import { HttpModule } from '@nestjs/axios';
 import * as path from 'path';
@@ -24,6 +25,7 @@ import { AuthModule } from './modules/identity/auth/auth.module';
 
 @Module({
   imports: [
+    CommonModule,
     // Configuration centralisée avec validation
     ConfigModule.forRoot({
       isGlobal: true,

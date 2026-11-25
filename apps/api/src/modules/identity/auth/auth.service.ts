@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  UnauthorizedException,
-  BadRequestException,
-} from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import { RolesService } from '../roles/roles.service';
 import { PasswordHasherService } from '../../../infrastructure/security/password-hasher.service';
@@ -10,9 +6,12 @@ import { TokenService } from './token.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { AuditService } from '../../audit/audit.service';
 import { LoginDto } from './dto/login.dto';
+import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { AuditAction } from '../../../common/enums';
 import { User } from '../users/entities/user.entity';
+import { ChannelService } from '../../../common/services/channel.service';
+import { UserChannel } from '../../../common/enums/user-channel.enum';
 
 @Injectable()
 export class AuthService {
@@ -23,9 +22,11 @@ export class AuthService {
     private readonly tokenService: TokenService,
     private readonly sessionsService: SessionsService,
     private readonly auditService: AuditService,
+    private readonly channelService: ChannelService,
   ) {}
 
-  async login(dto: LoginDto, ipAddress?: string, userAgent?: string) {
+  // NOTE: the controller will pass the parsed channel value
+  async login(dto: LoginDto, channel: UserChannel, ipAddress?: string, userAgent?: string) {
     const user = await this.usersService.findByUsername(dto.username);
 
     if (!user) {
@@ -38,6 +39,9 @@ export class AuthService {
       });
       throw new UnauthorizedException('Identifiants incorrects.');
     }
+
+    // Channel validation according to role matrix
+    this.channelService.ensureUserChannel(user, channel);
 
     const isMatch = await this.passwordHasher.compare(user.passwordHash, dto.password);
     if (!isMatch) {
@@ -62,14 +66,11 @@ export class AuthService {
       throw new UnauthorizedException('Ce compte utilisateur a été suspendu.');
     }
 
-    // Récupération des permissions du rôle
     const permissions = await this.rolesService.getRolePermissions(user.roleId);
 
-    // Génération des jetons
     const accessToken = await this.tokenService.generateAccessToken(user, permissions);
     const { token: refreshToken, expiresAt } = await this.tokenService.generateRefreshToken(user.id);
 
-    // Enregistrement de la session dans PostgreSQL et Redis
     const session = await this.sessionsService.createSession(
       user.id,
       refreshToken,
@@ -78,10 +79,8 @@ export class AuthService {
       userAgent,
     );
 
-    // Mise à jour de la dernière date de connexion
     await this.usersService.updateLastLogin(user.id);
 
-    // Journalisation de la connexion réussie
     await this.auditService.log({
       userId: user.id,
       action: AuditAction.LOGIN_SUCCESS,
@@ -93,50 +92,26 @@ export class AuthService {
       details: { sessionId: session.id },
     });
 
-    return {
-      accessToken,
-      refreshToken,
-      user: this.sanitizeUser(user, permissions),
-    };
+    return { accessToken, refreshToken, user: this.sanitizeUser(user, permissions) };
   }
 
   async refresh(refreshToken: string, ipAddress?: string, userAgent?: string) {
     const payload = await this.tokenService.verifyRefreshToken(refreshToken);
     const session = await this.sessionsService.validateSession(payload.sub, refreshToken);
-
     const user = await this.usersService.findById(session.userId);
-
-    // Révocation de l'ancienne session (rotation stricte du refresh token)
     await this.sessionsService.revokeSession(session.id);
-
-    // Génération des nouveaux jetons
     const permissions = await this.rolesService.getRolePermissions(user.roleId);
     const newAccessToken = await this.tokenService.generateAccessToken(user, permissions);
     const { token: newRefreshToken, expiresAt } = await this.tokenService.generateRefreshToken(user.id);
-
-    // Nouvelle session
-    await this.sessionsService.createSession(
-      user.id,
-      newRefreshToken,
-      expiresAt,
-      ipAddress,
-      userAgent,
-    );
-
-    return {
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
-    };
+    await this.sessionsService.createSession(user.id, newRefreshToken, expiresAt, ipAddress, userAgent);
+    return { accessToken: newAccessToken, refreshToken: newRefreshToken };
   }
 
   async logout(refreshToken: string, userId: string, ipAddress?: string, userAgent?: string) {
     try {
       const session = await this.sessionsService.validateSession(userId, refreshToken);
       await this.sessionsService.revokeSession(session.id);
-    } catch {
-      // Si la session n'est plus valide, on s'assure de nettoyer
-    }
-
+    } catch {}
     await this.auditService.log({
       userId,
       action: AuditAction.LOGOUT,
@@ -145,24 +120,18 @@ export class AuthService {
       ipAddress,
       userAgent,
     });
-
     return { message: 'Déconnexion effectuée avec succès.' };
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto, ipAddress?: string, userAgent?: string) {
     const user = await this.usersService.findById(userId);
-
     const isMatch = await this.passwordHasher.compare(user.passwordHash, dto.oldPassword);
     if (!isMatch) {
       throw new BadRequestException('Le mot de passe actuel est incorrect.');
     }
-
     const newPasswordHash = await this.passwordHasher.hash(dto.newPassword);
     await this.usersService.updatePassword(userId, newPasswordHash);
-
-    // Révocation de toutes les sessions de l'utilisateur pour forcer la reconnexion
     await this.sessionsService.revokeAllUserSessions(userId);
-
     await this.auditService.log({
       userId,
       action: AuditAction.PASSWORD_CHANGE,
@@ -172,7 +141,6 @@ export class AuthService {
       ipAddress,
       userAgent,
     });
-
     return { message: 'Mot de passe modifié avec succès. Veuillez vous reconnecter.' };
   }
 
@@ -191,18 +159,9 @@ export class AuthService {
       lastName: user.lastName,
       phoneNumber: user.phoneNumber,
       agentType: user.agentType,
-      role: {
-        id: user.role.id,
-        name: user.role.name,
-        label: user.role.label,
-      },
+      role: { id: user.role.id, name: user.role.name, label: user.role.label },
       organization: user.organization
-        ? {
-            id: user.organization.id,
-            name: user.organization.name,
-            code: user.organization.code,
-            type: user.organization.type,
-          }
+        ? { id: user.organization.id, name: user.organization.name, code: user.organization.code, type: user.organization.type }
         : null,
       permissions,
       lastLoginAt: user.lastLoginAt,
