@@ -1,8 +1,3 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { TiersDolibarrService } from '../application/tiers-dolibarr.service';
-import { DolibarrApiClient } from '../infrastructure/dolibarr-api.client';
-import { TiersDolibarr, CreateTiersDto } from '../domain/dolibarr-gateway.interface';
-
 /**
  * Tests unitaires — TiersDolibarrService
  *
@@ -11,11 +6,39 @@ import { TiersDolibarr, CreateTiersDto } from '../domain/dolibarr-gateway.interf
  * - La synchronisation avec détection d'un tiers existant (dédoublonnage)
  * - La gestion des erreurs réseau (pas de crash)
  * - Le mapping correct des types de client
- * - Le retry automatique via le client
  */
+
+// ─── Mocks de modules ESM pour éviter les erreurs d'import ───────
+jest.mock('@nestjs/axios', () => ({
+  HttpService: jest.fn(),
+  HttpModule: { register: jest.fn().mockReturnValue({}) },
+}));
+
+jest.mock('@nestjs/config', () => ({
+  ConfigService: jest.fn(),
+  registerAs: jest.fn(),
+}));
+
+jest.mock('@nestjs/common', () => {
+  const actual = jest.requireActual('@nestjs/common');
+  return {
+    ...actual,
+    Logger: jest.fn().mockImplementation(() => ({
+      log: jest.fn(),
+      error: jest.fn(),
+      warn: jest.fn(),
+      debug: jest.fn(),
+    })),
+  };
+});
+
+import { TiersDolibarrService } from '../application/tiers-dolibarr.service';
+import { DolibarrApiClient } from '../infrastructure/dolibarr-api.client';
+import { TiersDolibarr, CreateTiersDto } from '../domain/dolibarr-gateway.interface';
+
 describe('TiersDolibarrService', () => {
   let service: TiersDolibarrService;
-  let clientMock: jest.Mocked<DolibarrApiClient>;
+  let clientMock: jest.Mocked<Pick<DolibarrApiClient, 'rechercherTiers' | 'getTiers' | 'creerTiers'>>;
 
   const mockTiers: TiersDolibarr = {
     id: '42',
@@ -31,48 +54,29 @@ describe('TiersDolibarrService', () => {
     status: '1',
   };
 
-  beforeEach(async () => {
-    // Créer un mock complet du DolibarrApiClient
+  beforeEach(() => {
     clientMock = {
       rechercherTiers: jest.fn(),
       getTiers: jest.fn(),
       creerTiers: jest.fn(),
-      getProducts: jest.fn(),
-      getStockMovements: jest.fn(),
-      get: jest.fn(),
-      post: jest.fn(),
-      put: jest.fn(),
-    } as unknown as jest.Mocked<DolibarrApiClient>;
+    };
 
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        TiersDolibarrService,
-        {
-          provide: DolibarrApiClient,
-          useValue: clientMock,
-        },
-      ],
-    }).compile();
-
-    service = module.get<TiersDolibarrService>(TiersDolibarrService);
+    service = new TiersDolibarrService(clientMock as any);
   });
 
   // ─── synchroniserTiers ─────────────────────────────────────────
 
   describe('synchroniserTiers', () => {
-    it('devrait créer un nouveau tiers quand aucun doublon n\'existe', async () => {
-      // Arrange : aucune correspondance trouvée
+    it("devrait créer un nouveau tiers quand aucun doublon n'existe", async () => {
       clientMock.rechercherTiers.mockResolvedValue([]);
       clientMock.creerTiers.mockResolvedValue('99');
 
-      // Act
       const idTiers = await service.synchroniserTiers(
         'Nouvelle Entreprise',
         'client',
         { email: 'info@nouvelle.mg', phone: '+261 34 11 111 11' },
       );
 
-      // Assert
       expect(idTiers).toBe('99');
       expect(clientMock.rechercherTiers).toHaveBeenCalledWith('Nouvelle Entreprise');
       expect(clientMock.creerTiers).toHaveBeenCalledWith(
@@ -87,37 +91,30 @@ describe('TiersDolibarrService', () => {
       );
     });
 
-    it('devrait retourner l\'id existant si un tiers avec le même nom existe déjà', async () => {
-      // Arrange : un tiers existant avec le nom exact
+    it("devrait retourner l'id existant si un tiers avec le même nom existe déjà", async () => {
       clientMock.rechercherTiers.mockResolvedValue([mockTiers]);
 
-      // Act
       const idTiers = await service.synchroniserTiers(
         'Entreprise PHAOS Test',
         'client',
       );
 
-      // Assert
       expect(idTiers).toBe('42');
       expect(clientMock.rechercherTiers).toHaveBeenCalledWith('Entreprise PHAOS Test');
-      // Pas d'appel à creerTiers car le tiers existe déjà
       expect(clientMock.creerTiers).not.toHaveBeenCalled();
     });
 
     it('devrait créer le tiers si les noms sont similaires mais pas exactement identiques', async () => {
-      // Arrange : un tiers similaire mais pas identique
       clientMock.rechercherTiers.mockResolvedValue([
         { ...mockTiers, name: 'Entreprise PHAOS Test Ancien' },
       ]);
       clientMock.creerTiers.mockResolvedValue('101');
 
-      // Act
       const idTiers = await service.synchroniserTiers(
         'Entreprise PHAOS Test',
         'fournisseur',
       );
 
-      // Assert
       expect(idTiers).toBe('101');
       expect(clientMock.creerTiers).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -135,10 +132,7 @@ describe('TiersDolibarrService', () => {
       await service.synchroniserTiers('Fournisseur X', 'fournisseur');
 
       expect(clientMock.creerTiers).toHaveBeenCalledWith(
-        expect.objectContaining({
-          client: 0,
-          fournisseur: 1,
-        }),
+        expect.objectContaining({ client: 0, fournisseur: 1 }),
       );
     });
 
@@ -149,10 +143,7 @@ describe('TiersDolibarrService', () => {
       await service.synchroniserTiers('Prospect Y', 'prospect');
 
       expect(clientMock.creerTiers).toHaveBeenCalledWith(
-        expect.objectContaining({
-          client: 2,
-          fournisseur: 0,
-        }),
+        expect.objectContaining({ client: 2, fournisseur: 0 }),
       );
     });
 
@@ -163,10 +154,7 @@ describe('TiersDolibarrService', () => {
       await service.synchroniserTiers('ClientFournisseur Z', 'client_fournisseur');
 
       expect(clientMock.creerTiers).toHaveBeenCalledWith(
-        expect.objectContaining({
-          client: 1,
-          fournisseur: 1,
-        }),
+        expect.objectContaining({ client: 1, fournisseur: 1 }),
       );
     });
 
@@ -177,21 +165,14 @@ describe('TiersDolibarrService', () => {
       await service.synchroniserTiers('Inconnu', 'type_inconnu');
 
       expect(clientMock.creerTiers).toHaveBeenCalledWith(
-        expect.objectContaining({
-          client: 1,
-          fournisseur: 0,
-        }),
+        expect.objectContaining({ client: 1, fournisseur: 0 }),
       );
     });
 
-    it('devrait lever une erreur contrôlée en cas d\'échec réseau à la création', async () => {
-      // Arrange
+    it("devrait lever une erreur contrôlée en cas d'échec réseau à la création", async () => {
       clientMock.rechercherTiers.mockResolvedValue([]);
-      clientMock.creerTiers.mockRejectedValue(
-        new Error('ECONNREFUSED'),
-      );
+      clientMock.creerTiers.mockRejectedValue(new Error('ECONNREFUSED'));
 
-      // Act & Assert
       await expect(
         service.synchroniserTiers('Entreprise Offline', 'client'),
       ).rejects.toThrow(
@@ -199,13 +180,9 @@ describe('TiersDolibarrService', () => {
       );
     });
 
-    it('devrait lever une erreur contrôlée en cas d\'échec réseau à la recherche dans synchroniserTiers', async () => {
-      // Arrange : la recherche elle-même échoue dans le context du client (pas dans rechercherTiers du service)
-      clientMock.rechercherTiers.mockRejectedValue(
-        new Error('ETIMEDOUT'),
-      );
+    it("devrait lever une erreur contrôlée en cas d'échec réseau à la recherche", async () => {
+      clientMock.rechercherTiers.mockRejectedValue(new Error('ETIMEDOUT'));
 
-      // Act & Assert — l'erreur est wrappée proprement
       await expect(
         service.synchroniserTiers('Entreprise Timeout', 'client'),
       ).rejects.toThrow('Impossible de synchroniser');
@@ -218,9 +195,7 @@ describe('TiersDolibarrService', () => {
       await service.synchroniserTiers('Entreprise MG', 'client');
 
       expect(clientMock.creerTiers).toHaveBeenCalledWith(
-        expect.objectContaining({
-          country_id: 134,
-        }),
+        expect.objectContaining({ country_id: 134 }),
       );
     });
 
@@ -233,9 +208,7 @@ describe('TiersDolibarrService', () => {
       });
 
       expect(clientMock.creerTiers).toHaveBeenCalledWith(
-        expect.objectContaining({
-          country_id: 1,
-        }),
+        expect.objectContaining({ country_id: 1 }),
       );
     });
   });
@@ -252,7 +225,7 @@ describe('TiersDolibarrService', () => {
       expect(clientMock.rechercherTiers).toHaveBeenCalledWith('PHAOS');
     });
 
-    it('devrait retourner un tableau vide en cas d\'erreur (pas de crash)', async () => {
+    it("devrait retourner un tableau vide en cas d'erreur (pas de crash)", async () => {
       clientMock.rechercherTiers.mockRejectedValue(new Error('Network Error'));
 
       const result = await service.rechercherTiers('Test');
@@ -292,7 +265,7 @@ describe('TiersDolibarrService', () => {
       expect(clientMock.creerTiers).toHaveBeenCalledWith(data);
     });
 
-    it('devrait propager l\'erreur en cas d\'échec de création', async () => {
+    it("devrait propager l'erreur en cas d'échec de création", async () => {
       clientMock.creerTiers.mockRejectedValue(new Error('500 Internal Server Error'));
 
       await expect(
