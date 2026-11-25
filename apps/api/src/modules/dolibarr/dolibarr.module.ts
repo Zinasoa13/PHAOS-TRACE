@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 
 import { DolibarrApiClient } from './infrastructure/dolibarr-api.client';
 import { TiersDolibarrService } from './application/tiers-dolibarr.service';
+import { DolibarrController } from './presentation/dolibarr.controller';
 import { TestApiController } from './infrastructure/test-api.controller';
 import { DOLIBARR_GATEWAY } from './domain/dolibarr-gateway.interface';
 import { dolibarrConfig } from '../../config/configuration';
@@ -15,6 +16,7 @@ import { dolibarrConfig } from '../../config/configuration';
  * avec l'ERP Dolibarr :
  * - DolibarrApiClient : client HTTP bas-niveau (authentification, retry, timeout)
  * - TiersDolibarrService : service de synchronisation des tiers
+ * - DolibarrController : contrôleur REST d'exposition de synchronisation des tiers
  * - TestApiController : contrôleur de test pour vérifier la connexion
  */
 @Module({
@@ -25,7 +27,7 @@ import { dolibarrConfig } from '../../config/configuration';
     }),
     ConfigModule.forFeature(dolibarrConfig),
   ],
-  controllers: [TestApiController],
+  controllers: [DolibarrController, TestApiController],
   providers: [
     DolibarrApiClient,
     TiersDolibarrService,

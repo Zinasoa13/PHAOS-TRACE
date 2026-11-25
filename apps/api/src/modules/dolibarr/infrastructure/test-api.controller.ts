@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 
+import { isAxiosError } from 'axios';
 import { DolibarrApiClient } from './dolibarr-api.client';
 
 @Controller('test-api')
@@ -28,14 +29,22 @@ export class TestApiController {
         total: Array.isArray(products) ? products.length : undefined,
         data: products,
       };
-    } catch (error) {
+    } catch (error: unknown) {
+      // Vérifier si l'erreur vient d'Axios
+      const axiosError = isAxiosError(error) ? error : null;
+
       throw new HttpException(
         {
           success: false,
           message: 'Échec de la connexion à Dolibarr',
-          error: error.response?.data || error.message,
+          error: axiosError?.response?.data ?? (
+            error instanceof Error
+              ? error.message
+              : 'Une erreur inconnue est survenue'
+          ),
         },
-        error.response?.status || HttpStatus.INTERNAL_SERVER_ERROR,
+        axiosError?.response?.status ??
+          HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
   }
