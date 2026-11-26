@@ -9,6 +9,11 @@ import * as crypto from 'crypto';
 import { LotImport, StatutLotImport } from './entities/lot-import.entity';
 import { ExcelParserService } from './excel-parser.service';
 import { ResultatParseDto } from './dto/resultat-parse.dto';
+import {
+  SerialLotGeneratorService,
+  ProduitEnrichi,
+  ResultatEnrichissement,
+} from './serial-lot-generator.service';
 
 @Injectable()
 export class ImportsService {
@@ -30,6 +35,7 @@ export class ImportsService {
     @InjectRepository(LotImport)
     private readonly lotImportRepository: Repository<LotImport>,
     private readonly excelParserService: ExcelParserService,
+    private readonly serialLotGeneratorService: SerialLotGeneratorService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -166,5 +172,83 @@ export class ImportsService {
     );
 
     return resultat;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Attribution des numéros de série et codes de lot (Tâche 2.4)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Attribue à chaque produit normalisé un numéro de série unique (PHS-...)
+   * et une référence de lot (LOT-...) en appelant SerialLotGeneratorService.
+   *
+   * Les séquences sont réservées atomiquement côté PostgreSQL pour éviter
+   * toute collision avec des imports simultanés ou des produits existants.
+   *
+   * @param produits        Produits normalisés issus de parserEtMettreAJourLignes().
+   * @param codeEntreprise  Code court de l'entreprise (ex: "FBA").
+   * @param idEntreprise    UUID de l'entreprise (facultatif, pour rattachement des lots).
+   * @returns               Résultat d'enrichissement avec produits enrichis + stats lots.
+   */
+  async attribuerNumerosSerie(
+    produits: import('./dto/produit-parse.dto').ProduitParseDto[],
+    codeEntreprise: string,
+    idEntreprise?: string,
+  ): Promise<ResultatEnrichissement> {
+    this.logger.log(
+      `Démarrage attribution numéros de série pour ${produits.length} produit(s), ` +
+        `entreprise="${codeEntreprise}"`,
+    );
+
+    const resultat = await this.serialLotGeneratorService.enrichirProduits(
+      produits,
+      codeEntreprise,
+      idEntreprise,
+    );
+
+    this.logger.log(
+      `Attribution terminée : ${resultat.produits.length} numéro(s) attribué(s), ` +
+        `${resultat.lots_crees} lot(s) créé(s), ${resultat.lots_reutilises} réutilisé(s)`,
+    );
+
+    return resultat;
+  }
+
+  /**
+   * Pipeline complet d'enrichissement après upload :
+   *   1. Parse le fichier (Tâche 2.3)
+   *   2. Met à jour nombre_lignes sur LotImport
+   *   3. Attribue numéros de série et codes de lot (Tâche 2.4)
+   *
+   * @param lotImportId     UUID du LotImport déjà créé.
+   * @param buffer          Buffer binaire du fichier.
+   * @param codeEntreprise  Code court de l'entreprise.
+   * @param idEntreprise    UUID de l'entreprise (facultatif).
+   */
+  async parserEtEnrichir(
+    lotImportId: string,
+    buffer: Buffer,
+    codeEntreprise: string,
+    idEntreprise?: string,
+  ): Promise<{
+    parse: ResultatParseDto;
+    enrichissement: ResultatEnrichissement;
+    produitsEnrichis: ProduitEnrichi[];
+  }> {
+    // Étape 2.3 — Parsing + mise à jour nombre_lignes
+    const parse = await this.parserEtMettreAJourLignes(lotImportId, buffer);
+
+    // Étape 2.4 — Attribution numéros de série + codes de lot
+    const enrichissement = await this.attribuerNumerosSerie(
+      parse.produits,
+      codeEntreprise,
+      idEntreprise,
+    );
+
+    return {
+      parse,
+      enrichissement,
+      produitsEnrichis: enrichissement.produits,
+    };
   }
 }

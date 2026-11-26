@@ -6,11 +6,12 @@ import { Produit } from '../products/entities/produit.entity';
 import { ImportsController } from './imports.controller';
 import { ImportsService } from './imports.service';
 import { ExcelParserService } from './excel-parser.service';
+import { SerialLotGeneratorService } from './serial-lot-generator.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([LotImport, LotProduit, Produit])],
   controllers: [ImportsController],
-  providers: [ImportsService, ExcelParserService],
-  exports: [TypeOrmModule, ImportsService, ExcelParserService],
+  providers: [ImportsService, ExcelParserService, SerialLotGeneratorService],
+  exports: [TypeOrmModule, ImportsService, ExcelParserService, SerialLotGeneratorService],
 })
 export class ImportsModule {}
