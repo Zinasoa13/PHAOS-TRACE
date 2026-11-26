@@ -7,6 +7,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { LotImport, StatutLotImport } from './entities/lot-import.entity';
+import { ExcelParserService } from './excel-parser.service';
+import { ResultatParseDto } from './dto/resultat-parse.dto';
 
 @Injectable()
 export class ImportsService {
@@ -27,6 +29,7 @@ export class ImportsService {
   constructor(
     @InjectRepository(LotImport)
     private readonly lotImportRepository: Repository<LotImport>,
+    private readonly excelParserService: ExcelParserService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -70,7 +73,7 @@ export class ImportsService {
   }
 
   // ---------------------------------------------------------------------------
-  // Traitement principal
+  // Traitement principal — Upload & historisation (Tâche 2.2)
   // ---------------------------------------------------------------------------
 
   /**
@@ -113,7 +116,7 @@ export class ImportsService {
     const lotImport = this.lotImportRepository.create({
       nom_fichier: nomFichier,
       empreinte_fichier: empreinte,
-      nombre_lignes: 0,                   // sera mis à jour lors du parsing ultérieur
+      nombre_lignes: 0,                   // sera mis à jour après le parsing
       statut: StatutLotImport.EN_COURS,
     });
 
@@ -129,5 +132,39 @@ export class ImportsService {
       estDoublon,
       lotImportExistant: estDoublon ? (lotImportExistant ?? undefined) : undefined,
     };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Parsing & normalisation (Tâche 2.3)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Lance le parsing du fichier Excel / CSV via ExcelParserService,
+   * puis met à jour le champ `nombre_lignes` sur l'enregistrement LotImport.
+   *
+   * @param lotImportId  UUID de l'entrée LotImport déjà créée.
+   * @param buffer       Buffer binaire du fichier.
+   * @returns ResultatParseDto contenant les produits normalisés et les lignes en erreur.
+   */
+  async parserEtMettreAJourLignes(
+    lotImportId: string,
+    buffer: Buffer,
+  ): Promise<ResultatParseDto> {
+    // 1. Parsing du fichier
+    const resultat = await this.excelParserService.mapperColonnes(buffer);
+
+    // 2. Mise à jour de nombre_lignes sur le LotImport
+    await this.lotImportRepository.update(
+      { id: lotImportId },
+      { nombre_lignes: resultat.total_lignes },
+    );
+
+    this.logger.log(
+      `LotImport ID=${lotImportId} mis à jour : ` +
+        `nombre_lignes=${resultat.total_lignes} ` +
+        `(${resultat.lignes_valides} valides, ${resultat.lignes_invalides} rejetées)`,
+    );
+
+    return resultat;
   }
 }

@@ -5,11 +5,12 @@ import { LotProduit } from '../products/entities/lot-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { ImportsController } from './imports.controller';
 import { ImportsService } from './imports.service';
+import { ExcelParserService } from './excel-parser.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([LotImport, LotProduit, Produit])],
   controllers: [ImportsController],
-  providers: [ImportsService],
-  exports: [TypeOrmModule, ImportsService],
+  providers: [ImportsService, ExcelParserService],
+  exports: [TypeOrmModule, ImportsService, ExcelParserService],
 })
 export class ImportsModule {}
