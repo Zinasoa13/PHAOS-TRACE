@@ -5,6 +5,7 @@ import HomePage from "./pages/HomePage";
 import AdminPage from "./pages/AdminPage";
 import CreateUserPage from "./pages/CreateUserPage";
 import LoginPage from "./pages/LoginPage";
+import ImportReviewPage from "./pages/ImportReviewPage";
 import DemoBanner from "./components/layout/DemoBanner";
 import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 
@@ -135,6 +136,24 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
               <CreateUserPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Relecture et contrôle des imports (Superadmin) */}
+        <Route
+          path="/admin/imports/:id/review"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <ImportReviewPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/imports/review"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <ImportReviewPage />
             </ProtectedRoute>
           }
         />

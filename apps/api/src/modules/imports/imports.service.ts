@@ -2,13 +2,16 @@ import {
   Injectable,
   Logger,
   UnsupportedMediaTypeException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { LotImport, StatutLotImport } from './entities/lot-import.entity';
+import { Produit } from '../products/entities/produit.entity';
 import { ExcelParserService } from './excel-parser.service';
 import { ResultatParseDto } from './dto/resultat-parse.dto';
+import { UpdateImportRowDto } from './dto/update-import-row.dto';
 import {
   SerialLotGeneratorService,
   ProduitEnrichi,
@@ -39,6 +42,8 @@ export class ImportsService {
   constructor(
     @InjectRepository(LotImport)
     private readonly lotImportRepository: Repository<LotImport>,
+    @InjectRepository(Produit)
+    private readonly produitRepository: Repository<Produit>,
     private readonly excelParserService: ExcelParserService,
     private readonly serialLotGeneratorService: SerialLotGeneratorService,
     private readonly controleConformiteService: ControleConformiteService,
@@ -324,5 +329,78 @@ export class ImportsService {
       enrichissement,
       conformite,
     };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Édition en ligne & consultation du tableau d'import (Tâche 2.6)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Met à jour une ligne du tableau d'importation sans modifier son numéro de série (Tâche 2.6).
+   * Recalcule immédiatement le statut de conformité et le score de risque via ControleConformiteService.
+   */
+  async mettreAJourLigne(
+    lotImportId: string,
+    rowId: string,
+    updateDto: UpdateImportRowDto,
+  ): Promise<Produit> {
+    const produit = await this.produitRepository.findOne({
+      where: [{ id: rowId, lot_import_id: lotImportId }, { id: rowId }],
+    });
+
+    if (!produit) {
+      throw new NotFoundException(`Ligne de produit introuvable (ID: ${rowId}).`);
+    }
+
+    // Mise à jour unilatérale des cellules éditables (le numéro de série reste strictement inchangé)
+    if (updateDto.modele !== undefined) produit.modele = updateDto.modele;
+    if (updateDto.categorie !== undefined) produit.categorie = updateDto.categorie;
+    if (updateDto.combustible !== undefined) produit.combustible = updateDto.combustible;
+    if (updateDto.materiau !== undefined) produit.materiau = updateDto.materiau;
+    if (updateDto.prix_indicatif !== undefined) produit.prix_indicatif = updateDto.prix_indicatif;
+    if (updateDto.masse !== undefined) produit.masse = updateDto.masse;
+    if (updateDto.rendement !== undefined) produit.rendement = updateDto.rendement;
+    if (updateDto.economie_combustible !== undefined) {
+      produit.economie_combustible = updateDto.economie_combustible;
+    }
+    if (updateDto.dimensions !== undefined) produit.dimensions = updateDto.dimensions;
+    if (updateDto.reference_lot !== undefined) produit.reference_lot = updateDto.reference_lot;
+
+    // Recalcul en temps réel de la conformité et du score de risque
+    const evaluation = this.controleConformiteService.evaluerLigne({
+      numero_serie: produit.numero_serie,
+      modele: produit.modele,
+      categorie: produit.categorie || '',
+      combustible: produit.combustible || '',
+      materiau: produit.materiau,
+      prix_indicatif: produit.prix_indicatif,
+      masse: produit.masse,
+      rendement: produit.rendement,
+      economie_combustible: produit.economie_combustible,
+      dimensions: produit.dimensions,
+      reference_lot: produit.reference_lot,
+      numero_ligne: 0,
+    });
+
+    produit.statut_conformite = evaluation.statut_conformite;
+    produit.score_risque = evaluation.score_risque;
+    produit.motifs_non_conformite = evaluation.motifs;
+
+    const saved = await this.produitRepository.save(produit);
+    this.logger.log(
+      `Ligne mise à jour : ID=${saved.id}, Numéro de série inchangé="${saved.numero_serie}", Statut=${saved.statut_conformite}`,
+    );
+
+    return saved;
+  }
+
+  /**
+   * Récupère la liste de tous les produits associés à un lot d'import (Tâche 2.6).
+   */
+  async obtenirProduitsParLot(lotImportId: string): Promise<Produit[]> {
+    return this.produitRepository.find({
+      where: { lot_import_id: lotImportId },
+      order: { date_creation: 'ASC' },
+    });
   }
 }

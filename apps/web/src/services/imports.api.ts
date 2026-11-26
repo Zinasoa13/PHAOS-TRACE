@@ -1,0 +1,263 @@
+/**
+ * Service API et persistance locale pour la relecture des imports tabulaires (Tâche 2.6).
+ */
+import { useAuthStore } from '../store/auth.store';
+
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+export type StatutConformite =
+  | 'conforme'
+  | 'non_conforme_mineur'
+  | 'non_conforme_majeur'
+  | 'en_attente';
+
+export interface ImportRow {
+  id: string;
+  numero_serie: string;
+  reference_lot?: string;
+  categorie?: string;
+  modele: string;
+  combustible?: string;
+  materiau?: string;
+  prix_indicatif?: number;
+  masse?: number;
+  rendement?: number;
+  economie_combustible?: number;
+  dimensions?: string;
+  statut_conformite: StatutConformite;
+  score_risque?: number;
+  motifs_non_conformite?: string[];
+  lot_import_id?: string;
+}
+
+export type UpdateImportRowPayload = Partial<
+  Omit<
+    ImportRow,
+    'id' | 'numero_serie' | 'lot_import_id' | 'statut_conformite' | 'score_risque' | 'motifs_non_conformite'
+  >
+>;
+
+export interface LocalDraftMeta {
+  importId: string;
+  savedAt: string;
+  rowCount: number;
+  rows: ImportRow[];
+}
+
+function getAuthHeaders(): HeadersInit {
+  const token = useAuthStore.getState().accessToken;
+  return {
+    'Content-Type': 'application/json',
+    'x-channel': 'WEB',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+/**
+ * Calcule en temps réel le statut de conformité et le score de risque côté client.
+ * Aligné avec les règles de ControleConformiteService.
+ */
+export function calculateClientCompliance(row: Partial<ImportRow>): {
+  statut_conformite: StatutConformite;
+  score_risque: number;
+  motifs: string[];
+} {
+  const motifs: string[] = [];
+  let score = 0;
+  let hasMajor = false;
+
+  // 1. Modèle, combustible, catégorie
+  if (!row.modele || row.modele.trim() === '') {
+    motifs.push('Modèle absent');
+    score += 50;
+    hasMajor = true;
+  }
+  if (!row.combustible || row.combustible.trim() === '') {
+    motifs.push('Combustible absent');
+    score += 50;
+    hasMajor = true;
+  }
+  if (!row.categorie || row.categorie.trim() === '') {
+    motifs.push('Catégorie absente');
+    score += 50;
+    hasMajor = true;
+  }
+
+  // 2. Rendement thermique
+  const r = row.rendement;
+  if (r === undefined || r === null || isNaN(r)) {
+    motifs.push('Rendement non spécifié');
+    score += 50;
+    hasMajor = true;
+  } else {
+    const valR = r <= 1 && r > 0 ? r * 100 : r;
+    if (valR < 20 || valR > 85) {
+      motifs.push(`Rendement hors limites (${valR.toFixed(1)}%)`);
+      score += 50;
+      hasMajor = true;
+    } else if (valR < 25) {
+      motifs.push(`Rendement limite (${valR.toFixed(1)}% < 25%)`);
+      score += 25;
+    }
+  }
+
+  // 3. Économie de combustible
+  const e = row.economie_combustible;
+  if (e === undefined || e === null || isNaN(e)) {
+    motifs.push('Économie non spécifiée');
+    score += 20;
+  } else {
+    const valE = e <= 1 && e > 0 ? e * 100 : e;
+    if (valE < 20 || valE > 90) {
+      motifs.push(`Économie critique (${valE.toFixed(1)}%)`);
+      score += 40;
+      hasMajor = true;
+    } else if (valE < 30) {
+      motifs.push(`Économie sous l'objectif (${valE.toFixed(1)}% < 30%)`);
+      score += 15;
+    }
+  }
+
+  // 4. Masse
+  const m = row.masse;
+  if (m === undefined || m === null || isNaN(m)) {
+    motifs.push('Masse non renseignée');
+    score += 10;
+  } else if (m < 0.5 || m > 80) {
+    motifs.push(`Masse inhabituelle (${m} kg)`);
+    score += 15;
+  }
+
+  // 5. Dimensions
+  if (!row.dimensions || row.dimensions.trim() === '') {
+    motifs.push('Dimensions non renseignées');
+    score += 10;
+  }
+
+  const scoreFinal = Math.min(100, score);
+  let statut: StatutConformite;
+  if (hasMajor || scoreFinal >= 50) {
+    statut = 'non_conforme_majeur';
+  } else if (scoreFinal > 0) {
+    statut = 'non_conforme_mineur';
+  } else {
+    statut = 'conforme';
+  }
+
+  return {
+    statut_conformite: statut,
+    score_risque: scoreFinal,
+    motifs,
+  };
+}
+
+/**
+ * Récupère les lignes d'un lot d'import depuis le backend.
+ */
+export async function fetchImportRows(importId: string): Promise<ImportRow[]> {
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/imports/${encodeURIComponent(importId)}/rows`, {
+      method: 'GET',
+      headers: getAuthHeaders(),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Erreur HTTP ${res.status}`);
+    }
+
+    const json = await res.json();
+    return json.data ?? [];
+  } catch (err) {
+    console.warn(`[ImportsAPI] Impossible de charger l'import distant :`, err);
+    // Retourne le brouillon local en secours si présent
+    const local = loadLocalImportState(importId);
+    return local ?? [];
+  }
+}
+
+/**
+ * Met à jour une ligne d'import via PATCH /api/v1/imports/:id/rows/:rowId.
+ * Garantit que le numéro de série n'est jamais transmis ni altéré.
+ */
+export async function updateImportRowApi(
+  importId: string,
+  rowId: string,
+  data: UpdateImportRowPayload,
+): Promise<ImportRow> {
+  const res = await fetch(
+    `${API_BASE}/api/v1/imports/${encodeURIComponent(importId)}/rows/${encodeURIComponent(rowId)}`,
+    {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    },
+  );
+
+  if (!res.ok) {
+    const errorJson = await res.json().catch(() => null);
+    const msg = errorJson?.message || `Erreur serveur HTTP ${res.status}`;
+    throw new Error(Array.isArray(msg) ? msg.join(', ') : msg);
+  }
+
+  const json = await res.json();
+  return json.data;
+}
+
+// ---------------------------------------------------------------------------
+// Persistance locale (localStorage)
+// ---------------------------------------------------------------------------
+
+const STORAGE_KEY_PREFIX = 'phaos_import_review_';
+
+/**
+ * Enregistre localement l'état actuel du tableau corrigé (sans altérer les numéros de série).
+ */
+export function saveLocalImportState(importId: string, rows: ImportRow[]): void {
+  try {
+    const meta: LocalDraftMeta = {
+      importId,
+      savedAt: new Date().toISOString(),
+      rowCount: rows.length,
+      rows,
+    };
+    localStorage.setItem(`${STORAGE_KEY_PREFIX}${importId}`, JSON.stringify(meta));
+  } catch (e) {
+    console.error('[ImportsAPI] Échec de la sauvegarde locale :', e);
+  }
+}
+
+/**
+ * Charge l'état sauvegardé localement d'un tableau d'import.
+ */
+export function loadLocalImportState(importId: string): ImportRow[] | null {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${importId}`);
+    if (!raw) return null;
+    const meta: LocalDraftMeta = JSON.parse(raw);
+    return meta.rows ?? null;
+  } catch (e) {
+    console.error('[ImportsAPI] Échec de lecture du brouillon local :', e);
+    return null;
+  }
+}
+
+/**
+ * Récupère les métadonnées de la dernière sauvegarde locale.
+ */
+export function getLocalDraftMeta(importId: string): { savedAt: string; rowCount: number } | null {
+  try {
+    const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${importId}`);
+    if (!raw) return null;
+    const meta: LocalDraftMeta = JSON.parse(raw);
+    return { savedAt: meta.savedAt, rowCount: meta.rowCount };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Supprime le brouillon local pour un import donné.
+ */
+export function clearLocalImportState(importId: string): void {
+  localStorage.removeItem(`${STORAGE_KEY_PREFIX}${importId}`);
+}

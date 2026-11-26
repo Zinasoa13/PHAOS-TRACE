@@ -1,6 +1,10 @@
 import {
   Controller,
   Post,
+  Patch,
+  Get,
+  Param,
+  Body,
   UseInterceptors,
   UploadedFile,
   UseGuards,
@@ -17,6 +21,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
 import { ImportsService } from './imports.service';
+import { UpdateImportRowDto } from './dto/update-import-row.dto';
 
 /** Taille maximale de fichier acceptée : 10 Mo */
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -122,5 +127,43 @@ export class ImportsController {
     }
 
     return response;
+  }
+
+  /**
+   * PATCH /api/v1/imports/:id/rows/:rowId
+   * Met à jour une ligne du tableau d'importation sans modifier le numéro de série (Tâche 2.6).
+   * Recalcule immédiatement le statut de conformité et le score de risque.
+   */
+  @Patch(':id/rows/:rowId')
+  @Roles(RoleName.SUPER_ADMIN)
+  async mettreAJourLigne(
+    @Param('id') id: string,
+    @Param('rowId') rowId: string,
+    @Body() updateDto: UpdateImportRowDto,
+  ) {
+    const updated = await this.importsService.mettreAJourLigne(
+      id,
+      rowId,
+      updateDto,
+    );
+    return {
+      success: true,
+      message: 'Ligne mise à jour et conformité recalculée avec succès.',
+      data: updated,
+    };
+  }
+
+  /**
+   * GET /api/v1/imports/:id/rows
+   * Récupère la collection complète des lignes associées à un import pour revue tabulaire (Tâche 2.6).
+   */
+  @Get(':id/rows')
+  @Roles(RoleName.SUPER_ADMIN)
+  async obtenirLignesImport(@Param('id') id: string) {
+    const rows = await this.importsService.obtenirProduitsParLot(id);
+    return {
+      success: true,
+      data: rows,
+    };
   }
 }
