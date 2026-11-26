@@ -15,6 +15,8 @@ export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
   CONFORME = 'conforme',
   NON_CONFORME = 'non_conforme',
+  NON_CONFORME_MINEUR = 'non_conforme_mineur',
+  NON_CONFORME_MAJEUR = 'non_conforme_majeur',
 }
 
 export enum StatutStock {
@@ -81,6 +83,12 @@ export class Produit {
     default: StatutConformite.EN_ATTENTE,
   })
   statut_conformite!: StatutConformite;
+
+  @Column({ type: 'float', nullable: true })
+  score_risque?: number;
+
+  @Column({ type: 'text', array: true, nullable: true })
+  motifs_non_conformite?: string[];
 
   @Column({
     type: 'enum',
@@ -185,6 +193,20 @@ export class Produit {
   }
   set lotProduitId(value: string | undefined) {
     this.lot_produit_id = value;
+  }
+
+  get scoreRisque(): number | undefined {
+    return this.score_risque;
+  }
+  set scoreRisque(value: number | undefined) {
+    this.score_risque = value;
+  }
+
+  get motifsNonConformite(): string[] | undefined {
+    return this.motifs_non_conformite;
+  }
+  set motifsNonConformite(value: string[] | undefined) {
+    this.motifs_non_conformite = value;
   }
 
   get dateCreation(): Date {

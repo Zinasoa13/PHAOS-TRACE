@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, FindOptionsWhere } from 'typeorm';
 import * as crypto from 'crypto';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
@@ -175,7 +175,7 @@ export class SerialLotGeneratorService {
     idEntreprise?: string,
   ): Promise<{ lot: LotProduit; estNouveau: boolean }> {
     // Recherche d'un lot existant avec la même signature et la même entreprise
-    const whereClause: Partial<LotProduit> = {
+    const whereClause: FindOptionsWhere<LotProduit> = {
       signature_caracteristiques: signature,
     };
     if (idEntreprise) {

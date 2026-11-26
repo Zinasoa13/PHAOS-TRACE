@@ -7,11 +7,23 @@ import { ImportsController } from './imports.controller';
 import { ImportsService } from './imports.service';
 import { ExcelParserService } from './excel-parser.service';
 import { SerialLotGeneratorService } from './serial-lot-generator.service';
+import { ControleConformiteService } from './controle-conformite.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([LotImport, LotProduit, Produit])],
   controllers: [ImportsController],
-  providers: [ImportsService, ExcelParserService, SerialLotGeneratorService],
-  exports: [TypeOrmModule, ImportsService, ExcelParserService, SerialLotGeneratorService],
+  providers: [
+    ImportsService,
+    ExcelParserService,
+    SerialLotGeneratorService,
+    ControleConformiteService,
+  ],
+  exports: [
+    TypeOrmModule,
+    ImportsService,
+    ExcelParserService,
+    SerialLotGeneratorService,
+    ControleConformiteService,
+  ],
 })
 export class ImportsModule {}
