@@ -3,6 +3,9 @@
 *.pem
 *.key
 
+#migrations
+migrations_commande.md
+
 # Dépendances et builds (à ajuster selon ta stack)
 node_modules/
 vendor/
