@@ -42,16 +42,16 @@ export class CodeQR {
   @Column({ type: 'timestamptz', nullable: true })
   date_activation?: Date;
 
-  // Liaison 1-à-1 stricte vers Produit (NOT NULL + UNIQUE : un et un seul CodeQR par produit)
-  @Index({ unique: true })
-  @Column({ type: 'uuid', unique: true, nullable: false })
-  produit_id!: string;
+  // Liaison vers Produit (nullable pour autoriser l'historique de QR révoqués)
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  produit_id?: string;
 
   @OneToOne(() => Produit, (produit) => produit.codeQr, {
-    onDelete: 'CASCADE',
+    onDelete: 'SET NULL',
   })
   @JoinColumn({ name: 'produit_id' })
-  produit!: Produit;
+  produit?: Produit;
 
   // Alias / Accesseurs de commodité
   get urlImage(): string {
@@ -75,10 +75,10 @@ export class CodeQR {
     this.date_activation = value;
   }
 
-  get produitId(): string {
+  get produitId(): string | undefined {
     return this.produit_id;
   }
-  set produitId(value: string) {
+  set produitId(value: string | undefined) {
     this.produit_id = value;
   }
 

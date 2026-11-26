@@ -100,6 +100,24 @@ export class QrController {
   }
 
   /**
+   * POST /api/v1/qrcodes/:id/regenerate
+   *
+   * Tâche 4.3 — Mécanisme de régénération unitaire de QR code pour produit ciblé.
+   * L'identifiant :id peut être un UUID de Produit ou un UUID de CodeQR.
+   */
+  @Post(':id/regenerate')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async regenererQrCode(@Param('id') id: string) {
+    const resultat = await this.qrService.regenerer(id);
+    return {
+      success: true,
+      message: `Nouveau QR code "${resultat.nouveauCodeQr.code}" généré avec succès pour le produit "${resultat.produit.numero_serie}".`,
+      data: resultat,
+    };
+  }
+
+  /**
    * GET /api/v1/qrcodes/export-pdf?lotId=...
    *
    * Tâche 3.4 — Moteur de mise en page et export de planches d'étiquettes PDF.

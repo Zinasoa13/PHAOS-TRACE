@@ -557,6 +557,143 @@ export class QrService {
     return { codeQr: codeQrSauvegarde, alerte };
   }
 
+  /**
+   * Tâche 4.3 — Mécanisme de régénération unitaire de QR code pour produit ciblé.
+   *
+   * 1. Recherche le produit ciblé (par UUID, numéro de série ou liaison QR).
+   * 2. Marque l'ancien CodeQR lié comme révoqué/bloqué ('bloque').
+   * 3. Génère un nouveau QR code cryptographique sain avec nouvelle image PNG HD.
+   * 4. Enregistre le nouveau CodeQR avec le statut initial 'non-attribue'.
+   * 5. Met à jour la liaison du Produit vers le nouveau CodeQR sain.
+   * 6. Bascule l'anomalie associée en statut 'en_cours' avec détails de la régénération.
+   * 7. Journalise l'audit et émet la mise à jour temps réel WebSocket.
+   *
+   * @param produitId Identifiant UUID du produit, numéro de série ou identifiant de QR.
+   * @param userId Identifiant optionnel du Superadmin.
+   */
+  async regenerer(
+    produitId: string,
+    userId?: string,
+  ): Promise<{
+    produit: Produit;
+    ancienCodeQr?: CodeQR;
+    nouveauCodeQr: CodeQR;
+    alerte?: AlerteAnomalie | null;
+  }> {
+    if (!produitId || !produitId.trim()) {
+      throw new BadRequestException(
+        'Identifiant de produit obligatoire pour la régénération.',
+      );
+    }
+
+    const cleanId = produitId.trim();
+
+    // 1. Rechercher le produit ciblé
+    const produit = await this.produitRepository
+      .createQueryBuilder('produit')
+      .leftJoinAndSelect('produit.codeQr', 'codeQr')
+      .where('produit.id = :id', { id: cleanId })
+      .orWhere('produit.numero_serie = :id', { id: cleanId })
+      .orWhere('produit.code_qr_id = :id', { id: cleanId })
+      .getOne();
+
+    if (!produit) {
+      // Si l'identifiant passé était celui d'un QR code, tenter de retrouver le produit via le CodeQR
+      const qrDirect = await this.codeQrRepository.findOne({
+        where: [{ id: cleanId }, { code: cleanId }],
+      });
+      if (qrDirect?.produit_id) {
+        return this.regenerer(qrDirect.produit_id, userId);
+      }
+      throw new NotFoundException(
+        `Produit avec l'identifiant ou référence "${cleanId}" introuvable.`,
+      );
+    }
+
+    // 2. Révoquer / bloquer définitivement l'ancien CodeQR s'il existe
+    let ancienCodeQr: CodeQR | undefined = produit.codeQr;
+    if (!ancienCodeQr && produit.code_qr_id) {
+      ancienCodeQr =
+        (await this.codeQrRepository.findOne({
+          where: { id: produit.code_qr_id },
+        })) || undefined;
+    }
+
+    if (ancienCodeQr) {
+      ancienCodeQr.statut = StatutCodeQr.BLOQUE;
+      await this.codeQrRepository.save(ancienCodeQr);
+      this.logger.warn(
+        `[QrService] Ancien QR code "${ancienCodeQr.code}" (id=${ancienCodeQr.id}) révoqué/bloqué pour le produit "${produit.numero_serie}".`,
+      );
+    }
+
+    // 3. Génération cryptographique neuve du QR code (HMAC + PNG HD)
+    const resultatGen =
+      await this.qrCodeGeneratorService.genererQrCodeComplet(
+        produit.numero_serie,
+      );
+
+    // Déterminer un code métier unique garanti sans collision
+    const serieSanitise = produit.numero_serie.replace(/[^A-Za-z0-9]/g, '');
+    const timestampSuffix = Date.now().toString(36).toUpperCase();
+    const nouveauCode = `QR-${serieSanitise}-R${timestampSuffix}`;
+
+    // 4. Stocker la nouvelle image PNG HD
+    const urlImage = await this.qrStorageService.sauvegarderImage(
+      resultatGen.png_buffer,
+      nouveauCode,
+    );
+
+    // 5. Créer et persister le nouveau CodeQR au statut initial 'non-attribue'
+    const nouveauCodeQr = this.codeQrRepository.create({
+      code: nouveauCode,
+      url_image: urlImage,
+      statut: StatutCodeQr.NON_ATTRIBUE,
+      date_generation: new Date(),
+      date_activation: undefined,
+      produit_id: produit.id,
+    });
+
+    const nouveauCodeQrSauvegarde =
+      await this.codeQrRepository.save(nouveauCodeQr);
+
+    // 6. Mettre à jour la liaison du Produit vers le nouveau CodeQR sain
+    produit.codeQr = nouveauCodeQrSauvegarde;
+    produit.code_qr_id = nouveauCodeQrSauvegarde.id;
+    // Nettoyer les motifs d'anomalie liés au blocage précédent
+    if (produit.motifs_non_conformite) {
+      produit.motifs_non_conformite =
+        produit.motifs_non_conformite.filter(
+          (m) => !m.startsWith('QR_CODE_BLOQUE'),
+        );
+    }
+    produit.score_risque = 0;
+    const produitMisAJour = await this.produitRepository.save(produit);
+
+    // 7. Mettre à jour l'anomalie associée vers le statut 'en_cours'
+    const alerte =
+      await this.alerteAnomalieService.marquerRegenerationEnCours(
+        produit.id,
+        {
+          ancienCodeQrId: ancienCodeQr?.id,
+          nouveauCodeQrId: nouveauCodeQrSauvegarde.id,
+          nouveauCode: nouveauCodeQrSauvegarde.code,
+          dateRegeneration: new Date(),
+        },
+      );
+
+    this.logger.log(
+      `[QrService] Régénération unitaire réussie pour le produit "${produit.numero_serie}". Nouveau QR: ${nouveauCodeQrSauvegarde.code} (statut: ${nouveauCodeQrSauvegarde.statut}).`,
+    );
+
+    return {
+      produit: produitMisAJour,
+      ancienCodeQr,
+      nouveauCodeQr: nouveauCodeQrSauvegarde,
+      alerte,
+    };
+  }
+
   // ---------------------------------------------------------------------------
   // Méthodes privées
   // ---------------------------------------------------------------------------

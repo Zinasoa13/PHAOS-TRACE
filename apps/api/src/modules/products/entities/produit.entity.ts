@@ -132,10 +132,15 @@ export class Produit {
   @Column({ type: 'varchar', length: 100, nullable: true })
   id_produit_dolibarr?: string;
 
-  // Relation 1-à-1 inverse vers CodeQR (Tâche 3.2)
+  // Clé étrangère et relation vers CodeQR actif (Tâches 3.2 & 4.3)
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  code_qr_id?: string;
+
   @OneToOne(() => CodeQR, (codeQr) => codeQr.produit, {
     nullable: true,
   })
+  @JoinColumn({ name: 'code_qr_id' })
   codeQr?: CodeQR;
 
   /**
@@ -252,6 +257,13 @@ export class Produit {
   }
   set motifsNonConformite(value: string[] | undefined) {
     this.motifs_non_conformite = value;
+  }
+
+  get codeQrId(): string | undefined {
+    return this.code_qr_id;
+  }
+  set codeQrId(value: string | undefined) {
+    this.code_qr_id = value;
   }
 
   get idProduitDolibarr(): string | undefined {

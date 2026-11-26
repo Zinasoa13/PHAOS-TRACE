@@ -24,6 +24,13 @@ export interface AlerteAnomalie {
   metadata?: Record<string, any>;
 }
 
+export interface RegenerationQrResult {
+  ancienCodeQr: any;
+  nouveauCodeQr: any;
+  produit?: any;
+  alerte?: AlerteAnomalie;
+}
+
 function getAuthHeaders(): HeadersInit {
   const token = useAuthStore.getState().accessToken;
   return {
@@ -115,4 +122,31 @@ export const alertesApi = {
     const json = await res.json();
     return json.data;
   },
+
+  /**
+   * Régénère un nouveau QR code unitaire pour un produit/QR ciblé (Tâche 4.3).
+   */
+	async regenererQrCode(
+		qrId: string,
+		produitId?: string,
+	): Promise<RegenerationQrResult> {
+		const res = await fetch(
+		`${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/regenerate`,
+		{
+			method: 'POST',
+			headers: getAuthHeaders(),
+			body: JSON.stringify(produitId ? { produitId } : {}),
+		},
+		);
+
+		if (!res.ok) {
+		throw new Error(`Erreur régénération QR code: ${res.statusText}`);
+		}
+
+		const json = await res.json();
+		return json.data ?? json;
+	},
+
 };
+
+

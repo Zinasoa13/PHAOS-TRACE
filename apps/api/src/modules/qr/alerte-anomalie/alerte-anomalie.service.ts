@@ -146,4 +146,50 @@ export class AlerteAnomalieService {
     this.qrAlertsGateway.emettreAlerteMiseAJour(alerteMiseAJour);
     return alerteMiseAJour;
   }
+
+  /**
+   * Tâche 4.3 — Met à jour l'anomalie liée à un produit dont le QR code est régénéré.
+   * Bascule le statut à 'en_cours' et consigne les détails de la régénération dans les métadonnées.
+   */
+  async marquerRegenerationEnCours(
+    produitId: string,
+    details: {
+      ancienCodeQrId?: string;
+      nouveauCodeQrId: string;
+      nouveauCode: string;
+      dateRegeneration: Date;
+    },
+  ): Promise<AlerteAnomalie | null> {
+    const alerte = await this.alerteRepository.findOne({
+      where: [
+        { produit_id: produitId, statut: StatutAlerte.OUVERTE },
+        { produit_id: produitId, statut: StatutAlerte.EN_COURS },
+      ],
+      order: { date_detection: 'DESC' },
+    });
+
+    if (!alerte) {
+      return null;
+    }
+
+    alerte.statut = StatutAlerte.EN_COURS;
+    alerte.metadata = {
+      ...(alerte.metadata || {}),
+      regeneration: {
+        ancien_code_qr_id: details.ancienCodeQrId,
+        nouveau_code_qr_id: details.nouveauCodeQrId,
+        nouveau_code: details.nouveauCode,
+        date_regeneration: details.dateRegeneration.toISOString(),
+      },
+    };
+    alerte.description = `${alerte.description} [Régénération en cours : nouveau QR ${details.nouveauCode}]`;
+
+    const alerteMiseAJour = await this.alerteRepository.save(alerte);
+    this.qrAlertsGateway.emettreAlerteMiseAJour(alerteMiseAJour);
+    this.logger.log(
+      `[AlerteAnomalie] Anomalie ${alerte.id} mise à jour en 'en_cours' suite à la régénération du produit ${produitId}`,
+    );
+
+    return alerteMiseAJour;
+  }
 }
