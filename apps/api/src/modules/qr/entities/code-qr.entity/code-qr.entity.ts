@@ -42,9 +42,9 @@ export class CodeQR {
   @Column({ type: 'timestamptz', nullable: true })
   date_activation?: Date;
 
-  // Liaison 1-à-1 stricte vers Produit
+  // Liaison 1-à-1 stricte vers Produit (NOT NULL + UNIQUE : un et un seul CodeQR par produit)
   @Index({ unique: true })
-  @Column({ type: 'uuid', unique: true })
+  @Column({ type: 'uuid', unique: true, nullable: false })
   produit_id!: string;
 
   @OneToOne(() => Produit, (produit) => produit.codeQr, {

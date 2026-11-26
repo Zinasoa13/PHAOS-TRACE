@@ -1,12 +1,16 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { QrCodeGeneratorService } from './qr-code-generator.service';
 import { QrStorageService } from './qr-storage/qr-storage.service';
 import { QrService } from './qr.service';
 import { QrController } from './qr.controller';
+import { CodeQR } from './entities/code-qr.entity/code-qr.entity';
+import { Produit } from '../products/entities/produit.entity';
 
 @Module({
-  providers: [QrCodeGeneratorService, QrStorageService, QrService],
-  exports: [QrCodeGeneratorService],
+  imports: [TypeOrmModule.forFeature([CodeQR, Produit])],
   controllers: [QrController],
+  providers: [QrCodeGeneratorService, QrStorageService, QrService],
+  exports: [QrService, QrStorageService, QrCodeGeneratorService],
 })
 export class QrModule {}
