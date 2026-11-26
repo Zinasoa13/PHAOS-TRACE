@@ -16,6 +16,7 @@ import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity/code-qr.e
 export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
   CONFORME = 'conforme',
+  VALIDE = 'valide',
   NON_CONFORME = 'non_conforme',
   NON_CONFORME_MINEUR = 'non_conforme_mineur',
   NON_CONFORME_MAJEUR = 'non_conforme_majeur',

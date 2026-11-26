@@ -7,7 +7,11 @@ import {
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { CodeQR, StatutCodeQr } from './entities/code-qr.entity/code-qr.entity';
-import { Produit } from '../products/entities/produit.entity';
+import {
+  Produit,
+  StatutConformite,
+  StatutStock,
+} from '../products/entities/produit.entity';
 import { QrCodeGeneratorService } from './qr-code-generator.service';
 import { QrStorageService } from './qr-storage/qr-storage.service';
 import { LabelPdfService, EtiquettePdfItem } from './label-pdf/label-pdf.service';
@@ -691,6 +695,98 @@ export class QrService {
       ancienCodeQr,
       nouveauCodeQr: nouveauCodeQrSauvegarde,
       alerte,
+    };
+  }
+
+  /**
+   * Tâche 4.4 — Traitement transactionnel de l'activation en masse et passage en stock disponible.
+   *
+   * Sous transaction ACID atomique :
+   * 1. Bascule les enregistrements CodeQR sélectionnés au statut 'active' avec date_activation = NOW().
+   * 2. Bascule les enregistrements Produit correspondants au statut_stock = 'en_stock'
+   *    et statut_conformite = 'valide'.
+   * 3. Annule l'ensemble de l'opération (rollback) si la moindre erreur survient.
+   * 4. Émet un événement d'audit après commit réussi de la transaction.
+   *
+   * @param listeIds Liste des identifiants des QR codes à activer.
+   * @param userId Identifiant optionnel de l'utilisateur exécutant l'action.
+   */
+  async activerEnMasse(
+    listeIds: string[],
+    userId?: string,
+  ): Promise<{
+    success: boolean;
+    nombre_actives: number;
+    date_activation: Date;
+    ids_actives: string[];
+  }> {
+    if (!listeIds || listeIds.length === 0) {
+      throw new BadRequestException(
+        'La liste des identifiants à activer ne peut pas être vide.',
+      );
+    }
+
+    const cleanIds = [
+      ...new Set(
+        listeIds
+          .map((id) => String(id ?? '').trim())
+          .filter((id) => id.length > 0),
+      ),
+    ];
+
+    if (cleanIds.length === 0) {
+      throw new BadRequestException(
+        'La liste des identifiants à activer ne peut pas être vide.',
+      );
+    }
+
+    const dateActivation = new Date();
+
+    // 1. Exécution sous transaction ACID (rollback total si la moindre erreur survient)
+    await this.dataSource.transaction(async (manager) => {
+      const codeQrRepo = manager.getRepository(CodeQR);
+      const produitRepo = manager.getRepository(Produit);
+
+      // Mise à jour des CodeQR : statut = 'active', date_activation = NOW()
+      await codeQrRepo.update(
+        { id: In(cleanIds) },
+        {
+          statut: StatutCodeQr.ACTIVE,
+          date_activation: dateActivation,
+        },
+      );
+
+      // Mise à jour des Produits : statut_stock = 'en_stock', statut_conformite = 'valide'
+      await produitRepo.update(
+        { id: In(cleanIds) },
+        {
+          statut_stock: StatutStock.EN_STOCK,
+          statut_conformite: StatutConformite.VALIDE,
+        },
+      );
+    });
+
+    // 2. Événement d'audit récapitulant le nombre de produits activés
+    if (this.alerteAnomalieService?.enregistrerAudit) {
+      await this.alerteAnomalieService.enregistrerAudit({
+        nombreActives: cleanIds.length,
+        userId,
+        details: {
+          ids: cleanIds,
+          date_activation: dateActivation.toISOString(),
+        },
+      });
+    }
+
+    this.logger.log(
+      `[QrService] Activation en masse réussie pour ${cleanIds.length} élément(s). Statuts basculés à 'active' et 'en_stock'.`,
+    );
+
+    return {
+      success: true,
+      nombre_actives: cleanIds.length,
+      date_activation: dateActivation,
+      ids_actives: cleanIds,
     };
   }
 

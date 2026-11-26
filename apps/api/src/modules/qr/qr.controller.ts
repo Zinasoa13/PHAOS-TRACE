@@ -21,6 +21,7 @@ import { RoleName } from '../../common/enums';
 import { QrService } from './qr.service';
 import { QrStorageService } from './qr-storage/qr-storage.service';
 import { GenerateBatchDto } from './dto/generate-batch.dto';
+import { ActivateBatchDto } from './dto/activate-batch.dto/activate-batch.dto';
 
 @Controller('api/v1/qrcodes')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -116,6 +117,48 @@ export class QrController {
       data: resultat,
     };
   }
+
+  /**
+   * POST /api/v1/qrcodes/activate-batch
+   *
+   * Tâche 4.4 — Traitement transactionnel de l'activation en masse et passage en stock disponible.
+   *
+   * Exécute sous transaction ACID atomique :
+   * - CodeQR : statut = 'active', date_activation = NOW()
+   * - Produit : statut_stock = 'en_stock', statut_conformite = 'valide'
+   * - Rollback complet si la moindre anomalie survient.
+   */
+  @Post('activate-batch')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER)
+  async activerEnMasse(
+    @Body() dto: ActivateBatchDto,
+  ) {
+    const ids = dto.getIds ? dto.getIds() : (dto.listeIds || dto.codeQrIds || dto.ids || []);
+    const resultat = await this.qrService.activerEnMasse(ids);
+    return {
+      success: true,
+      message: `${resultat.nombre_actives} QR code(s) activé(s) avec succès et passés en stock disponible.`,
+      data: resultat,
+    };
+  }
+
+	/**
+	 * POST /api/v1/qrcodes/activate-batch
+	 *
+	 * Tâche 4.4 — Activation transactionnelle en masse des QR codes et passage des produits en stock.
+	 */
+	@Post('activate-batch')
+	@HttpCode(HttpStatus.OK)
+	@Roles(RoleName.SUPER_ADMIN, RoleName.STOCK_MANAGER)
+	async activerBatch(@Body('ids') ids: string[]) {
+		const bilan = await this.qrService.activerEnMasse(ids ?? []);
+		return {
+		success: true,
+		message: 'Activation en masse exécutée avec succès.',
+		data: bilan,
+		};
+	}
 
   /**
    * GET /api/v1/qrcodes/export-pdf?lotId=...

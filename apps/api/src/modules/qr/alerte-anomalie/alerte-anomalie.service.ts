@@ -192,4 +192,30 @@ export class AlerteAnomalieService {
 
     return alerteMiseAJour;
   }
+
+  /**
+   * Tâche 4.4 — Journalise l'audit lors de l'activation en masse de QR codes.
+   */
+  async enregistrerAudit(params: {
+    nombreActives: number;
+    userId?: string;
+    details?: Record<string, any>;
+  }): Promise<void> {
+    try {
+      await this.auditService.log({
+        userId: params.userId,
+        action: 'ACTIVATION_MASSE_QR',
+        entity: 'CodeQR',
+        details: {
+          nombreActives: params.nombreActives,
+          date_activation: new Date().toISOString(),
+          ...(params.details || {}),
+        },
+      });
+    } catch (err) {
+      this.logger.error(
+        `Erreur lors de l'enregistrement de l'audit d'activation en masse: ${err}`,
+      );
+    }
+  }
 }
