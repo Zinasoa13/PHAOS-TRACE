@@ -1,0 +1,149 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import {
+  AlerteAnomalie,
+  GraviteAlerte,
+  CouleurAlerte,
+  StatutAlerte,
+  TypeAnomalie,
+} from '../entities/alerte-anomalie.entity';
+import { AuditService } from '../../audit/audit.service';
+import { QrAlertsGateway } from '../qr-alerts.gateway';
+
+export interface DeclencherAlerteParams {
+  type_anomalie?: string;
+  description: string;
+  code_qr_id?: string;
+  numero_serie?: string;
+  produit_id?: string;
+  metadata?: Record<string, any>;
+  userId?: string;
+}
+
+/**
+ * Service de gestion des alertes et anomalies critiques (Tâche 4.2).
+ */
+@Injectable()
+export class AlerteAnomalieService {
+  private readonly logger = new Logger(AlerteAnomalieService.name);
+
+  constructor(
+    @InjectRepository(AlerteAnomalie)
+    private readonly alerteRepository: Repository<AlerteAnomalie>,
+    private readonly auditService: AuditService,
+    private readonly qrAlertsGateway: QrAlertsGateway,
+  ) {}
+
+  /**
+   * Déclenche une alerte anomalie rouge de gravité maximale (GRAVE) suite à un incident
+   * (ex: DOUBLON_QR détecté ou tentative d'activation frauduleuse/collision).
+   *
+   * 1. Insère l'enregistrement dans la table `alertes_anomalies`.
+   * 2. Journalise l'incident de sécurité dans les logs d'audit avec les métadonnées produit.
+   * 3. Émet un événement WebSocket temps réel vers l'interface Superadmin.
+   */
+  async declencherAlerte(params: DeclencherAlerteParams): Promise<AlerteAnomalie> {
+    const typeAnomalie = params.type_anomalie || TypeAnomalie.DOUBLON_QR;
+
+    // 1. Insertion de l'alerte anomalie rouge
+    const alerte = this.alerteRepository.create({
+      type_anomalie: typeAnomalie,
+      gravite: GraviteAlerte.GRAVE,
+      couleur: CouleurAlerte.ROUGE,
+      statut: StatutAlerte.OUVERTE,
+      description: params.description,
+      code_qr_id: params.code_qr_id,
+      numero_serie: params.numero_serie,
+      produit_id: params.produit_id,
+      metadata: params.metadata,
+      date_detection: new Date(),
+    });
+
+    const alerteSauvegardee = await this.alerteRepository.save(alerte);
+    this.logger.warn(
+      `[AlerteAnomalie] Alerte rouge créée : id=${alerteSauvegardee.id}, type=${typeAnomalie}, n° série=${params.numero_serie}`,
+    );
+
+    // 2. Journalisation de l'incident de sécurité dans les logs d'audit
+    try {
+      await this.auditService.log({
+        userId: params.userId,
+        action: 'DOUBLON_QR_BLOQUE',
+        entity: 'CodeQR',
+        entityId: params.code_qr_id,
+        details: {
+          alerte_id: alerteSauvegardee.id,
+          type_anomalie: typeAnomalie,
+          gravite: GraviteAlerte.GRAVE,
+          couleur: CouleurAlerte.ROUGE,
+          numero_serie: params.numero_serie,
+          produit_id: params.produit_id,
+          motif: params.description,
+          metadata: params.metadata,
+        },
+      });
+    } catch (auditErr) {
+      this.logger.error(`Erreur lors de la journalisation d'audit: ${auditErr}`);
+    }
+
+    // 3. Émission de l'alerte temps réel via WebSocket vers le Superadmin
+    try {
+      this.qrAlertsGateway.emettreAlerte(alerteSauvegardee);
+    } catch (wsErr) {
+      this.logger.error(`Erreur émission WebSocket alerte: ${wsErr}`);
+    }
+
+    return alerteSauvegardee;
+  }
+
+  /**
+   * Récupère la liste des alertes (avec filtres optionnels par statut ou couleur).
+   */
+  async obtenirAlertes(filtres?: {
+    statut?: StatutAlerte;
+    couleur?: CouleurAlerte;
+    limite?: number;
+  }): Promise<AlerteAnomalie[]> {
+    const qb = this.alerteRepository
+      .createQueryBuilder('alerte')
+      .orderBy('alerte.date_detection', 'DESC')
+      .take(filtres?.limite || 100);
+
+    if (filtres?.statut) {
+      qb.andWhere('alerte.statut = :statut', { statut: filtres.statut });
+    }
+
+    if (filtres?.couleur) {
+      qb.andWhere('alerte.couleur = :couleur', { couleur: filtres.couleur });
+    }
+
+    return qb.getMany();
+  }
+
+  /**
+   * Récupère une alerte par son identifiant UUID.
+   */
+  async obtenirAlerteParId(id: string): Promise<AlerteAnomalie> {
+    const alerte = await this.alerteRepository.findOne({ where: { id } });
+    if (!alerte) {
+      throw new NotFoundException(`Alerte avec l'identifiant "${id}" introuvable.`);
+    }
+    return alerte;
+  }
+
+  /**
+   * Met à jour le statut d'une alerte (ex: 'en_cours', 'resolue').
+   */
+  async changerStatut(id: string, statut: StatutAlerte): Promise<AlerteAnomalie> {
+    const alerte = await this.obtenirAlerteParId(id);
+    alerte.statut = statut;
+    if (statut === StatutAlerte.RESOLUE) {
+      alerte.date_resolution = new Date();
+    }
+
+    const alerteMiseAJour = await this.alerteRepository.save(alerte);
+    this.qrAlertsGateway.emettreAlerteMiseAJour(alerteMiseAJour);
+    return alerteMiseAJour;
+  }
+}

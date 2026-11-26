@@ -6,12 +6,30 @@ import { QrService } from './qr.service';
 import { QrController } from './qr.controller';
 import { CodeQR } from './entities/code-qr.entity/code-qr.entity';
 import { Produit } from '../products/entities/produit.entity';
+import { AlerteAnomalie } from './entities/alerte-anomalie.entity';
 import { LabelPdfService } from './label-pdf/label-pdf.service';
+import { AlerteAnomalieService } from './alerte-anomalie/alerte-anomalie.service';
+import { AlerteAnomalieController } from './alerte-anomalie/alerte-anomalie.controller';
+import { QrAlertsGateway } from './qr-alerts.gateway';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([CodeQR, Produit])],
-  controllers: [QrController],
-  providers: [QrCodeGeneratorService, QrStorageService, QrService, LabelPdfService],
-  exports: [QrService, QrStorageService, QrCodeGeneratorService, LabelPdfService],
+  imports: [TypeOrmModule.forFeature([CodeQR, Produit, AlerteAnomalie])],
+  controllers: [QrController, AlerteAnomalieController],
+  providers: [
+    QrCodeGeneratorService,
+    QrStorageService,
+    QrService,
+    LabelPdfService,
+    AlerteAnomalieService,
+    QrAlertsGateway,
+  ],
+  exports: [
+    QrService,
+    QrStorageService,
+    QrCodeGeneratorService,
+    LabelPdfService,
+    AlerteAnomalieService,
+    QrAlertsGateway,
+  ],
 })
 export class QrModule {}

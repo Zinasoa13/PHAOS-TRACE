@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import { LotImport } from '../../imports/entities/lot-import.entity';
 import { LotProduit } from './lot-produit.entity';
-import { CodeQR } from '../../qr/entities/code-qr.entity/code-qr.entity';
+import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity/code-qr.entity';
 
 export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
@@ -137,6 +137,38 @@ export class Produit {
     nullable: true,
   })
   codeQr?: CodeQR;
+
+  /**
+   * Tâche 4.2 — Contrôle d'inaccessibilité en cas de QR code bloqué.
+   * Empêche toute opération de distribution ou transfert si le QR code
+   * rattaché au produit est au statut 'bloque'.
+   */
+  get estBloque(): boolean {
+    return this.codeQr?.statut === StatutCodeQr.BLOQUE;
+  }
+
+  /**
+   * Vérifie formellement si le produit peut être distribué ou transféré.
+   * Lève une exception si le QR code rattaché est bloqué suite à une anomalie.
+   */
+  verifierEligibiliteDistributionOuTransfert(): boolean {
+    if (this.codeQr?.statut === StatutCodeQr.BLOQUE) {
+      throw new Error(
+        `Opération interdite : le produit "${this.numero_serie}" est associé à un QR code bloqué suite à un incident critique.`,
+      );
+    }
+    return true;
+  }
+
+  /**
+   * Indicateur booléen d'éligibilité pour les interfaces et workflows.
+   */
+  peutEtreDistribueOuTransfere(): boolean {
+    if (this.codeQr?.statut === StatutCodeQr.BLOQUE) {
+      return false;
+    }
+    return true;
+  }
 
   @CreateDateColumn({ type: 'timestamptz' })
   date_creation!: Date;

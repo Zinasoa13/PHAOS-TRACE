@@ -11,6 +11,8 @@ import { Produit } from '../products/entities/produit.entity';
 import { QrCodeGeneratorService } from './qr-code-generator.service';
 import { QrStorageService } from './qr-storage/qr-storage.service';
 import { LabelPdfService, EtiquettePdfItem } from './label-pdf/label-pdf.service';
+import { AlerteAnomalieService } from './alerte-anomalie/alerte-anomalie.service';
+import { AlerteAnomalie, TypeAnomalie } from './entities/alerte-anomalie.entity';
 import {
   VerificationDoublonResultDto,
   TypeAnomalieDoublon,
@@ -47,6 +49,7 @@ export class QrService {
     private readonly qrCodeGeneratorService: QrCodeGeneratorService,
     private readonly qrStorageService: QrStorageService,
     private readonly labelPdfService: LabelPdfService,
+    private readonly alerteAnomalieService: AlerteAnomalieService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
@@ -474,6 +477,84 @@ export class QrService {
     );
 
     return resultat;
+  }
+
+  /**
+   * Tâche 4.2 — Procédure de blocage automatique des QR codes doublons et génération d'alerte rouge.
+   *
+   * 1. Bascule immédiatement le statut du CodeQR ciblé à 'bloque'.
+   * 2. Déclenche une alerte anomalie rouge de gravité maximale ('grave', DOUBLON_QR).
+   * 3. Met à jour le produit rattaché pour le rendre inaccessible à toute distribution ou transfert.
+   * 4. Journalise l'incident de sécurité dans les logs d'audit.
+   * 5. Émet l'alerte en temps réel via WebSocket vers l'interface Superadmin.
+   *
+   * @param qrId Identifiant UUID ou code textuel du QR code.
+   * @param motif Description détaillée du motif du blocage.
+   * @param userId Identifiant optionnel de l'utilisateur ou agent ayant provoqué l'action.
+   */
+  async bloquer(
+    qrId: string,
+    motif: string,
+    userId?: string,
+  ): Promise<{ codeQr: CodeQR; alerte: AlerteAnomalie }> {
+    if (!qrId || !qrId.trim()) {
+      throw new BadRequestException('Identifiant de QR code obligatoire pour le blocage.');
+    }
+
+    const cleanId = qrId.trim();
+
+    // 1. Rechercher le code QR avec son produit rattaché
+    const codeQr = await this.codeQrRepository
+      .createQueryBuilder('codeQr')
+      .leftJoinAndSelect('codeQr.produit', 'produit')
+      .where('codeQr.id = :id', { id: cleanId })
+      .orWhere('codeQr.code = :code', { code: cleanId })
+      .getOne();
+
+    if (!codeQr) {
+      throw new NotFoundException(
+        `Code QR avec l'identifiant ou code "${cleanId}" introuvable.`,
+      );
+    }
+
+    // 2. Basculer immédiatement le statut à 'bloque'
+    codeQr.statut = StatutCodeQr.BLOQUE;
+    const codeQrSauvegarde = await this.codeQrRepository.save(codeQr);
+
+    // 3. Mettre à jour le produit lié pour interdire tout mouvement
+    if (codeQr.produit) {
+      const motifs = codeQr.produit.motifs_non_conformite || [];
+      const nouveauMotif = `QR_CODE_BLOQUE: ${motif || 'Doublon ou anomalie critique détectée'}`;
+      if (!motifs.includes(nouveauMotif)) {
+        motifs.push(nouveauMotif);
+      }
+      codeQr.produit.motifs_non_conformite = motifs;
+      codeQr.produit.score_risque = 1.0;
+      await this.produitRepository.save(codeQr.produit);
+    }
+
+    // 4. Déclencher l'alerte rouge (gravité 'grave', enregistrée en base, audit + WebSocket)
+    const alerte = await this.alerteAnomalieService.declencherAlerte({
+      type_anomalie: TypeAnomalie.DOUBLON_QR,
+      description:
+        motif ||
+        `QR Code "${codeQr.code}" bloqué d'urgence suite à une détection de doublon/collision.`,
+      code_qr_id: codeQr.id,
+      numero_serie: codeQr.produit?.numero_serie,
+      produit_id: codeQr.produit_id,
+      metadata: {
+        code_qr: codeQr.code,
+        date_blocage: new Date().toISOString(),
+        motif,
+      },
+      userId,
+    });
+
+    this.logger.warn(
+      `[QrService] Code QR "${codeQr.code}" (id=${codeQr.id}) basculé à l'état BLOQUÉ. Alerte rouge générée.`,
+    );
+
+    return { codeQr: codeQrSauvegarde, alerte };
   }
 
   // ---------------------------------------------------------------------------

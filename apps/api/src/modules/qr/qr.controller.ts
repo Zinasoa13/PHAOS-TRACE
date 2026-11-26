@@ -80,6 +80,26 @@ export class QrController {
   }
 
   /**
+   * POST /api/v1/qrcodes/:id/bloquer
+   *
+   * Tâche 4.2 — Procédure de blocage automatique des QR codes doublons et génération d'alerte rouge.
+   */
+  @Post(':id/bloquer')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async bloquerQrCode(
+    @Param('id') id: string,
+    @Body('motif') motif: string,
+  ) {
+    const resultat = await this.qrService.bloquer(id, motif);
+    return {
+      success: true,
+      message: `Code QR "${resultat.codeQr.code}" bloqué avec succès. Alerte rouge déclenchée.`,
+      data: resultat,
+    };
+  }
+
+  /**
    * GET /api/v1/qrcodes/export-pdf?lotId=...
    *
    * Tâche 3.4 — Moteur de mise en page et export de planches d'étiquettes PDF.
