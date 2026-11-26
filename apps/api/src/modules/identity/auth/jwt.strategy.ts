@@ -20,30 +20,37 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         'jwt.accessSecret',
         'phaos_access_secret_token_secure_key_2026_trace',
       ),
+      algorithms: ['HS256'],
     });
   }
 
   async validate(payload: JwtPayload) {
-    const user = await this.usersService.findById(payload.sub);
+    const userId = payload.sub || payload.id;
+    if (!userId) {
+      throw new UnauthorizedException('Jeton JWT invalide : identifiant utilisateur manquant.');
+    }
+
+    const user = await this.usersService.findById(userId);
 
     if (!user) {
       throw new UnauthorizedException('Utilisateur introuvable.');
     }
 
     if (!user.isActive) {
-      throw new UnauthorizedException('Compte utilisateur désactivé.');
+      throw new UnauthorizedException('Ce compte utilisateur a été désactivé.');
     }
 
     if (user.isSuspended) {
-      throw new UnauthorizedException('Compte utilisateur suspendu.');
+      throw new UnauthorizedException('Ce compte utilisateur a été suspendu.');
     }
 
     const permissions = await this.rolesService.getRolePermissions(user.roleId);
 
-    // Injection de l'utilisateur complet avec ses permissions
+    // Injection de l'utilisateur complet avec ses permissions et son payload JWT
     return {
       ...user,
       permissions,
+      tokenPayload: payload,
     };
   }
 }

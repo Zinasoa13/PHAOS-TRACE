@@ -22,7 +22,8 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
 
   handleRequest(err: any, user: any, info: any) {
     if (err || !user) {
-      throw err || new UnauthorizedException('Authentification requise ou jeton invalide/expiré.');
+      const detail = info?.message ? ` (${info.message})` : '';
+      throw err || new UnauthorizedException(`Authentification requise ou jeton invalide/expiré.${detail}`);
     }
     if (!user.isActive) {
       throw new UnauthorizedException('Ce compte utilisateur a été désactivé.');

@@ -24,6 +24,10 @@ export class AuthController {
     private readonly usersService: UsersService,
   ) {}
 
+  /**
+   * POST /api/v1/auth/login
+   * Authentification et retour des jetons JWT (access_token, refresh_token) et du profil utilisateur.
+   */
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
@@ -41,6 +45,12 @@ export class AuthController {
     return {
       success: true,
       message: 'Authentification réussie.',
+      access_token: result.accessToken,
+      accessToken: result.accessToken,
+      refresh_token: result.refreshToken,
+      refreshToken: result.refreshToken,
+      user: result.user,
+      profil: result.user,
       data: result,
     };
   }
@@ -55,6 +65,8 @@ export class AuthController {
     return {
       success: true,
       message: 'Jeton renouvelé avec succès.',
+      access_token: result.accessToken,
+      accessToken: result.accessToken,
       data: result,
     };
   }
@@ -127,5 +139,3 @@ export class AuthController {
     };
   }
 }
-
-

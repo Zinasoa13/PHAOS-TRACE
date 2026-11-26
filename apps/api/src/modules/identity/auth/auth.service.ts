@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import { RolesService } from '../roles/roles.service';
 import { PasswordHasherService } from '../../../infrastructure/security/password-hasher.service';
@@ -25,9 +25,28 @@ export class AuthService {
     private readonly channelService: ChannelService,
   ) {}
 
-  // NOTE: the controller will pass the parsed channel value
-  async login(dto: LoginDto, channel: UserChannel, ipAddress?: string, userAgent?: string) {
-    const user = await this.usersService.findByUsername(dto.username);
+  /**
+   * Connexion principale supportant email ou nom d'utilisateur, validation du mot de passe haché,
+   * contrôle d'état actif/suspendu, matrice de canaux d'accès et génération des tokens JWT.
+   */
+  async login(dto: LoginDto, channel: UserChannel = UserChannel.WEB, ipAddress?: string, userAgent?: string) {
+    const identifier = dto.email || dto.username;
+    const password = dto.password || dto.mot_de_passe;
+
+    if (!identifier || !password) {
+      throw new UnauthorizedException('Identifiants incorrects.');
+    }
+
+    let user: User | null = null;
+    if (dto.email) {
+      user = await this.usersService.findByEmail(dto.email);
+    }
+    if (!user && dto.username) {
+      user = await this.usersService.findByUsername(dto.username);
+    }
+    if (!user && identifier) {
+      user = (await this.usersService.findByUsername(identifier)) || (await this.usersService.findByEmail(identifier));
+    }
 
     if (!user) {
       await this.auditService.log({
@@ -35,15 +54,17 @@ export class AuthService {
         entity: 'User',
         ipAddress,
         userAgent,
-        details: { username: dto.username, reason: 'Utilisateur inconnu' },
+        details: { identifier, reason: 'Utilisateur inconnu' },
       });
       throw new UnauthorizedException('Identifiants incorrects.');
     }
 
-    // Channel validation according to role matrix
-    this.channelService.ensureUserChannel(user, channel);
+    // Validation du canal selon la matrice de rôles (si canal spécifié)
+    if (channel) {
+      this.channelService.ensureUserChannel(user, channel);
+    }
 
-    const isMatch = await this.passwordHasher.compare(user.passwordHash, dto.password);
+    const isMatch = await this.passwordHasher.compare(user.passwordHash, password);
     if (!isMatch) {
       await this.auditService.log({
         userId: user.id,
@@ -53,7 +74,7 @@ export class AuthService {
         organizationId: user.organizationId,
         ipAddress,
         userAgent,
-        details: { username: dto.username, reason: 'Mot de passe erroné' },
+        details: { identifier, reason: 'Mot de passe erroné' },
       });
       throw new UnauthorizedException('Identifiants incorrects.');
     }
@@ -92,7 +113,28 @@ export class AuthService {
       details: { sessionId: session.id },
     });
 
-    return { accessToken, refreshToken, user: this.sanitizeUser(user, permissions) };
+    const sanitizedUser = this.sanitizeUser(user, permissions);
+
+    return {
+      accessToken,
+      access_token: accessToken,
+      refreshToken,
+      refresh_token: refreshToken,
+      user: sanitizedUser,
+      profil: sanitizedUser,
+    };
+  }
+
+  /**
+   * Méthode de commodité connexion(email, mot_de_passe) pour respecter scrupuleusement la spécification tâche 1.5.
+   */
+  async connexion(email: string, mot_de_passe: string, ipAddress?: string, userAgent?: string) {
+    const dto: LoginDto = {
+      email,
+      password: mot_de_passe,
+      mot_de_passe,
+    };
+    return this.login(dto, UserChannel.WEB, ipAddress, userAgent);
   }
 
   async refresh(refreshToken: string, ipAddress?: string, userAgent?: string) {
@@ -104,7 +146,12 @@ export class AuthService {
     const newAccessToken = await this.tokenService.generateAccessToken(user, permissions);
     const { token: newRefreshToken, expiresAt } = await this.tokenService.generateRefreshToken(user.id);
     await this.sessionsService.createSession(user.id, newRefreshToken, expiresAt, ipAddress, userAgent);
-    return { accessToken: newAccessToken, refreshToken: newRefreshToken };
+    return {
+      accessToken: newAccessToken,
+      access_token: newAccessToken,
+      refreshToken: newRefreshToken,
+      refresh_token: newRefreshToken,
+    };
   }
 
   async logout(refreshToken: string, userId: string, ipAddress?: string, userAgent?: string) {
@@ -154,14 +201,30 @@ export class AuthService {
     return {
       id: user.id,
       username: user.username,
+      nom_utilisateur: user.username,
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
       phoneNumber: user.phoneNumber,
+      subRole: user.subRole,
+      sous_role: user.subRole,
+      dolibarrTiersId: user.dolibarrTiersId,
+      dolibarr_tiers_id: user.dolibarrTiersId,
+      isActive: user.isActive,
+      est_actif: user.isActive,
       agentType: user.agentType,
-      role: { id: user.role.id, name: user.role.name, label: user.role.label },
+      role: {
+        id: user.role.id,
+        name: user.role.name,
+        label: user.role.label,
+      },
       organization: user.organization
-        ? { id: user.organization.id, name: user.organization.name, code: user.organization.code, type: user.organization.type }
+        ? {
+            id: user.organization.id,
+            name: user.organization.name,
+            code: user.organization.code,
+            type: user.organization.type,
+          }
         : null,
       permissions,
       lastLoginAt: user.lastLoginAt,

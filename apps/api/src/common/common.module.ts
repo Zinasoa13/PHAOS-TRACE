@@ -1,8 +1,9 @@
 import { Module, Global } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_FILTER } from '@nestjs/core';
 import { ChannelService } from './services/channel.service';
 import { ChannelGuard } from './guards/channel.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { AuthExceptionFilter } from './filters/auth-exception.filter';
 
 @Global()
 @Module({
@@ -18,7 +19,11 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
       provide: APP_GUARD,
       useClass: ChannelGuard,
     },
+    {
+      provide: APP_FILTER,
+      useClass: AuthExceptionFilter,
+    },
   ],
-  exports: [ChannelService, ChannelGuard],
+  exports: [ChannelService, ChannelGuard, JwtAuthGuard],
 })
 export class CommonModule {}
