@@ -1,0 +1,203 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Index,
+} from 'typeorm';
+import { LotImport } from '../../imports/entities/lot-import.entity';
+import { LotProduit } from './lot-produit.entity';
+
+export enum StatutConformite {
+  EN_ATTENTE = 'en_attente',
+  CONFORME = 'conforme',
+  NON_CONFORME = 'non_conforme',
+}
+
+export enum StatutStock {
+  EN_ATTENTE = 'en_attente',
+  EN_STOCK = 'en_stock',
+  EN_TRANSIT = 'en_transit',
+  DISTRIBUE = 'distribue',
+  REFORME = 'reforme',
+}
+
+@Entity('produits')
+export class Produit {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 100, unique: true })
+  numero_serie!: string;
+
+  @Index()
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  reference_lot?: string;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  categorie?: string;
+
+  @Column({ type: 'varchar', length: 100 })
+  modele!: string;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  combustible?: string;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  materiau?: string;
+
+  @Column({
+    type: 'decimal',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+    transformer: {
+      to: (value?: number) => value,
+      from: (value?: string | number) => (value !== null && value !== undefined ? parseFloat(value as string) : undefined),
+    },
+  })
+  prix_indicatif?: number;
+
+  @Column({ type: 'float', nullable: true })
+  masse?: number;
+
+  @Column({ type: 'float', nullable: true })
+  rendement?: number;
+
+  @Column({ type: 'float', nullable: true })
+  economie_combustible?: number;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  dimensions?: string;
+
+  @Column({
+    type: 'enum',
+    enum: StatutConformite,
+    enumName: 'statut_conformite_enum',
+    default: StatutConformite.EN_ATTENTE,
+  })
+  statut_conformite!: StatutConformite;
+
+  @Column({
+    type: 'enum',
+    enum: StatutStock,
+    enumName: 'statut_stock_enum',
+    default: StatutStock.EN_ATTENTE,
+  })
+  statut_stock!: StatutStock;
+
+  @Column({ type: 'integer', default: 0 })
+  unites_en_transit!: number;
+
+  // Clé étrangère et relation vers LotImport
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  lot_import_id?: string;
+
+  @ManyToOne(() => LotImport, (lot) => lot.produits, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'lot_import_id' })
+  lotImport?: LotImport;
+
+  // Clé étrangère et relation vers LotProduit
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  lot_produit_id?: string;
+
+  @ManyToOne(() => LotProduit, (lot) => lot.produits, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'lot_produit_id' })
+  lotProduit?: LotProduit;
+
+  @CreateDateColumn({ type: 'timestamptz' })
+  date_creation!: Date;
+
+  @UpdateDateColumn({ type: 'timestamptz' })
+  date_mise_a_jour!: Date;
+
+  // Alias / Accesseurs de commodité
+  get numeroSerie(): string {
+    return this.numero_serie;
+  }
+  set numeroSerie(value: string) {
+    this.numero_serie = value;
+  }
+
+  get referenceLot(): string | undefined {
+    return this.reference_lot;
+  }
+  set referenceLot(value: string | undefined) {
+    this.reference_lot = value;
+  }
+
+  get prixIndicatif(): number | undefined {
+    return this.prix_indicatif;
+  }
+  set prixIndicatif(value: number | undefined) {
+    this.prix_indicatif = value;
+  }
+
+  get economieCombustible(): number | undefined {
+    return this.economie_combustible;
+  }
+  set economieCombustible(value: number | undefined) {
+    this.economie_combustible = value;
+  }
+
+  get statutConformite(): StatutConformite {
+    return this.statut_conformite;
+  }
+  set statutConformite(value: StatutConformite) {
+    this.statut_conformite = value;
+  }
+
+  get statutStock(): StatutStock {
+    return this.statut_stock;
+  }
+  set statutStock(value: StatutStock) {
+    this.statut_stock = value;
+  }
+
+  get unitesEnTransit(): number {
+    return this.unites_en_transit;
+  }
+  set unitesEnTransit(value: number) {
+    this.unites_en_transit = value;
+  }
+
+  get lotImportId(): string | undefined {
+    return this.lot_import_id;
+  }
+  set lotImportId(value: string | undefined) {
+    this.lot_import_id = value;
+  }
+
+  get lotProduitId(): string | undefined {
+    return this.lot_produit_id;
+  }
+  set lotProduitId(value: string | undefined) {
+    this.lot_produit_id = value;
+  }
+
+  get dateCreation(): Date {
+    return this.date_creation;
+  }
+  set dateCreation(value: Date) {
+    this.date_creation = value;
+  }
+
+  get dateMiseAJour(): Date {
+    return this.date_mise_a_jour;
+  }
+  set dateMiseAJour(value: Date) {
+    this.date_mise_a_jour = value;
+  }
+}
