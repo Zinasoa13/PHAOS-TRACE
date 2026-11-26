@@ -3,29 +3,145 @@ import {
   ConflictException,
   NotFoundException,
   BadRequestException,
+  Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
+import { CreateUserByAdminDto } from './dto/create-user-by-admin.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { RolesService } from '../roles/roles.service';
 import { OrganizationsService } from '../../organizations/organizations.service';
 import { PasswordHasherService } from '../../../infrastructure/security/password-hasher.service';
+import { PasswordHashService } from '../../../infrastructure/security/password-hash.service';
+import { PasswordGeneratorService } from '../../../infrastructure/security/password-generator.service';
+import { TiersDolibarrService } from '../../dolibarr/application/tiers-dolibarr.service';
 import { AuditService } from '../../audit/audit.service';
 import { RoleName, OrganizationType, AgentType, AuditAction } from '../../../common/enums';
 import { Organization } from '../../organizations/entities/organization.entity';
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly rolesService: RolesService,
     private readonly organizationsService: OrganizationsService,
     private readonly passwordHasher: PasswordHasherService,
+    private readonly passwordHashService: PasswordHashService,
+    private readonly passwordGeneratorService: PasswordGeneratorService,
+    private readonly tiersDolibarrService: TiersDolibarrService,
     private readonly auditService: AuditService,
   ) {}
+
+  /**
+   * Crée un compte utilisateur à l'initiative du Superadmin.
+   * Le mot de passe temporaire est auto-généré (CSPRNG 16 caractères) et retourné
+   * en clair une seule fois dans la réponse HTTP — il n'est JAMAIS journalisé.
+   *
+   * @param dto       Données de création (sans champ password)
+   * @param authorId  UUID du Superadmin effectuant la création
+   * @returns         L'utilisateur créé + le mot de passe temporaire en clair
+   */
+  async createByAdmin(
+    dto: CreateUserByAdminDto,
+    authorId: string,
+  ): Promise<{ utilisateur: User; motDePasseTemporaire: string }> {
+    // 1. Unicité username & email
+    const existingUsername = await this.userRepository.findOne({ where: { username: dto.username } });
+    if (existingUsername) {
+      throw new ConflictException(`Le nom d'utilisateur "${dto.username}" est déjà utilisé.`);
+    }
+    const existingEmail = await this.userRepository.findOne({ where: { email: dto.email } });
+    if (existingEmail) {
+      throw new ConflictException(`L'adresse email "${dto.email}" est déjà utilisée.`);
+    }
+
+    // 2. Validation du rôle
+    const role = await this.rolesService.findById(dto.roleId);
+
+    // 3. Validation de l'organisation et cohérence métier
+    let organization: Organization | null = null;
+    if (dto.organizationId) {
+      organization = await this.organizationsService.findById(dto.organizationId);
+    }
+    this.validateRoleAndOrganizationCoherence(role.name, organization, dto.agentType);
+
+    // 4. Synchronisation Dolibarr (si nom du tiers fourni)
+    let dolibarrTiersId: string | undefined = dto.dolibarrTiersId;
+    if (dto.nomTiers) {
+      try {
+        const idTiers = await this.tiersDolibarrService.synchroniserTiers(
+          dto.nomTiers,
+          dto.typeClient ?? 'client',
+          {
+            email: dto.emailTiers,
+            phone: dto.phoneTiers,
+            address: dto.adresse,
+            zip: dto.codePostal,
+            town: dto.ville,
+          },
+        );
+        dolibarrTiersId = String(idTiers);
+        this.logger.log(`Tiers Dolibarr créé avec l'ID ${dolibarrTiersId} pour l'utilisateur ${dto.username}`);
+      } catch (err: any) {
+        // La synchronisation Dolibarr est non-bloquante : on avertit mais on ne lève pas
+        this.logger.warn(
+          `Synchronisation Dolibarr échouée pour "${dto.nomTiers}" — le compte sera créé sans ID tiers. Erreur : ${err?.message}`,
+        );
+      }
+    }
+
+    // 5. Génération du mot de passe temporaire (CSPRNG, 16 caractères, 4 classes)
+    const motDePasseTemporaire = this.passwordGeneratorService.genererMotDePasse({ length: 16 });
+
+    // 6. Hachage bcrypt ($2b$12$...)
+    const passwordHash = await this.passwordHashService.hacherMotDePasse(motDePasseTemporaire);
+
+    // 7. Création de l'utilisateur
+    const user = this.userRepository.create({
+      username: dto.username,
+      email: dto.email,
+      passwordHash,
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      phoneNumber: dto.phoneNumber,
+      roleId: dto.roleId,
+      organizationId: dto.organizationId || undefined,
+      agentType: dto.agentType,
+      subRole: dto.subRole,
+      dolibarrTiersId: dolibarrTiersId || undefined,
+      isActive: true,
+      isSuspended: false,
+    });
+
+    const savedUser = await this.userRepository.save(user);
+
+    // 8. Journal d'audit (sans le mot de passe en clair)
+    await this.auditService.log({
+      userId: authorId,
+      action: AuditAction.USER_CREATE,
+      entity: 'User',
+      entityId: savedUser.id,
+      organizationId: savedUser.organizationId,
+      details: {
+        username: savedUser.username,
+        email: savedUser.email,
+        roleName: role.name,
+        agentType: savedUser.agentType,
+        dolibarrTiersId: savedUser.dolibarrTiersId,
+        createdBySuperAdmin: true,
+      },
+    });
+
+    const utilisateur = await this.findById(savedUser.id);
+
+    // Le mot de passe temporaire est retourné une seule fois — JAMAIS journalisé
+    return { utilisateur, motDePasseTemporaire };
+  }
 
   async create(dto: CreateUserDto, authorId?: string): Promise<User> {
     // 1. Unicité du username et de l'email

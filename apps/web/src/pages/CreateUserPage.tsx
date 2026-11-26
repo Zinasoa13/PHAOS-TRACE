@@ -1,0 +1,468 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  createUser,
+  listRoles,
+  type CreateUserPayload,
+  type AgentType,
+} from "../services/users.service";
+import MotDePasseModal from "../components/modals/MotDePasseModal";
+
+type RoleOption = { id: string; name: string };
+
+const ROLES_LABEL: Record<string, string> = {
+  SUPER_ADMIN: "Superadmin",
+  COMPANY_MANAGER: "Responsable d'entreprise",
+  STOCK_MANAGER: "Responsable de stock",
+  FIELD_AGENT: "Agent terrain",
+  MINISTRY: "Ministère",
+  DONOR: "Bailleur de fonds",
+};
+
+const AGENT_TYPES: { value: AgentType; label: string }[] = [
+  { value: "INTERNAL", label: "Interne (PHAOS)" },
+  { value: "RESELLER", label: "Revendeur" },
+  { value: "DISTRIBUTOR", label: "Distributeur" },
+];
+
+const TYPE_CLIENT_OPTIONS = [
+  { value: "client", label: "Client" },
+  { value: "fournisseur", label: "Fournisseur" },
+  { value: "prospect", label: "Prospect" },
+];
+
+export default function CreateUserPage() {
+  const navigate = useNavigate();
+
+  // ── Formulaire principal ──
+  const [form, setForm] = useState<CreateUserPayload>({
+    username: "",
+    email: "",
+    firstName: "",
+    lastName: "",
+    roleId: "",
+    phoneNumber: "",
+    subRole: "",
+    organizationId: "",
+    agentType: undefined,
+    nomTiers: "",
+    typeClient: "client",
+    adresse: "",
+    codePostal: "",
+    ville: "",
+    emailTiers: "",
+    phoneTiers: "",
+  });
+
+  // ── UI state ──
+  const [roles, setRoles] = useState<RoleOption[]>([]);
+  const [showDolibarr, setShowDolibarr] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  // ── Modale mot de passe ──
+  const [modalOuverte, setModalOuverte] = useState(false);
+  const [motDePasseGenere, setMotDePasseGenere] = useState("");
+  const [usernameCreated, setUsernameCreated] = useState("");
+
+  // Charger les rôles au montage
+  useEffect(() => {
+    listRoles().then(setRoles).catch(() => setRoles([]));
+  }, []);
+
+  const updateForm = (key: keyof CreateUserPayload, value: string | undefined) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErreur(null);
+    setLoading(true);
+
+    // Nettoyer les champs optionnels vides
+    const payload: CreateUserPayload = {
+      ...form,
+      phoneNumber: form.phoneNumber || undefined,
+      subRole: form.subRole || undefined,
+      organizationId: form.organizationId || undefined,
+      agentType: form.agentType || undefined,
+      nomTiers: showDolibarr ? form.nomTiers || undefined : undefined,
+      typeClient: showDolibarr ? form.typeClient || undefined : undefined,
+      adresse: showDolibarr ? form.adresse || undefined : undefined,
+      codePostal: showDolibarr ? form.codePostal || undefined : undefined,
+      ville: showDolibarr ? form.ville || undefined : undefined,
+      emailTiers: showDolibarr ? form.emailTiers || undefined : undefined,
+      phoneTiers: showDolibarr ? form.phoneTiers || undefined : undefined,
+    };
+
+    try {
+      const res = await createUser(payload);
+      setMotDePasseGenere(res.data.mot_de_passe_temporaire);
+      setUsernameCreated(res.data.utilisateur.username);
+      setModalOuverte(true);
+
+      // Réinitialiser le formulaire
+      setForm({
+        username: "", email: "", firstName: "", lastName: "",
+        roleId: "", phoneNumber: "", subRole: "", organizationId: "",
+        agentType: undefined, nomTiers: "", typeClient: "client",
+        adresse: "", codePostal: "", ville: "", emailTiers: "", phoneTiers: "",
+      });
+      setShowDolibarr(false);
+    } catch (err: any) {
+      setErreur(err?.message ?? "Une erreur inattendue s'est produite.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fieldStyle: React.CSSProperties = {
+    width: "100%",
+    padding: "9px 12px",
+    borderRadius: 7,
+    border: "1px solid var(--border, #2a2f47)",
+    background: "var(--bg, #131622)",
+    color: "var(--fg, #e2e8f0)",
+    fontSize: 14,
+    boxSizing: "border-box",
+  };
+
+  const labelStyle: React.CSSProperties = {
+    display: "block",
+    fontSize: 12,
+    fontWeight: 600,
+    color: "var(--muted, #8892a4)",
+    marginBottom: 5,
+  };
+
+  const sectionTitle: React.CSSProperties = {
+    fontSize: 11,
+    fontWeight: 700,
+    color: "var(--muted, #8892a4)",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    marginBottom: 14,
+    marginTop: 24,
+  };
+
+  return (
+    <div style={{ maxWidth: 680, margin: "0 auto", padding: "32px 16px" }}>
+      {/* En-tête */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 28 }}>
+        <button
+          onClick={() => navigate(-1)}
+          style={{
+            background: "none",
+            border: "1px solid var(--border, #2a2f47)",
+            borderRadius: 7,
+            padding: "6px 12px",
+            cursor: "pointer",
+            color: "var(--muted, #8892a4)",
+            fontSize: 13,
+          }}
+        >
+          ← Retour
+        </button>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Créer un utilisateur</h1>
+          <p style={{ margin: 0, fontSize: 13, color: "var(--muted, #8892a4)" }}>
+            Un mot de passe temporaire sera généré automatiquement.
+          </p>
+        </div>
+      </div>
+
+      {/* Message d'erreur global */}
+      {erreur && (
+        <div
+          style={{
+            background: "rgba(239,68,68,0.1)",
+            border: "1px solid rgba(239,68,68,0.35)",
+            borderRadius: 8,
+            padding: "10px 14px",
+            marginBottom: 20,
+            color: "#f87171",
+            fontSize: 13,
+          }}
+        >
+          ⚠️ {erreur}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit}>
+        {/* ── Informations de base ── */}
+        <div style={sectionTitle}>Informations de base</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+          <div>
+            <label style={labelStyle}>Prénom *</label>
+            <input
+              style={fieldStyle}
+              required
+              value={form.firstName}
+              onChange={(e) => updateForm("firstName", e.target.value)}
+              placeholder="ex: Jean"
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>Nom *</label>
+            <input
+              style={fieldStyle}
+              required
+              value={form.lastName}
+              onChange={(e) => updateForm("lastName", e.target.value)}
+              placeholder="ex: Dupont"
+            />
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+          <div>
+            <label style={labelStyle}>Nom d'utilisateur *</label>
+            <input
+              style={fieldStyle}
+              required
+              value={form.username}
+              onChange={(e) => updateForm("username", e.target.value)}
+              placeholder="ex: jean.dupont"
+              minLength={3}
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>Email *</label>
+            <input
+              style={fieldStyle}
+              type="email"
+              required
+              value={form.email}
+              onChange={(e) => updateForm("email", e.target.value)}
+              placeholder="ex: jean@example.com"
+            />
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+          <div>
+            <label style={labelStyle}>Téléphone</label>
+            <input
+              style={fieldStyle}
+              value={form.phoneNumber ?? ""}
+              onChange={(e) => updateForm("phoneNumber", e.target.value)}
+              placeholder="+261 34 00 000 00"
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>Sous-rôle / Spécialité</label>
+            <input
+              style={fieldStyle}
+              value={form.subRole ?? ""}
+              onChange={(e) => updateForm("subRole", e.target.value)}
+              placeholder="ex: Comptabilité"
+            />
+          </div>
+        </div>
+
+        {/* ── Rôle & organisation ── */}
+        <div style={sectionTitle}>Rôle & organisation</div>
+
+        <div style={{ marginBottom: 14 }}>
+          <label style={labelStyle}>Rôle *</label>
+          <select
+            style={fieldStyle}
+            required
+            value={form.roleId}
+            onChange={(e) => updateForm("roleId", e.target.value)}
+          >
+            <option value="">— Sélectionner un rôle —</option>
+            {roles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {ROLES_LABEL[r.name] ?? r.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+          <div>
+            <label style={labelStyle}>ID Organisation</label>
+            <input
+              style={fieldStyle}
+              value={form.organizationId ?? ""}
+              onChange={(e) => updateForm("organizationId", e.target.value)}
+              placeholder="UUID (optionnel)"
+            />
+          </div>
+          <div>
+            <label style={labelStyle}>Type d'agent terrain</label>
+            <select
+              style={fieldStyle}
+              value={form.agentType ?? ""}
+              onChange={(e) => updateForm("agentType", e.target.value as AgentType | "")}
+            >
+              <option value="">— Aucun —</option>
+              {AGENT_TYPES.map((a) => (
+                <option key={a.value} value={a.value}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* ── Synchronisation Dolibarr ── */}
+        <div
+          style={{
+            border: "1px solid var(--border, #2a2f47)",
+            borderRadius: 10,
+            padding: "14px 16px",
+            marginBottom: 24,
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowDolibarr((v) => !v)}
+            style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              color: "var(--accent, #60a5fa)",
+              fontWeight: 600,
+              fontSize: 14,
+              padding: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <span>{showDolibarr ? "▾" : "▸"}</span>
+            Synchronisation Dolibarr (optionnel)
+          </button>
+
+          {showDolibarr && (
+            <div style={{ marginTop: 16 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                <div>
+                  <label style={labelStyle}>Raison sociale (nom du tiers)</label>
+                  <input
+                    style={fieldStyle}
+                    value={form.nomTiers ?? ""}
+                    onChange={(e) => updateForm("nomTiers", e.target.value)}
+                    placeholder="ex: Entreprise ABC"
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Type de tiers</label>
+                  <select
+                    style={fieldStyle}
+                    value={form.typeClient ?? "client"}
+                    onChange={(e) => updateForm("typeClient", e.target.value)}
+                  >
+                    {TYPE_CLIENT_OPTIONS.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={labelStyle}>Adresse</label>
+                <input
+                  style={fieldStyle}
+                  value={form.adresse ?? ""}
+                  onChange={(e) => updateForm("adresse", e.target.value)}
+                  placeholder="ex: 12 rue de la Paix"
+                />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 14, marginBottom: 14 }}>
+                <div>
+                  <label style={labelStyle}>Code postal</label>
+                  <input
+                    style={fieldStyle}
+                    value={form.codePostal ?? ""}
+                    onChange={(e) => updateForm("codePostal", e.target.value)}
+                    placeholder="ex: 101"
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Ville</label>
+                  <input
+                    style={fieldStyle}
+                    value={form.ville ?? ""}
+                    onChange={(e) => updateForm("ville", e.target.value)}
+                    placeholder="ex: Antananarivo"
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                <div>
+                  <label style={labelStyle}>Email du tiers</label>
+                  <input
+                    style={fieldStyle}
+                    type="email"
+                    value={form.emailTiers ?? ""}
+                    onChange={(e) => updateForm("emailTiers", e.target.value)}
+                    placeholder="ex: contact@abc.mg"
+                  />
+                </div>
+                <div>
+                  <label style={labelStyle}>Téléphone du tiers</label>
+                  <input
+                    style={fieldStyle}
+                    value={form.phoneTiers ?? ""}
+                    onChange={(e) => updateForm("phoneTiers", e.target.value)}
+                    placeholder="+261 20 22 000 00"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ── Boutons ── */}
+        <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            style={{
+              padding: "10px 20px",
+              borderRadius: 7,
+              border: "1px solid var(--border, #2a2f47)",
+              background: "none",
+              color: "var(--muted, #8892a4)",
+              cursor: "pointer",
+              fontSize: 14,
+            }}
+          >
+            Annuler
+          </button>
+          <button
+            type="submit"
+            disabled={loading}
+            style={{
+              padding: "10px 24px",
+              borderRadius: 7,
+              border: "none",
+              background: loading ? "rgba(59,130,246,0.5)" : "var(--accent, #3b82f6)",
+              color: "#fff",
+              fontWeight: 700,
+              fontSize: 14,
+              cursor: loading ? "not-allowed" : "pointer",
+            }}
+          >
+            {loading ? "Création en cours…" : "Créer le compte"}
+          </button>
+        </div>
+      </form>
+
+      {/* Modale mot de passe */}
+      <MotDePasseModal
+        isOpen={modalOuverte}
+        motDePasse={motDePasseGenere}
+        nomUtilisateur={usernameCreated}
+        onClose={() => setModalOuverte(false)}
+      />
+    </div>
+  );
+}

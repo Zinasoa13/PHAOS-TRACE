@@ -4,18 +4,24 @@ import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { CreateUserByAdminDto } from '../users/dto/create-user-by-admin.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
+import { UsersService } from '../users/users.service';
 import { ChannelService } from '../../../common/services/channel.service';
 import { UserChannel } from '../../../common/enums/user-channel.enum';
 import { Public } from '../../../common/decorators/public.decorator';
+import { RoleName } from '../../../common/enums';
 
 @Controller('api/v1/auth')
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly channelService: ChannelService,
+    private readonly usersService: UsersService,
   ) {}
 
   @Public()
@@ -94,6 +100,30 @@ export class AuthController {
     return {
       success: true,
       ...result,
+    };
+  }
+
+  /**
+   * POST /api/v1/auth/users
+   * Réservé au Superadmin — crée un compte utilisateur avec un mot de passe
+   * temporaire auto-généré, retourné une seule fois dans la réponse 201.
+   */
+  @Post('users')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async createUser(
+    @Body() dto: CreateUserByAdminDto,
+    @CurrentUser() user: User,
+  ) {
+    const result = await this.usersService.createByAdmin(dto, user.id);
+    return {
+      success: true,
+      message: 'Compte utilisateur créé avec succès.',
+      data: {
+        utilisateur: result.utilisateur,
+        mot_de_passe_temporaire: result.motDePasseTemporaire,
+      },
     };
   }
 }
