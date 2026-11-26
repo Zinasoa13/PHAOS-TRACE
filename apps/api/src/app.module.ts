@@ -22,6 +22,7 @@ import { AuthModule } from './modules/identity/auth/auth.module';
 import { DolibarrModule } from './modules/dolibarr/dolibarr.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { ProductsModule } from './modules/products/products.module';
+import { QrModule } from './modules/qr/qr.module';
 
 @Module({
   imports: [
@@ -57,6 +58,9 @@ import { ProductsModule } from './modules/products/products.module';
     // Modules d'importations, lots et produits (Tâche 2.1)
     ImportsModule,
     ProductsModule,
+
+    // Module de génération et gestion des codes QR (Tâche 3.1)
+    QrModule,
   ],
   controllers: [AppController],
   providers: [AppService],

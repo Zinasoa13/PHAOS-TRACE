@@ -5,11 +5,13 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   ManyToOne,
+  OneToOne,
   JoinColumn,
   Index,
 } from 'typeorm';
 import { LotImport } from '../../imports/entities/lot-import.entity';
 import { LotProduit } from './lot-produit.entity';
+import { CodeQR } from '../../qr/entities/code-qr.entity/code-qr.entity';
 
 export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
@@ -124,6 +126,12 @@ export class Produit {
   })
   @JoinColumn({ name: 'lot_produit_id' })
   lotProduit?: LotProduit;
+
+  // Relation 1-à-1 inverse vers CodeQR (Tâche 3.2)
+  @OneToOne(() => CodeQR, (codeQr) => codeQr.produit, {
+    nullable: true,
+  })
+  codeQr?: CodeQR;
 
   @CreateDateColumn({ type: 'timestamptz' })
   date_creation!: Date;
