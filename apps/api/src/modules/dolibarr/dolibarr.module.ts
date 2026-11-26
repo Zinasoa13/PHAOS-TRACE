@@ -8,6 +8,7 @@ import { DolibarrController } from './presentation/dolibarr.controller';
 import { TestApiController } from './infrastructure/test-api.controller';
 import { DOLIBARR_GATEWAY } from './domain/dolibarr-gateway.interface';
 import { dolibarrConfig } from '../../config/configuration';
+import { DolibarrService } from './dolibarr/dolibarr.service';
 
 /**
  * Module Dolibarr
@@ -35,11 +36,13 @@ import { dolibarrConfig } from '../../config/configuration';
       provide: DOLIBARR_GATEWAY,
       useExisting: TiersDolibarrService,
     },
+    DolibarrService,
   ],
   exports: [
     DolibarrApiClient,
     TiersDolibarrService,
     DOLIBARR_GATEWAY,
+    DolibarrService,
   ],
 })
 export class DolibarrModule {}

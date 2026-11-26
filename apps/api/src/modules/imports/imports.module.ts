@@ -8,9 +8,13 @@ import { ImportsService } from './imports.service';
 import { ExcelParserService } from './excel-parser.service';
 import { SerialLotGeneratorService } from './serial-lot-generator.service';
 import { ControleConformiteService } from './controle-conformite.service';
+import { DolibarrModule } from '../dolibarr/dolibarr.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([LotImport, LotProduit, Produit])],
+  imports: [
+    TypeOrmModule.forFeature([LotImport, LotProduit, Produit]),
+    DolibarrModule,
+  ],
   controllers: [ImportsController],
   providers: [
     ImportsService,
