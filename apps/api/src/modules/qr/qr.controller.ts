@@ -5,6 +5,7 @@ import {
   Body,
   Param,
   Res,
+  Query,
   HttpCode,
   HttpStatus,
   UseGuards,
@@ -60,6 +61,55 @@ export class QrController {
           : "Aucun QR code n'a pu être généré pour les numéros de série fournis.",
       data: resultat,
     };
+  }
+
+  /**
+   * POST /api/v1/qrcodes/verify-duplicates
+   *
+   * Tâche 4.1 — Moteur de détection de doublons et contrôle d'intégrité avant activation.
+   *
+   * Contrôle l'unicité et le statut préalable ('non-attribue') pour une liste
+   * d'identifiants de QR codes (UUID ou codes textuels), et isole les éléments
+   * sains des doublons intra/inter-lots et anomalies.
+   */
+  @Post('verify-duplicates')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  async verifierDoublons(@Body('ids') ids: string[]) {
+    return this.qrService.verifierDoublon(ids ?? []);
+  }
+
+  /**
+   * GET /api/v1/qrcodes/export-pdf?lotId=...
+   *
+   * Tâche 3.4 — Moteur de mise en page et export de planches d'étiquettes PDF.
+   *
+   * - Récupère les QR codes et les produits rattachés au lot spécifié.
+   * - Génère le document PDF A4 en grille d'étiquettes standard (3x8 = 24 par page)
+   *   avec marges, repères de massicotage/découpe, QR code HD, numéro de série en clair,
+   *   modèle et logo du programme PHAOS TRACE.
+   * - Renvoie le flux binaire directement avec le Content-Type application/pdf
+   *   et l'en-tête Content-Disposition pour le téléchargement.
+   */
+  @Get('export-pdf')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  async exporterPlanchePdf(
+    @Query('lotId') lotId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const pdfBuffer = await this.qrService.exporterPlanchePdf(lotId);
+
+    const safeLotId = (lotId || 'lot').replace(/[^a-zA-Z0-9-_]/g, '_');
+    const filename = `planches_etiquettes_${safeLotId}.pdf`;
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${filename}"`,
+    );
+    res.setHeader('Content-Length', pdfBuffer.length.toString());
+
+    return res.send(pdfBuffer);
   }
 
   /**

@@ -81,4 +81,25 @@ export class CodeQR {
   set produitId(value: string) {
     this.produit_id = value;
   }
+
+  /**
+   * Vérifie si le code QR est dans l'état préalable requis ('non-attribue') pour l'activation.
+   */
+  estActivable(): boolean {
+    return this.statut === StatutCodeQr.NON_ATTRIBUE;
+  }
+
+  /**
+   * Vérifie si le code QR est déjà activé.
+   */
+  estActive(): boolean {
+    return this.statut === StatutCodeQr.ACTIVE;
+  }
+
+  /**
+   * Vérifie si le code QR est bloqué suite à un incident ou litige.
+   */
+  estBloque(): boolean {
+    return this.statut === StatutCodeQr.BLOQUE;
+  }
 }

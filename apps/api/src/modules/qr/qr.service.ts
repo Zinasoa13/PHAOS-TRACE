@@ -1,10 +1,22 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { CodeQR, StatutCodeQr } from './entities/code-qr.entity/code-qr.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { QrCodeGeneratorService } from './qr-code-generator.service';
 import { QrStorageService } from './qr-storage/qr-storage.service';
+import { LabelPdfService, EtiquettePdfItem } from './label-pdf/label-pdf.service';
+import {
+  VerificationDoublonResultDto,
+  TypeAnomalieDoublon,
+  AnomalieDoublonItem,
+  CodeQrValideItem,
+} from './dto/verification-doublon-result.dto';
 
 /**
  * Résultat de la génération par lot des QR codes.
@@ -21,7 +33,7 @@ export interface ResultatGenerationBatch {
 }
 
 /**
- * Service de génération, de stockage et de persistance des QR codes (Tâche 3.2).
+ * Service de génération, de stockage, de persistance et d'export des QR codes (Tâches 3.2 & 3.4).
  */
 @Injectable()
 export class QrService {
@@ -34,6 +46,7 @@ export class QrService {
     private readonly produitRepository: Repository<Produit>,
     private readonly qrCodeGeneratorService: QrCodeGeneratorService,
     private readonly qrStorageService: QrStorageService,
+    private readonly labelPdfService: LabelPdfService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
@@ -132,8 +145,7 @@ export class QrService {
     }
 
     this.logger.log(
-      `Génération par lot terminée : ${qrcodesCrees.length} QR code(s) persisté(s) ` +
-        `sur ${dossiers.length} produit(s) (dont ${nombresInconnus.length} inconnu(s)).`,
+      `Génération par lot terminée : ${qrcodesCrees.length} QR code(s) créé(s), ${nombresInconnus.length} produit(s) inconnu(s).`,
     );
 
     return {
@@ -145,14 +157,9 @@ export class QrService {
   }
 
   /**
-   * Génère, stocke et persiste un unique QR code pour un numéro de série,
-   * avec le statut initial `non-attribue`.
-   *
-   * @param numeroSerie Numéro de série du produit (ex: `PHS-2026-FBA-000042`).
+   * Génère et retourne un QR code individuel pour un numéro de série donné.
    */
-  async genererEtPersisterUnitaire(
-    numeroSerie: string,
-  ): Promise<CodeQR> {
+  async genererIndividuel(numeroSerie: string): Promise<CodeQR> {
     const produit = await this.produitRepository.findOne({
       where: { numero_serie: numeroSerie },
     });
@@ -186,6 +193,287 @@ export class QrService {
     });
 
     return qrcode;
+  }
+
+  /**
+   * Tâche 3.4 — Moteur de mise en page et export de planches d'étiquettes PDF.
+   *
+   * Récupère les QR codes et les produits rattachés au `lotId`
+   * (via `lot_produit_id`, `lot_import_id` ou `reference_lot`), prépare les vignettes
+   * avec QR codes HD (lus sur disque ou générés à la volée si absents),
+   * et transmet le tout au LabelPdfService pour produire le flux PDF A4.
+   *
+   * @param lotId Identifiant UUID du lot ou code de référence de lot.
+   * @returns Buffer binaire du PDF d'étiquettes A4.
+   */
+  async exporterPlanchePdf(lotId: string): Promise<Buffer> {
+    if (!lotId || !lotId.trim()) {
+      throw new BadRequestException(
+        'Le paramètre lotId est obligatoire pour exporter la planche d\'étiquettes.',
+      );
+    }
+
+    const cleanLotId = lotId.trim();
+
+    // 1. Récupérer les produits liés au lotId
+    const produits = await this.produitRepository
+      .createQueryBuilder('produit')
+      .leftJoinAndSelect('produit.codeQr', 'codeQr')
+      .where('produit.lot_produit_id = :lotId', { lotId: cleanLotId })
+      .orWhere('produit.lot_import_id = :lotId', { lotId: cleanLotId })
+      .orWhere('produit.reference_lot = :lotId', { lotId: cleanLotId })
+      .orderBy('produit.numero_serie', 'ASC')
+      .getMany();
+
+    if (produits.length === 0) {
+      throw new NotFoundException(
+        `Aucun produit trouvé pour le lot "${cleanLotId}".`,
+      );
+    }
+
+    this.logger.log(
+      `Préparation de la planche d'étiquettes pour le lot "${cleanLotId}" : ${produits.length} produit(s).`,
+    );
+
+    // 2. Pour chaque produit, récupérer ou générer le buffer PNG du QR code HD
+    const items: EtiquettePdfItem[] = [];
+
+    for (const produit of produits) {
+      let pngBuffer: Buffer | null = null;
+
+      // Essai 1 : lecture de l'image déjà stockée si le code QR existe
+      if (produit.codeQr?.code) {
+        try {
+          pngBuffer = await this.qrStorageService.lireImage(produit.codeQr.code);
+        } catch {
+          pngBuffer = null;
+        }
+      }
+
+      // Essai 2 : si absent du stockage, générer le QR code HD signé à la volée
+      if (!pngBuffer) {
+        const generation = await this.qrCodeGeneratorService.genererQrCodeComplet(
+          produit.numero_serie,
+        );
+        pngBuffer = generation.png_buffer;
+      }
+
+      items.push({
+        numero_serie: produit.numero_serie,
+        modele: produit.modele || 'Foyer Amélioré',
+        reference_lot: produit.reference_lot,
+        qr_code_buffer: pngBuffer,
+      });
+    }
+
+    // 3. Déléguer au service de rendu PDF A4
+    return this.labelPdfService.genererPlancheEtiquettes(items, {
+      lotId: cleanLotId,
+      titre: `Planche Étiquettes - Lot ${cleanLotId}`,
+    });
+  }
+
+  /**
+   * Tâche 4.1 — Moteur de détection de doublons et contrôle d'intégrité avant activation.
+   *
+   * Inspecte l'ensemble des identifiants (UUID ou code textuel) de QR codes à activer :
+   * 1. Détecte les doublons intra-sélection (même identifiant saisi plusieurs fois).
+   * 2. Exécute la requête d'unicité et d'intégrité croisant les tables `codes_qr` et `produits`.
+   * 3. Vérifie l'existence en base pour chaque identifiant.
+   * 4. Vérifie que chaque QR code cible est obligatoirement au statut préalable `non-attribue`.
+   *    (Les codes déjà au statut 'active', 'bloque' ou 'distribue' sont immédiatement isolés en anomalie).
+   * 5. Contrôle les collisions inter-lots et l'intégrité référentielle de la liaison 1-à-1 vers le produit.
+   * 6. Retourne une distinction claire entre les éléments sains/conformes et les anomalies détaillées.
+   *
+   * @param listeCodeQrIds Liste d'identifiants UUID ou de codes textuels (ex: ['QR-PHS-2026-FBA-000042']).
+   * @returns VerificationDoublonResultDto structurant les éléments sains et les anomalies.
+   */
+  async verifierDoublon(
+    listeCodeQrIds: string[],
+  ): Promise<VerificationDoublonResultDto> {
+    const resultat = new VerificationDoublonResultDto();
+    const anomalies: AnomalieDoublonItem[] = [];
+    const valides: CodeQrValideItem[] = [];
+
+    const saisies = (listeCodeQrIds ?? [])
+      .map((item) => String(item ?? '').trim())
+      .filter((item) => item.length > 0);
+
+    resultat.total_soumis = saisies.length;
+
+    if (saisies.length === 0) {
+      resultat.total_valides = 0;
+      resultat.total_anomalies = 0;
+      resultat.est_valide = true;
+      resultat.valides = [];
+      resultat.anomalies = [];
+      return resultat;
+    }
+
+    // 1. Détection des doublons intra-lot / intra-sélection
+    const occurrences = new Map<string, number>();
+    for (const item of saisies) {
+      occurrences.set(item, (occurrences.get(item) ?? 0) + 1);
+    }
+
+    const idsUniques: string[] = [];
+    const doublonsIntraDetectes = new Set<string>();
+
+    for (const item of saisies) {
+      const count = occurrences.get(item) ?? 0;
+      if (count > 1) {
+        if (!doublonsIntraDetectes.has(item)) {
+          doublonsIntraDetectes.add(item);
+          anomalies.push({
+            id_ou_code: item,
+            type_anomalie: TypeAnomalieDoublon.DOUBLON_INTRA_SELECTION,
+            motif: `Doublon intra-sélection : cet identifiant apparaît ${count} fois dans la liste soumise pour activation.`,
+          });
+        }
+      } else {
+        idsUniques.push(item);
+      }
+    }
+
+    if (idsUniques.length === 0) {
+      resultat.total_valides = 0;
+      resultat.total_anomalies = anomalies.length;
+      resultat.est_valide = false;
+      resultat.valides = [];
+      resultat.anomalies = anomalies;
+      return resultat;
+    }
+
+    // 2. Requête d'intégrité croisant les tables `codes_qr` et `produits`
+    const isUuid = (val: string) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
+
+    const uuids = idsUniques.filter(isUuid);
+    const codes = idsUniques.filter((val) => !isUuid(val));
+
+    const qb = this.codeQrRepository
+      .createQueryBuilder('codeQr')
+      .leftJoinAndSelect('codeQr.produit', 'produit');
+
+    if (uuids.length > 0 && codes.length > 0) {
+      qb.where('codeQr.id IN (:...uuids) OR codeQr.code IN (:...codes)', {
+        uuids,
+        codes,
+      });
+    } else if (uuids.length > 0) {
+      qb.where('codeQr.id IN (:...uuids)', { uuids });
+    } else {
+      qb.where('codeQr.code IN (:...codes)', { codes });
+    }
+
+    const qrEnBase = await qb.getMany();
+
+    // Indexer les résultats en base par ID et par Code
+    const qrParId = new Map<string, CodeQR>();
+    const qrParCode = new Map<string, CodeQR>();
+    for (const qr of qrEnBase) {
+      qrParId.set(qr.id, qr);
+      qrParCode.set(qr.code, qr);
+    }
+
+    // 3. Détection inter-lots, contrôle de statut préalable et intégrité produit
+    const produitsVusDansLot = new Set<string>();
+
+    for (const item of idsUniques) {
+      const qr = qrParId.get(item) ?? qrParCode.get(item);
+
+      // Cas A : Inexistant en base
+      if (!qr) {
+        anomalies.push({
+          id_ou_code: item,
+          type_anomalie: TypeAnomalieDoublon.CODE_INEXISTANT,
+          motif: `Code QR introuvable en base de données pour "${item}".`,
+        });
+        continue;
+      }
+
+      // Cas B : Statut préalable invalide (doit être obligatoirement 'non-attribue')
+      if (qr.statut !== StatutCodeQr.NON_ATTRIBUE) {
+        let typeAnomalie = TypeAnomalieDoublon.STATUT_INVALIDE;
+        let motif = `Le QR code est au statut "${qr.statut}" (attendu : "${StatutCodeQr.NON_ATTRIBUE}").`;
+
+        if (qr.statut === StatutCodeQr.ACTIVE) {
+          typeAnomalie = TypeAnomalieDoublon.DEJA_ACTIVE;
+          motif = `Code déjà activé par le passé le ${qr.date_activation ? qr.date_activation.toISOString() : 'date inconnue'}.`;
+        } else if (qr.statut === StatutCodeQr.BLOQUE) {
+          typeAnomalie = TypeAnomalieDoublon.CODE_BLOQUE;
+          motif = `Ce QR code est actuellement bloqué et ne peut être activé.`;
+        } else if (qr.statut === StatutCodeQr.DISTRIBUE) {
+          typeAnomalie = TypeAnomalieDoublon.DEJA_DISTRIBUE;
+          motif = `Ce QR code est déjà distribué sur le terrain.`;
+        }
+
+        anomalies.push({
+          id_ou_code: item,
+          code_qr_id: qr.id,
+          code: qr.code,
+          numero_serie: qr.produit?.numero_serie,
+          produit_id: qr.produit_id,
+          type_anomalie: typeAnomalie,
+          motif,
+          statut_actuel: qr.statut,
+          date_activation: qr.date_activation,
+        });
+        continue;
+      }
+
+      // Cas C : Produit associé manquant
+      if (!qr.produit || !qr.produit_id) {
+        anomalies.push({
+          id_ou_code: item,
+          code_qr_id: qr.id,
+          code: qr.code,
+          type_anomalie: TypeAnomalieDoublon.PRODUIT_MANQUANT,
+          motif: `Aucun produit associé à ce QR code (violation d'intégrité référentielle).`,
+          statut_actuel: qr.statut,
+        });
+        continue;
+      }
+
+      // Cas D : Collision de produit dans la même sélection
+      if (produitsVusDansLot.has(qr.produit_id)) {
+        anomalies.push({
+          id_ou_code: item,
+          code_qr_id: qr.id,
+          code: qr.code,
+          numero_serie: qr.produit.numero_serie,
+          produit_id: qr.produit_id,
+          type_anomalie: TypeAnomalieDoublon.COLLISION_PRODUIT,
+          motif: `Le produit "${qr.produit.numero_serie}" (id: ${qr.produit_id}) est déjà référencé par un autre QR code dans cette sélection.`,
+          statut_actuel: qr.statut,
+        });
+        continue;
+      }
+      produitsVusDansLot.add(qr.produit_id);
+
+      // Succès : QR code sain, unique et au statut 'non-attribue'
+      valides.push({
+        id: qr.id,
+        code: qr.code,
+        produit_id: qr.produit_id,
+        numero_serie: qr.produit.numero_serie,
+        modele: qr.produit.modele,
+        statut: qr.statut,
+        date_generation: qr.date_generation,
+      });
+    }
+
+    resultat.total_valides = valides.length;
+    resultat.total_anomalies = anomalies.length;
+    resultat.est_valide = anomalies.length === 0;
+    resultat.valides = valides;
+    resultat.anomalies = anomalies;
+
+    this.logger.log(
+      `Vérification de doublons terminée : ${valides.length} valide(s), ${anomalies.length} anomalie(s) sur ${saisies.length} soumis.`,
+    );
+
+    return resultat;
   }
 
   // ---------------------------------------------------------------------------
