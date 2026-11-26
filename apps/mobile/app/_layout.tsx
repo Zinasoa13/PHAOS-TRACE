@@ -1,10 +1,12 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
+import { useAuthStore } from '../src/store/auth.store';
+import { getRoleInitialRoute } from '../src/navigation/roleRoutes';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -24,14 +26,22 @@ export default function RootLayout() {
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
 
+  const checkAuth = useAuthStore((state) => state.checkAuth);
+
   // Expo Router uses Error Boundaries to catch errors in the navigation tree.
   useEffect(() => {
     if (error) throw error;
   }, [error]);
 
   useEffect(() => {
+    async function prepare() {
+      await checkAuth();
+      if (loaded) {
+        await SplashScreen.hideAsync();
+      }
+    }
     if (loaded) {
-      SplashScreen.hideAsync();
+      prepare();
     }
   }, [loaded]);
 
@@ -44,10 +54,22 @@ export default function RootLayout() {
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
+  const { isAuthenticated, role } = useAuthStore();
+
+  // Redirection conditionnelle post-connexion ou retour à la connexion
+  useEffect(() => {
+    if (isAuthenticated) {
+      const target = getRoleInitialRoute(role || undefined);
+      router.replace(target as any);
+    } else {
+      router.replace('/LoginScreen' as any);
+    }
+  }, [isAuthenticated, role]);
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <Stack>
+        <Stack.Screen name="LoginScreen" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>

@@ -1,33 +1,143 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import type { ReactNode } from "react";
 import { ThemeProvider } from "./context/ThemeContext";
 import HomePage from "./pages/HomePage";
 import AdminPage from "./pages/AdminPage";
 import CreateUserPage from "./pages/CreateUserPage";
+import LoginPage from "./pages/LoginPage";
 import DemoBanner from "./components/layout/DemoBanner";
+import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 
 export type Space = "home" | "company" | "admin" | "institution";
+
+/**
+ * Garde de route protégée :
+ * 1. Redirige vers /login si l'utilisateur n'est pas authentifié.
+ * 2. Vérifie les rôles autorisés (SUPER_ADMIN a accès à tout).
+ * 3. En cas de rôle non autorisé, redirige vers l'accueil assigné à ce rôle.
+ */
+function ProtectedRoute({
+  children,
+  allowedRoles,
+}: {
+  children: ReactNode;
+  allowedRoles?: string[];
+}) {
+  const { isAuthenticated, role } = useAuthStore();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (allowedRoles && allowedRoles.length > 0) {
+    const userRole = (role || "").toUpperCase();
+    const isSuperAdmin = userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN";
+
+    if (!isSuperAdmin) {
+      const isAllowed = allowedRoles.some((r) => r.toUpperCase() === userRole);
+      if (!isAllowed) {
+        // Redirection vers son espace dédié
+        return <Navigate to={getRoleDefaultPath(role || undefined)} replace />;
+      }
+    }
+  }
+
+  return <>{children}</>;
+}
 
 export default function App() {
   return (
     <ThemeProvider>
       <DemoBanner />
       <Routes>
+        {/* Page d'accueil publique / vitrine */}
         <Route path="/" element={<HomePage />} />
-        
-        {/* Espace Admin */}
-        <Route path="/admin" element={<AdminPage />} />
-        <Route path="/admin/:sectionId" element={<AdminPage />} />
 
-        {/* Espace Entreprise */}
-        <Route path="/company" element={<AdminPage />} />
-        <Route path="/company/:sectionId" element={<AdminPage />} />
+        {/* Page de connexion */}
+        <Route path="/login" element={<LoginPage />} />
 
-        {/* Espace Institution */}
-        <Route path="/institution" element={<AdminPage />} />
-        <Route path="/institution/:sectionId" element={<AdminPage />} />
+        {/* Espace Admin (réservé SUPER_ADMIN) */}
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <AdminPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/:sectionId"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <AdminPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Espace Entreprise (COMPANY_MANAGER, RESPONSABLE_ENTREPRISE, STOCK_MANAGER) */}
+        <Route
+          path="/company"
+          element={
+            <ProtectedRoute
+              allowedRoles={[
+                "COMPANY_MANAGER",
+                "RESPONSABLE_ENTREPRISE",
+                "STOCK_MANAGER",
+                "RESPONSABLE_STOCK",
+              ]}
+            >
+              <AdminPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/company/:sectionId"
+          element={
+            <ProtectedRoute
+              allowedRoles={[
+                "COMPANY_MANAGER",
+                "RESPONSABLE_ENTREPRISE",
+                "STOCK_MANAGER",
+                "RESPONSABLE_STOCK",
+              ]}
+            >
+              <AdminPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Espace Institution (MINISTRY, DONOR) */}
+        <Route
+          path="/institution"
+          element={
+            <ProtectedRoute
+              allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}
+            >
+              <AdminPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/institution/:sectionId"
+          element={
+            <ProtectedRoute
+              allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}
+            >
+              <AdminPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Création d'utilisateur (Superadmin) */}
-        <Route path="/admin/users/new" element={<CreateUserPage />} />
+        <Route
+          path="/admin/users/new"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <CreateUserPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
