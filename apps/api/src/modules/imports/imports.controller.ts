@@ -1,0 +1,126 @@
+import {
+  Controller,
+  Post,
+  UseInterceptors,
+  UploadedFile,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+  UnsupportedMediaTypeException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { RoleName } from '../../common/enums';
+import { ImportsService } from './imports.service';
+
+/** Taille maximale de fichier acceptée : 10 Mo */
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
+/** Types MIME autorisés (synchronisés avec ImportsService) */
+const ALLOWED_MIMETYPES: string[] = [
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+  'text/csv',
+  'application/csv',
+  'text/plain',
+];
+
+/** Extensions autorisées */
+const ALLOWED_EXTENSIONS: string[] = ['.xlsx', '.xls', '.csv'];
+
+@Controller('api/v1/imports')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class ImportsController {
+  private readonly logger = new Logger(ImportsController.name);
+
+  constructor(private readonly importsService: ImportsService) {}
+
+  /**
+   * POST /api/v1/imports/excel
+   *
+   * Téléverse un fichier Excel (.xlsx, .xls) ou CSV (.csv),
+   * calcule son empreinte SHA-256 et crée une entrée LotImport
+   * avec statut 'en_cours'. Réservé au SUPER_ADMIN.
+   *
+   * - 201 Created        : fichier accepté et enregistré.
+   * - 400 Bad Request    : aucun fichier joint.
+   * - 415 Unsupported    : format de fichier non autorisé.
+   */
+  @Post('excel')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_FILE_SIZE_BYTES },
+      fileFilter: (_req, file, callback) => {
+        const ext =
+          '.' + (file.originalname.split('.').pop() ?? '').toLowerCase();
+        const mimeOk = ALLOWED_MIMETYPES.includes(file.mimetype);
+        const extOk = ALLOWED_EXTENSIONS.includes(ext);
+
+        if (!mimeOk || !extOk) {
+          return callback(
+            new UnsupportedMediaTypeException(
+              `Format de fichier non autorisé. ` +
+                `Extensions acceptées : ${ALLOWED_EXTENSIONS.join(', ')}. ` +
+                `Type MIME reçu : "${file.mimetype}".`,
+            ),
+            false,
+          );
+        }
+        callback(null, true);
+      },
+    }),
+  )
+  async importerFichierExcel(
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<Record<string, unknown>> {
+    // Vérification présence fichier (fileFilter laisse passer uniquement les formats valides)
+    if (!file) {
+      throw new BadRequestException(
+        'Aucun fichier fourni. Veuillez joindre un fichier Excel (.xlsx, .xls) ou CSV (.csv).',
+      );
+    }
+
+    this.logger.log(
+      `Réception fichier : "${file.originalname}" ` +
+        `(${file.size} octets, MIME: ${file.mimetype})`,
+    );
+
+    const result = await this.importsService.traiterFichierImport(
+      file.originalname,
+      file.buffer,
+    );
+
+    const response: Record<string, unknown> = {
+      success: true,
+      message: result.estDoublon
+        ? `⚠️ Avertissement : ce fichier a déjà été importé ` +
+          `(ID doublon : ${result.lotImportExistant!.id}).`
+        : 'Fichier reçu et enregistré avec succès.',
+      data: {
+        import_id: result.lotImport.id,
+        nom_fichier: result.lotImport.nom_fichier,
+        empreinte_sha256: result.empreinte,
+        statut: result.lotImport.statut,
+        date_creation: result.lotImport.date_creation,
+        est_doublon: result.estDoublon,
+      },
+    };
+
+    if (result.estDoublon && result.lotImportExistant) {
+      (response.data as Record<string, unknown>).doublon_existant = {
+        import_id: result.lotImportExistant.id,
+        date_creation: result.lotImportExistant.date_creation,
+      };
+    }
+
+    return response;
+  }
+}

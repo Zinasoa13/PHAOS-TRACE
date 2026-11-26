@@ -1,0 +1,133 @@
+import {
+  Injectable,
+  Logger,
+  UnsupportedMediaTypeException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import * as crypto from 'crypto';
+import { LotImport, StatutLotImport } from './entities/lot-import.entity';
+
+@Injectable()
+export class ImportsService {
+  private readonly logger = new Logger(ImportsService.name);
+
+  /** Types MIME autorisés pour l'import */
+  static readonly ALLOWED_MIME_TYPES: string[] = [
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
+    'application/vnd.ms-excel',                                           // .xls
+    'text/csv',
+    'application/csv',
+    'text/plain',                                                          // .csv (certains OS)
+  ];
+
+  /** Extensions de fichier autorisées */
+  static readonly ALLOWED_EXTENSIONS: string[] = ['.xlsx', '.xls', '.csv'];
+
+  constructor(
+    @InjectRepository(LotImport)
+    private readonly lotImportRepository: Repository<LotImport>,
+  ) {}
+
+  // ---------------------------------------------------------------------------
+  // Méthodes utilitaires
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Calcule l'empreinte SHA-256 (hex, 64 caractères) du buffer du fichier.
+   */
+  calculerEmpreinte(buffer: Buffer): string {
+    return crypto.createHash('sha256').update(buffer).digest('hex');
+  }
+
+  /**
+   * Vérifie si un LotImport avec la même empreinte existe déjà en base.
+   * Retourne le plus récent, ou null si aucun doublon.
+   */
+  async verifierDoublon(empreinte: string): Promise<LotImport | null> {
+    return this.lotImportRepository.findOne({
+      where: { empreinte_fichier: empreinte },
+      order: { date_creation: 'DESC' },
+    });
+  }
+
+  /**
+   * Valide le type MIME et l'extension du fichier uploadé.
+   * Lance UnsupportedMediaTypeException si le format n'est pas autorisé.
+   */
+  validerTypeFichier(nomFichier: string, mimeType: string): void {
+    const ext = '.' + (nomFichier.split('.').pop() ?? '').toLowerCase();
+    const extAutorisee = ImportsService.ALLOWED_EXTENSIONS.includes(ext);
+    const mimeAutorise = ImportsService.ALLOWED_MIME_TYPES.includes(mimeType);
+
+    if (!extAutorisee || !mimeAutorise) {
+      throw new UnsupportedMediaTypeException(
+        `Format de fichier non autorisé. ` +
+          `Extensions acceptées : ${ImportsService.ALLOWED_EXTENSIONS.join(', ')}. ` +
+          `Type MIME reçu : "${mimeType}".`,
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Traitement principal
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Traite le fichier uploadé :
+   *  1. Calcule l'empreinte SHA-256.
+   *  2. Détecte les doublons (avertissement uniquement — un nouveau LotImport est quand même créé).
+   *  3. Insère immédiatement une entrée LotImport avec statut 'en_cours'.
+   *
+   * @param nomFichier  Nom original du fichier (file.originalname).
+   * @param buffer      Contenu binaire du fichier en mémoire (file.buffer).
+   */
+  async traiterFichierImport(
+    nomFichier: string,
+    buffer: Buffer,
+  ): Promise<{
+    lotImport: LotImport;
+    empreinte: string;
+    estDoublon: boolean;
+    lotImportExistant?: LotImport;
+  }> {
+    // 1. Empreinte SHA-256
+    const empreinte = this.calculerEmpreinte(buffer);
+    this.logger.log(
+      `Empreinte SHA-256 calculée : ${empreinte} pour le fichier "${nomFichier}"`,
+    );
+
+    // 2. Détection de doublon
+    const lotImportExistant = await this.verifierDoublon(empreinte);
+    const estDoublon = !!lotImportExistant;
+
+    if (estDoublon && lotImportExistant) {
+      this.logger.warn(
+        `⚠️ Doublon détecté : le fichier "${nomFichier}" a la même empreinte ` +
+          `que l'import du ${lotImportExistant.date_creation.toISOString()} ` +
+          `(ID: ${lotImportExistant.id}). Un nouvel enregistrement est quand même créé.`,
+      );
+    }
+
+    // 3. Insertion de la nouvelle ligne d'historique
+    const lotImport = this.lotImportRepository.create({
+      nom_fichier: nomFichier,
+      empreinte_fichier: empreinte,
+      nombre_lignes: 0,                   // sera mis à jour lors du parsing ultérieur
+      statut: StatutLotImport.EN_COURS,
+    });
+
+    const saved = await this.lotImportRepository.save(lotImport);
+    this.logger.log(
+      `LotImport enregistré : ID=${saved.id}, statut=${saved.statut}, ` +
+        `fichier="${saved.nom_fichier}"`,
+    );
+
+    return {
+      lotImport: saved,
+      empreinte,
+      estDoublon,
+      lotImportExistant: estDoublon ? (lotImportExistant ?? undefined) : undefined,
+    };
+  }
+}

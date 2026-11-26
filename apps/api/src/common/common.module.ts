@@ -4,6 +4,7 @@ import { ChannelService } from './services/channel.service';
 import { ChannelGuard } from './guards/channel.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { AuthExceptionFilter } from './filters/auth-exception.filter';
+import { UnsupportedMediaTypeFilter } from './filters/unsupported-media-type.filter';
 
 @Global()
 @Module({
@@ -22,6 +23,10 @@ import { AuthExceptionFilter } from './filters/auth-exception.filter';
     {
       provide: APP_FILTER,
       useClass: AuthExceptionFilter,
+    },
+    {
+      provide: APP_FILTER,
+      useClass: UnsupportedMediaTypeFilter,
     },
   ],
   exports: [ChannelService, ChannelGuard, JwtAuthGuard],
