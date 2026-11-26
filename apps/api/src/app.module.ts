@@ -20,6 +20,8 @@ import { SessionsModule } from './modules/identity/sessions/sessions.module';
 import { UsersModule } from './modules/identity/users/users.module';
 import { AuthModule } from './modules/identity/auth/auth.module';
 import { DolibarrModule } from './modules/dolibarr/dolibarr.module';
+import { ImportsModule } from './modules/imports/imports.module';
+import { ProductsModule } from './modules/products/products.module';
 
 @Module({
   imports: [
@@ -51,6 +53,10 @@ import { DolibarrModule } from './modules/dolibarr/dolibarr.module';
 
     // Module d'intégration Dolibarr (tiers, produits, stock)
     DolibarrModule,
+
+    // Modules d'importations, lots et produits (Tâche 2.1)
+    ImportsModule,
+    ProductsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

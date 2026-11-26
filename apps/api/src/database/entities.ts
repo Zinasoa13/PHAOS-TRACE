@@ -13,6 +13,11 @@ import { SubscriptionFeature } from '../modules/subscriptions/entities/subscript
 import { PlanFeature } from '../modules/subscriptions/entities/plan-feature.entity';
 import { Subscription } from '../modules/subscriptions/entities/subscription.entity';
 
+// Entités d'importation, lots et produits (Tâche 2.1)
+import { LotImport } from '../modules/imports/entities/lot-import.entity';
+import { LotProduit } from '../modules/products/entities/lot-produit.entity';
+import { Produit } from '../modules/products/entities/produit.entity';
+
 export const entities = [
   User,
   Role,
@@ -28,6 +33,9 @@ export const entities = [
   SubscriptionFeature,
   PlanFeature,
   Subscription,
+  LotImport,
+  LotProduit,
+  Produit,
 ];
 
 export {
@@ -45,4 +53,7 @@ export {
   SubscriptionFeature,
   PlanFeature,
   Subscription,
+  LotImport,
+  LotProduit,
+  Produit,
 };
