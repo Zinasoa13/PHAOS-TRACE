@@ -26,6 +26,7 @@ import { ProductsModule } from './modules/products/products.module';
 import { QrModule } from './modules/qr/qr.module';
 import { InventaireModule } from './modules/inventaire/inventaire.module';
 import { AlertesModule } from './modules/alertes/alertes.module';
+import { DistributionsModule } from './modules/distributions.module';
 
 @Module({
   imports: [
@@ -68,6 +69,7 @@ import { AlertesModule } from './modules/alertes/alertes.module';
 
     InventaireModule,
     AlertesModule,
+    DistributionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

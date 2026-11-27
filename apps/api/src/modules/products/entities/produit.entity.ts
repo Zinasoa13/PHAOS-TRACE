@@ -14,6 +14,7 @@ import { LotImport } from '../../imports/entities/lot-import.entity';
 import { LotProduit } from './lot-produit.entity';
 import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity/code-qr.entity';
 import { ControleInventaire } from '../../inventaire/entities/controle-inventaire.entity';
+import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
 
 export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
@@ -149,6 +150,9 @@ export class Produit {
   })
   @JoinColumn({ name: 'code_qr_id' })
   codeQr?: CodeQR;
+
+  @OneToOne(() => Distribution, (distribution) => distribution.produit)
+  distribution?: Distribution;
 
   /**
    * Tâche 4.2 — Contrôle d'inaccessibilité en cas de QR code bloqué.
