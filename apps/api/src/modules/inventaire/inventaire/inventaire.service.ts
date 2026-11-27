@@ -24,12 +24,23 @@ import {
 import { Produit } from '../../products/entities/produit.entity';
 import { CreateReceptionInventaireDto } from '../dto/create-reception-inventaire.dto';
 import { ControleInventaireService } from '../controle-inventaire/controle-inventaire.service';
+import { ResolveAnomalieInventaireDto } from '../dto/resolve-anomalie-inventaire.dto';
+import { Alerte } from '../../alertes/entities/alerte.entity';
+import {
+  AlerteAnomalie,
+  StatutAlerte as StatutAlerteAnomalie,
+} from '../../qr/entities/alerte-anomalie.entity';
 
 export interface FichierPreuveEnregistre {
   nomFichier: string;
   cheminPhysique: string;
   url: string;
   mimetype: string;
+}
+
+export interface FiltreControles {
+  score_risque?: string;
+  statut?: string;
 }
 
 @Injectable()
@@ -50,6 +61,12 @@ export class InventaireService {
     @InjectRepository(Produit)
     private readonly produitRepository: Repository<Produit>,
 
+    @InjectRepository(Alerte)
+    private readonly alerteRepository: Repository<Alerte>,
+
+    @InjectRepository(AlerteAnomalie)
+    private readonly alerteAnomalieRepository: Repository<AlerteAnomalie>,
+
     private readonly dataSource: DataSource,
     private readonly eventEmitter: EventEmitter2,
     private readonly controleInventaireService: ControleInventaireService,
@@ -69,7 +86,7 @@ export class InventaireService {
   }
 
   /**
-   * Recherche un contrôle d'inventaire avec ses pièces de preuve et son entrepôt.
+   * Recherche un contrôle d'inventaire avec ses pièces de preuve, son entrepôt et ses produits.
    */
   async obtenirControle(id: string): Promise<ControleInventaire> {
     const controle = await this.controleRepository.findOne({
@@ -88,6 +105,107 @@ export class InventaireService {
     }
 
     return controle;
+  }
+
+  /**
+   * Liste les contrôles d'inventaire avec filtres (ex: risque orange / rouge pour Superadmin).
+   */
+  async listerControles(filtre?: FiltreControles): Promise<ControleInventaire[]> {
+    const qb = this.controleRepository
+      .createQueryBuilder('c')
+      .leftJoinAndSelect('c.entrepot', 'entrepot')
+      .leftJoinAndSelect('c.piecesPreuve', 'piecesPreuve')
+      .leftJoinAndSelect('c.produits', 'produits')
+      .orderBy('c.date_creation', 'DESC');
+
+    if (filtre?.score_risque) {
+      qb.andWhere('c.score_risque = :score', { score: filtre.score_risque });
+    } else {
+      // Par défaut pour l'interface des anomalies : scores Orange et Rouge
+      qb.andWhere('c.score_risque IN (:...scores)', {
+        scores: [ScoreRisqueControle.ORANGE, ScoreRisqueControle.ROUGE],
+      });
+    }
+
+    if (filtre?.statut) {
+      qb.andWhere('c.statut = :statut', { statut: filtre.statut });
+    }
+
+    return qb.getMany();
+  }
+
+  /**
+   * Tâche 5.5 — Résolution d'une anomalie d'inventaire par le Superadmin.
+   * Consigne la décision, le compte-rendu, l'identité du Superadmin et la date de clôture.
+   * Met à jour le statut du contrôle en `resolu` et clôture l'alerte associée.
+   */
+  async resoudreAnomalie(
+    id: string,
+    dto: ResolveAnomalieInventaireDto,
+    resoluPar: string,
+  ): Promise<ControleInventaire> {
+    const controle = await this.obtenirControle(id);
+
+    const dateCloture = new Date();
+    controle.statut = StatutControleInventaire.RESOLU;
+    controle.decision_resolution = dto.decision;
+    controle.commentaire_resolution = dto.commentaire.trim();
+    controle.resolu_par = resoluPar;
+    controle.date_resolution = dateCloture;
+
+    const controleSauvegarde = await this.controleRepository.save(controle);
+
+    // Clôture des alertes associées dans la table `alertes`
+    try {
+      const alertes = await this.alerteRepository.find({
+        where: { controle_inventaire_id: id },
+      });
+      for (const al of alertes) {
+        al.statut = 'resolue';
+        al.date_resolution = dateCloture;
+        await this.alerteRepository.save(al);
+      }
+    } catch (err) {
+      this.logger.warn(
+        `Erreur lors de la clôture des alertes d'inventaire : ${err}`,
+      );
+    }
+
+    // Clôture miroir dans `alertes_anomalies`
+    try {
+      const anomalie = await this.alerteAnomalieRepository.findOne({
+        where: { type_anomalie: In(['ECART_GEOGRAPHIQUE_CRITIQUE', 'ECART_GEOGRAPHIQUE_MINEUR']) },
+      });
+      if (anomalie && anomalie.metadata?.controle_inventaire_id === id) {
+        anomalie.statut = StatutAlerteAnomalie.RESOLUE;
+        anomalie.date_resolution = dateCloture;
+        await this.alerteAnomalieRepository.save(anomalie);
+      }
+    } catch {}
+
+    this.logger.log(
+      `Anomalie d'inventaire [${id}] clôturée par ${resoluPar} | Décision: ${dto.decision}`,
+    );
+
+    this.eventEmitter.emit('inventory.anomalie.resolved', {
+      controleId: id,
+      decision: dto.decision,
+      resoluPar,
+      dateResolution: dateCloture,
+    });
+
+    return controleSauvegarde;
+  }
+
+  /**
+   * Alias de resoudreAnomalie pour conformité avec l'énoncé de la tâche 5.5.
+   */
+  async marquerCommeTraite(
+    id: string,
+    dto: ResolveAnomalieInventaireDto,
+    resoluPar: string,
+  ): Promise<ControleInventaire> {
+    return this.resoudreAnomalie(id, dto, resoluPar);
   }
 
   /**
@@ -119,12 +237,7 @@ export class InventaireService {
   }
 
   /**
-   * Traite la réception d'inventaire mobile (Tâches 5.3 & 5.4) :
-   * 1. Validation de l'existence de l'entrepôt
-   * 2. Sauvegarde des fichiers images sur stockage persistant
-   * 3. Transaction ACID : création de ControleInventaire (statut 'soumis', horodatage serveur) + PiecePreuve
-   * 4. Évaluation automatique du score de risque et mise à jour du statut + alertes (Tâche 5.4)
-   * 5. Émission de l'événement interne 'inventory.reception.submitted' via EventEmitter2
+   * Traite la réception d'inventaire mobile (Tâche 5.3 & 5.4).
    */
   async traiterReception(
     dto: CreateReceptionInventaireDto,

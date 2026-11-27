@@ -7,17 +7,21 @@ import {
   HttpStatus,
   Param,
   Post,
+  Query,
+  Req,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
+import type { Request } from 'express';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { RoleName } from '../../../common/enums';
 import { CreateReceptionInventaireDto } from '../dto/create-reception-inventaire.dto';
+import { ResolveAnomalieInventaireDto } from '../dto/resolve-anomalie-inventaire.dto';
 import { InventaireService } from './inventaire.service';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
@@ -50,6 +54,47 @@ export class InventaireController {
   )
   async listerEntrepots() {
     return this.inventaireService.listerEntrepots();
+  }
+
+  /**
+   * GET /api/v1/inventory/anomalies
+   * Liste les inventaires classés en risque Orange ou Rouge pour investigation Superadmin.
+   */
+  @Get('anomalies')
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+  )
+  async listerAnomalies(
+    @Query('score_risque') scoreRisque?: string,
+    @Query('statut') statut?: string,
+  ) {
+    return this.inventaireService.listerControles({
+      score_risque: scoreRisque,
+      statut,
+    });
+  }
+
+  /**
+   * GET /api/v1/inventory
+   * Liste générale des contrôles d'inventaire avec filtres optionnels.
+   */
+  @Get()
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
+  async listerTous(
+    @Query('score_risque') scoreRisque?: string,
+    @Query('statut') statut?: string,
+  ) {
+    return this.inventaireService.listerControles({
+      score_risque: scoreRisque,
+      statut,
+    });
   }
 
   /**
@@ -132,6 +177,34 @@ export class InventaireController {
       success: true,
       message: 'Réception d’inventaire enregistrée et soumise au contrôle.',
       data: resultat,
+    };
+  }
+
+  /**
+   * POST /api/v1/inventory/:id/resolve
+   * Tâche 5.5 — Clôture d'une anomalie d'inventaire par le Superadmin.
+   */
+  @Post(':id/resolve')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async resoudreAnomalie(
+    @Param('id') id: string,
+    @Body() dto: ResolveAnomalieInventaireDto,
+    @Req() req: Request & { user?: { email?: string; name?: string; sub?: string } },
+  ) {
+    const operateur =
+      req.user?.email || req.user?.name || req.user?.sub || 'SUPER_ADMIN';
+
+    const controleResolu = await this.inventaireService.marquerCommeTraite(
+      id,
+      dto,
+      operateur,
+    );
+
+    return {
+      success: true,
+      message: 'Anomalie d’inventaire traitée et clôturée avec succès.',
+      data: controleResolu,
     };
   }
 }

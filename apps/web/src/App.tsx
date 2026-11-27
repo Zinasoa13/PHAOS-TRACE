@@ -9,15 +9,10 @@ import ImportReviewPage from "./pages/ImportReviewPage";
 import ActivationQrPage from "./pages/ActivationQrPage";
 import DemoBanner from "./components/layout/DemoBanner";
 import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
+import AnomaliesInventairePage from "./pages/AnomaliesInventairePage";
 
 export type Space = "home" | "company" | "admin" | "institution";
 
-/**
- * Garde de route protégée :
- * 1. Redirige vers /login si l'utilisateur n'est pas authentifié.
- * 2. Vérifie les rôles autorisés (SUPER_ADMIN a accès à tout).
- * 3. En cas de rôle non autorisé, redirige vers l'accueil assigné à ce rôle.
- */
 function ProtectedRoute({
   children,
   allowedRoles,
@@ -155,6 +150,32 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
               <ActivationQrPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Traitement des anomalies d'inventaire (Superadmin) */}
+        <Route
+          path="/admin/inventory/anomalies"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <AnomaliesInventairePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/inventaire/anomalies"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <AnomaliesInventairePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/anomalies-inventaire"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <AnomaliesInventairePage />
             </ProtectedRoute>
           }
         />

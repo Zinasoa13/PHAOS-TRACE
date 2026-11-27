@@ -69,6 +69,18 @@ export class ControleInventaire {
   })
   statut!: StatutControleInventaire;
 
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  decision_resolution?: string;
+
+  @Column({ type: 'text', nullable: true })
+  commentaire_resolution?: string;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  resolu_par?: string;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  date_resolution?: Date;
+
   @Index()
   @Column({ type: 'uuid' })
   entrepot_id!: string;

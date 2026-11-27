@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import PageHeader from "../components/ui/PageHeader";
 import KpiCard from "../components/ui/KpiCard";
 import Badge from "../components/ui/Badge";
@@ -20,6 +21,25 @@ export default function AlertesSection() {
   return (
     <>
       <PageHeader title="Centre d'alertes" subtitle={`${open.length} alerte(s) ouverte(s)`} />
+      <div style={{ marginBottom: "1.25rem" }}>
+        <Link
+          to="/admin/inventory/anomalies"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "0.5rem",
+            backgroundColor: "#b91c1c",
+            color: "#ffffff",
+            padding: "0.625rem 1.25rem",
+            borderRadius: "0.5rem",
+            fontWeight: 600,
+            fontSize: "0.875rem",
+            textDecoration: "none",
+          }}
+        >
+          🛰️ Tableau de bord d'investigation des anomalies d'inventaire (GPS & Preuves HD)
+        </Link>
+      </div>
       <div className="grid g4">{KPI_TYPES.map((t) => <KpiCard key={t} tone="red" label={t} value={open.filter((a) => a.type === t).length} />)}</div>
       <div className="card" style={{ marginTop: 14 }}>
         <table>
