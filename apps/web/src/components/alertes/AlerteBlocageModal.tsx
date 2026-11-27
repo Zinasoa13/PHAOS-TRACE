@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import type { QrActivationItem } from '../../services/qrcodes.api';
+import Modal from '../ui/Modal';
 
 interface AlerteBlocageModalProps {
   ouvert: boolean;
@@ -27,13 +28,8 @@ export const AlerteBlocageModal: React.FC<AlerteBlocageModalProps> = ({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="alerte-blocage-titre"
-    >
-      <div className="w-full max-w-2xl rounded-xl border-2 border-red-600 bg-white shadow-2xl overflow-hidden">
+    <Modal title="Alerte critique — QR code(s) bloqué(s)" onClose={onFermer} size="wide" className="border-red-500">
+      <div className="overflow-hidden">
         {/* Bandeau supérieur rouge */}
         <div className="flex items-center justify-between bg-red-600 px-5 py-4 text-white">
           <div className="flex items-center gap-3">
@@ -41,12 +37,7 @@ export const AlerteBlocageModal: React.FC<AlerteBlocageModalProps> = ({
               !
             </span>
             <div>
-              <h2
-                id="alerte-blocage-titre"
-                className="text-base font-bold uppercase tracking-wide"
-              >
-                Alerte Critique — QR Code(s) Bloqué(s)
-              </h2>
+              <h3 className="text-base font-bold uppercase tracking-wide">Activation suspendue</h3>
               <p className="text-xs text-red-100">
                 {motifGlobal ||
                   'Un doublon ou une anomalie critique a été détecté. L’activation en masse est suspendue pour les éléments concernés.'}
@@ -124,6 +115,6 @@ export const AlerteBlocageModal: React.FC<AlerteBlocageModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };

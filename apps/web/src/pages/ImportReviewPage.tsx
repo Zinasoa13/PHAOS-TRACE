@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import TopBar from '../components/layout/TopBar';
 import Sidebar from '../components/layout/Sidebar';
@@ -259,7 +259,7 @@ export default function ImportReviewPage() {
       {/* Sidebar de navigation */}
       <Sidebar
 		active="fiches"
-		onSelect={(section) => navigate('/admin')}
+		onSelect={() => navigate('/admin')}
 		/>
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>

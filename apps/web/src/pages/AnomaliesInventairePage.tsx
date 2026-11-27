@@ -9,10 +9,13 @@ import {
   type PiecePreuveItem,
 } from '../components/inventaire/VisionneusePreuvesModal';
 import { CarteComparaisonGps } from '../components/inventaire/CarteComparaisonGps';
+import Modal from '../components/ui/Modal';
 
 export default function AnomaliesInventairePage() {
   const [controles, setControles] = useState<ControleInventaireItem[]>([]);
   const [filtreScore, setFiltreScore] = useState<'tous' | 'orange' | 'rouge'>('tous');
+  const [filtreStatut, setFiltreStatut] = useState<'tous' | 'anomalie' | 'resolu'>('tous');
+  const [recherche, setRecherche] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailCourant, setDetailCourant] = useState<ControleInventaireItem | null>(null);
 
@@ -41,12 +44,9 @@ export default function AnomaliesInventairePage() {
         filtreScore === 'tous' ? undefined : { score_risque: filtreScore },
       );
       setControles(data);
-      if (data.length > 0) {
-        setSelectedId((prev) =>
-          prev && data.some((item: ControleInventaireItem) => item.id === prev)
-            ? prev
-            : data[0].id,
-        );
+      if (!data.length) {
+        setSelectedId(null);
+        setDetailCourant(null);
       } else {
         setSelectedId(null);
         setDetailCourant(null);
@@ -112,6 +112,12 @@ export default function AnomaliesInventairePage() {
     () => detailCourant?.piecesPreuve ?? [],
     [detailCourant],
   );
+
+  const controlesFiltres = useMemo(() => controles.filter((item) => {
+    if (filtreStatut !== 'tous' && item.statut !== filtreStatut) return false;
+    const texte = recherche.trim().toLowerCase();
+    return !texte || `${item.entrepot?.nom ?? ''} ${item.lieu_entrepot ?? ''} ${item.nom_responsable ?? ''} ${item.id}`.toLowerCase().includes(texte);
+  }), [controles, filtreStatut, recherche]);
 
   const ouvrirVisionneuse = (index: number) => {
     setIndexPreuveInitial(index);
@@ -240,6 +246,10 @@ export default function AnomaliesInventairePage() {
               Actualiser
             </button>
           </div>
+          <div className="filter-grid" style={{ width: '100%' }}>
+            <label className="field">Rechercher<input className="anomaly-filter-input" value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder="Lieu, responsable, identifiant" /></label>
+            <label className="field">Statut<select className="anomaly-filter-input" value={filtreStatut} onChange={(event) => setFiltreStatut(event.target.value as typeof filtreStatut)}><option value="tous">Tous les statuts</option><option value="anomalie">Ouvertes</option><option value="resolu">Résolues</option></select></label>
+          </div>
         </div>
 
         {erreur && (
@@ -255,12 +265,12 @@ export default function AnomaliesInventairePage() {
         )}
 
         {/* Grille principale : Liste à gauche, Investigation à droite */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 gap-6">
           {/* Liste des anomalies */}
           <div className="lg:col-span-5 rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
             <div className="border-b border-gray-100 px-4 py-3 bg-gray-50 flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-gray-600">
-                Inventaires signalés ({controles.length})
+                Inventaires signalés ({controlesFiltres.length})
               </span>
             </div>
 
@@ -268,13 +278,13 @@ export default function AnomaliesInventairePage() {
               <div className="p-6 text-center text-sm text-gray-500">
                 Chargement des anomalies...
               </div>
-            ) : controles.length === 0 ? (
+            ) : controlesFiltres.length === 0 ? (
               <div className="p-6 text-center text-sm text-gray-500">
                 Aucune anomalie d’inventaire trouvée pour ce filtre.
               </div>
             ) : (
               <div className="divide-y divide-gray-100 max-h-[75vh] overflow-y-auto">
-                {controles.map((item) => {
+                {controlesFiltres.map((item) => {
                   const estSelectionne = item.id === selectedId;
                   return (
                     <button
@@ -311,7 +321,8 @@ export default function AnomaliesInventairePage() {
           </div>
 
           {/* Panneau d'investigation et résolution */}
-          <div className="lg:col-span-7 space-y-6">
+          {selectedId && <Modal title="Dossier d’investigation de l’anomalie" onClose={() => setSelectedId(null)} size="wide" className="anomaly-modal">
+          <div className="space-y-6">
             {chargementDetail ? (
               <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500 shadow-sm">
                 Chargement du dossier d’investigation...
@@ -506,6 +517,7 @@ export default function AnomaliesInventairePage() {
               </>
             )}
           </div>
+          </Modal>}
         </div>
       </div>
 

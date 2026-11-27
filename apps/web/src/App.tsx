@@ -11,10 +11,9 @@ import DemoBanner from "./components/layout/DemoBanner";
 import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 import AnomaliesInventairePage from "./pages/AnomaliesInventairePage";
 import ProduitDetailPage from "./pages/ProduitDetailPage";
-import RechercheProduitDebounce from "./components/products/RechercheProduitDebounce";
-import ScannerQrWebcam from "./components/products/ScannerQrWebcam";
 import UsersPage from "./pages/UsersPage";
 import ImportExportPage from "./pages/ImportExportPage";
+import RechercheProduitPage from "./pages/RechercheProduitPage";
 
 export type Space = "home" | "company" | "admin" | "institution";
 
@@ -59,8 +58,8 @@ export default function App() {
         {/* Page de connexion */}
         <Route path="/login" element={<LoginPage />} />
 
-        <Route path="/products/search" element={<main className="mx-auto max-w-3xl space-y-6 p-6"><h1 className="text-2xl font-semibold">Rechercher un produit</h1><RechercheProduitDebounce /><ScannerQrWebcam /></main>} />
-        <Route path="/products/:id" element={<ProduitDetailPage />} />
+        <Route path="/products/search" element={<ProtectedRoute><RechercheProduitPage /></ProtectedRoute>} />
+        <Route path="/products/:id" element={<ProtectedRoute><ProduitDetailPage /></ProtectedRoute>} />
 
         {/* Espace Admin (réservé SUPER_ADMIN) */}
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />

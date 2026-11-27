@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import Modal from '../ui/Modal';
 
 export interface PiecePreuveItem {
   id: string;
@@ -42,12 +43,8 @@ export const VisionneusePreuvesModal: React.FC<VisionneusePreuvesModalProps> = (
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex flex-col bg-slate-950/90 text-white"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Visionneuse haute définition des pièces de preuve"
-    >
+    <Modal title="Visionneuse haute définition des pièces de preuve" onClose={onFermer} size="fullscreen" showClose={false} className="proof-modal">
+      <div className="flex h-full flex-col bg-slate-950/95 text-white">
       {/* Barre supérieure */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900 px-5 py-3">
         <div>
@@ -167,6 +164,7 @@ export const VisionneusePreuvesModal: React.FC<VisionneusePreuvesModalProps> = (
           </button>
         ))}
       </div>
-    </div>
+      </div>
+    </Modal>
   );
 };

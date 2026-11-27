@@ -59,9 +59,10 @@ export default function ProduitDetailPage() {
   ];
 
   return <main className="mx-auto max-w-5xl p-6">
-    <Link to="/" className="text-blue-700">← Retour</Link>
-    <h1 className="mb-2 mt-4 text-2xl font-semibold">Fiche produit · {produit.numero_serie}</h1>
-    <p className="mb-5 text-slate-600">{produit.modele} · Statut : {produit.statut_stock || 'Non renseigné'}</p>
+    <Link to="/products/search" className="text-blue-700">← Retour à la recherche</Link>
+    <div className="product-detail-heading"><div><h1 className="mb-2 mt-4 text-2xl font-semibold">Fiche produit · {produit.numero_serie}</h1><p className="mb-5 text-slate-600">{produit.modele}</p></div>
+      <div className="product-statuses"><span className="status-pill blue">Stock : {produit.statut_stock || 'inconnu'}</span><span className={`status-pill ${produit.codeQr?.statut === 'active' ? 'green' : produit.codeQr?.statut === 'bloque' ? 'red' : 'blue'}`}>QR : {produit.codeQr?.statut || 'non attribué'}</span><span className={`status-pill ${produit.statut_conformite === 'conforme' || produit.statut_conformite === 'valide' ? 'green' : produit.statut_conformite?.includes('majeur') ? 'red' : 'amber'}`}>Conformité : {produit.statut_conformite || 'inconnue'}</span></div>
+    </div>
     {produit.dolibarr_indisponible && <aside role="status" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
       {produit.message_information || 'Données commerciales Dolibarr indisponibles. Les données locales PHAOS sont affichées.'}
     </aside>}

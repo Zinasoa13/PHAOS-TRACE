@@ -22,7 +22,7 @@ export default function ScannerQrWebcam() {
         setMessage((e as Error).message === 'Produit non trouvé' ? 'Produit non trouvé' : 'Impossible de vérifier ce code.');
         traite = false;
       }
-    }).catch(() => setMessage('Accès à la webcam impossible. Vérifiez les autorisations du navigateur.'));
+    }, () => undefined).catch(() => setMessage('Accès à la webcam impossible. Vérifiez les autorisations du navigateur.'));
     return () => { void scanner.stop().catch(() => undefined).finally(() => scanner.clear()); };
   }, [id, navigate]);
 

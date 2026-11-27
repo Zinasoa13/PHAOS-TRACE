@@ -17,6 +17,7 @@ import { ActivationLotTable } from '../components/ActivationLotTable';
 import { AlerteBlocageModal } from '../components/alertes/AlerteBlocageModal';
 import { AlertesCritiquesPanel } from '../components/alertes/AlertesCritiquesPanel';
 import { useAlertesRealtime } from '../hooks/useAlertesRealtime';
+import Modal from '../components/ui/Modal';
 
 export const ActivationQrPage: React.FC = () => {
   const [items, setItems] = useState<QrActivationItem[]>([]);
@@ -35,6 +36,7 @@ export const ActivationQrPage: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [enCoursActivation, setEnCoursActivation] = useState(false);
   const [progression, setProgression] = useState<number | null>(null);
+  const [confirmationActivationOuverte, setConfirmationActivationOuverte] = useState(false);
 
   // Régénération unitaire
   const [enCoursRegenerationId, setEnCoursRegenerationId] = useState<string | null>(null);
@@ -168,10 +170,11 @@ export const ActivationQrPage: React.FC = () => {
       return;
     }
 
-    const confirmation = window.confirm(
-      `Confirmez-vous l'activation officielle en masse de ${selectedIds.length} QR code(s) et leur passage en stock disponible ?`,
-    );
-    if (!confirmation) return;
+    setConfirmationActivationOuverte(true);
+  };
+
+  const confirmerActivation = async () => {
+    setConfirmationActivationOuverte(false);
 
     setEnCoursActivation(true);
     setProgression(10);
@@ -248,7 +251,7 @@ export const ActivationQrPage: React.FC = () => {
       await chargerQrCodes();
     } catch (err: any) {
       console.error('Erreur régénération unitaire:', err);
-      alert(`Erreur lors de la régénération du QR code: ${err.message}`);
+      setNotification({ type: 'erreur', message: `Erreur lors de la régénération du QR code : ${err.message}` });
     } finally {
       setEnCoursRegenerationId(null);
     }
@@ -259,7 +262,7 @@ export const ActivationQrPage: React.FC = () => {
   // ---------------------------------------------------------------------------
   const handleExporterPdf = async () => {
     if (filtreLot === 'TOUS') {
-      alert('Veuillez sélectionner un lot spécifique pour exporter sa planche d’étiquettes PDF.');
+      setNotification({ type: 'info', message: 'Sélectionnez un lot pour exporter sa planche d’étiquettes PDF.' });
       return;
     }
     try {
@@ -273,7 +276,7 @@ export const ActivationQrPage: React.FC = () => {
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
     } catch (err: any) {
-      alert(`Erreur export PDF: ${err.message}`);
+      setNotification({ type: 'erreur', message: `Erreur export PDF : ${err.message}` });
     }
   };
 
@@ -581,6 +584,10 @@ export const ActivationQrPage: React.FC = () => {
         onRegenerer={handleRegenerer}
         onFermer={() => setModalBlocageOuvert(false)}
       />
+      {confirmationActivationOuverte && <Modal title="Confirmer l’activation des QR codes" onClose={() => setConfirmationActivationOuverte(false)}>
+        <p>Vous allez activer officiellement <strong>{selectedIds.length} QR code(s)</strong> et faire passer les produits correspondants en stock disponible.</p>
+        <div className="form-actions"><button className="btn" onClick={() => setConfirmationActivationOuverte(false)}>Annuler</button><button className="btn primary" onClick={() => void confirmerActivation()}>Confirmer l’activation</button></div>
+      </Modal>}
     </div>
   );
 };

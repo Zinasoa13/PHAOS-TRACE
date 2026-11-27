@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import Badge from './ui/Badge';
 
 import type { Tone } from './ui/Badge';
