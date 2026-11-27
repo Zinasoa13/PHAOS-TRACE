@@ -1,0 +1,57 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { produitsApi, type Produit } from '../../services/produits.api';
+
+export default function RechercheProduitDebounce() {
+  const [query, setQuery] = useState('');
+  const [resultats, setResultats] = useState<Produit[]>([]);
+  const [erreur, setErreur] = useState('');
+  const [chargement, setChargement] = useState(false);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const valeur = query.trim();
+    if (!valeur) {
+      setResultats([]);
+      setErreur('');
+      return;
+    }
+    let annule = false;
+    const timer = window.setTimeout(async () => {
+      setChargement(true);
+      try {
+        const produits = await produitsApi.rechercher(valeur);
+        if (!annule) { setResultats(produits); setErreur(''); }
+      } catch (e) {
+        if (!annule) {
+          setResultats([]);
+          setErreur((e as Error).message === 'Produit non trouvé' ? 'Aucun produit trouvé' : 'Recherche indisponible');
+        }
+      } finally { if (!annule) setChargement(false); }
+    }, 300);
+    return () => { annule = true; window.clearTimeout(timer); };
+  }, [query]);
+
+  return (
+    <div className="relative w-full max-w-xl">
+      <label className="sr-only" htmlFor="recherche-produit">Rechercher un produit</label>
+      <input id="recherche-produit" value={query} onChange={(e) => setQuery(e.target.value)}
+        placeholder="Numéro de série ou code QR" autoComplete="off"
+        className="w-full rounded-lg border border-slate-300 px-4 py-3" />
+      {(chargement || erreur || resultats.length > 0) && (
+        <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border bg-white shadow-lg" role="listbox">
+          {chargement && <li className="p-3 text-slate-500">Recherche…</li>}
+          {!chargement && erreur && <li className="p-3 text-slate-600">{erreur}</li>}
+          {!chargement && resultats.map((produit) => (
+            <li key={produit.id} role="option" aria-selected="false">
+              <button className="w-full p-3 text-left hover:bg-slate-50" onClick={() => navigate(`/products/${produit.id}`)}>
+                <span className="block font-medium">{produit.numero_serie}</span>
+                <span className="text-sm text-slate-500">{produit.modele}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
