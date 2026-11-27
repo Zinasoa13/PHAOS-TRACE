@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useRoute } from '@react-navigation/native';
-import { produitsApi, type ProduitDetails } from '../services/produits.api';
+import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
+import ProductHistoryTimeline from '../components/ProductHistoryTimeline';
 
 export default function ProduitDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -10,10 +11,19 @@ export default function ProduitDetailScreen() {
   const produitId = id || route.params?.id || route.params?.produitId || '';
   const [produit, setProduit] = useState<ProduitDetails | null>(null);
   const [erreur, setErreur] = useState('');
+  const [historique, setHistorique] = useState<ProductHistoryEvent[]>([]);
+  const [historiqueEnCours, setHistoriqueEnCours] = useState(true);
+  const [erreurHistorique, setErreurHistorique] = useState('');
   useEffect(() => {
     let actif = true;
+    setHistoriqueEnCours(true);
+    setErreurHistorique('');
     produitsApi.obtenir(produitId).then((p) => { if (actif) setProduit(p); })
       .catch((e: Error) => { if (actif) setErreur(e.message); });
+    produitsApi.obtenirHistorique(produitId)
+      .then((events) => { if (actif) setHistorique(events); })
+      .catch((e: Error) => { if (actif) setErreurHistorique(e.message); })
+      .finally(() => { if (actif) setHistoriqueEnCours(false); });
     return () => { actif = false; };
   }, [produitId]);
   if (erreur) return <View style={styles.center}><Text accessibilityRole="alert">{erreur}</Text></View>;
@@ -37,6 +47,8 @@ export default function ProduitDetailScreen() {
     {produit.donnees_commerciales.reference && <View style={styles.row}><Text style={styles.label}>Référence Dolibarr</Text><Text style={styles.value}>{produit.donnees_commerciales.reference}</Text></View>}
     <Text style={styles.sectionTitle}>Traçabilité et caractéristiques PHAOS</Text>
     {lignes.filter(([, v]) => v !== undefined && v !== null).map(([label, value]) => <View key={label} style={styles.row}><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value}</Text></View>)}
+    <Text style={styles.sectionTitle}>Historique et traçabilité</Text>
+    <ProductHistoryTimeline evenements={historique} chargement={historiqueEnCours} erreur={erreurHistorique} />
   </ScrollView>;
 }
 const styles = StyleSheet.create({ container: { padding: 20, gap: 10 }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 }, title: { fontSize: 24, fontWeight: '700', marginBottom: 12 }, sectionTitle: { fontSize: 18, fontWeight: '700', marginTop: 10 }, notice: { backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 10, padding: 14 }, noticeText: { color: '#78350f' }, row: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, padding: 14 }, label: { color: '#64748b', fontSize: 13 }, value: { fontSize: 16, fontWeight: '600', marginTop: 4 } });

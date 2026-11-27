@@ -4,6 +4,7 @@ export interface Produit {
   id: string;
   numero_serie: string;
   modele: string;
+  reference_lot?: string;
   categorie?: string;
   combustible?: string;
   materiau?: string;
@@ -32,6 +33,26 @@ export interface ProduitDetails extends Produit {
   message_information?: string;
 }
 
+export interface ProductHistoryProof {
+  id: string;
+  url_fichier: string;
+  type_mime: string;
+  date_capture: string;
+  type_source: string;
+}
+
+export interface ProductHistoryEvent {
+  id: string;
+  horodatage: string;
+  nature_evenement: string;
+  libelle: string;
+  acteur_responsable: string | null;
+  localisation: string | null;
+  statut_resultant: string | null;
+  description?: string;
+  preuves: ProductHistoryProof[];
+}
+
 async function demander<T>(url: string): Promise<T> {
   const response = await fetch(url, { headers: { 'x-channel': 'WEB' } });
   const body = await response.json().catch(() => ({}));
@@ -48,5 +69,8 @@ export const produitsApi = {
   },
   obtenir(id: string): Promise<ProduitDetails> {
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/details`);
+  },
+  obtenirHistorique(id: string): Promise<ProductHistoryEvent[]> {
+    return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/history`);
   },
 };

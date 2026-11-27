@@ -1,15 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { produitsApi, type ProduitDetails } from '../services/produits.api';
+import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
+import ProductHistoryTimeline from '../components/products/ProductHistoryTimeline';
 
 export default function ProduitDetailPage() {
   const { id = '' } = useParams();
   const [produit, setProduit] = useState<ProduitDetails | null>(null);
   const [erreur, setErreur] = useState('');
+  const [historique, setHistorique] = useState<ProductHistoryEvent[]>([]);
+  const [historiqueEnCours, setHistoriqueEnCours] = useState(true);
+  const [erreurHistorique, setErreurHistorique] = useState('');
   useEffect(() => {
     let actif = true;
+    setHistoriqueEnCours(true);
+    setErreurHistorique('');
     produitsApi.obtenir(id).then((p) => { if (actif) setProduit(p); })
       .catch((e: Error) => { if (actif) setErreur(e.message); });
+    produitsApi.obtenirHistorique(id)
+      .then((events) => { if (actif) setHistorique(events); })
+      .catch((e: Error) => { if (actif) setErreurHistorique(e.message); })
+      .finally(() => { if (actif) setHistoriqueEnCours(false); });
     return () => { actif = false; };
   }, [id]);
 
@@ -44,5 +54,9 @@ export default function ProduitDetailPage() {
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">{lignes.filter(([, v]) => v !== undefined && v !== null).map(([label, value]) =>
       <div key={label} className="rounded-lg border p-4"><dt className="text-sm text-slate-500">{label}</dt><dd className="font-medium">{value}</dd></div>
     )}</dl>
+    <section className="mt-8">
+      <h2 className="mb-4 text-xl font-semibold">Historique et traçabilité</h2>
+      <ProductHistoryTimeline evenements={historique} chargement={historiqueEnCours} erreur={erreurHistorique} />
+    </section>
   </main>;
 }

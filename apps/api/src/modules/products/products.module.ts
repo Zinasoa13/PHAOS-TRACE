@@ -6,14 +6,25 @@ import { LotImport } from '../imports/entities/lot-import.entity';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 import { DolibarrModule } from '../dolibarr/dolibarr.module';
+import { ProductHistoryService } from './product-history.service';
+import { CodeQR } from '../qr/entities/code-qr.entity/code-qr.entity';
+import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
+import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([LotImport, LotProduit, Produit]),
+    TypeOrmModule.forFeature([
+      LotImport,
+      LotProduit,
+      Produit,
+      CodeQR,
+      ControleInventaire,
+      PiecePreuve,
+    ]),
     DolibarrModule,
   ],
   exports: [TypeOrmModule],
   controllers: [ProductsController],
-  providers: [ProductsService],
+  providers: [ProductsService, ProductHistoryService],
 })
 export class ProductsModule {}
