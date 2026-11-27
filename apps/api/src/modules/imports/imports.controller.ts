@@ -85,6 +85,7 @@ export class ImportsController {
   )
   async importerFichierExcel(
     @UploadedFile() file: Express.Multer.File,
+    @Body() options: { codeEntreprise?: string; idEntreprise?: string },
   ): Promise<Record<string, unknown>> {
     // Vérification présence fichier (fileFilter laisse passer uniquement les formats valides)
     if (!file) {
@@ -103,6 +104,19 @@ export class ImportsController {
       file.buffer,
     );
 
+    let pipeline: Awaited<ReturnType<ImportsService['executerPipelineImport']>> | undefined;
+    try {
+      pipeline = await this.importsService.executerPipelineImport(
+        result.lotImport.id,
+        file.buffer,
+        options?.codeEntreprise || 'PHAOS',
+        options?.idEntreprise || undefined,
+      );
+    } catch (error) {
+      this.logger.error(`Échec du traitement de l'import ${result.lotImport.id}`, error instanceof Error ? error.stack : undefined);
+      throw error;
+    }
+
     const response: Record<string, unknown> = {
       success: true,
       message: result.estDoublon
@@ -116,6 +130,10 @@ export class ImportsController {
         statut: result.lotImport.statut,
         date_creation: result.lotImport.date_creation,
         est_doublon: result.estDoublon,
+        nombre_lignes: pipeline?.parse.total_lignes ?? 0,
+        lignes_valides: pipeline?.parse.lignes_valides ?? 0,
+        lignes_invalides: pipeline?.parse.lignes_invalides ?? 0,
+        conformite: pipeline?.conformite,
       },
     };
 
@@ -127,6 +145,12 @@ export class ImportsController {
     }
 
     return response;
+  }
+
+  @Get()
+  @Roles(RoleName.SUPER_ADMIN)
+  async listerImports() {
+    return { success: true, data: await this.importsService.listerImports() };
   }
 
   /**

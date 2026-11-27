@@ -46,6 +46,7 @@ export default function CreateUserPage() {
     organizationId: "",
     agentType: undefined,
     nomTiers: "",
+    dolibarrTiersId: "",
     typeClient: "client",
     adresse: "",
     codePostal: "",
@@ -87,6 +88,7 @@ export default function CreateUserPage() {
       organizationId: form.organizationId || undefined,
       agentType: form.agentType || undefined,
       nomTiers: showDolibarr ? form.nomTiers || undefined : undefined,
+      dolibarrTiersId: form.dolibarrTiersId || undefined,
       typeClient: showDolibarr ? form.typeClient || undefined : undefined,
       adresse: showDolibarr ? form.adresse || undefined : undefined,
       codePostal: showDolibarr ? form.codePostal || undefined : undefined,
@@ -105,7 +107,7 @@ export default function CreateUserPage() {
       setForm({
         username: "", email: "", firstName: "", lastName: "",
         roleId: "", phoneNumber: "", subRole: "", organizationId: "",
-        agentType: undefined, nomTiers: "", typeClient: "client",
+        agentType: undefined, nomTiers: "", dolibarrTiersId: "", typeClient: "client",
         adresse: "", codePostal: "", ville: "", emailTiers: "", phoneTiers: "",
       });
       setShowDolibarr(false);
@@ -338,6 +340,10 @@ export default function CreateUserPage() {
 
           {showDolibarr && (
             <div style={{ marginTop: 16 }}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={labelStyle}>ID d’un tiers Dolibarr existant (facultatif)</label>
+                <input style={fieldStyle} value={form.dolibarrTiersId ?? ""} onChange={(e) => updateForm("dolibarrTiersId", e.target.value)} placeholder="Identifiant du tiers" />
+              </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
                 <div>
                   <label style={labelStyle}>Raison sociale (nom du tiers)</label>

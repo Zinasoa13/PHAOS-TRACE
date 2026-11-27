@@ -29,6 +29,7 @@ export interface ImportRow {
   score_risque?: number;
   motifs_non_conformite?: string[];
   lot_import_id?: string;
+  lot_produit_id?: string;
 }
 
 export type UpdateImportRowPayload = Partial<
@@ -43,6 +44,37 @@ export interface LocalDraftMeta {
   savedAt: string;
   rowCount: number;
   rows: ImportRow[];
+}
+
+export interface ImportHistoryItem {
+  id: string;
+  nom_fichier: string;
+  empreinte_fichier: string;
+  nombre_lignes: number;
+  statut: string;
+  date_creation: string;
+}
+
+export async function uploadImportFile(file: File, codeEntreprise = 'PHAOS') {
+  const token = useAuthStore.getState().accessToken;
+  const body = new FormData();
+  body.append('file', file);
+  body.append('codeEntreprise', codeEntreprise);
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/imports/excel`, {
+    method: 'POST',
+    headers: { 'x-channel': 'WEB', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(Array.isArray(json.message) ? json.message.join(', ') : json.message || `Erreur HTTP ${res.status}`);
+  return json.data as { import_id: string; empreinte_sha256: string; est_doublon: boolean; nombre_lignes: number; statut: string };
+}
+
+export async function fetchImportHistory(): Promise<ImportHistoryItem[]> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/imports`, { headers: getAuthHeaders() });
+  if (!res.ok) throw new Error(`Chargement de l'historique impossible (${res.status})`);
+  const json = await res.json();
+  return json.data ?? [];
 }
 
 function getAuthHeaders(): HeadersInit {

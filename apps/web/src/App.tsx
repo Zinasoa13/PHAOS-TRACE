@@ -13,6 +13,8 @@ import AnomaliesInventairePage from "./pages/AnomaliesInventairePage";
 import ProduitDetailPage from "./pages/ProduitDetailPage";
 import RechercheProduitDebounce from "./components/products/RechercheProduitDebounce";
 import ScannerQrWebcam from "./components/products/ScannerQrWebcam";
+import UsersPage from "./pages/UsersPage";
+import ImportExportPage from "./pages/ImportExportPage";
 
 export type Space = "home" | "company" | "admin" | "institution";
 
@@ -61,6 +63,8 @@ export default function App() {
         <Route path="/products/:id" element={<ProduitDetailPage />} />
 
         {/* Espace Admin (réservé SUPER_ADMIN) */}
+        <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
+        <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route
           path="/admin"
           element={

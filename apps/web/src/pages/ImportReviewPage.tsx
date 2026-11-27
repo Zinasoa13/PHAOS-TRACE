@@ -16,6 +16,7 @@ import {
   getLocalDraftMeta,
   clearLocalImportState,
 } from '../services/imports.api';
+import { qrcodesApi } from '../services/qrcodes.api';
 
 // Données de démonstration initiales si l'ID d'import est un template ou vide
 const INITIAL_DEMO_ROWS: ImportRow[] = [
@@ -124,7 +125,7 @@ export default function ImportReviewPage() {
       } else {
         // Fallback sur le brouillon local ou données de démo
         const local = loadLocalImportState(importId);
-        setRows(local && local.length > 0 ? local : INITIAL_DEMO_ROWS);
+        setRows(local && local.length > 0 ? local : importId.startsWith('demo-') ? INITIAL_DEMO_ROWS : []);
       }
 
       setIsLoading(false);
@@ -157,13 +158,38 @@ export default function ImportReviewPage() {
     }
   };
 
+  const handleExportCsv = () => {
+    const columns: (keyof ImportRow)[] = ['numero_serie', 'reference_lot', 'modele', 'categorie', 'combustible', 'materiau', 'prix_indicatif', 'masse', 'rendement', 'economie_combustible', 'dimensions', 'statut_conformite', 'score_risque', 'motifs_non_conformite'];
+    const quote = (value: unknown) => `"${String(Array.isArray(value) ? value.join('; ') : value ?? '').replaceAll('"', '""')}"`;
+    const csv = [columns.join(';'), ...rows.map(row => columns.map(column => quote(row[column])).join(';'))].join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = `import-${importId}.csv`; link.click(); URL.revokeObjectURL(url);
+  };
+
+  const handleExportPdf = async () => {
+    const lotIds = [...new Set(rows.map(row => row.lot_produit_id).filter((id): id is string => Boolean(id)))];
+    if (!lotIds.length) {
+      setNotification({ tone: 'amber', message: 'Aucun identifiant de lot produit disponible pour générer une planche PDF.' });
+      return;
+    }
+    try {
+      for (const lotId of lotIds) {
+        const blob = await qrcodesApi.exporterPdfLot(lotId);
+        const url = URL.createObjectURL(blob); const link = document.createElement('a');
+        link.href = url; link.download = `etiquettes-${lotId}.pdf`; link.click(); URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      setNotification({ tone: 'red', message: error instanceof Error ? error.message : 'Échec de l’export PDF.' });
+    }
+  };
+
   // Action : Réinitialiser (abandonner brouillon local)
   const handleDiscardDraft = async () => {
     clearLocalImportState(importId);
     setLocalDraftDate(null);
     setIsLoading(true);
     const remote = await fetchImportRows(importId);
-    setRows(remote.length > 0 ? remote : INITIAL_DEMO_ROWS);
+    setRows(remote.length > 0 ? remote : importId.startsWith('demo-') ? INITIAL_DEMO_ROWS : []);
     setIsLoading(false);
     setNotification({
       tone: 'amber',
@@ -275,6 +301,8 @@ export default function ImportReviewPage() {
 
             {/* Actions principales */}
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <button className="btn" onClick={handleExportCsv}>Exporter CSV</button>
+              <button className="btn" onClick={() => void handleExportPdf()}>Planches PDF A4</button>
               <button
                 onClick={handleSaveLocal}
                 style={{

@@ -1,4 +1,4 @@
-import { LayoutGrid, Building2, QrCode, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical } from "lucide-react";
+import { LayoutGrid, Building2, QrCode, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 
@@ -39,6 +39,12 @@ export default function Sidebar({
           {n.label}
         </NavLink>
       ))}
+      <div style={{ borderTop: '1px solid var(--line)', margin: '10px 0' }} />
+      <NavLink to="/admin/users" className={({ isActive }) => `nav ${isActive ? "on" : ""}`} style={{ textDecoration: 'none' }}><Users size={14} />Utilisateurs</NavLink>
+      <NavLink to="/admin/imports" className={({ isActive }) => `nav ${isActive ? "on" : ""}`} style={{ textDecoration: 'none' }}><Upload size={14} />Import / Export</NavLink>
+      <NavLink to="/admin/qrcodes/activation" className={({ isActive }) => `nav ${isActive ? "on" : ""}`} style={{ textDecoration: 'none' }}><ScanLine size={14} />Activation QR</NavLink>
+      <NavLink to="/admin/inventory/anomalies" className={({ isActive }) => `nav ${isActive ? "on" : ""}`} style={{ textDecoration: 'none' }}><TriangleAlert size={14} />Anomalies inventaire</NavLink>
+      <NavLink to="/products/search" className={({ isActive }) => `nav ${isActive ? "on" : ""}`} style={{ textDecoration: 'none' }}><Search size={14} />Produits / traçabilité</NavLink>
     </nav>
   );
 }

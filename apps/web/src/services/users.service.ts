@@ -30,6 +30,9 @@ export interface CreateUserPayload {
   organizationId?: string;
   agentType?: AgentType;
   dolibarrTiersId?: string;
+  subRole?: string;
+  createdAt?: string;
+  isSuspended?: boolean;
   // Synchronisation Dolibarr
   nomTiers?: string;
   typeClient?: string;

@@ -71,6 +71,10 @@ export class ImportsService {
     });
   }
 
+  async listerImports(): Promise<LotImport[]> {
+    return this.lotImportRepository.find({ order: { date_creation: 'DESC' } });
+  }
+
   /**
    * Valide le type MIME et l'extension du fichier uploadé.
    * Lance UnsupportedMediaTypeException si le format n'est pas autorisé.
@@ -323,6 +327,28 @@ export class ImportsService {
 
     // Étape 2.5 : Contrôle automatique de conformité et rapport synthétique
     const conformite = this.evaluerConformiteLot(produitsEnrichis);
+
+    const lignes = conformite.details.map(({ produit, statut_conformite, score_risque, motifs }) =>
+      this.produitRepository.create({
+        numero_serie: produit.numero_serie_genere,
+        modele: produit.modele,
+        categorie: produit.categorie,
+        combustible: produit.combustible,
+        materiau: produit.materiau,
+        prix_indicatif: produit.prix_indicatif,
+        masse: produit.masse,
+        rendement: produit.rendement,
+        economie_combustible: produit.economie_combustible,
+        dimensions: produit.dimensions,
+        reference_lot: produit.reference_lot_generee,
+        lot_import_id: lotImportId,
+        lot_produit_id: produit.lot_produit_id,
+        statut_conformite,
+        score_risque,
+        motifs_non_conformite: motifs,
+      }),
+    );
+    if (lignes.length) await this.produitRepository.save(lignes);
 
     return {
       parse,
