@@ -1,0 +1,311 @@
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
+import { distributionsApi, type CanalDistribution, type CreationDistribution } from '../services/distributions.api';
+import type { Produit } from '../services/produits.api';
+
+interface DistributionScreenProps {
+  route?: { params?: { productId?: string; numeroSerie?: string; modele?: string } };
+  navigation?: {
+    navigate: (route: 'ScannerQr', params?: { mode?: 'distribution' }) => void;
+    goBack?: () => void;
+  };
+}
+
+export default function DistributionScreen({ route, navigation }: DistributionScreenProps = {}) {
+  const routeParams = useLocalSearchParams<{
+    productId?: string;
+    numeroSerie?: string;
+    modele?: string;
+  }>();
+  const router = useRouter();
+  const [coordonnees, setCoordonnees] = useState<{ latitude: number; longitude: number; precisionGps?: number | null } | null>(null);
+  const [gpsEnCours, setGpsEnCours] = useState(true);
+  const [erreurGps, setErreurGps] = useState('');
+  const [canal, setCanal] = useState<CanalDistribution>('gratuit');
+  const [produit, setProduit] = useState<Pick<Produit, 'id' | 'numero_serie' | 'modele' | 'codeQr'> | null>(null);
+  const [nom, setNom] = useState('');
+  const [prenom, setPrenom] = useState('');
+  const [pieceIdentite, setPieceIdentite] = useState('');
+  const [region, setRegion] = useState('');
+  const [district, setDistrict] = useState('');
+  const [commune, setCommune] = useState('');
+  const [localite, setLocalite] = useState('');
+  const [prix, setPrix] = useState('');
+  const [paiementAcquitte, setPaiementAcquitte] = useState(false);
+  const [photos, setPhotos] = useState<PhotoPreuveItem[]>([]);
+  const [cameraVisible, setCameraVisible] = useState(false);
+  const [soumissionEnCours, setSoumissionEnCours] = useState(false);
+  const [erreur, setErreur] = useState('');
+
+  useEffect(() => {
+    let actif = true;
+    async function acquerirPosition() {
+      setGpsEnCours(true);
+      setErreurGps('');
+      try {
+        let { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== Location.PermissionStatus.GRANTED) {
+          ({ status } = await Location.requestForegroundPermissionsAsync());
+        }
+        if (status !== Location.PermissionStatus.GRANTED) {
+          throw new Error('Autorisez la localisation pour enregistrer le point de remise.');
+        }
+        const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+        if (actif) {
+          setCoordonnees({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            precisionGps: position.coords.accuracy,
+          });
+        }
+      } catch (e) {
+        if (actif) setErreurGps((e as Error).message || 'Impossible de récupérer la position GPS.');
+      } finally {
+        if (actif) setGpsEnCours(false);
+      }
+    }
+    void acquerirPosition();
+    return () => { actif = false; };
+  }, []);
+
+  const produitScanne = route?.params?.productId || routeParams.productId;
+  const numeroSerieScanne = route?.params?.numeroSerie || routeParams.numeroSerie;
+  const modeleScanne = route?.params?.modele || routeParams.modele;
+  useEffect(() => {
+    if (!produitScanne) return;
+    setProduit({
+      id: produitScanne,
+      numero_serie: numeroSerieScanne || 'Produit sélectionné',
+      modele: modeleScanne || '',
+    });
+    setErreur('');
+  }, [produitScanne, numeroSerieScanne, modeleScanne]);
+
+  async function scannerProduit() {
+    setErreur('');
+    if (navigation) {
+      navigation.navigate('ScannerQr', { mode: 'distribution' });
+      return;
+    }
+    router.push({ pathname: '/products/scan', params: { mode: 'distribution' } });
+  }
+
+  async function choisirPhoto() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setErreur('Autorisez l’accès aux photos pour joindre une preuve.');
+      return;
+    }
+    const resultat = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      quality: 0.8,
+    });
+    if (resultat.canceled) return;
+    const nouvellesPhotos = resultat.assets.map((asset) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      uri: asset.uri,
+      type_mime: asset.mimeType || 'image/jpeg',
+      date_capture: new Date().toISOString(),
+      width: asset.width,
+      height: asset.height,
+    }));
+    setPhotos((actuelles) => [...actuelles, ...nouvellesPhotos]);
+  }
+
+  function validerFormulaire(): string | null {
+    if (!produit) return 'Scannez le QR code de l’équipement à distribuer.';
+    if (!nom.trim() || !prenom.trim() || !pieceIdentite.trim()) return 'Renseignez le nom, le prénom et la pièce d’identité du bénéficiaire.';
+    if (!region.trim() || !district.trim() || !commune.trim() || !localite.trim()) return 'Complétez la région, le district, la commune et la localité.';
+    if (canal === 'subventionne') {
+      const montant = Number(prix.replace(',', '.'));
+      if (!prix.trim() || !Number.isFinite(montant) || montant <= 0) return 'Saisissez un prix convenu valide.';
+      if (!paiementAcquitte) return 'Confirmez l’encaissement avant de soumettre la distribution.';
+    }
+    if (photos.length === 0) return 'Ajoutez au moins une photo justificative.';
+    if (gpsEnCours || !coordonnees) return 'La position GPS est nécessaire pour enregistrer la distribution.';
+    return null;
+  }
+
+  async function soumettre() {
+    const erreurValidation = validerFormulaire();
+    if (erreurValidation) {
+      setErreur(erreurValidation);
+      return;
+    }
+    if (!produit || !coordonnees) return;
+
+    setSoumissionEnCours(true);
+    setErreur('');
+    const beneficiaire = `${prenom.trim()} ${nom.trim()}`;
+    const donnees: CreationDistribution = {
+      produit_id: produit.id,
+      canal,
+      nom_beneficiaire: nom.trim(),
+      prenom_beneficiaire: prenom.trim(),
+      piece_identite: pieceIdentite.trim(),
+      beneficiaire,
+      nom_projet: 'Distribution terrain',
+      type_projet: 'Distribution directe',
+      responsable_financement: 'Programme terrain',
+      responsable_distributeur: beneficiaire,
+      region: region.trim(),
+      district: district.trim(),
+      commune: commune.trim(),
+      localite: localite.trim(),
+      ...(canal === 'subventionne' ? { prix: Number(prix.replace(',', '.')) } : {}),
+      statut_paiement: canal === 'subventionne' ? 'paye' : 'non_applicable',
+      latitude: coordonnees.latitude,
+      longitude: coordonnees.longitude,
+      ...(coordonnees.precisionGps !== null && coordonnees.precisionGps !== undefined
+        ? { precision_gps: coordonnees.precisionGps }
+        : {}),
+      date_capture_appareil: new Date().toISOString(),
+      photos,
+    };
+
+    try {
+      await distributionsApi.creer(donnees);
+      Alert.alert('Distribution enregistrée', `La distribution de ${produit.numero_serie} a été transmise.`);
+      if (navigation?.goBack) navigation.goBack();
+      else router.back();
+    } catch (e) {
+      setErreur((e as Error).message || 'Impossible d’enregistrer la distribution.');
+    } finally {
+      setSoumissionEnCours(false);
+    }
+  }
+
+  return (
+    <>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>Nouvelle distribution</Text>
+        <Text style={styles.intro}>Associez l’équipement et renseignez les informations de remise au bénéficiaire.</Text>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Canal de distribution</Text>
+          <View style={styles.segment}>
+            {([
+              ['gratuit', 'Distribution Gratuite'],
+              ['subventionne', 'Distribution Subventionnée'],
+            ] as const).map(([valeur, libelle]) => (
+              <Pressable key={valeur} accessibilityRole="button" accessibilityState={{ selected: canal === valeur }}
+                onPress={() => { setCanal(valeur); setErreur(''); }}
+                style={[styles.segmentButton, canal === valeur && styles.segmentActive]}>
+                <Text style={[styles.segmentText, canal === valeur && styles.segmentTextActive]}>{libelle}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {canal === 'subventionne' && <View style={styles.financeBox}>
+            <Text style={styles.label}>Prix convenu (MGA) *</Text>
+            <TextInput value={prix} onChangeText={setPrix} placeholder="Ex. 25000" keyboardType="decimal-pad" style={styles.input} />
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>Paiement acquitté *</Text>
+              <Switch value={paiementAcquitte} onValueChange={setPaiementAcquitte} accessibilityLabel="Paiement acquitté" />
+            </View>
+            {!paiementAcquitte && <Text style={styles.helper}>Confirmez l’encaissement pour valider une distribution subventionnée.</Text>}
+          </View>}
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Équipement</Text>
+          {produit ? <View style={styles.productCard}>
+            <Text style={styles.productSerial}>{produit.numero_serie}</Text>
+            {!!produit.modele && <Text style={styles.helper}>{produit.modele}</Text>}
+            {!!produit.codeQr?.code && <Text style={styles.helper}>QR : {produit.codeQr.code}</Text>}
+            <Pressable onPress={scannerProduit}><Text style={styles.link}>Scanner un autre équipement</Text></Pressable>
+          </View> : <Pressable accessibilityRole="button" onPress={scannerProduit} style={styles.scanButton}>
+            <Text style={styles.scanText}>Scanner le QR code de l’équipement</Text>
+          </Pressable>}
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Bénéficiaire</Text>
+          <Text style={styles.label}>Nom *</Text><TextInput value={nom} onChangeText={setNom} style={styles.input} placeholder="Nom de famille" />
+          <Text style={styles.label}>Prénom *</Text><TextInput value={prenom} onChangeText={setPrenom} style={styles.input} placeholder="Prénom" />
+          <Text style={styles.label}>Pièce d’identité *</Text><TextInput value={pieceIdentite} onChangeText={setPieceIdentite} style={styles.input} placeholder="Numéro de pièce d’identité" />
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Lieu de remise</Text>
+          <Text style={styles.label}>Région *</Text><TextInput value={region} onChangeText={setRegion} style={styles.input} placeholder="Région" />
+          <Text style={styles.label}>District *</Text><TextInput value={district} onChangeText={setDistrict} style={styles.input} placeholder="District" />
+          <Text style={styles.label}>Commune *</Text><TextInput value={commune} onChangeText={setCommune} style={styles.input} placeholder="Commune" />
+          <Text style={styles.label}>Localité / fokontany *</Text><TextInput value={localite} onChangeText={setLocalite} style={styles.input} placeholder="Localité" />
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Preuves photographiques</Text>
+          <Text style={styles.helper}>Photographiez le bénéficiaire avec le foyer amélioré et la fiche d’émargement signée.</Text>
+          <View style={styles.photoActions}>
+            <Pressable onPress={() => setCameraVisible(true)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Prendre une photo</Text></Pressable>
+            <Pressable onPress={() => void choisirPhoto()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Choisir des photos</Text></Pressable>
+          </View>
+          {photos.length === 0 ? <Text style={styles.helper}>Ajoutez au moins une photo justificative.</Text> :
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoList}>
+              {photos.map((photo) => <Pressable key={photo.id} onPress={() => setPhotos((liste) => liste.filter((item) => item.id !== photo.id))}>
+                <Image source={{ uri: photo.uri }} style={{ width: 76, height: 76, borderRadius: 9 }} />
+                <Text style={styles.removePhoto}>Retirer</Text>
+              </Pressable>)}
+            </ScrollView>}
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Position GPS</Text>
+          <Text style={styles.label}>Latitude</Text>
+          <Text accessibilityLabel="Latitude GPS" style={styles.gpsValue}>{gpsEnCours ? 'Acquisition…' : coordonnees?.latitude.toFixed(6) || 'Indisponible'}</Text>
+          <Text style={styles.label}>Longitude</Text>
+          <Text accessibilityLabel="Longitude GPS" style={styles.gpsValue}>{gpsEnCours ? 'Acquisition…' : coordonnees?.longitude.toFixed(6) || 'Indisponible'}</Text>
+          {coordonnees?.precisionGps !== null && coordonnees?.precisionGps !== undefined &&
+            <Text style={styles.helper}>Précision estimée : ± {Math.round(coordonnees.precisionGps)} m</Text>}
+          {!!erreurGps && <Text style={styles.errorText}>{erreurGps}</Text>}
+        </View>
+
+        {!!erreur && <Text accessibilityRole="alert" style={styles.errorBox}>{erreur}</Text>}
+        <Pressable accessibilityRole="button" onPress={() => void soumettre()} disabled={soumissionEnCours} style={[styles.submitButton, soumissionEnCours && styles.disabled]}>
+          {soumissionEnCours ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>Enregistrer la distribution</Text>}
+        </Pressable>
+      </ScrollView>
+      <CameraPreuveModal visible={cameraVisible} photos={photos} onChangePhotos={setPhotos} onClose={() => setCameraVisible(false)} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 18, paddingBottom: 40, gap: 14, backgroundColor: '#f8fafc' },
+  title: { fontSize: 25, fontWeight: '800', color: '#0f172a' },
+  intro: { color: '#475569', lineHeight: 21, marginBottom: 4 },
+  section: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 14, padding: 15, gap: 9 },
+  sectionTitle: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginBottom: 3 },
+  segment: { flexDirection: 'row', gap: 8 },
+  segmentButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, backgroundColor: '#fff' },
+  segmentActive: { backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' },
+  segmentText: { textAlign: 'center', fontWeight: '700', color: '#334155', fontSize: 13 }, segmentTextActive: { color: '#fff' },
+  financeBox: { marginTop: 8, padding: 12, borderRadius: 10, backgroundColor: '#eff6ff', gap: 8 },
+  label: { color: '#475569', fontSize: 13, fontWeight: '600', marginTop: 3 },
+  input: { minHeight: 46, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 9, paddingHorizontal: 12, color: '#0f172a', backgroundColor: '#fff' },
+  switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3 }, switchLabel: { color: '#1e293b', fontWeight: '700' },
+  helper: { color: '#64748b', fontSize: 12, lineHeight: 18 },
+  productCard: { borderRadius: 10, backgroundColor: '#eff6ff', padding: 13, gap: 4 }, productSerial: { fontSize: 17, color: '#1e3a8a', fontWeight: '800' },
+  link: { color: '#1d4ed8', fontSize: 14, fontWeight: '700', paddingVertical: 4 },
+  scanButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#1d4ed8' }, scanText: { color: '#fff', fontWeight: '700' },
+  photoActions: { flexDirection: 'row', gap: 8 }, secondaryButton: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#2563eb', borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, secondaryButtonText: { color: '#1d4ed8', fontWeight: '700', fontSize: 13 },
+  photoList: { gap: 10, paddingTop: 5 }, removePhoto: { textAlign: 'center', color: '#b91c1c', fontSize: 12, paddingTop: 3 },
+  gpsValue: { color: '#0f172a', fontVariant: ['tabular-nums'] }, errorText: { color: '#b91c1c', fontSize: 13 }, errorBox: { color: '#991b1b', backgroundColor: '#fef2f2', borderColor: '#fecaca', borderWidth: 1, padding: 12, borderRadius: 9 },
+  submitButton: { minHeight: 52, backgroundColor: '#15803d', borderRadius: 11, justifyContent: 'center', alignItems: 'center', marginTop: 3 }, submitText: { color: '#fff', fontWeight: '800', fontSize: 16 }, disabled: { opacity: 0.6 },
+});

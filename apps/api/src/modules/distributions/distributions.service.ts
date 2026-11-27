@@ -1,0 +1,153 @@
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { randomUUID } from 'crypto';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import { User } from '../identity/users/entities/user.entity';
+import { Produit } from '../products/entities/produit.entity';
+import { verifierAccesProduit } from '../products/product-access';
+import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { Distribution, StatutPaiementDistribution } from './entities/distribution.entity/distribution.entity';
+import { CreateDistributionDto } from './dto/create-distribution.dto';
+
+interface FichierDistributionStocke {
+  nom: string;
+  chemin: string;
+  url: string;
+  typeMime: string;
+}
+
+@Injectable()
+export class DistributionsService {
+  private readonly logger = new Logger(DistributionsService.name);
+  private readonly repertoireStockage = path.resolve(
+    process.cwd(),
+    process.env.INVENTAIRE_STORAGE_PATH || 'uploads/preuves',
+  );
+
+  constructor(
+    @InjectRepository(Produit)
+    private readonly produitRepository: Repository<Produit>,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  async creer(
+    dto: CreateDistributionDto,
+    fichiers: Express.Multer.File[],
+    utilisateur: User,
+  ): Promise<Distribution> {
+    const fichiersValides = (fichiers || []).filter(
+      (fichier) => Buffer.isBuffer(fichier.buffer) && fichier.buffer.length > 0,
+    );
+    if (fichiersValides.length === 0) {
+      throw new BadRequestException('Au moins une photo justificative valide est obligatoire.');
+    }
+
+    const produit = await this.produitRepository.findOne({
+      where: { id: dto.produit_id },
+      relations: { lotProduit: true },
+    });
+    if (!produit) throw new NotFoundException('Produit non trouvé.');
+    verifierAccesProduit(utilisateur, produit.lotProduit?.id_entreprise_ref);
+
+    const dateCaptureAppareil = new Date(dto.date_capture_appareil);
+    const maintenant = new Date();
+    if (dateCaptureAppareil.getTime() > maintenant.getTime() + 5 * 60 * 1000) {
+      throw new BadRequestException('La date de capture appareil ne peut pas être dans le futur.');
+    }
+
+    const fichiersStockes: FichierDistributionStocke[] = [];
+    try {
+      for (const fichier of fichiersValides) {
+        fichiersStockes.push(await this.persisterFichier(fichier));
+      }
+
+      return await this.dataSource.transaction(async (manager) => {
+        const distribution = manager.create(Distribution, {
+          canal: dto.canal,
+          produit_id: produit.id,
+          produit,
+          beneficiaire: dto.beneficiaire.trim(),
+          nom_beneficiaire: dto.nom_beneficiaire.trim(),
+          prenom_beneficiaire: dto.prenom_beneficiaire.trim(),
+          piece_identite: dto.piece_identite.trim(),
+          nom_projet: dto.nom_projet.trim(),
+          type_projet: dto.type_projet.trim(),
+          responsable_financement: dto.responsable_financement.trim(),
+          responsable_distributeur: this.nomUtilisateur(utilisateur, dto.responsable_distributeur),
+          region: dto.region.trim(),
+          commune: dto.commune.trim(),
+          district: dto.district.trim(),
+          localite: dto.localite.trim(),
+          prix: dto.canal === 'subventionne' ? dto.prix : null,
+          statut_paiement: dto.canal === 'subventionne'
+            ? dto.statut_paiement
+            : StatutPaiementDistribution.NON_APPLICABLE,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          precision_gps: dto.precision_gps ?? null,
+          date_capture_appareil: dateCaptureAppareil,
+          // Horodatage métier généré par le serveur, distinct du temps du terminal.
+          date_distribution: new Date(),
+        });
+        const distributionEnregistree = await manager.save(Distribution, distribution);
+
+        const preuves = fichiersStockes.map((fichier) => manager.create(PiecePreuve, {
+          type_source: TypeSourcePiecePreuve.DISTRIBUTION,
+          url_fichier: fichier.url,
+          type_mime: fichier.typeMime,
+          distribution_id: distributionEnregistree.id,
+          distribution: distributionEnregistree,
+          source_type: 'distribution',
+          source_id: distributionEnregistree.id,
+          date_capture: new Date(),
+        }));
+        await manager.save(PiecePreuve, preuves);
+
+        distributionEnregistree.piecesPreuve = preuves;
+        return distributionEnregistree;
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Échec de persistance de la distribution pour le produit ${dto.produit_id}: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
+      );
+      await Promise.all(fichiersStockes.map((fichier) => fs.rm(fichier.chemin, { force: true }).catch(() => undefined)));
+      throw error;
+    }
+  }
+
+  private async persisterFichier(fichier: Express.Multer.File): Promise<FichierDistributionStocke> {
+    await fs.mkdir(this.repertoireStockage, { recursive: true });
+    const extensions: Record<string, string> = {
+      'image/jpeg': '.jpg',
+      'image/jpg': '.jpg',
+      'image/png': '.png',
+      'image/webp': '.webp',
+      'image/heic': '.heic',
+      'image/heif': '.heif',
+    };
+    const typeMime = fichier.mimetype.toLowerCase();
+    const nom = `distribution_${Date.now()}_${randomUUID()}${extensions[typeMime] || '.jpg'}`;
+    const chemin = path.join(this.repertoireStockage, nom);
+    await fs.writeFile(chemin, fichier.buffer);
+    const baseUrl = process.env.APP_URL || process.env.PUBLIC_BASE_URL || 'http://localhost:3000';
+
+    return {
+      nom,
+      chemin,
+      url: `${baseUrl.replace(/\/+$/, '')}/uploads/preuves/${nom}`,
+      typeMime,
+    };
+  }
+
+  private nomUtilisateur(utilisateur: User, nomFourni?: string): string {
+    const nom = `${utilisateur.firstName || ''} ${utilisateur.lastName || ''}`.trim();
+    return nom || utilisateur.username || utilisateur.email || nomFourni?.trim() || 'Agent de distribution';
+  }
+}

@@ -6,10 +6,14 @@ import ProductHistoryTimeline from '../components/ProductHistoryTimeline';
 
 const MESSAGE_ACCES_REFUSE = 'Accès refusé : produit rattaché à une autre organisation';
 
-export default function ProduitDetailScreen() {
+interface ProduitDetailScreenProps {
+  route?: { params?: { id?: string; produitId?: string } };
+}
+
+export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps = {}) {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
-  const produitId = id || '';
+  const produitId = id || route?.params?.id || route?.params?.produitId || '';
   const [produit, setProduit] = useState<ProduitDetails | null>(null);
   const [erreur, setErreur] = useState('');
   const [historique, setHistorique] = useState<ProductHistoryEvent[]>([]);

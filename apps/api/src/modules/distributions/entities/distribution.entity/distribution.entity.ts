@@ -53,6 +53,15 @@ export class Distribution {
   @Column({ type: 'varchar', length: 255 })
   beneficiaire!: string;
 
+  @Column({ type: 'varchar', length: 150 })
+  nom_beneficiaire!: string;
+
+  @Column({ type: 'varchar', length: 150 })
+  prenom_beneficiaire!: string;
+
+  @Column({ type: 'varchar', length: 120 })
+  piece_identite!: string;
+
   @Column({ type: 'varchar', length: 255 })
   nom_projet!: string;
 
@@ -75,6 +84,9 @@ export class Distribution {
   @Column({ type: 'varchar', length: 150 })
   district!: string;
 
+  @Column({ type: 'varchar', length: 255 })
+  localite!: string;
+
   @Column({ type: 'double precision', nullable: true })
   prix!: number | null;
 
@@ -91,6 +103,12 @@ export class Distribution {
 
   @Column({ type: 'double precision', nullable: true })
   longitude!: number | null;
+
+  @Column({ type: 'double precision', nullable: true })
+  precision_gps?: number | null;
+
+  @Column({ type: 'timestamptz' })
+  date_capture_appareil!: Date;
 
   @Index('IDX_distributions_date_distribution_column')
   @Column({ type: 'timestamptz' })

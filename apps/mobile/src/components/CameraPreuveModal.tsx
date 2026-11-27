@@ -17,6 +17,8 @@ export interface PhotoPreuveItem {
   uri: string;
   type_mime: string;
   date_capture: string;
+  width?: number;
+  height?: number;
 }
 
 interface CameraPreuveModalProps {
@@ -53,6 +55,8 @@ export const CameraPreuveModal: React.FC<CameraPreuveModalProps> = ({
           uri: cliché.uri,
           type_mime: 'image/jpeg',
           date_capture: new Date().toISOString(),
+          width: cliché.width,
+          height: cliché.height,
         };
         onChangePhotos([...photos, nouvellePhoto]);
         setPhotoEnApercu(nouvellePhoto);
