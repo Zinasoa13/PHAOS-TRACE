@@ -1,74 +1,70 @@
 import { useAuthStore } from '../store/auth.store';
 import { authStorage } from './auth.storage';
+import { refreshMobileSession } from './auth.api';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 let renouvellementEnCours: Promise<string | null> | null = null;
 
-function effacerSessionLocale(): void {
-  void authStorage.clearAuth();
-  useAuthStore.setState({
-    user: null,
-    role: null,
-    token: null,
-    isAuthenticated: false,
-  });
+async function effacerSessionLocale(): Promise<void> {
+  await authStorage.clearAuth();
+  useAuthStore.setState({ user: null, role: null, token: null, isAuthenticated: false, isLoading: false, error: null });
 }
 
-async function renouvelerSession(): Promise<string | null> {
+async function renouvelerSession(tokenUtilise: string | null): Promise<string | null> {
   if (renouvellementEnCours) return renouvellementEnCours;
   renouvellementEnCours = (async () => {
+    const tokenActuel = await authStorage.getAccessToken();
+    if (tokenActuel && tokenUtilise && tokenActuel !== tokenUtilise) return tokenActuel;
+
     const refreshToken = await authStorage.getRefreshToken();
     if (!refreshToken) return null;
 
-    let response: Response;
+    let renewed: Awaited<ReturnType<typeof refreshMobileSession>>;
     try {
-      response = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-channel': 'MOBILE' },
-        body: JSON.stringify({ refreshToken }),
-      });
+      renewed = await refreshMobileSession(refreshToken);
     } catch {
-      // Une panne réseau temporaire ne doit pas effacer la session stockée.
+      // Ne pas fermer une session locale à cause d'une panne réseau momentanée.
+      return null;
+    }
+    if (!renewed) {
+      await effacerSessionLocale();
       return null;
     }
 
-    if (!response.ok) {
-      effacerSessionLocale();
+    try {
+      await authStorage.setAccessToken(renewed.accessToken);
+      await authStorage.setRefreshToken(renewed.refreshToken);
+      const user = renewed.user;
+      if (user) await authStorage.setUser(user);
+    } catch {
+      await effacerSessionLocale();
       return null;
     }
-    const body = await response.json().catch(() => ({}));
-    const accessToken = body.access_token || body.accessToken || body.data?.accessToken;
-    const nouveauRefresh = body.refresh_token || body.refreshToken || body.data?.refreshToken || refreshToken;
-    if (typeof accessToken !== 'string' || typeof nouveauRefresh !== 'string') {
-      effacerSessionLocale();
-      return null;
-    }
-
-    await authStorage.setAccessToken(accessToken);
-    await authStorage.setRefreshToken(nouveauRefresh);
-    useAuthStore.setState({ token: accessToken, isAuthenticated: true });
-    return accessToken;
-  })().finally(() => {
-    renouvellementEnCours = null;
-  });
+    useAuthStore.setState({ token: renewed.accessToken, isAuthenticated: true });
+    return renewed.accessToken;
+  })().finally(() => { renouvellementEnCours = null; });
   return renouvellementEnCours;
 }
 
-/** Fetch Mobile authentifié, renouvelle une fois les jetons après un 401. */
+/** Authenticated Fetch Expo: one shared refresh and at most one replay. */
 export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  let tokenUtilise = await authStorage.getAccessToken();
   const headers = new Headers(init.headers);
-  const accessToken = await authStorage.getAccessToken();
   headers.set('x-channel', headers.get('x-channel') || 'MOBILE');
-  headers.delete('Authorization');
   headers.delete('authorization');
-  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
 
-  const response = await fetch(input, { ...init, headers });
-  if (response.status !== 401 || !accessToken) return response;
-  const nouveauToken = await renouvelerSession();
-  if (!nouveauToken || nouveauToken === accessToken) return response;
-  headers.set('Authorization', `Bearer ${nouveauToken}`);
-  const nouvelleReponse = await fetch(input, { ...init, headers });
-  if (nouvelleReponse.status === 401) effacerSessionLocale();
-  return nouvelleReponse;
+  if (!tokenUtilise) tokenUtilise = await renouvelerSession(null);
+  if (tokenUtilise) headers.set('Authorization', `Bearer ${tokenUtilise}`);
+  let response = await fetch(input, { ...init, headers });
+  if (response.status !== 401) return response;
+
+  const tokenActuel = await authStorage.getAccessToken();
+  const tokenRejeu = tokenActuel && tokenActuel !== tokenUtilise
+    ? tokenActuel
+    : await renouvelerSession(tokenUtilise);
+  if (!tokenRejeu || tokenRejeu === tokenUtilise) return response;
+
+  headers.set('Authorization', `Bearer ${tokenRejeu}`);
+  response = await fetch(input, { ...init, headers });
+  if (response.status === 401) await effacerSessionLocale();
+  return response;
 }

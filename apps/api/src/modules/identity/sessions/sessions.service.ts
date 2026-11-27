@@ -1,16 +1,16 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, MoreThan, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { UserSession } from './entities/user-session.entity';
-import { RedisService } from '../../../infrastructure/redis/redis.service';
 
 @Injectable()
 export class SessionsService {
   constructor(
     @InjectRepository(UserSession)
     private readonly sessionRepository: Repository<UserSession>,
-    private readonly redisService: RedisService,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
   private hashToken(token: string): string {
@@ -23,95 +23,90 @@ export class SessionsService {
     expiresAt: Date,
     ipAddress?: string,
     userAgent?: string,
+    sessionId?: string,
   ): Promise<UserSession> {
-    const refreshTokenHash = this.hashToken(refreshToken);
-
-    const session = this.sessionRepository.create({
+    return this.sessionRepository.save(this.sessionRepository.create({
+      ...(sessionId ? { id: sessionId } : {}),
       userId,
-      refreshTokenHash,
+      refreshTokenHash: this.hashToken(refreshToken),
       ipAddress,
       userAgent,
       isRevoked: false,
       expiresAt,
+    }));
+  }
+
+  /** Atomically consumes one refresh token and stores its replacement. */
+  async rotateSession(
+    userId: string,
+    oldRefreshToken: string,
+    newRefreshToken: string,
+    expiresAt: Date,
+    ipAddress?: string,
+    userAgent?: string,
+    newSessionId?: string,
+  ): Promise<UserSession> {
+    return this.dataSource.transaction(async (manager) => {
+      const consumed = await manager
+        .createQueryBuilder()
+        .update(UserSession)
+        .set({ isRevoked: true })
+        .where('"userId" = :userId', { userId })
+        .andWhere('"refreshTokenHash" = :refreshTokenHash', {
+          refreshTokenHash: this.hashToken(oldRefreshToken),
+        })
+        .andWhere('"isRevoked" = false')
+        .andWhere('"expiresAt" > NOW()')
+        .returning(['id'])
+        .execute();
+
+      const consumedId = consumed.raw?.[0]?.id as string | undefined;
+      if (!consumedId) {
+        throw new UnauthorizedException('Session invalide, expirée ou déjà renouvelée.');
+      }
+
+      const repository = manager.getRepository(UserSession);
+      return repository.save(repository.create({
+        ...(newSessionId ? { id: newSessionId } : {}),
+        userId,
+        refreshTokenHash: this.hashToken(newRefreshToken),
+        ipAddress,
+        userAgent,
+        isRevoked: false,
+        expiresAt,
+      }));
     });
-
-    const savedSession = await this.sessionRepository.save(session);
-
-    // Stockage dans Redis pour vérification ultra-rapide et gestion de l'expiration
-    const ttlSeconds = Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
-    await this.redisService.storeUserSession(userId, savedSession.id, ttlSeconds);
-
-    return savedSession;
   }
 
   async validateSession(userId: string, refreshToken: string): Promise<UserSession> {
-    const refreshTokenHash = this.hashToken(refreshToken);
-
     const session = await this.sessionRepository.findOne({
       where: {
         userId,
-        refreshTokenHash,
+        refreshTokenHash: this.hashToken(refreshToken),
         isRevoked: false,
+        expiresAt: MoreThan(new Date()),
       },
-      relations: {
-        user: {
-          role: true,
-          organization: true,
-        },
-      },
+      relations: { user: { role: true, organization: true } },
     });
-
-    if (!session) {
-      throw new UnauthorizedException('Session invalide ou jeton révoqué.');
-    }
-
-    if (new Date() > session.expiresAt) {
-      session.isRevoked = true;
-      await this.sessionRepository.save(session);
-      throw new UnauthorizedException('Session expirée.');
-    }
-
-    // Vérification Redis
-    const isRevokedInRedis = await this.redisService.isTokenRevoked(session.id);
-    if (isRevokedInRedis) {
-      session.isRevoked = true;
-      await this.sessionRepository.save(session);
-      throw new UnauthorizedException('Cette session a été révoquée.');
-    }
-
+    if (!session) throw new UnauthorizedException('Session invalide, expirée ou révoquée.');
     return session;
   }
 
-  async revokeSession(sessionId: string): Promise<void> {
-    const session = await this.sessionRepository.findOne({ where: { id: sessionId } });
-    if (session) {
-      session.isRevoked = true;
-      await this.sessionRepository.save(session);
-
-      const remainingTtl = Math.max(
-        60,
-        Math.floor((session.expiresAt.getTime() - Date.now()) / 1000),
-      );
-      await this.redisService.revokeToken(sessionId, remainingTtl);
-      await this.redisService.removeUserSession(session.userId, sessionId);
-    }
+  async isSessionActive(userId: string, sessionId: string): Promise<boolean> {
+    return Boolean(await this.sessionRepository.findOne({
+      select: { id: true },
+      where: { id: sessionId, userId, isRevoked: false, expiresAt: MoreThan(new Date()) },
+    }));
   }
 
-  async revokeAccessToken(tokenId: string, expiresAtEpochSeconds: number): Promise<void> {
-    const ttlSeconds = Math.max(1, expiresAtEpochSeconds - Math.floor(Date.now() / 1000));
-    await this.redisService.revokeToken(tokenId, ttlSeconds);
-  }
-
-  async isAccessTokenRevoked(tokenId: string): Promise<boolean> {
-    return this.redisService.isTokenRevoked(tokenId);
+  async revokeSession(sessionId: string, userId?: string): Promise<void> {
+    await this.sessionRepository.update(
+      userId ? { id: sessionId, userId, isRevoked: false } : { id: sessionId, isRevoked: false },
+      { isRevoked: true },
+    );
   }
 
   async revokeAllUserSessions(userId: string): Promise<void> {
     await this.sessionRepository.update({ userId, isRevoked: false }, { isRevoked: true });
-    const sessionIds = await this.redisService.getUserSessions(userId);
-    for (const sid of sessionIds) {
-      await this.redisService.revokeToken(sid, 7 * 24 * 3600);
-      await this.redisService.removeUserSession(userId, sid);
-    }
   }
 }

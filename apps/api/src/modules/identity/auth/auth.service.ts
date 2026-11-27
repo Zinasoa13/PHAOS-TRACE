@@ -12,6 +12,7 @@ import { AuditAction } from '../../../common/enums';
 import { User } from '../users/entities/user.entity';
 import { ChannelService } from '../../../common/services/channel.service';
 import { UserChannel } from '../../../common/enums/user-channel.enum';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class AuthService {
@@ -89,15 +90,16 @@ export class AuthService {
 
     const permissions = await this.rolesService.getRolePermissions(user.roleId);
 
-    const accessToken = await this.tokenService.generateAccessToken(user, permissions);
     const { token: refreshToken, expiresAt } = await this.tokenService.generateRefreshToken(user.id);
-
+    const sessionId = randomUUID();
+    const accessToken = await this.tokenService.generateAccessToken(user, permissions, sessionId);
     const session = await this.sessionsService.createSession(
       user.id,
       refreshToken,
       expiresAt,
       ipAddress,
       userAgent,
+      sessionId,
     );
 
     await this.usersService.updateLastLogin(user.id);
@@ -120,6 +122,7 @@ export class AuthService {
       access_token: accessToken,
       refreshToken,
       refresh_token: refreshToken,
+      refreshExpiresAt: session.expiresAt,
       user: sanitizedUser,
       profil: sanitizedUser,
     };
@@ -144,51 +147,43 @@ export class AuthService {
     channel: UserChannel = UserChannel.WEB,
   ) {
     const payload = await this.tokenService.verifyRefreshToken(refreshToken);
-    const session = await this.sessionsService.validateSession(payload.sub, refreshToken);
-    const user = await this.usersService.findById(session.userId);
+    const user = await this.usersService.findById(payload.sub);
     if (!user.isActive || user.isSuspended) {
-      await this.sessionsService.revokeSession(session.id);
+      await this.sessionsService.revokeAllUserSessions(user.id);
       throw new UnauthorizedException('Ce compte n’est plus autorisé à renouveler sa session.');
     }
     this.channelService.ensureUserChannel(user, channel);
-    await this.sessionsService.revokeSession(session.id);
     const permissions = await this.rolesService.getRolePermissions(user.roleId);
-    const newAccessToken = await this.tokenService.generateAccessToken(user, permissions);
     const { token: newRefreshToken, expiresAt } = await this.tokenService.generateRefreshToken(user.id);
-    await this.sessionsService.createSession(user.id, newRefreshToken, expiresAt, ipAddress, userAgent);
+    const newSessionId = randomUUID();
+    const newAccessToken = await this.tokenService.generateAccessToken(user, permissions, newSessionId);
+    await this.sessionsService.rotateSession(
+      user.id, refreshToken, newRefreshToken, expiresAt, ipAddress, userAgent, newSessionId,
+    );
+    const sanitizedUser = this.sanitizeUser(user, permissions);
     return {
       accessToken: newAccessToken,
       access_token: newAccessToken,
       refreshToken: newRefreshToken,
       refresh_token: newRefreshToken,
+      refreshExpiresAt: expiresAt,
+      user: sanitizedUser,
     };
   }
 
   async logout(
-    refreshToken: string,
+    refreshToken: string | undefined,
     userId: string,
     ipAddress?: string,
     userAgent?: string,
-    accessTokenId?: string,
-    accessTokenExpiresAt?: number,
+    accessSessionId?: string,
   ) {
-    let sessionId: string | undefined;
-    try {
+    if (accessSessionId) {
+      await this.sessionsService.revokeSession(accessSessionId, userId);
+    } else if (refreshToken) {
       const session = await this.sessionsService.validateSession(userId, refreshToken);
-      sessionId = session.id;
-    } catch (error) {
-      // Un refresh déjà révoqué/expiré rend le logout idempotent; les erreurs d'infrastructure remontent.
-      if (!(error instanceof UnauthorizedException)) throw error;
+      await this.sessionsService.revokeSession(session.id, userId);
     }
-
-    const revocations: Promise<void>[] = [];
-    if (sessionId) revocations.push(this.sessionsService.revokeSession(sessionId));
-    if (accessTokenId && accessTokenExpiresAt) {
-      revocations.push(this.sessionsService.revokeAccessToken(accessTokenId, accessTokenExpiresAt));
-    }
-    const revocationResults = await Promise.allSettled(revocations);
-    const revocationFailure = revocationResults.find((result) => result.status === 'rejected');
-    if (revocationFailure?.status === 'rejected') throw revocationFailure.reason;
     await this.auditService.log({
       userId,
       action: AuditAction.LOGOUT,

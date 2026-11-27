@@ -6,7 +6,22 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
 
-  app.enableCors();
+  const configuredOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const origins = new Set(configuredOrigins);
+  app.enableCors({
+    credentials: true,
+    origin: (origin, callback) => {
+      // Native clients and server-to-server calls do not send Origin.
+      if (!origin) return callback(null, true);
+      const localDevelopmentOrigin = process.env.NODE_ENV !== 'production' &&
+        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      if (origins.has(origin) || localDevelopmentOrigin) return callback(null, true);
+      return callback(new Error('Origin is not allowed by CORS.'), false);
+    },
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({

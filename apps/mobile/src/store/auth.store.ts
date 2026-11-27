@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { authStorage } from '../services/auth.storage';
-import { logoutApi } from '../services/auth.api';
+import { logoutApi, refreshMobileSession } from '../services/auth.api';
 import { getRoleInitialRoute, RoleRoutes } from '../navigation/roleRoutes';
 
 // Adresse de l'API (configurable via variable d'environnement ou fallback local)
@@ -159,30 +159,62 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
 
   checkAuth: async () => {
     set({ isLoading: true });
+    let token: string | null = null;
+    let user: MobileUserProfile | null = null;
     try {
-      const token = await authStorage.getAccessToken();
-      const user = await authStorage.getUser<MobileUserProfile>();
+      token = await authStorage.getAccessToken();
+      user = await authStorage.getUser<MobileUserProfile>();
+      const refreshToken = await authStorage.getRefreshToken();
+      if (!refreshToken) {
+        await authStorage.clearAuth();
+        set({ token: null, user: null, role: null, isAuthenticated: false, isLoading: false });
+        return false;
+      }
 
       if (token && user) {
-        set({
-          token,
-          user,
-          role: user.role?.name || null,
-          isAuthenticated: true,
-          isLoading: false,
-        });
+        try {
+          const response = await fetch(`${API_BASE}/api/v1/auth/me`, {
+            headers: { Authorization: `Bearer ${token}`, 'x-channel': 'MOBILE' },
+          });
+          if (response.ok) {
+            const body = await response.json().catch(() => ({}));
+            const profile = (body.data || body) as MobileUserProfile;
+            await authStorage.setUser(profile);
+            set({ token, user: profile, role: profile.role?.name || null, isAuthenticated: true, isLoading: false, error: null });
+            return true;
+          }
+          if (response.status !== 401 && response.status < 500) {
+            await authStorage.clearAuth();
+            set({ token: null, user: null, role: null, isAuthenticated: false, isLoading: false });
+            return false;
+          }
+        } catch {
+          // Keep a cached profile available offline; protected API requests still validate tokens server-side.
+          set({ token, user, role: user.role?.name || null, isAuthenticated: true, isLoading: false, error: null });
+          return true;
+        }
+      }
+
+      const renewed = await refreshMobileSession(refreshToken);
+      if (!renewed) {
+        await authStorage.clearAuth();
+        set({ token: null, user: null, role: null, isAuthenticated: false, isLoading: false, error: null });
+        return false;
+      }
+      await authStorage.setAccessToken(renewed.accessToken);
+      await authStorage.setRefreshToken(renewed.refreshToken);
+      const profile = (renewed.user as MobileUserProfile | undefined) || user;
+      if (profile) await authStorage.setUser(profile);
+      set({ token: renewed.accessToken, user: profile ?? null, role: profile?.role?.name || null, isAuthenticated: Boolean(profile), isLoading: false, error: null });
+      return Boolean(profile);
+    } catch {
+      if (token && user) {
+        set({ token, user, role: user.role?.name || null, isAuthenticated: true, isLoading: false });
         return true;
       }
-    } catch {}
-
-    set({
-      token: null,
-      user: null,
-      role: null,
-      isAuthenticated: false,
-      isLoading: false,
-    });
-    return false;
+      set({ token: null, user: null, role: null, isAuthenticated: false, isLoading: false });
+      return false;
+    }
   },
 
   clearError: () => set({ error: null }),

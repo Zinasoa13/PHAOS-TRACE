@@ -1,5 +1,4 @@
 import { authenticatedFetch } from './api-client';
-import { useAuthStore } from '../store/auth.store';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const MESSAGE_ACCES_REFUSE = 'Accès refusé : produit rattaché à une autre organisation';
@@ -107,13 +106,8 @@ export interface TrajetProduit {
 }
 
 async function demander<T>(url: string): Promise<T> {
-  const token = useAuthStore.getState().accessToken ||
-    (typeof localStorage !== 'undefined' ? localStorage.getItem('access_token') : null);
   const response = await authenticatedFetch(url, {
-    headers: {
-      'x-channel': 'WEB',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { 'x-channel': 'WEB' },
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {

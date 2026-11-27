@@ -1,5 +1,6 @@
-import { Controller, Post, Get, Body, Req, UseGuards, HttpCode, HttpStatus, ForbiddenException } from '@nestjs/common';
-import type { Request } from 'express';
+import { Controller, Post, Get, Body, Req, Res, UseGuards, HttpCode, HttpStatus, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import type { Request, Response, CookieOptions } from 'express';
+import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
@@ -16,13 +17,41 @@ import { UserChannel } from '../../../common/enums/user-channel.enum';
 import { Public } from '../../../common/decorators/public.decorator';
 import { RoleName } from '../../../common/enums';
 
+const REFRESH_COOKIE_NAME = 'phaos_refresh_token';
+
+function lireCookie(req: Request, name: string): string | undefined {
+  const header = req.headers.cookie;
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
+    try { return decodeURIComponent(part.slice(separator + 1).trim()); } catch { return undefined; }
+  }
+  return undefined;
+}
+
 @Controller('api/v1/auth')
 export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly channelService: ChannelService,
     private readonly usersService: UsersService,
+    private readonly configService: ConfigService,
   ) {}
+
+  private refreshCookieOptions(): CookieOptions {
+    const sameSiteValue = (this.configService.get<string>('auth.cookieSameSite') || 'lax').toLowerCase();
+    const sameSite: CookieOptions['sameSite'] = sameSiteValue === 'none' || sameSiteValue === 'strict'
+      ? sameSiteValue
+      : 'lax';
+    return {
+      httpOnly: true,
+      secure: this.configService.get<string>('app.nodeEnv') === 'production' ||
+        this.configService.get<string>('auth.cookieSecure')?.toLowerCase() === 'true',
+      sameSite,
+      path: '/api/v1/auth',
+    };
+  }
 
   /**
    * POST /api/v1/auth/login
@@ -31,7 +60,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() dto: LoginDto, @Req() req: Request) {
+  async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) response: Response) {
     const ipAddress = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
     const rawHeader = req.headers['x-channel'];
@@ -42,23 +71,32 @@ export class AuthController {
     const channelHeader = typeof rawHeader === 'string' ? rawHeader : undefined;
     const channel: UserChannel = this.channelService.parseHeader(channelHeader);
     const result = await this.authService.login(dto, channel, ipAddress, userAgent);
+    if (channel === UserChannel.WEB) {
+      response.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
+        ...this.refreshCookieOptions(),
+        expires: result.refreshExpiresAt,
+      });
+    }
+    const mobileTokens = channel === UserChannel.MOBILE
+      ? { refresh_token: result.refreshToken, refreshToken: result.refreshToken }
+      : {};
+    const data = { accessToken: result.accessToken, user: result.user, ...mobileTokens };
     return {
       success: true,
       message: 'Authentification réussie.',
       access_token: result.accessToken,
       accessToken: result.accessToken,
-      refresh_token: result.refreshToken,
-      refreshToken: result.refreshToken,
+      ...mobileTokens,
       user: result.user,
       profil: result.user,
-      data: result,
+      data,
     };
   }
 
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
+  async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request, @Res({ passthrough: true }) response: Response) {
     const ipAddress = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
     const rawHeader = req.headers['x-channel'];
@@ -66,15 +104,29 @@ export class AuthController {
       throw new ForbiddenException('Multiple x-channel headers are not allowed.');
     }
     const channel = this.channelService.parseHeader(typeof rawHeader === 'string' ? rawHeader : undefined);
-    const result = await this.authService.refresh(dto.refreshToken, ipAddress, userAgent, channel);
+    const refreshToken = channel === UserChannel.WEB
+      ? (dto?.refreshToken || lireCookie(req, REFRESH_COOKIE_NAME))
+      : dto?.refreshToken;
+    if (!refreshToken) throw new UnauthorizedException('Refresh token manquant.');
+    const result = await this.authService.refresh(refreshToken, ipAddress, userAgent, channel);
+    if (channel === UserChannel.WEB) {
+      response.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
+        ...this.refreshCookieOptions(),
+        expires: result.refreshExpiresAt,
+      });
+    }
+    const mobileTokens = channel === UserChannel.MOBILE
+      ? { refresh_token: result.refreshToken, refreshToken: result.refreshToken }
+      : {};
+    const data = { accessToken: result.accessToken, user: result.user, ...mobileTokens };
     return {
       success: true,
       message: 'Jeton renouvelé avec succès.',
       access_token: result.accessToken,
       accessToken: result.accessToken,
-      refresh_token: result.refreshToken,
-      refreshToken: result.refreshToken,
-      data: result,
+      ...mobileTokens,
+      user: result.user,
+      data,
     };
   }
 
@@ -85,22 +137,18 @@ export class AuthController {
     @Body() dto: RefreshTokenDto,
     @CurrentUser() user: User,
     @Req() req: Request,
+    @Res({ passthrough: true }) response: Response,
   ) {
     const ipAddress = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
-    const jwtPayload = (user as User & { tokenPayload?: { jti?: string; exp?: number } }).tokenPayload;
-    const result = await this.authService.logout(
-      dto.refreshToken,
-      user.id,
-      ipAddress,
-      userAgent,
-      jwtPayload?.jti,
-      jwtPayload?.exp,
-    );
-    return {
-      success: true,
-      ...result,
-    };
+    const refreshToken = dto?.refreshToken || lireCookie(req, REFRESH_COOKIE_NAME);
+    const jwtPayload = (user as User & { tokenPayload?: { sid?: string } }).tokenPayload;
+    try {
+      const result = await this.authService.logout(refreshToken, user.id, ipAddress, userAgent, jwtPayload?.sid);
+      return { success: true, ...result };
+    } finally {
+      response.clearCookie(REFRESH_COOKIE_NAME, this.refreshCookieOptions());
+    }
   }
 
   @Get('me')

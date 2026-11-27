@@ -57,6 +57,18 @@ export class EnvironmentVariables {
   JWT_REFRESH_EXPIRES_IN = '7d';
 
   @IsString()
+  @IsOptional()
+  CORS_ORIGINS = '';
+
+  @IsString()
+  @IsOptional()
+  AUTH_COOKIE_SAME_SITE = 'lax';
+
+  @IsString()
+  @IsOptional()
+  AUTH_COOKIE_SECURE = 'false';
+
+  @IsString()
   SUPER_ADMIN_USERNAME = 'superadmin';
 
   @IsString()
@@ -82,6 +94,8 @@ export function validate(config: Record<string, unknown>) {
     const refreshSecret = String(config.JWT_REFRESH_SECRET ?? '');
     const superAdminPassword = String(config.SUPER_ADMIN_PASSWORD ?? '');
     const databasePassword = String(config.POSTGRES_PASSWORD ?? '');
+    const corsOrigins = String(config.CORS_ORIGINS ?? '').split(',').map((origin) => origin.trim()).filter(Boolean);
+    const cookieSameSite = String(config.AUTH_COOKIE_SAME_SITE ?? 'lax').toLowerCase();
     const invalidJwtSecrets = accessSecret.length < 32 || refreshSecret.length < 32 ||
       accessSecret === defaults.JWT_ACCESS_SECRET || refreshSecret === defaults.JWT_REFRESH_SECRET ||
       accessSecret === refreshSecret;
@@ -89,8 +103,12 @@ export function validate(config: Record<string, unknown>) {
       superAdminPassword === defaults.SUPER_ADMIN_PASSWORD ||
       !databasePassword || databasePassword === defaults.POSTGRES_PASSWORD;
 
-    if (invalidJwtSecrets || invalidCredentials) {
-      throw new Error('La configuration de production exige des secrets JWT distincts et des identifiants non définis par défaut.');
+    const invalidBrowserSessionConfig = corsOrigins.length === 0 ||
+      !['lax', 'strict', 'none'].includes(cookieSameSite) ||
+      (cookieSameSite === 'none' && String(config.AUTH_COOKIE_SECURE ?? '').toLowerCase() !== 'true');
+
+    if (invalidJwtSecrets || invalidCredentials || invalidBrowserSessionConfig) {
+      throw new Error('La production exige des secrets JWT distincts, des identifiants non définis par défaut, des origines CORS explicites et un cookie de session sécurisé.');
     }
   }
   return validatedConfig;

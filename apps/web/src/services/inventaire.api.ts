@@ -2,7 +2,6 @@ import { authenticatedFetch } from './api-client';
 /**
  * Service API Web pour la gestion des inventaires et la résolution des anomalies (Tâche 5.5).
  */
-import { useAuthStore } from '../store/auth.store';
 import type { PiecePreuveItem } from '../components/inventaire/VisionneusePreuvesModal';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -56,11 +55,9 @@ export interface ResolveAnomaliePayload {
 }
 
 function getAuthHeaders(): HeadersInit {
-  const token = useAuthStore.getState().accessToken;
   return {
     'Content-Type': 'application/json',
     'x-channel': 'WEB',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 

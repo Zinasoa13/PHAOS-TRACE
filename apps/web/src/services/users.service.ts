@@ -6,12 +6,11 @@ import { authenticatedFetch } from './api-client';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-/** Récupère le token JWT depuis le localStorage */
+/** Définit les en-têtes métier; authenticatedFetch ajoute le JWT en mémoire. */
 function getAuthHeaders(): HeadersInit {
-  const token = localStorage.getItem('access_token');
   return {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    'x-channel': 'WEB',
   };
 }
 

@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { useEffect } from 'react';
 import type { ReactNode } from "react";
 import { ThemeProvider } from "./context/ThemeContext";
 import HomePage from "./pages/HomePage";
@@ -24,8 +25,12 @@ function ProtectedRoute({
   children: ReactNode;
   allowedRoles?: string[];
 }) {
-  const { isAuthenticated, role } = useAuthStore();
+  const { isAuthenticated, role, isLoading } = useAuthStore();
   const location = useLocation();
+
+  if (isLoading) {
+    return <main role="status" className="auth-loading">Vérification de la session…</main>;
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
@@ -48,6 +53,8 @@ function ProtectedRoute({
 }
 
 export default function App() {
+  const restoreSession = useAuthStore((state) => state.restoreSession);
+  useEffect(() => { void restoreSession(); }, [restoreSession]);
   return (
     <ThemeProvider>
       <DemoBanner />

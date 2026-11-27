@@ -2,7 +2,6 @@ import { authenticatedFetch } from './api-client';
 /**
  * Service API et persistance locale pour la relecture des imports tabulaires (Tâche 2.6).
  */
-import { useAuthStore } from '../store/auth.store';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -56,13 +55,12 @@ export interface ImportHistoryItem {
 }
 
 export async function uploadImportFile(file: File, codeEntreprise = 'PHAOS') {
-  const token = useAuthStore.getState().accessToken;
   const body = new FormData();
   body.append('file', file);
   body.append('codeEntreprise', codeEntreprise);
   const res = await authenticatedFetch(`${API_BASE}/api/v1/imports/excel`, {
     method: 'POST',
-    headers: { 'x-channel': 'WEB', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'x-channel': 'WEB' },
     body,
   });
   const json = await res.json().catch(() => ({}));
@@ -81,11 +79,9 @@ export async function fetchImportHistory(): Promise<ImportHistoryItem[]> {
 }
 
 function getAuthHeaders(): HeadersInit {
-  const token = useAuthStore.getState().accessToken;
   return {
     'Content-Type': 'application/json',
     'x-channel': 'WEB',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 

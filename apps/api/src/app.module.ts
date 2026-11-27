@@ -7,7 +7,7 @@ import * as path from 'path';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
-import { appConfig, databaseConfig, redisConfig, jwtConfig, superAdminConfig, dolibarrConfig } from './config/configuration';
+import { appConfig, databaseConfig, redisConfig, jwtConfig, authConfig, superAdminConfig, dolibarrConfig } from './config/configuration';
 import { validate } from './config/env.validation';
 
 import { DatabaseModule } from './database/database.module';
@@ -34,7 +34,7 @@ import { DistributionsModule } from './modules/distributions.module';
     // Configuration centralisée avec validation
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, databaseConfig, redisConfig, jwtConfig, superAdminConfig, dolibarrConfig],
+      load: [appConfig, databaseConfig, redisConfig, jwtConfig, authConfig, superAdminConfig, dolibarrConfig],
       validate,
       envFilePath: [
         path.resolve(process.cwd(), '.env'),

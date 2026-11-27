@@ -5,7 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service';
 import { RolesService } from '../roles/roles.service';
 import { SessionsService } from '../sessions/sessions.service';
-import { JwtPayload } from './token.service';
+import { JWT_AUDIENCE, JWT_ISSUER, JwtPayload } from './token.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -23,16 +23,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         'phaos_access_secret_token_secure_key_2026_trace',
       ),
       algorithms: ['HS256'],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
     });
   }
 
   async validate(payload: JwtPayload) {
-    if (payload.jti && await this.sessionsService.isAccessTokenRevoked(payload.jti)) {
-      throw new UnauthorizedException('Jeton JWT révoqué.');
+    const userId = payload?.sub;
+    if (!userId || !payload.sid || !payload.jti || payload.token_use !== 'access' ||
+      !payload.role || !Array.isArray(payload.permissions) || !payload.exp || !payload.iat) {
+      throw new UnauthorizedException('Jeton JWT invalide : claims requis manquants.');
     }
-    const userId = payload.sub || payload.id;
-    if (!userId) {
-      throw new UnauthorizedException('Jeton JWT invalide : identifiant utilisateur manquant.');
+    if (!(await this.sessionsService.isSessionActive(userId, payload.sid))) {
+      throw new UnauthorizedException('Session JWT révoquée ou expirée.');
     }
 
     const user = await this.usersService.findById(userId);

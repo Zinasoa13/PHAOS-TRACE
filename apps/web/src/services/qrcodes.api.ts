@@ -2,7 +2,6 @@ import { authenticatedFetch } from './api-client';
 /**
  * Service API pour les opérations sur les QR codes et l'activation en masse (Tâches 4.1, 4.3, 4.4 & 4.5).
  */
-import { useAuthStore } from '../store/auth.store';
 import type { AlerteAnomalie, RegenerationQrResult } from './alertes.api';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -45,11 +44,9 @@ export interface BilanActivationMasse {
 }
 
 function getAuthHeaders(): HeadersInit {
-  const token = useAuthStore.getState().accessToken;
   return {
     'Content-Type': 'application/json',
     'x-channel': 'WEB',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 
@@ -138,13 +135,11 @@ export const qrcodesApi = {
    * Télécharge la planche d'étiquettes PDF A4 d'un lot (Tâche 3.4).
    */
   async exporterPdfLot(lotId: string): Promise<Blob> {
-    const token = useAuthStore.getState().accessToken;
     const res = await authenticatedFetch(
       `${API_BASE}/api/v1/qrcodes/export-pdf?lotId=${encodeURIComponent(lotId)}`,
       {
         headers: {
           'x-channel': 'WEB',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       },
     );

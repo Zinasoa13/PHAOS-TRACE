@@ -2,7 +2,6 @@ import { authenticatedFetch } from './api-client';
 /**
  * Service API pour la gestion des alertes et anomalies (Tâches 4.2 & 4.3).
  */
-import { useAuthStore } from '../store/auth.store';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -37,11 +36,9 @@ export interface RegenerationQrResult {
 }
 
 function getAuthHeaders(): HeadersInit {
-  const token = useAuthStore.getState().accessToken;
   return {
     'Content-Type': 'application/json',
     'x-channel': 'WEB',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 

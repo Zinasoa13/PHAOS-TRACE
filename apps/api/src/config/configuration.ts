@@ -26,6 +26,12 @@ export const jwtConfig = registerAs('jwt', () => ({
   refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
 }));
 
+export const authConfig = registerAs('auth', () => ({
+  cookieSameSite: process.env.AUTH_COOKIE_SAME_SITE || 'lax',
+  cookieSecure: process.env.AUTH_COOKIE_SECURE || 'false',
+  corsOrigins: (process.env.CORS_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean),
+}));
+
 export const superAdminConfig = registerAs('superAdmin', () => ({
   username: process.env.SUPER_ADMIN_USERNAME || 'superadmin',
   email: process.env.SUPER_ADMIN_EMAIL || 'admin@phaos-trace.org',

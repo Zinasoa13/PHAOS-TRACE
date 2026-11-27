@@ -1,5 +1,37 @@
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 
+export interface MobileSessionRefresh {
+  accessToken: string;
+  refreshToken: string;
+  user?: unknown;
+}
+
+/** Rotation mobile du refresh token (les tokens ne transitent que par SecureStore et cette réponse TLS). */
+let refreshMobileInFlight: Promise<MobileSessionRefresh | null> | null = null;
+
+export function refreshMobileSession(refreshToken: string, signal?: AbortSignal): Promise<MobileSessionRefresh | null> {
+  if (refreshMobileInFlight) return refreshMobileInFlight;
+  refreshMobileInFlight = (async () => {
+  const response = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-channel': 'MOBILE' },
+    body: JSON.stringify({ refreshToken }),
+    signal,
+  });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error(`Renouvellement temporairement indisponible (${response.status}).`);
+  const body = await response.json().catch(() => ({}));
+  const accessToken = body.access_token || body.accessToken || body.data?.accessToken;
+  const nextRefreshToken = body.refresh_token || body.refreshToken || body.data?.refreshToken;
+  const user = body.user || body.data?.user;
+  if (typeof accessToken !== 'string' || typeof nextRefreshToken !== 'string') {
+    throw new Error('Réponse de renouvellement invalide.');
+  }
+  return { accessToken, refreshToken: nextRefreshToken, user };
+  })().finally(() => { refreshMobileInFlight = null; });
+  return refreshMobileInFlight;
+}
+
 /** Révoque la session avant l'effacement des jetons sur l'appareil. */
 export async function logoutApi(accessToken: string | null, refreshToken: string | null): Promise<void> {
   if (!accessToken || !refreshToken) return;
@@ -19,20 +51,8 @@ export async function logoutApi(accessToken: string | null, refreshToken: string
     });
     let response = await envoyerLogout(accessToken, refreshToken);
     if (response.status === 401) {
-      const refreshResponse = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-channel': 'MOBILE' },
-        body: JSON.stringify({ refreshToken }),
-        signal: controller.signal,
-      });
-      if (refreshResponse.ok) {
-        const body = await refreshResponse.json().catch(() => ({}));
-        const accessRenouvele = body.access_token || body.accessToken || body.data?.accessToken;
-        const refreshRenouvele = body.refresh_token || body.refreshToken || body.data?.refreshToken;
-        if (typeof accessRenouvele === 'string' && typeof refreshRenouvele === 'string') {
-          response = await envoyerLogout(accessRenouvele, refreshRenouvele);
-        }
-      }
+      const renewed = await refreshMobileSession(refreshToken, controller.signal);
+      if (renewed) response = await envoyerLogout(renewed.accessToken, renewed.refreshToken);
     }
     if (!response.ok) {
       throw new Error(`La révocation de la session a échoué (${response.status}).`);
