@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CommonModule } from './common/common.module';
 import { ConfigModule } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import * as path from 'path';
 
 import { AppController } from './app.controller';
@@ -40,6 +41,7 @@ import { InventaireModule } from './modules/inventaire/inventaire.module';
     }),
 
     // Modules d'infrastructure globale
+    EventEmitterModule.forRoot(),
     DatabaseModule,
     RedisModule,
     SecurityModule,
