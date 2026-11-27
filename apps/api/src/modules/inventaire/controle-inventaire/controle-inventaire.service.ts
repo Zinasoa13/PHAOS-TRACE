@@ -49,7 +49,10 @@ export function calculerDistanceHaversine(
 
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1Rad) * Math.cos(lat2Rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    Math.cos(lat1Rad) *
+      Math.cos(lat2Rad) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
 
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c);
@@ -79,6 +82,21 @@ export class ControleInventaireService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
+  private async chargerControleComplet(
+    id: string,
+  ): Promise<ControleInventaire | null> {
+    return this.controleRepository.findOne({
+      where: { id },
+      relations: {
+        entrepot: true,
+        piecesPreuve: true,
+        produits: {
+          codeQr: true,
+        },
+      },
+    });
+  }
+
   /**
    * Tâche 5.4 — Algorithme d'évaluation automatique de conformité et calcul du score de risque :
    *
@@ -98,17 +116,11 @@ export class ControleInventaireService {
     // 1. Chargement complet du contrôle d'inventaire
     let controle: ControleInventaire | null = null;
     if (typeof inventaireOuId === 'string') {
-      controle = await this.controleRepository.findOne({
-        where: { id: inventaireOuId },
-        relations: ['entrepot', 'piecesPreuve', 'produits', 'produits.codeQr'],
-      });
+      controle = await this.chargerControleComplet(inventaireOuId);
     } else {
       controle = inventaireOuId;
       if (!controle.entrepot || !controle.piecesPreuve) {
-        controle = await this.controleRepository.findOne({
-          where: { id: controle.id },
-          relations: ['entrepot', 'piecesPreuve', 'produits', 'produits.codeQr'],
-        });
+        controle = await this.chargerControleComplet(controle.id);
       }
     }
 
@@ -303,7 +315,11 @@ export class ControleInventaireService {
     await this.calculerScoreRisque(id);
     const controle = await this.controleRepository.findOne({
       where: { id },
-      relations: ['entrepot', 'piecesPreuve', 'produits'],
+      relations: {
+        entrepot: true,
+        piecesPreuve: true,
+        produits: true,
+      },
     });
     if (!controle) {
       throw new NotFoundException(`Contrôle d’inventaire "${id}" introuvable.`);

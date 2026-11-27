@@ -21,8 +21,21 @@ import {
 } from '../entities/distribution.entity/distribution.entity';
 
 export class CreateDistributionDto {
+  @IsOptional()
   @IsUUID('all', { message: 'produit_id doit être un UUID valide.' })
-  produit_id!: string;
+  produit_id?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  code_qr?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  numero_serie?: string;
 
   @IsEnum(CanalDistribution, { message: 'canal doit être gratuit ou subventionne.' })
   canal!: CanalDistribution;

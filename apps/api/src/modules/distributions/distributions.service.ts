@@ -1,17 +1,19 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { User } from '../identity/users/entities/user.entity';
-import { Produit } from '../products/entities/produit.entity';
+import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { verifierAccesProduit } from '../products/product-access';
+import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { Distribution, StatutPaiementDistribution } from './entities/distribution.entity/distribution.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';
@@ -32,9 +34,8 @@ export class DistributionsService {
   );
 
   constructor(
-    @InjectRepository(Produit)
-    private readonly produitRepository: Repository<Produit>,
     private readonly dataSource: DataSource,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async creer(
@@ -49,17 +50,8 @@ export class DistributionsService {
       throw new BadRequestException('Au moins une photo justificative valide est obligatoire.');
     }
 
-    const produit = await this.produitRepository.findOne({
-      where: { id: dto.produit_id },
-      relations: { lotProduit: true },
-    });
-    if (!produit) throw new NotFoundException('Produit non trouvé.');
-    verifierAccesProduit(utilisateur, produit.lotProduit?.id_entreprise_ref);
-
-    const dateCaptureAppareil = new Date(dto.date_capture_appareil);
-    const maintenant = new Date();
-    if (dateCaptureAppareil.getTime() > maintenant.getTime() + 5 * 60 * 1000) {
-      throw new BadRequestException('La date de capture appareil ne peut pas être dans le futur.');
+    if (!dto.produit_id && !dto.code_qr && !dto.numero_serie) {
+      throw new BadRequestException('Fournissez produit_id, code_qr ou numero_serie.');
     }
 
     const fichiersStockes: FichierDistributionStocke[] = [];
@@ -68,7 +60,66 @@ export class DistributionsService {
         fichiersStockes.push(await this.persisterFichier(fichier));
       }
 
-      return await this.dataSource.transaction(async (manager) => {
+      const distributionEnregistree = await this.dataSource.transaction(async (manager) => {
+        const produits = manager.getRepository(Produit);
+        const codesQr = manager.getRepository(CodeQR);
+        let produitId = dto.produit_id;
+        let qrIdFourni: string | undefined;
+        if (dto.numero_serie) {
+          const parNumero = await produits.findOne({ where: { numero_serie: dto.numero_serie } });
+          if (!parNumero) throw new NotFoundException('Produit non trouvé');
+          if (produitId && parNumero && produitId !== parNumero.id) {
+            throw new BadRequestException('Les références produit fournies sont incohérentes.');
+          }
+          produitId = parNumero?.id || produitId;
+        }
+        if (dto.code_qr) {
+          const qr = await codesQr.findOne({
+            where: [{ code: dto.code_qr }, ...(this.estUuid(dto.code_qr) ? [{ id: dto.code_qr }] : [])],
+          });
+          if (!qr) throw new NotFoundException('Produit non trouvé');
+          qrIdFourni = qr.id;
+          const idDepuisQr = qr.produit_id || (await produits.findOne({ where: { code_qr_id: qr.id } }))?.id;
+          if (!idDepuisQr) throw new NotFoundException('Produit non trouvé');
+          if (produitId && idDepuisQr && produitId !== idDepuisQr) {
+            throw new BadRequestException('Les références produit fournies sont incohérentes.');
+          }
+          produitId = idDepuisQr || produitId;
+        }
+        if (!produitId) throw new NotFoundException('Produit non trouvé');
+
+        const produit = await produits.createQueryBuilder('produit')
+          .where('produit.id = :produitId', { produitId })
+          .setLock('pessimistic_write')
+          .getOne();
+        if (!produit) throw new NotFoundException('Produit non trouvé');
+        const produitAvecLot = await produits.findOne({
+          where: { id: produit.id },
+          relations: { lotProduit: true },
+        });
+        verifierAccesProduit(utilisateur, produitAvecLot?.lotProduit?.id_entreprise_ref);
+
+        const qrProduit = produit.code_qr_id
+          ? await codesQr.createQueryBuilder('qr').where('qr.id = :id', { id: produit.code_qr_id })
+              .setLock('pessimistic_write').getOne()
+          : await codesQr.createQueryBuilder('qr').where('qr.produit_id = :id', { id: produit.id })
+              .setLock('pessimistic_write').getOne();
+        if (qrIdFourni && qrProduit?.id !== qrIdFourni) {
+          throw new ConflictException('Le QR code fourni n’est pas celui rattaché à ce produit.');
+        }
+        if (produit.statut_stock === StatutStock.DISTRIBUE || qrProduit?.statut === StatutCodeQr.DISTRIBUE) {
+          throw new ConflictException('Ce produit a déjà été distribué.');
+        }
+        if (produit.statut_stock !== StatutStock.EN_STOCK) {
+          throw new ConflictException('Ce produit n’est pas éligible : il doit être en stock.');
+        }
+        if (!qrProduit || qrProduit.statut !== StatutCodeQr.ACTIVE) {
+          throw new ConflictException('Le QR code du produit doit être actif pour permettre sa distribution.');
+        }
+        const dateCaptureAppareil = new Date(dto.date_capture_appareil);
+        if (dateCaptureAppareil.getTime() > Date.now() + 5 * 60 * 1000) {
+          throw new BadRequestException('La date de capture appareil ne peut pas être dans le futur.');
+        }
         const distribution = manager.create(Distribution, {
           canal: dto.canal,
           produit_id: produit.id,
@@ -110,9 +161,28 @@ export class DistributionsService {
         }));
         await manager.save(PiecePreuve, preuves);
 
+        produit.statut_stock = StatutStock.DISTRIBUE;
+        qrProduit.statut = StatutCodeQr.DISTRIBUE;
+        await produits.save(produit);
+        await codesQr.save(qrProduit);
+
         distributionEnregistree.piecesPreuve = preuves;
         return distributionEnregistree;
       });
+      try {
+        this.eventEmitter.emit('distribution.confirmed', {
+          distribution_id: distributionEnregistree.id,
+          produit_id: distributionEnregistree.produit_id,
+          acteur_id: utilisateur.id,
+          date_distribution: distributionEnregistree.date_distribution,
+        });
+      } catch (error) {
+        this.logger.error(
+          `Échec d'émission de l'événement distribution.confirmed pour ${distributionEnregistree.id}.`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+      return distributionEnregistree;
     } catch (error) {
       this.logger.warn(
         `Échec de persistance de la distribution pour le produit ${dto.produit_id}: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
@@ -120,6 +190,10 @@ export class DistributionsService {
       await Promise.all(fichiersStockes.map((fichier) => fs.rm(fichier.chemin, { force: true }).catch(() => undefined)));
       throw error;
     }
+  }
+
+  private estUuid(valeur: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(valeur);
   }
 
   private async persisterFichier(fichier: Express.Multer.File): Promise<FichierDistributionStocke> {

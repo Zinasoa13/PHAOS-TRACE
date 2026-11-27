@@ -1,14 +1,20 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { Distribution } from './distributions/entities/distribution.entity/distribution.entity';
 import { Produit } from './products/entities/produit.entity';
 import { PiecePreuve } from './inventaire/entities/piece-preuve.entity';
+import { CodeQR } from './qr/entities/code-qr.entity/code-qr.entity';
+import { Entrepot } from './inventaire/entities/entrepot.entity';
 import { DistributionsController } from './distributions/distributions.controller';
 import { DistributionsService } from './distributions/distributions.service';
 import { RolesGuard } from '../common/guards/roles.guard';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Distribution, Produit, PiecePreuve])],
+  imports: [
+    TypeOrmModule.forFeature([Distribution, Produit, CodeQR, PiecePreuve, Entrepot]),
+    EventEmitterModule,
+  ],
   controllers: [DistributionsController],
   providers: [DistributionsService, RolesGuard],
   exports: [TypeOrmModule, DistributionsService],
