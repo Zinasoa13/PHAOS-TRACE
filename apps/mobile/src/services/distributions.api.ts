@@ -1,9 +1,12 @@
-import { authStorage } from './auth.storage';
 import { produitsApi, type Produit } from './produits.api';
 import type { PhotoPreuveItem } from '../components/CameraPreuveModal';
 import { compresserImages } from '../utils/imageCompression';
-
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+import NetInfo from '@react-native-community/netinfo';
+import {
+  envoyerDistributionDirectement,
+  ErreurTransportDistribution,
+  mettreEnFileDistribution,
+} from './distribution-sync.service';
 
 export type CanalDistribution = 'gratuit' | 'subventionne';
 export type StatutPaiementDistribution = 'non_applicable' | 'en_attente' | 'paye';
@@ -35,15 +38,9 @@ export interface CreationDistribution {
 export interface ResultatCreationDistribution {
   id: string;
   message?: string;
+  enAttenteSync?: boolean;
+  statut_sync?: 'en_attente' | 'synchronisee';
   [cle: string]: unknown;
-}
-
-async function headersAuthentification(): Promise<Record<string, string>> {
-  const token = await authStorage.getAccessToken();
-  return {
-    'x-channel': 'MOBILE',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
 }
 
 export const distributionsApi = {
@@ -67,29 +64,23 @@ export const distributionsApi = {
       throw new Error('Au moins une photo justificative est obligatoire.');
     }
     const photosCompressees = await compresserImages(donnees.photos);
-    const headers = await headersAuthentification();
-    const url = `${API_BASE}/api/v1/distributions`;
-    const formulaire = new FormData();
-    for (const [cle, valeur] of Object.entries(donnees)) {
-      if (cle === 'photos' || valeur === undefined) continue;
-      formulaire.append(cle, String(valeur));
+    const soumission = { ...donnees, photos: photosCompressees };
+    const reseau = await NetInfo.fetch().catch(() => null);
+    if (!reseau || reseau.isConnected !== true || reseau.isInternetReachable === false) {
+      const id = await mettreEnFileDistribution(soumission);
+      return { id, enAttenteSync: true, statut_sync: 'en_attente', message: 'Distribution enregistrée localement, en attente de synchronisation.' };
     }
-    photosCompressees.forEach((photo, index) => {
-      formulaire.append('photos', {
-        uri: photo.uri,
-        name: `preuve_distribution_${Date.now()}_${index}.jpg`,
-        type: photo.type_mime,
-      } as any);
-    });
+    try {
+      const resultat = await envoyerDistributionDirectement(soumission);
+      return { ...resultat, enAttenteSync: false, statut_sync: 'synchronisee' };
+    } catch (error) {
+      if (!(error instanceof ErreurTransportDistribution)) throw error;
+      const id = await mettreEnFileDistribution(soumission);
+      return { id, enAttenteSync: true, statut_sync: 'en_attente', message: 'Réseau interrompu : distribution enregistrée localement pour envoi ultérieur.' };
+    }
+  },
 
-    const reponse = await fetch(url, { method: 'POST', headers, body: formulaire });
-    const resultat = await reponse.json().catch(() => ({}));
-    if (!reponse.ok) {
-      const message = Array.isArray(resultat.message)
-        ? resultat.message.join(', ')
-        : resultat.message;
-      throw new Error(message || `Échec de l’enregistrement de la distribution (${reponse.status}).`);
-    }
-    return resultat.data ?? resultat;
+  async creerDistribution(donnees: CreationDistribution): Promise<ResultatCreationDistribution> {
+    return this.creer(donnees);
   },
 };

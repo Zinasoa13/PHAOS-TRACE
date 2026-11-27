@@ -15,6 +15,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
+import SyncStatusBanner from '../components/SyncStatusBanner';
 import { distributionsApi, type CanalDistribution, type CreationDistribution } from '../services/distributions.api';
 import type { Produit } from '../services/produits.api';
 
@@ -180,8 +181,12 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     };
 
     try {
-      await distributionsApi.creer(donnees);
-      Alert.alert('Distribution enregistrée', `La distribution de ${produit.numero_serie} a été transmise.`);
+      const resultat = await distributionsApi.creer(donnees);
+      if (resultat.enAttenteSync) {
+        Alert.alert('Distribution enregistrée hors ligne', 'Les données et photos sont conservées sur cet appareil. Elles seront envoyées automatiquement au retour du réseau.');
+      } else {
+        Alert.alert('Distribution enregistrée', `La distribution de ${produit.numero_serie} a été transmise.`);
+      }
       if (navigation?.goBack) navigation.goBack();
       else router.back();
     } catch (e) {
@@ -193,6 +198,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
 
   return (
     <>
+      <SyncStatusBanner />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Nouvelle distribution</Text>
         <Text style={styles.intro}>Associez l’équipement et renseignez les informations de remise au bénéficiaire.</Text>

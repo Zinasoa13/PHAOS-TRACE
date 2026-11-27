@@ -11,10 +11,8 @@
  * - Téléchargement des planches d'étiquettes PDF A4 par lot.
  */
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  qrcodesApi,
-  QrActivationItem,
-} from '../services/qrcodes.api';
+import { qrcodesApi } from '../services/qrcodes.api';
+import type { QrActivationItem } from '../services/qrcodes.api';
 import { ActivationLotTable } from '../components/ActivationLotTable';
 import { AlerteBlocageModal } from '../components/alertes/AlerteBlocageModal';
 import { AlertesCritiquesPanel } from '../components/alertes/AlertesCritiquesPanel';
@@ -234,7 +232,9 @@ export const ActivationQrPage: React.FC = () => {
   const handleRegenerer = async (item: QrActivationItem) => {
     try {
       setEnCoursRegenerationId(item.id);
-      const res = await qrcodesApi.regenerer(item.id, item.produit_id);
+      const res = (await qrcodesApi.regenerer(item.id, item.produit_id)) as {
+        nouveauCodeQr?: { code?: string };
+      };
 
       setNotification({
         type: 'succes',
