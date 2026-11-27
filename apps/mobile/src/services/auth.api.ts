@@ -34,23 +34,23 @@ export function refreshMobileSession(refreshToken: string, signal?: AbortSignal)
 
 /** Révoque la session avant l'effacement des jetons sur l'appareil. */
 export async function logoutApi(accessToken: string | null, refreshToken: string | null): Promise<void> {
-  if (!accessToken || !refreshToken) return;
+  if (!accessToken) return;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const envoyerLogout = (bearer: string, jetonRefresh: string) => fetch(`${API_BASE}/api/v1/auth/logout`, {
+    const envoyerLogout = (bearer: string, jetonRefresh: string | null) => fetch(`${API_BASE}/api/v1/auth/logout`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-channel': 'MOBILE',
         Authorization: `Bearer ${bearer}`,
       },
-      body: JSON.stringify({ refreshToken: jetonRefresh }),
+      body: JSON.stringify(jetonRefresh ? { refreshToken: jetonRefresh } : {}),
       signal: controller.signal,
     });
     let response = await envoyerLogout(accessToken, refreshToken);
-    if (response.status === 401) {
+    if (response.status === 401 && refreshToken) {
       const renewed = await refreshMobileSession(refreshToken, controller.signal);
       if (renewed) response = await envoyerLogout(renewed.accessToken, renewed.refreshToken);
     }

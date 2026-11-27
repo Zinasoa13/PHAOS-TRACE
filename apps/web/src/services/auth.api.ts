@@ -1,4 +1,37 @@
-const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+function resolveApiBase(): string {
+  const configured = import.meta.env.VITE_API_URL?.trim();
+  const page = typeof window !== 'undefined' ? window.location : undefined;
+  if (!configured) {
+    return page ? `${page.protocol}//${page.hostname}:3000` : 'http://localhost:3000';
+  }
+
+  try {
+    const apiUrl = new URL(configured);
+    const isLoopback = (hostname: string) => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
+    // localhost and 127.0.0.1 are different cookie hosts; align both API
+    // requests with the host used to open the Web application in development.
+    if (import.meta.env.DEV && page && isLoopback(page.hostname) && isLoopback(apiUrl.hostname)) {
+      apiUrl.hostname = page.hostname;
+    }
+    return apiUrl.toString().replace(/\/$/, '');
+  } catch {
+    throw new Error('VITE_API_URL doit contenir une URL API valide.');
+  }
+}
+
+const API_BASE = resolveApiBase();
+const WEB_SESSION_HINT_KEY = 'phaos_web_session_hint';
+
+function hasWebSessionHint(): boolean {
+  try { return localStorage.getItem(WEB_SESSION_HINT_KEY) === '1'; } catch { return false; }
+}
+
+function setWebSessionHint(present: boolean): void {
+  try {
+    if (present) localStorage.setItem(WEB_SESSION_HINT_KEY, '1');
+    else localStorage.removeItem(WEB_SESSION_HINT_KEY);
+  } catch { /* This is only a request-avoidance hint; the cookie stays HttpOnly. */ }
+}
 
 export interface UserProfile {
   id: string;
@@ -61,11 +94,13 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
   const accessToken = body.access_token || body.accessToken || body.data?.accessToken;
   const user = body.user || body.profil || body.data?.user;
   if (typeof accessToken !== 'string' || !user) throw new Error('Réponse de connexion invalide.');
+  setWebSessionHint(true);
   return { success: true, message: body.message || 'Authentification réussie.', accessToken, access_token: accessToken, user, profil: user };
 }
 
 /** Uses the HttpOnly refresh cookie. Only one refresh is sent at a time per browser tab. */
 export function renewWebSession(): Promise<WebSessionRefresh | null> {
+  if (!hasWebSessionHint()) return Promise.resolve(null);
   if (renouvellementWebEnCours) return renouvellementWebEnCours;
   renouvellementWebEnCours = (async () => {
     const response = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
@@ -74,7 +109,10 @@ export function renewWebSession(): Promise<WebSessionRefresh | null> {
       headers: { 'Content-Type': 'application/json', 'x-channel': 'WEB' },
       body: '{}',
     });
-    if (response.status === 401 || response.status === 403) return null;
+    if (response.status === 401 || response.status === 403) {
+      setWebSessionHint(false);
+      return null;
+    }
     if (!response.ok) throw new Error(`Renouvellement temporairement indisponible (${response.status}).`);
     const body = await response.json().catch(() => ({}));
     const accessToken = body.access_token || body.accessToken || body.data?.accessToken;
@@ -87,7 +125,10 @@ export function renewWebSession(): Promise<WebSessionRefresh | null> {
 
 /** Revokes the session before the local access token is removed. */
 export async function logoutApi(accessToken: string | null): Promise<void> {
-  if (!accessToken) return;
+  if (!accessToken) {
+    setWebSessionHint(false);
+    return;
+  }
   const envoyerLogout = (token: string) => fetch(`${API_BASE}/api/v1/auth/logout`, {
     method: 'POST',
     credentials: 'include',
@@ -95,10 +136,14 @@ export async function logoutApi(accessToken: string | null): Promise<void> {
     body: '{}',
   });
 
-  let response = await envoyerLogout(accessToken);
-  if (response.status === 401) {
-    const renewed = await renewWebSession();
-    if (renewed) response = await envoyerLogout(renewed.accessToken);
+  try {
+    let response = await envoyerLogout(accessToken);
+    if (response.status === 401) {
+      const renewed = await renewWebSession();
+      if (renewed) response = await envoyerLogout(renewed.accessToken);
+    }
+    if (!response.ok) throw new Error(`La révocation de la session a échoué (${response.status}).`);
+  } finally {
+    setWebSessionHint(false);
   }
-  if (!response.ok) throw new Error(`La révocation de la session a échoué (${response.status}).`);
 }

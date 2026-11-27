@@ -16,7 +16,10 @@ async function renouvelerSession(tokenUtilise: string | null): Promise<string | 
     if (tokenActuel && tokenUtilise && tokenActuel !== tokenUtilise) return tokenActuel;
 
     const refreshToken = await authStorage.getRefreshToken();
-    if (!refreshToken) return null;
+    if (!refreshToken) {
+      await effacerSessionLocale();
+      return null;
+    }
 
     let renewed: Awaited<ReturnType<typeof refreshMobileSession>>;
     try {

@@ -99,7 +99,7 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
       const refreshToken = data.refresh_token || data.refreshToken || data.data?.refreshToken;
       const user = data.user || data.profil || data.data?.user;
 
-      if (!accessToken || !user) {
+      if (typeof accessToken !== 'string' || typeof refreshToken !== 'string' || !user) {
         throw new Error('Réponse invalide du serveur.');
       }
 

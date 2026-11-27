@@ -107,7 +107,13 @@ export class AuthController {
     const refreshToken = channel === UserChannel.WEB
       ? (dto?.refreshToken || lireCookie(req, REFRESH_COOKIE_NAME))
       : dto?.refreshToken;
-    if (!refreshToken) throw new UnauthorizedException('Refresh token manquant.');
+    if (!refreshToken) {
+      throw new UnauthorizedException(
+        channel === UserChannel.WEB
+          ? 'Cookie de renouvellement Web absent.'
+          : 'Refresh token Mobile manquant.',
+      );
+    }
     const result = await this.authService.refresh(refreshToken, ipAddress, userAgent, channel);
     if (channel === UserChannel.WEB) {
       response.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
