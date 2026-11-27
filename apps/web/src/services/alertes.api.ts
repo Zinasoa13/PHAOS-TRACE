@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 /**
  * Service API pour la gestion des alertes et anomalies (Tâches 4.2 & 4.3).
  */
@@ -57,7 +58,7 @@ export const alertesApi = {
     if (filtres?.couleur) params.append('couleur', filtres.couleur);
 
     const query = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`${API_BASE}/api/v1/alertes${query}`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/alertes${query}`, {
       headers: getAuthHeaders(),
     });
 
@@ -73,7 +74,7 @@ export const alertesApi = {
    * Récupère une alerte par son identifiant.
    */
   async obtenirAlerteParId(id: string): Promise<AlerteAnomalie> {
-    const res = await fetch(`${API_BASE}/api/v1/alertes/${id}`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/alertes/${id}`, {
       headers: getAuthHeaders(),
     });
 
@@ -92,7 +93,7 @@ export const alertesApi = {
     id: string,
     statut: StatutAlerte,
   ): Promise<AlerteAnomalie> {
-    const res = await fetch(`${API_BASE}/api/v1/alertes/${id}/statut`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/alertes/${id}/statut`, {
       method: 'PATCH',
       headers: getAuthHeaders(),
       body: JSON.stringify({ statut }),
@@ -113,7 +114,7 @@ export const alertesApi = {
     qrId: string,
     motif: string,
   ): Promise<{ codeQr: unknown; alerte: AlerteAnomalie }> {
-    const res = await fetch(
+    const res = await authenticatedFetch(
       `${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/bloquer`,
       {
         method: 'POST',
@@ -137,7 +138,7 @@ export const alertesApi = {
     qrId: string,
     produitId?: string,
   ): Promise<RegenerationQrResult> {
-    const res = await fetch(
+    const res = await authenticatedFetch(
       `${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/regenerate`,
       {
         method: 'POST',

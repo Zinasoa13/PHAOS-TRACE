@@ -40,7 +40,7 @@ export class AuthExceptionFilter implements ExceptionFilter {
     }
 
     this.logger.warn(
-      `[${request.method} ${request.url}] ${status} ${error} - ${message} (IP: ${request.ip})`,
+      `[${request.method} ${request.path}] ${status} ${error} - ${message} (IP: ${request.ip})`,
     );
 
     response.status(status).json({
@@ -49,7 +49,7 @@ export class AuthExceptionFilter implements ExceptionFilter {
       error,
       message,
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: request.path,
     });
   }
 }

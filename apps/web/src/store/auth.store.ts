@@ -45,9 +45,15 @@ interface AuthState {
 
   // Actions
   login: (credentials: LoginCredentials) => Promise<string>;
-  logout: () => void;
+  logout: () => Promise<void>;
   clearError: () => void;
   setUser: (user: UserProfile) => void;
+}
+
+let logoutEnCours: Promise<void> | null = null;
+
+function lireJetonLocal(cle: 'access_token' | 'refresh_token'): string | null {
+  try { return localStorage.getItem(cle); } catch { return null; }
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -71,11 +77,14 @@ export const useAuthStore = create<AuthState>()(
           const subRole = res.user?.subRole || res.user?.sous_role || null;
 
           // Sauvegarde des tokens pour les services annexes
-          if (res.accessToken) {
-            localStorage.setItem('access_token', res.accessToken);
-          }
-          if (res.refreshToken) {
-            localStorage.setItem('refresh_token', res.refreshToken);
+          try {
+            if (res.accessToken) localStorage.setItem('access_token', res.accessToken);
+            if (res.refreshToken) localStorage.setItem('refresh_token', res.refreshToken);
+          } catch (storageError) {
+            for (const cle of ['access_token', 'refresh_token']) {
+              try { localStorage.removeItem(cle); } catch { /* best-effort purge */ }
+            }
+            throw storageError;
           }
 
           set({
@@ -99,23 +108,35 @@ export const useAuthStore = create<AuthState>()(
       },
 
       logout: () => {
-        const { refreshToken } = get();
-        // Purge locale immédiate
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        logoutApi(refreshToken || undefined).catch(() => {});
+        if (logoutEnCours) return logoutEnCours;
+        const state = get();
+        const accessToken = state.accessToken || lireJetonLocal('access_token');
+        const refreshToken = state.refreshToken || lireJetonLocal('refresh_token');
 
-        set({
-          user: null,
-          role: null,
-          subRole: null,
-          sous_role: null,
-          accessToken: null,
-          refreshToken: null,
-          isAuthenticated: false,
-          isLoading: false,
-          error: null,
-        });
+        logoutEnCours = (async () => {
+          try {
+            await logoutApi(accessToken, refreshToken);
+          } catch {
+            // Toujours terminer la deconnexion locale, meme si l'API est indisponible.
+          } finally {
+            for (const cle of ['access_token', 'refresh_token']) {
+              try { localStorage.removeItem(cle); } catch { /* best-effort purge */ }
+            }
+            set({
+              user: null,
+              role: null,
+              subRole: null,
+              sous_role: null,
+              accessToken: null,
+              refreshToken: null,
+              isAuthenticated: false,
+              isLoading: false,
+              error: null,
+            });
+            logoutEnCours = null;
+          }
+        })();
+        return logoutEnCours;
       },
 
       clearError: () => set({ error: null }),

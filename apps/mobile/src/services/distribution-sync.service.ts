@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Notifications from 'expo-notifications';
@@ -116,7 +117,7 @@ export async function envoyerDistributionDirectement(
 
   let reponse: Response;
   try {
-    reponse = await fetch(`${API_BASE}/api/v1/distributions`, {
+    reponse = await authenticatedFetch(`${API_BASE}/api/v1/distributions`, {
       method: 'POST',
       headers: await entetesAuthentification(),
       body: formulaire,

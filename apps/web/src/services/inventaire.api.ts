@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 /**
  * Service API Web pour la gestion des inventaires et la résolution des anomalies (Tâche 5.5).
  */
@@ -79,7 +80,7 @@ export const inventaireApi = {
     }
 
     const qs = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`${API_BASE}/api/v1/inventory/anomalies${qs}`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/inventory/anomalies${qs}`, {
       headers: getAuthHeaders(),
     });
 
@@ -99,7 +100,7 @@ export const inventaireApi = {
    * Récupère le dossier complet d'un contrôle d'inventaire avec ses preuves, coordonnées GPS et l'entrepôt.
    */
   async obtenirControle(id: string): Promise<ControleInventaireItem> {
-    const res = await fetch(`${API_BASE}/api/v1/inventory/${id}`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/inventory/${id}`, {
       headers: getAuthHeaders(),
     });
 
@@ -122,7 +123,7 @@ export const inventaireApi = {
     id: string,
     payload: ResolveAnomaliePayload,
   ): Promise<ControleInventaireItem> {
-    const res = await fetch(`${API_BASE}/api/v1/inventory/${id}/resolve`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/inventory/${id}/resolve`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),

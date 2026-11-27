@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import { authStorage } from '../services/auth.storage';
+import { logoutApi } from '../services/auth.api';
 import { getRoleInitialRoute, RoleRoutes } from '../navigation/roleRoutes';
 
 // Adresse de l'API (configurable via variable d'environnement ou fallback local)
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+let logoutEnCours: Promise<void> | null = null;
 
 export interface MobileUserProfile {
   id: string;
@@ -102,11 +104,14 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
       }
 
       // Persistance sécurisée via Expo SecureStore
-      await authStorage.setAccessToken(accessToken);
-      if (refreshToken) {
-        await authStorage.setRefreshToken(refreshToken);
+      try {
+        await authStorage.setAccessToken(accessToken);
+        if (refreshToken) await authStorage.setRefreshToken(refreshToken);
+        await authStorage.setUser(user);
+      } catch (storageError) {
+        await authStorage.clearAuth();
+        throw storageError;
       }
-      await authStorage.setUser(user);
 
       const roleName = user.role?.name || null;
 
@@ -127,16 +132,29 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
     }
   },
 
-  logout: async () => {
-    await authStorage.clearAuth();
-    set({
-      user: null,
-      role: null,
-      token: null,
-      isAuthenticated: false,
-      isLoading: false,
-      error: null,
-    });
+  logout: () => {
+    if (logoutEnCours) return logoutEnCours;
+    const accessToken = get().token;
+    logoutEnCours = (async () => {
+      try {
+        const refreshToken = await authStorage.getRefreshToken();
+        await logoutApi(accessToken, refreshToken);
+      } catch {
+        // L'effacement local doit aussi aboutir hors réseau ou après expiration du JWT.
+      } finally {
+        await authStorage.clearAuth();
+        set({
+          user: null,
+          role: null,
+          token: null,
+          isAuthenticated: false,
+          isLoading: false,
+          error: null,
+        });
+        logoutEnCours = null;
+      }
+    })();
+    return logoutEnCours;
   },
 
   checkAuth: async () => {

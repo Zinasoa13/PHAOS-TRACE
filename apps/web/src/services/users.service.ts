@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 /**
  * Service d'appel API pour la gestion des utilisateurs.
  * Communique avec le backend PHAOS TRACE (NestJS).
@@ -72,7 +73,7 @@ export interface ListUsersResponse {
  * Retourne l'utilisateur créé + le mot de passe temporaire en clair (une seule fois).
  */
 export async function createUser(payload: CreateUserPayload): Promise<CreateUserResponse> {
-  const res = await fetch(`${API_BASE}/api/v1/auth/users`, {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/auth/users`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
@@ -95,7 +96,7 @@ export async function createUser(payload: CreateUserPayload): Promise<CreateUser
  */
 export async function listUsers(organizationId?: string): Promise<ListUsersResponse> {
   const params = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
-  const res = await fetch(`${API_BASE}/api/v1/users${params}`, {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/users${params}`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });
@@ -112,7 +113,7 @@ export async function listUsers(organizationId?: string): Promise<ListUsersRespo
  * Récupère la liste des rôles disponibles.
  */
 export async function listRoles(): Promise<{ id: string; name: string }[]> {
-  const res = await fetch(`${API_BASE}/api/v1/roles`, {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/roles`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });

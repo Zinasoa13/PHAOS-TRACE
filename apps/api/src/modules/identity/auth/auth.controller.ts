@@ -61,12 +61,19 @@ export class AuthController {
   async refresh(@Body() dto: RefreshTokenDto, @Req() req: Request) {
     const ipAddress = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
-    const result = await this.authService.refresh(dto.refreshToken, ipAddress, userAgent);
+    const rawHeader = req.headers['x-channel'];
+    if (Array.isArray(rawHeader)) {
+      throw new ForbiddenException('Multiple x-channel headers are not allowed.');
+    }
+    const channel = this.channelService.parseHeader(typeof rawHeader === 'string' ? rawHeader : undefined);
+    const result = await this.authService.refresh(dto.refreshToken, ipAddress, userAgent, channel);
     return {
       success: true,
       message: 'Jeton renouvelé avec succès.',
       access_token: result.accessToken,
       accessToken: result.accessToken,
+      refresh_token: result.refreshToken,
+      refreshToken: result.refreshToken,
       data: result,
     };
   }
@@ -81,7 +88,15 @@ export class AuthController {
   ) {
     const ipAddress = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
-    const result = await this.authService.logout(dto.refreshToken, user.id, ipAddress, userAgent);
+    const jwtPayload = (user as User & { tokenPayload?: { jti?: string; exp?: number } }).tokenPayload;
+    const result = await this.authService.logout(
+      dto.refreshToken,
+      user.id,
+      ipAddress,
+      userAgent,
+      jwtPayload?.jti,
+      jwtPayload?.exp,
+    );
     return {
       success: true,
       ...result,

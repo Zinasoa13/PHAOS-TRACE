@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 import { authStorage } from './auth.storage';
 import { PhotoPreuveItem } from '../components/CameraPreuveModal';
 
@@ -81,7 +82,7 @@ export const inventaireApi = {
       }
 
       // Tentative vers l'API backend
-      const response = await fetch(`${API_BASE}/api/v1/inventory/entrepots`, {
+      const response = await authenticatedFetch(`${API_BASE}/api/v1/inventory/entrepots`, {
         method: 'GET',
         headers,
       });
@@ -135,7 +136,7 @@ export const inventaireApi = {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const response = await fetch(`${API_BASE}/api/v1/inventory/reception`, {
+      const response = await authenticatedFetch(`${API_BASE}/api/v1/inventory/reception`, {
         method: 'POST',
         headers,
         body: formData,

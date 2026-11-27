@@ -28,13 +28,12 @@ export const authStorage = {
    * Enregistre le jeton JWT d'accès.
    */
   async setAccessToken(token: string): Promise<void> {
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(TOKEN_KEY, token);
-        return;
-      }
-      await SecureStore.setItemAsync(TOKEN_KEY, token);
-    } catch {}
+    if (Platform.OS === 'web') {
+      if (typeof localStorage === 'undefined') throw new Error('Stockage local indisponible.');
+      localStorage.setItem(TOKEN_KEY, token);
+      return;
+    }
+    await SecureStore.setItemAsync(TOKEN_KEY, token);
   },
 
   /**
@@ -55,13 +54,12 @@ export const authStorage = {
    * Enregistre le jeton de rafraîchissement.
    */
   async setRefreshToken(token: string): Promise<void> {
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(REFRESH_TOKEN_KEY, token);
-        return;
-      }
-      await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token);
-    } catch {}
+    if (Platform.OS === 'web') {
+      if (typeof localStorage === 'undefined') throw new Error('Stockage local indisponible.');
+      localStorage.setItem(REFRESH_TOKEN_KEY, token);
+      return;
+    }
+    await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token);
   },
 
   /**
@@ -85,32 +83,30 @@ export const authStorage = {
    * Enregistre le profil utilisateur.
    */
   async setUser(user: any): Promise<void> {
-    try {
-      const raw = JSON.stringify(user);
-      if (Platform.OS === 'web') {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(USER_KEY, raw);
-        return;
-      }
-      await SecureStore.setItemAsync(USER_KEY, raw);
-    } catch {}
+    const raw = JSON.stringify(user);
+    if (Platform.OS === 'web') {
+      if (typeof localStorage === 'undefined') throw new Error('Stockage local indisponible.');
+      localStorage.setItem(USER_KEY, raw);
+      return;
+    }
+    await SecureStore.setItemAsync(USER_KEY, raw);
   },
 
   /**
    * Purge complète des données d'authentification lors de la déconnexion.
    */
   async clearAuth(): Promise<void> {
-    try {
-      if (Platform.OS === 'web') {
-        if (typeof localStorage !== 'undefined') {
-          localStorage.removeItem(TOKEN_KEY);
-          localStorage.removeItem(REFRESH_TOKEN_KEY);
-          localStorage.removeItem(USER_KEY);
-        }
-        return;
+    if (Platform.OS === 'web') {
+      for (const key of [TOKEN_KEY, REFRESH_TOKEN_KEY, USER_KEY]) {
+        try { localStorage.removeItem(key); } catch { /* best-effort purge */ }
       }
-      await SecureStore.deleteItemAsync(TOKEN_KEY);
-      await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
-      await SecureStore.deleteItemAsync(USER_KEY);
-    } catch {}
+      return;
+    }
+
+    await Promise.allSettled([
+      SecureStore.deleteItemAsync(TOKEN_KEY),
+      SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+      SecureStore.deleteItemAsync(USER_KEY),
+    ]);
   },
 };

@@ -120,19 +120,44 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
 /**
  * Appel facultatif de déconnexion côté serveur.
  */
-export async function logoutApi(refreshToken?: string): Promise<void> {
-  const token = localStorage.getItem('access_token');
+export async function logoutApi(accessToken: string | null, refreshToken: string | null): Promise<void> {
+  if (!accessToken || !refreshToken) return;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    await fetch(`${API_BASE}/api/v1/auth/logout`, {
+    const envoyerLogout = (bearer: string, jetonRefresh: string) => fetch(`${API_BASE}/api/v1/auth/logout`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-channel': 'WEB',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        Authorization: `Bearer ${bearer}`,
       },
-      body: JSON.stringify({ refreshToken }),
+      body: JSON.stringify({ refreshToken: jetonRefresh }),
+      signal: controller.signal,
     });
-  } catch {
-    // Échec silencieux à la déconnexion
+    let response = await envoyerLogout(accessToken, refreshToken);
+    if (response.status === 401) {
+      // Un access token expiré peut encore accompagner un refresh token valide.
+      const refreshResponse = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-channel': 'WEB' },
+        body: JSON.stringify({ refreshToken }),
+        signal: controller.signal,
+      });
+      if (refreshResponse.ok) {
+        const body = await refreshResponse.json().catch(() => ({}));
+        const accessRenouvele = body.access_token || body.accessToken || body.data?.accessToken;
+        const refreshRenouvele = body.refresh_token || body.refreshToken || body.data?.refreshToken;
+        if (typeof accessRenouvele === 'string' && typeof refreshRenouvele === 'string') {
+          response = await envoyerLogout(accessRenouvele, refreshRenouvele);
+        }
+      }
+    }
+    if (!response.ok) {
+      throw new Error(`La revocation de la session a echoue (${response.status}).`);
+    }
+  } finally {
+    clearTimeout(timeout);
   }
 }

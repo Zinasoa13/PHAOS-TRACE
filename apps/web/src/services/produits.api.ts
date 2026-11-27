@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 import { useAuthStore } from '../store/auth.store';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
@@ -108,7 +109,7 @@ export interface TrajetProduit {
 async function demander<T>(url: string): Promise<T> {
   const token = useAuthStore.getState().accessToken ||
     (typeof localStorage !== 'undefined' ? localStorage.getItem('access_token') : null);
-  const response = await fetch(url, {
+  const response = await authenticatedFetch(url, {
     headers: {
       'x-channel': 'WEB',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

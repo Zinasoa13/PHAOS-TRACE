@@ -7,6 +7,8 @@ import { User } from '../users/entities/user.entity';
 export interface JwtPayload {
   sub: string;
   id: string;
+  jti?: string;
+  exp?: number;
   username: string;
   email: string;
   role: string;
@@ -41,6 +43,7 @@ export class TokenService {
     const payload: JwtPayload = {
       sub: user.id,
       id: user.id,
+      jti: crypto.randomUUID(),
       username: user.username,
       email: user.email,
       role: roleName,

@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { UsersService } from '../users/users.service';
 import { RolesService } from '../roles/roles.service';
+import { SessionsService } from '../sessions/sessions.service';
 import { JwtPayload } from './token.service';
 
 @Injectable()
@@ -12,6 +13,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     private readonly configService: ConfigService,
     private readonly usersService: UsersService,
     private readonly rolesService: RolesService,
+    private readonly sessionsService: SessionsService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -25,6 +27,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
+    if (payload.jti && await this.sessionsService.isAccessTokenRevoked(payload.jti)) {
+      throw new UnauthorizedException('Jeton JWT révoqué.');
+    }
     const userId = payload.sub || payload.id;
     if (!userId) {
       throw new UnauthorizedException('Jeton JWT invalide : identifiant utilisateur manquant.');

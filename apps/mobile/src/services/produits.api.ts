@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 import { authStorage } from './auth.storage';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
@@ -57,7 +58,7 @@ export interface ProductHistoryEvent {
 
 async function demander<T>(url: string): Promise<T> {
   const token = await authStorage.getAccessToken();
-  const response = await fetch(url, { headers: { 'x-channel': 'MOBILE', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  const response = await authenticatedFetch(url, { headers: { 'x-channel': 'MOBILE', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;

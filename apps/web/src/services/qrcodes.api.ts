@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 /**
  * Service API pour les opérations sur les QR codes et l'activation en masse (Tâches 4.1, 4.3, 4.4 & 4.5).
  */
@@ -58,7 +59,7 @@ export const qrcodesApi = {
    */
   async listerPourActivation(lotId?: string): Promise<QrActivationItem[]> {
     const query = lotId ? `?lotId=${encodeURIComponent(lotId)}` : '';
-    const res = await fetch(`${API_BASE}/api/v1/qrcodes${query}`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/qrcodes${query}`, {
       headers: getAuthHeaders(),
     });
 
@@ -74,7 +75,7 @@ export const qrcodesApi = {
    * Vérifie l'intégrité et l'unicité avant activation en masse (Tâche 4.1).
    */
   async verifierDoublons(ids: string[]): Promise<VerificationDoublonResult> {
-    const res = await fetch(`${API_BASE}/api/v1/qrcodes/verify-duplicates`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/qrcodes/verify-duplicates`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ ids }),
@@ -92,7 +93,7 @@ export const qrcodesApi = {
    * Active en masse une liste d'identifiants de QR codes sous transaction ACID (Tâche 4.4).
    */
   async activerEnMasse(ids: string[]): Promise<BilanActivationMasse> {
-    const res = await fetch(`${API_BASE}/api/v1/qrcodes/activate-batch`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/qrcodes/activate-batch`, {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ ids }),
@@ -116,7 +117,7 @@ export const qrcodesApi = {
     qrId: string,
     produitId?: string,
   ): Promise<RegenerationQrResult> {
-    const res = await fetch(
+    const res = await authenticatedFetch(
       `${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/regenerate`,
       {
         method: 'POST',
@@ -138,7 +139,7 @@ export const qrcodesApi = {
    */
   async exporterPdfLot(lotId: string): Promise<Blob> {
     const token = useAuthStore.getState().accessToken;
-    const res = await fetch(
+    const res = await authenticatedFetch(
       `${API_BASE}/api/v1/qrcodes/export-pdf?lotId=${encodeURIComponent(lotId)}`,
       {
         headers: {

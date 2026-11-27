@@ -97,6 +97,15 @@ export class SessionsService {
     }
   }
 
+  async revokeAccessToken(tokenId: string, expiresAtEpochSeconds: number): Promise<void> {
+    const ttlSeconds = Math.max(1, expiresAtEpochSeconds - Math.floor(Date.now() / 1000));
+    await this.redisService.revokeToken(tokenId, ttlSeconds);
+  }
+
+  async isAccessTokenRevoked(tokenId: string): Promise<boolean> {
+    return this.redisService.isTokenRevoked(tokenId);
+  }
+
   async revokeAllUserSessions(userId: string): Promise<void> {
     await this.sessionRepository.update({ userId, isRevoked: false }, { isRevoked: true });
     const sessionIds = await this.redisService.getUserSessions(userId);

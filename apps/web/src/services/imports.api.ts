@@ -1,3 +1,4 @@
+import { authenticatedFetch } from './api-client';
 /**
  * Service API et persistance locale pour la relecture des imports tabulaires (Tâche 2.6).
  */
@@ -156,7 +157,7 @@ export function calculateClientCompliance(row: Partial<ImportRow>): {
  */
 export async function fetchImportRows(importId: string): Promise<ImportRow[]> {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/imports/${encodeURIComponent(importId)}/rows`, {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/imports/${encodeURIComponent(importId)}/rows`, {
       method: 'GET',
       headers: getAuthHeaders(),
     });
@@ -184,7 +185,7 @@ export async function updateImportRowApi(
   rowId: string,
   data: UpdateImportRowPayload,
 ): Promise<ImportRow> {
-  const res = await fetch(
+  const res = await authenticatedFetch(
     `${API_BASE}/api/v1/imports/${encodeURIComponent(importId)}/rows/${encodeURIComponent(rowId)}`,
     {
       method: 'PATCH',

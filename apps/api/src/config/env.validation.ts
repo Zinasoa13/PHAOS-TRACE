@@ -75,5 +75,23 @@ export function validate(config: Record<string, unknown>) {
   if (errors.length > 0) {
     throw new Error(`Erreur de validation de la configuration : ${errors.toString()}`);
   }
+
+  if (validatedConfig.NODE_ENV === Environment.Production) {
+    const defaults = new EnvironmentVariables();
+    const accessSecret = String(config.JWT_ACCESS_SECRET ?? '');
+    const refreshSecret = String(config.JWT_REFRESH_SECRET ?? '');
+    const superAdminPassword = String(config.SUPER_ADMIN_PASSWORD ?? '');
+    const databasePassword = String(config.POSTGRES_PASSWORD ?? '');
+    const invalidJwtSecrets = accessSecret.length < 32 || refreshSecret.length < 32 ||
+      accessSecret === defaults.JWT_ACCESS_SECRET || refreshSecret === defaults.JWT_REFRESH_SECRET ||
+      accessSecret === refreshSecret;
+    const invalidCredentials = superAdminPassword.length < 16 ||
+      superAdminPassword === defaults.SUPER_ADMIN_PASSWORD ||
+      !databasePassword || databasePassword === defaults.POSTGRES_PASSWORD;
+
+    if (invalidJwtSecrets || invalidCredentials) {
+      throw new Error('La configuration de production exige des secrets JWT distincts et des identifiants non définis par défaut.');
+    }
+  }
   return validatedConfig;
 }
