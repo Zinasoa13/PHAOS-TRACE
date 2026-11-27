@@ -23,6 +23,7 @@ import {
 } from '../entities/piece-preuve.entity';
 import { Produit } from '../../products/entities/produit.entity';
 import { CreateReceptionInventaireDto } from '../dto/create-reception-inventaire.dto';
+import { ControleInventaireService } from '../controle-inventaire/controle-inventaire.service';
 
 export interface FichierPreuveEnregistre {
   nomFichier: string;
@@ -51,6 +52,7 @@ export class InventaireService {
 
     private readonly dataSource: DataSource,
     private readonly eventEmitter: EventEmitter2,
+    private readonly controleInventaireService: ControleInventaireService,
   ) {
     const configuredPath =
       process.env.INVENTAIRE_STORAGE_PATH || 'uploads/preuves';
@@ -67,26 +69,26 @@ export class InventaireService {
   }
 
   /**
- * Recherche un contrôle d'inventaire avec ses pièces de preuve et son entrepôt.
- */
-	async obtenirControle(id: string): Promise<ControleInventaire> {
-	const controle = await this.controleRepository.findOne({
-		where: { id },
-		relations: {
-		entrepot: true,
-		piecesPreuve: true,
-		produits: true,
-		},
-	});
+   * Recherche un contrôle d'inventaire avec ses pièces de preuve et son entrepôt.
+   */
+  async obtenirControle(id: string): Promise<ControleInventaire> {
+    const controle = await this.controleRepository.findOne({
+      where: { id },
+      relations: {
+        entrepot: true,
+        piecesPreuve: true,
+        produits: true,
+      },
+    });
 
-	if (!controle) {
-		throw new NotFoundException(
-		`Contrôle d'inventaire introuvable avec l'identifiant "${id}".`,
-		);
-	}
+    if (!controle) {
+      throw new NotFoundException(
+        `Contrôle d'inventaire introuvable avec l'identifiant "${id}".`,
+      );
+    }
 
-	return controle;
-	}
+    return controle;
+  }
 
   /**
    * Sauvegarde un fichier photo sur le disque local sécurisé et retourne ses métadonnées.
@@ -117,11 +119,12 @@ export class InventaireService {
   }
 
   /**
-   * Traite la réception d'inventaire mobile (Tâche 5.3) :
+   * Traite la réception d'inventaire mobile (Tâches 5.3 & 5.4) :
    * 1. Validation de l'existence de l'entrepôt
    * 2. Sauvegarde des fichiers images sur stockage persistant
    * 3. Transaction ACID : création de ControleInventaire (statut 'soumis', horodatage serveur) + PiecePreuve
-   * 4. Émission de l'événement interne 'inventory.reception.submitted' via EventEmitter2
+   * 4. Évaluation automatique du score de risque et mise à jour du statut + alertes (Tâche 5.4)
+   * 5. Émission de l'événement interne 'inventory.reception.submitted' via EventEmitter2
    */
   async traiterReception(
     dto: CreateReceptionInventaireDto,
@@ -211,19 +214,25 @@ export class InventaireService {
       },
     );
 
+    // 4. Évaluation automatique du risque, mise à jour du statut et création d'alerte si orange/rouge (Tâche 5.4)
+    const controleEvalue =
+      await this.controleInventaireService.evaluerEtMettreAJourControle(
+        controleEnregistre.id,
+      );
+
     this.logger.log(
-      `Réception d'inventaire enregistrée : Contrôle "${controleEnregistre.id}" | Entrepôt "${entrepot.nom}" | ${fichiersSauvegardes.length} photo(s)`,
+      `Réception d'inventaire enregistrée : Contrôle "${controleEvalue.id}" | Entrepôt "${entrepot.nom}" | Score "${controleEvalue.score_risque}" | Statut "${controleEvalue.statut}" | ${fichiersSauvegardes.length} photo(s)`,
     );
 
-    // 4. Émission de l'événement interne pour déclencher le scoring et les contrôles automatiques (Tâche 5.4)
+    // 5. Émission de l'événement interne pour les autres traitements / notifications
     this.eventEmitter.emit('inventory.reception.submitted', {
-      controleId: controleEnregistre.id,
-      controle: controleEnregistre,
+      controleId: controleEvalue.id,
+      controle: controleEvalue,
       entrepot,
       nombrePhotos: fichiersSauvegardes.length,
-      dateReception: controleEnregistre.date_creation,
+      dateReception: controleEvalue.date_creation,
     });
 
-    return controleEnregistre;
+    return controleEvalue;
   }
 }

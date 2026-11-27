@@ -7,9 +7,12 @@ import { Entrepot } from './entities/entrepot.entity';
 import { ControleInventaire } from './entities/controle-inventaire.entity';
 import { PiecePreuve } from './entities/piece-preuve.entity';
 import { Produit } from '../products/entities/produit.entity';
+import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 
 import { InventaireService } from './inventaire/inventaire.service';
 import { InventaireController } from './inventaire/inventaire.controller';
+import { ControleInventaireService } from './controle-inventaire/controle-inventaire.service';
+import { AlertesModule } from '../alertes/alertes.module';
 
 @Module({
   imports: [
@@ -18,7 +21,9 @@ import { InventaireController } from './inventaire/inventaire.controller';
       ControleInventaire,
       PiecePreuve,
       Produit,
+      AlerteAnomalie,
     ]),
+    AlertesModule,
     MulterModule.register({
       storage: memoryStorage(),
       limits: {
@@ -27,7 +32,10 @@ import { InventaireController } from './inventaire/inventaire.controller';
     }),
   ],
   controllers: [InventaireController],
-  providers: [InventaireService],
-  exports: [TypeOrmModule, InventaireService],
+  providers: [
+    InventaireService,
+    ControleInventaireService,
+  ],
+  exports: [TypeOrmModule, InventaireService, ControleInventaireService],
 })
 export class InventaireModule {}
