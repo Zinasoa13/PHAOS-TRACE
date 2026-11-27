@@ -53,6 +53,55 @@ export interface ProductHistoryEvent {
   preuves: ProductHistoryProof[];
 }
 
+export interface CartographieFiltres {
+  entrepriseId?: string;
+  statut?: string;
+  modele?: string;
+  dateDebut?: string;
+  dateFin?: string;
+}
+
+export interface PointTrajetProduit {
+  id: string;
+  produitId: string;
+  horodatage: string;
+  nature: 'entrepot' | 'transit' | 'distribution';
+  evenement: string;
+  latitude: number;
+  longitude: number;
+  lieu: string | null;
+  responsable: string | null;
+  statut: string | null;
+  scoreRisque: string | null;
+  indicateursTerritoriaux: {
+    passagesLieu: number;
+    anomaliesLieu: number;
+    totalPassages: number;
+  };
+}
+
+export interface TrajetProduit {
+  produitId: string;
+  numeroSerie: string;
+  points: PointTrajetProduit[];
+  agregats: {
+    nombrePoints: number;
+    nombreEntrepots: number;
+    nombreTransits: number;
+    nombreAnomalies: number;
+    distanceKm: number;
+    premierPassage: string | null;
+    dernierPassage: string | null;
+    parTerritoire: Array<{
+      lieu: string;
+      passages: number;
+      anomalies: number;
+      dernierPassage: string;
+    }>;
+  };
+  filtres: CartographieFiltres;
+}
+
 async function demander<T>(url: string): Promise<T> {
   const response = await fetch(url, { headers: { 'x-channel': 'WEB' } });
   const body = await response.json().catch(() => ({}));
@@ -72,5 +121,13 @@ export const produitsApi = {
   },
   obtenirHistorique(id: string): Promise<ProductHistoryEvent[]> {
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/history`);
+  },
+  obtenirTrajet(id: string, filtres: CartographieFiltres = {}): Promise<TrajetProduit> {
+    const params = new URLSearchParams();
+    for (const [cle, valeur] of Object.entries(filtres)) {
+      if (valeur) params.set(cle, valeur);
+    }
+    const query = params.toString();
+    return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/map${query ? `?${query}` : ''}`);
   },
 };

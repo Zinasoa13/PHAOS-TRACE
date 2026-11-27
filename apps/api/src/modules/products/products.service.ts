@@ -1,8 +1,15 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Produit } from './entities/produit.entity';
 import { DolibarrApiClient, FicheProduitDolibarr } from '../dolibarr/infrastructure/dolibarr-api.client';
+import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
+import { CartographieQueryDto } from './dto/cartographie-query.dto';
 
 const DOLIBARR_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -18,12 +25,35 @@ interface EntreeCacheDolibarr {
   fiche: FicheProduitDolibarr;
 }
 
+export type NaturePointTrajet = 'entrepot' | 'transit' | 'distribution';
+
+export interface PointTrajetProduit {
+  id: string;
+  produitId: string;
+  horodatage: Date;
+  nature: NaturePointTrajet;
+  evenement: string;
+  latitude: number;
+  longitude: number;
+  lieu: string | null;
+  responsable: string | null;
+  statut: string | null;
+  scoreRisque: string | null;
+  indicateursTerritoriaux: {
+    passagesLieu: number;
+    anomaliesLieu: number;
+    totalPassages: number;
+  };
+}
+
 @Injectable()
 export class ProductsService {
   private readonly logger = new Logger(ProductsService.name);
   constructor(
     @InjectRepository(Produit)
     private readonly produitsRepository: Repository<Produit>,
+    @InjectRepository(ControleInventaire)
+    private readonly controleRepository: Repository<ControleInventaire>,
     private readonly dolibarrApiClient: DolibarrApiClient,
   ) {}
 
@@ -94,6 +124,191 @@ export class ProductsService {
         'Dolibarr est momentanément indisponible. Les données locales sont affichées.',
       );
     }
+  }
+
+  async obtenirTrajet(
+    produitId: string,
+    filtres: CartographieQueryDto,
+  ) {
+    const produit = await this.produitsRepository.findOne({
+      where: { id: produitId },
+      relations: { lotProduit: true },
+    });
+    if (!produit) throw new NotFoundException('Produit non trouvé');
+
+    const dateDebut = filtres.dateDebut ? new Date(filtres.dateDebut) : null;
+    const dateFin = filtres.dateFin ? new Date(filtres.dateFin) : null;
+    const dateFinExclusive = dateFin && /^\d{4}-\d{2}-\d{2}$/.test(filtres.dateFin!)
+      ? new Date(dateFin.getTime() + 24 * 60 * 60 * 1000)
+      : null;
+    if (dateDebut && dateFin && dateDebut > (dateFinExclusive || dateFin)) {
+      throw new BadRequestException('dateDebut doit précéder ou égaler dateFin.');
+    }
+
+    const modeleFiltre = filtres.modele?.trim().toLocaleLowerCase();
+    const produitCorrespond =
+      (!filtres.entrepriseId || produit.lotProduit?.id_entreprise_ref === filtres.entrepriseId) &&
+      (!filtres.statut || produit.statut_stock === filtres.statut) &&
+      (!modeleFiltre || produit.modele.toLocaleLowerCase() === modeleFiltre);
+
+    if (!produitCorrespond) {
+      return {
+        produitId: produit.id,
+        numeroSerie: produit.numero_serie,
+        points: [],
+        agregats: this.calculerAgregats([]),
+        filtres,
+      };
+    }
+
+    const controles = await this.controleRepository
+      .createQueryBuilder('controle')
+      .innerJoin('controle.produits', 'produitLie', 'produitLie.id = :produitId', {
+        produitId: produit.id,
+      })
+      .leftJoinAndSelect('controle.entrepot', 'entrepot')
+      .orderBy('controle.date_creation', 'ASC')
+      .getMany();
+
+    const controlesFiltres = controles.filter((controle) => {
+      const horodatage = controle.date_creation.getTime();
+      if (dateDebut && horodatage < dateDebut.getTime()) return false;
+      if (dateFinExclusive && horodatage >= dateFinExclusive.getTime()) return false;
+      if (dateFin && !dateFinExclusive && horodatage > dateFin.getTime()) return false;
+      return true;
+    });
+
+    const points: PointTrajetProduit[] = [];
+    for (const controle of controlesFiltres) {
+      const lieu = controle.lieu_entrepot || controle.entrepot?.libelle_lieu || controle.entrepot?.nom || null;
+      const responsable = controle.nom_responsable || null;
+      const statut = controle.statut || null;
+      const scoreRisque = controle.score_risque || null;
+      const entrepot = controle.entrepot;
+      const coordsEntrepotValides = this.coordonneesValides(entrepot?.latitude, entrepot?.longitude);
+      const coordsControleValides = this.coordonneesValides(controle.latitude, controle.longitude);
+
+      if (coordsEntrepotValides) {
+        points.push({
+          id: `entrepot:${controle.id}`,
+          produitId: produit.id,
+          horodatage: controle.date_creation,
+          nature: 'entrepot',
+          evenement: `Passage à l’entrepôt ${entrepot?.nom || ''}`.trim(),
+          latitude: entrepot!.latitude,
+          longitude: entrepot!.longitude,
+          lieu: entrepot?.libelle_lieu || entrepot?.nom || lieu,
+          responsable,
+          statut,
+          scoreRisque,
+          indicateursTerritoriaux: { passagesLieu: 0, anomaliesLieu: 0, totalPassages: 0 },
+        });
+      }
+
+      if (coordsControleValides) {
+        const mêmesCoordonneesQueEntrepot =
+          coordsEntrepotValides &&
+          controle.latitude === entrepot?.latitude &&
+          controle.longitude === entrepot?.longitude;
+        if (!mêmesCoordonneesQueEntrepot || points.length === 0) {
+          points.push({
+            id: `controle:${controle.id}`,
+            produitId: produit.id,
+            horodatage: controle.date_creation,
+            nature: points.length === 0 ? 'entrepot' : 'transit',
+            evenement: controle.type_controle,
+            latitude: controle.latitude!,
+            longitude: controle.longitude!,
+            lieu,
+            responsable,
+            statut,
+            scoreRisque,
+            indicateursTerritoriaux: { passagesLieu: 0, anomaliesLieu: 0, totalPassages: 0 },
+          });
+        }
+      }
+    }
+
+    const agregats = this.calculerAgregats(points);
+    for (const point of points) {
+      const territoire = agregats.parTerritoire.find((item) => item.lieu === (point.lieu || 'Lieu non précisé'));
+      point.indicateursTerritoriaux = {
+        passagesLieu: territoire?.passages ?? 0,
+        anomaliesLieu: territoire?.anomalies ?? 0,
+        totalPassages: agregats.nombrePoints,
+      };
+    }
+
+    return {
+      produitId: produit.id,
+      numeroSerie: produit.numero_serie,
+      points,
+      agregats,
+      filtres,
+    };
+  }
+
+  private coordonneesValides(
+    latitude: number | null | undefined,
+    longitude: number | null | undefined,
+  ): latitude is number {
+    return (
+      typeof latitude === 'number' &&
+      Number.isFinite(latitude) &&
+      typeof longitude === 'number' &&
+      Number.isFinite(longitude) &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180
+    );
+  }
+
+  private calculerAgregats(points: PointTrajetProduit[]) {
+    const parTerritoire = new Map<string, { passages: number; anomalies: number; dernierPassage: Date }>();
+    let distanceKm = 0;
+    for (let index = 0; index < points.length; index += 1) {
+      const point = points[index];
+      const lieu = point.lieu || 'Lieu non précisé';
+      const territoire = parTerritoire.get(lieu) ?? {
+        passages: 0,
+        anomalies: 0,
+        dernierPassage: point.horodatage,
+      };
+      territoire.passages += 1;
+      if (point.statut === 'anomalie' || point.scoreRisque === 'orange' || point.scoreRisque === 'rouge') {
+        territoire.anomalies += 1;
+      }
+      if (point.horodatage > territoire.dernierPassage) territoire.dernierPassage = point.horodatage;
+      parTerritoire.set(lieu, territoire);
+
+      if (index > 0) distanceKm += this.distanceKm(points[index - 1], point);
+    }
+
+    return {
+      nombrePoints: points.length,
+      nombreEntrepots: points.filter((point) => point.nature === 'entrepot').length,
+      nombreTransits: points.filter((point) => point.nature === 'transit').length,
+      nombreAnomalies: points.filter(
+        (point) => point.statut === 'anomalie' || point.scoreRisque === 'orange' || point.scoreRisque === 'rouge',
+      ).length,
+      distanceKm: Math.round(distanceKm * 100) / 100,
+      premierPassage: points[0]?.horodatage ?? null,
+      dernierPassage: points[points.length - 1]?.horodatage ?? null,
+      parTerritoire: Array.from(parTerritoire, ([lieu, valeur]) => ({ lieu, ...valeur })),
+    };
+  }
+
+  private distanceKm(a: PointTrajetProduit, b: PointTrajetProduit): number {
+    const radians = (degres: number) => (degres * Math.PI) / 180;
+    const deltaLat = radians(b.latitude - a.latitude);
+    const deltaLon = radians(b.longitude - a.longitude);
+    const lat1 = radians(a.latitude);
+    const lat2 = radians(b.latitude);
+    const facteur =
+      Math.sin(deltaLat / 2) ** 2 +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLon / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(facteur), Math.sqrt(1 - facteur));
   }
 
   private async recupererFicheDolibarrAvecCache(

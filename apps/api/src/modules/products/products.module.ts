@@ -10,6 +10,7 @@ import { ProductHistoryService } from './product-history.service';
 import { CodeQR } from '../qr/entities/code-qr.entity/code-qr.entity';
 import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { Entrepot } from '../inventaire/entities/entrepot.entity';
 
 @Module({
   imports: [
@@ -20,10 +21,11 @@ import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
       CodeQR,
       ControleInventaire,
       PiecePreuve,
+      Entrepot,
     ]),
     DolibarrModule,
   ],
-  exports: [TypeOrmModule],
+  exports: [TypeOrmModule, ProductsService, ProductHistoryService],
   controllers: [ProductsController],
   providers: [ProductsService, ProductHistoryService],
 })

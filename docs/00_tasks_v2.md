@@ -498,18 +498,19 @@ Cette tâche assemble la chronologie complète du cycle de vie d'un équipement.
 
 # Titre : Tâche 6.4 - Cartographie interactive des points de passage, entrepôts et points de distribution
 # description
-Cette tâche intègre un composant cartographique géographique interactif au sein de la consultation produit. Elle positionne les coordonnées GPS de chaque étape physique franchie par le produit (entrepôt d'accueil, étapes de transfert, point de vente et bénéficiaire final).
+Cette tâche intègre un composant cartographique géographique interactif basé sur Leaflet et OpenStreetMap au sein de la consultation produit. Elle positionne les coordonnées GPS de chaque étape physique franchie par le produit (entrepôt d'accueil, étapes de transfert, point de vente et bénéficiaire final) et affiche les indicateurs de couverture territoriale.
 # taches technique
-- Intégrer un composant cartographique basé sur Mapbox GL ou Leaflet sur l'application Web
-- Intégrer `react-native-maps` sur l'application Mobile
-- Tracer le parcours géographique du foyer amélioré : marqueur d'origine (entrepôt), points de transit et marqueur de distribution finale
-- Dessiner la ligne de trajet reliant chronologiquement les différentes coordonnées GPS
-- Ajouter des infobulles interactives sur chaque marqueur récapitulant la date et le lieu de l'opération
+- Intégrer un composant cartographique basé sur Leaflet et OpenStreetMap sur l'application Web
+- Afficher les points de passage du foyer amélioré : marqueur d'origine (entrepôt), points de transit et marqueur de distribution finale
+- Dessiner la ligne de trajet reliant chronologiquement les différentes coordonnées GPS et afficher les agrégats territoriaux
+- Ajouter des infobulles interactives sur chaque marqueur récapitulant la date, le lieu de l'opération et les indicateurs territoriaux
+- Ajouter des filtres interactifs par entreprise, statut, modèle et période pour consulter les données géographiques
 # critère d'acceptation
-- [ ] La carte géographique s'affiche correctement sur la fiche du produit dès lors que des coordonnées GPS existent
+- [ ] La carte géographique OpenStreetMap s'affiche correctement sur la fiche du produit dès lors que des coordonnées GPS existent
 - [ ] Les différents points de passage sont géolocalisés avec des marqueurs distincts (entrepôt vs lieu de distribution)
-- [ ] Le clic sur un marqueur affiche une infobulle indiquant l'événement, la date et le responsable
+- [ ] Le clic sur un marqueur affiche une infobulle indiquant l'événement, la date, le responsable et les indicateurs territoriaux
 - [ ] La carte s'adapte automatiquement (zoom / cadrage) pour englober l'ensemble des points du parcours
+- [ ] Les filtres actualisent les données géographiques affichées sur la carte
 
 ---
 

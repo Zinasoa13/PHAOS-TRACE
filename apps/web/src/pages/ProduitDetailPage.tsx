@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/products/ProductHistoryTimeline';
+import CarteTrajetProduit from '../components/products/CarteTrajetProduit';
 
 export default function ProduitDetailPage() {
   const { id = '' } = useParams();
@@ -58,5 +59,6 @@ export default function ProduitDetailPage() {
       <h2 className="mb-4 text-xl font-semibold">Historique et traçabilité</h2>
       <ProductHistoryTimeline evenements={historique} chargement={historiqueEnCours} erreur={erreurHistorique} />
     </section>
+    <CarteTrajetProduit produitId={produit.id} />
   </main>;
 }
