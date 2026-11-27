@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   ManyToOne,
+  ManyToMany,
   OneToOne,
   JoinColumn,
   Index,
@@ -12,6 +13,7 @@ import {
 import { LotImport } from '../../imports/entities/lot-import.entity';
 import { LotProduit } from './lot-produit.entity';
 import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity/code-qr.entity';
+import { ControleInventaire } from '../../inventaire/entities/controle-inventaire.entity';
 
 export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
@@ -127,6 +129,10 @@ export class Produit {
   })
   @JoinColumn({ name: 'lot_produit_id' })
   lotProduit?: LotProduit;
+
+  // Contrôles d'inventaire associés à ce produit (Tâche 5.1)
+  @ManyToMany(() => ControleInventaire, (controle) => controle.produits)
+  controlesInventaire?: ControleInventaire[];
 
   // Identifiant Dolibarr (Tâche 3.3) — null tant que la fiche n'a pas été synchronisée
   @Index()

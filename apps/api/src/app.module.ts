@@ -23,6 +23,7 @@ import { DolibarrModule } from './modules/dolibarr/dolibarr.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { ProductsModule } from './modules/products/products.module';
 import { QrModule } from './modules/qr/qr.module';
+import { InventaireModule } from './modules/inventaire/inventaire.module';
 
 @Module({
   imports: [
@@ -61,6 +62,8 @@ import { QrModule } from './modules/qr/qr.module';
 
     // Module de génération et gestion des codes QR (Tâche 3.1)
     QrModule,
+
+    InventaireModule,
   ],
   controllers: [AppController],
   providers: [AppService],
