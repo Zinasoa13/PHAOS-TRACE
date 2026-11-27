@@ -10,6 +10,11 @@ export class ProductsController {
     return this.productsService.rechercher(query);
   }
 
+  @Get(':id/details')
+  obtenirDetails(@Param('id') id: string) {
+    return this.productsService.obtenirDetails(id);
+  }
+
   @Get(':id')
   obtenir(@Param('id') id: string) {
     return this.productsService.trouverParId(id);

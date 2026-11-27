@@ -8,6 +8,17 @@ import {
   TiersDolibarr,
 } from '../domain/dolibarr-gateway.interface';
 
+export interface FicheProduitDolibarr {
+  id?: number | string;
+  ref?: string;
+  label?: string;
+  description?: string;
+  price?: number | string;
+  price_ttc?: number | string;
+  price_base_type?: string;
+  [key: string]: unknown;
+}
+
 /**
  * Client HTTP bas-niveau pour l'API REST Dolibarr.
  *
@@ -292,6 +303,19 @@ export class DolibarrApiClient {
    */
   async getProducts(limit = 5, page = 0) {
     return this.get('/products', { limit, page });
+  }
+
+  /** Récupère une fiche produit Dolibarr par son identifiant. */
+  async recupererFicheProduit(
+    idProduitDolibarr: string,
+  ): Promise<FicheProduitDolibarr> {
+    const id = idProduitDolibarr.trim();
+    if (!id) {
+      throw new Error('Identifiant produit Dolibarr manquant');
+    }
+    return this.get<FicheProduitDolibarr>(
+      `/products/${encodeURIComponent(id)}`,
+    );
   }
 
   /**
