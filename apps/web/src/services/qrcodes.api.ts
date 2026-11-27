@@ -1,0 +1,157 @@
+/**
+ * Service API pour les opérations sur les QR codes et l'activation en masse (Tâches 4.1, 4.3, 4.4 & 4.5).
+ */
+import { useAuthStore } from '../store/auth.store';
+import type { AlerteAnomalie, RegenerationQrResult } from './alertes.api';
+
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+export type StatutQrItem = 'non-attribue' | 'active' | 'bloque' | 'distribue';
+
+export interface QrActivationItem {
+  id: string;
+  code: string;
+  statut: StatutQrItem;
+  url_image?: string;
+  date_generation?: string;
+  date_activation?: string;
+  lot_id?: string;
+  reference_lot?: string;
+  produit_id: string;
+  numero_serie: string;
+  modele?: string;
+  statut_stock?: string;
+  statut_conformite?: string;
+  motif_blocage?: string;
+}
+
+export interface VerificationDoublonResult {
+  valides: string[];
+  anomalies: Array<{
+    id: string;
+    code?: string;
+    numero_serie?: string;
+    produit_id?: string;
+    raison: string;
+  }>;
+}
+
+export interface BilanActivationMasse {
+  nombreActives: number;
+  idsActives: string[];
+  produitsEnStock: number;
+  alertesRouges?: AlerteAnomalie[];
+}
+
+function getAuthHeaders(): HeadersInit {
+  const token = useAuthStore.getState().accessToken;
+  return {
+    'Content-Type': 'application/json',
+    'x-channel': 'WEB',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
+
+export const qrcodesApi = {
+  /**
+   * Liste les QR codes / produits éligibles ou en cours d'activation (avec filtre optionnel par lot).
+   */
+  async listerPourActivation(lotId?: string): Promise<QrActivationItem[]> {
+    const query = lotId ? `?lotId=${encodeURIComponent(lotId)}` : '';
+    const res = await fetch(`${API_BASE}/api/v1/qrcodes${query}`, {
+      headers: getAuthHeaders(),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Erreur chargement QR codes: ${res.statusText}`);
+    }
+
+    const json = await res.json();
+    return json.data ?? json ?? [];
+  },
+
+  /**
+   * Vérifie l'intégrité et l'unicité avant activation en masse (Tâche 4.1).
+   */
+  async verifierDoublons(ids: string[]): Promise<VerificationDoublonResult> {
+    const res = await fetch(`${API_BASE}/api/v1/qrcodes/verify-duplicates`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ ids }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Erreur vérification doublons: ${res.statusText}`);
+    }
+
+    const json = await res.json();
+    return json.data ?? json;
+  },
+
+  /**
+   * Active en masse une liste d'identifiants de QR codes sous transaction ACID (Tâche 4.4).
+   */
+  async activerEnMasse(ids: string[]): Promise<BilanActivationMasse> {
+    const res = await fetch(`${API_BASE}/api/v1/qrcodes/activate-batch`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ ids }),
+    });
+
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => null);
+      throw new Error(
+        errorBody?.message || `Erreur activation en masse: ${res.statusText}`,
+      );
+    }
+
+    const json = await res.json();
+    return json.data ?? json;
+  },
+
+  /**
+   * Régénère un QR code unitaire pour un produit ou QR ciblé (Tâche 4.3).
+   */
+  async regenerer(
+    qrId: string,
+    produitId?: string,
+  ): Promise<RegenerationQrResult> {
+    const res = await fetch(
+      `${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/regenerate`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(produitId ? { produitId } : {}),
+      },
+    );
+
+    if (!res.ok) {
+      throw new Error(`Erreur régénération QR code: ${res.statusText}`);
+    }
+
+    const json = await res.json();
+    return json.data ?? json;
+  },
+
+  /**
+   * Télécharge la planche d'étiquettes PDF A4 d'un lot (Tâche 3.4).
+   */
+  async exporterPdfLot(lotId: string): Promise<Blob> {
+    const token = useAuthStore.getState().accessToken;
+    const res = await fetch(
+      `${API_BASE}/api/v1/qrcodes/export-pdf?lotId=${encodeURIComponent(lotId)}`,
+      {
+        headers: {
+          'x-channel': 'WEB',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+    );
+
+    if (!res.ok) {
+      throw new Error(`Erreur export PDF: ${res.statusText}`);
+    }
+
+    return res.blob();
+  },
+};

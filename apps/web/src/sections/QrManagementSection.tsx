@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { Camera, Printer } from "lucide-react";
 import PageHeader from "../components/ui/PageHeader";

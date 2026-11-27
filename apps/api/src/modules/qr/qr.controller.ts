@@ -119,6 +119,21 @@ export class QrController {
   }
 
   /**
+   * GET /api/v1/qrcodes
+   *
+   * Tâche 4.5 — Liste les QR codes et statuts produits pour la page d'activation Superadmin.
+   */
+  @Get()
+  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  async listerPourActivation(@Query('lotId') lotId?: string) {
+    const items = await this.qrService.listerPourActivation(lotId);
+    return {
+      success: true,
+      data: items,
+    };
+  }
+
+  /**
    * POST /api/v1/qrcodes/activate-batch
    *
    * Tâche 4.4 — Traitement transactionnel de l'activation en masse et passage en stock disponible.
@@ -130,7 +145,7 @@ export class QrController {
    */
   @Post('activate-batch')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER)
+  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
   async activerEnMasse(
     @Body() dto: ActivateBatchDto,
   ) {
@@ -142,23 +157,6 @@ export class QrController {
       data: resultat,
     };
   }
-
-	/**
-	 * POST /api/v1/qrcodes/activate-batch
-	 *
-	 * Tâche 4.4 — Activation transactionnelle en masse des QR codes et passage des produits en stock.
-	 */
-	@Post('activate-batch')
-	@HttpCode(HttpStatus.OK)
-	@Roles(RoleName.SUPER_ADMIN, RoleName.STOCK_MANAGER)
-	async activerBatch(@Body('ids') ids: string[]) {
-		const bilan = await this.qrService.activerEnMasse(ids ?? []);
-		return {
-		success: true,
-		message: 'Activation en masse exécutée avec succès.',
-		data: bilan,
-		};
-	}
 
   /**
    * GET /api/v1/qrcodes/export-pdf?lotId=...

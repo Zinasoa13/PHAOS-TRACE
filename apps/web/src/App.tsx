@@ -6,6 +6,7 @@ import AdminPage from "./pages/AdminPage";
 import CreateUserPage from "./pages/CreateUserPage";
 import LoginPage from "./pages/LoginPage";
 import ImportReviewPage from "./pages/ImportReviewPage";
+import ActivationQrPage from "./pages/ActivationQrPage";
 import DemoBanner from "./components/layout/DemoBanner";
 import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 
@@ -136,6 +137,24 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
               <CreateUserPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Activation en masse et gestion des QR codes (Superadmin) */}
+        <Route
+          path="/admin/qrcodes/activation"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <ActivationQrPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/activation"
+          element={
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+              <ActivationQrPage />
             </ProtectedRoute>
           }
         />

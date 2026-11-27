@@ -790,6 +790,43 @@ export class QrService {
     };
   }
 
+  /**
+   * Tâche 4.5 — Liste les QR codes et informations produits pour la page d'activation Superadmin.
+   */
+  async listerPourActivation(lotId?: string): Promise<any[]> {
+    const qb = this.codeQrRepository
+      .createQueryBuilder('codeQr')
+      .leftJoinAndSelect('codeQr.produit', 'produit')
+      .orderBy('codeQr.date_generation', 'DESC');
+
+    if (lotId && lotId.trim()) {
+      const cleanLot = lotId.trim();
+      qb.where('produit.lot_produit_id = :lotId', { lotId: cleanLot })
+        .orWhere('produit.lot_import_id = :lotId', { lotId: cleanLot })
+        .orWhere('produit.reference_lot = :lotId', { lotId: cleanLot });
+    }
+
+    const records = await qb.getMany();
+
+    return records.map((qr) => ({
+      id: qr.id,
+      code: qr.code,
+      statut: qr.statut,
+      url_image: qr.url_image,
+      date_generation: qr.date_generation?.toISOString?.() || qr.date_generation,
+      date_activation: qr.date_activation?.toISOString?.() || qr.date_activation,
+      produit_id: qr.produit_id || qr.produit?.id,
+      numero_serie: qr.produit?.numero_serie || 'N/A',
+      modele: qr.produit?.modele || 'N/A',
+      reference_lot: qr.produit?.reference_lot,
+      statut_stock: qr.produit?.statut_stock,
+      statut_conformite: qr.produit?.statut_conformite,
+      motif_blocage: qr.produit?.motifs_non_conformite?.find((m) =>
+        m.startsWith('QR_CODE_BLOQUE'),
+      ),
+    }));
+  }
+
   // ---------------------------------------------------------------------------
   // Méthodes privées
   // ---------------------------------------------------------------------------

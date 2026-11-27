@@ -1,5 +1,5 @@
 /**
- * Service API pour la gestion des alertes et anomalies (Tâche 4.2).
+ * Service API pour la gestion des alertes et anomalies (Tâches 4.2 & 4.3).
  */
 import { useAuthStore } from '../store/auth.store';
 
@@ -21,13 +21,17 @@ export interface AlerteAnomalie {
   code_qr_id?: string;
   numero_serie?: string;
   produit_id?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface RegenerationQrResult {
-  ancienCodeQr: any;
-  nouveauCodeQr: any;
-  produit?: any;
+  ancienCodeQr: unknown;
+  nouveauCodeQr: unknown;
+  produit?: {
+    id?: string;
+    numero_serie?: string;
+    [key: string]: unknown;
+  };
   alerte?: AlerteAnomalie;
 }
 
@@ -108,12 +112,15 @@ export const alertesApi = {
   async bloquerQrCode(
     qrId: string,
     motif: string,
-  ): Promise<{ codeQr: any; alerte: AlerteAnomalie }> {
-    const res = await fetch(`${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/bloquer`, {
-      method: 'POST',
-      headers: getAuthHeaders(),
-      body: JSON.stringify({ motif }),
-    });
+  ): Promise<{ codeQr: unknown; alerte: AlerteAnomalie }> {
+    const res = await fetch(
+      `${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/bloquer`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ motif }),
+      },
+    );
 
     if (!res.ok) {
       throw new Error(`Erreur blocage QR code: ${res.statusText}`);
@@ -126,27 +133,24 @@ export const alertesApi = {
   /**
    * Régénère un nouveau QR code unitaire pour un produit/QR ciblé (Tâche 4.3).
    */
-	async regenererQrCode(
-		qrId: string,
-		produitId?: string,
-	): Promise<RegenerationQrResult> {
-		const res = await fetch(
-		`${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/regenerate`,
-		{
-			method: 'POST',
-			headers: getAuthHeaders(),
-			body: JSON.stringify(produitId ? { produitId } : {}),
-		},
-		);
+  async regenererQrCode(
+    qrId: string,
+    produitId?: string,
+  ): Promise<RegenerationQrResult> {
+    const res = await fetch(
+      `${API_BASE}/api/v1/qrcodes/${encodeURIComponent(qrId)}/regenerate`,
+      {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(produitId ? { produitId } : {}),
+      },
+    );
 
-		if (!res.ok) {
-		throw new Error(`Erreur régénération QR code: ${res.statusText}`);
-		}
+    if (!res.ok) {
+      throw new Error(`Erreur régénération QR code: ${res.statusText}`);
+    }
 
-		const json = await res.json();
-		return json.data ?? json;
-	},
-
+    const json = await res.json();
+    return json.data ?? json;
+  },
 };
-
-
