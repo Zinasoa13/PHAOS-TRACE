@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import TopBar from '../components/layout/TopBar';
-import Sidebar from '../components/layout/Sidebar';
-import Footer from '../components/layout/Footer';
+import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import Modal from '../components/ui/Modal';
 import MotDePasseModal from '../components/modals/MotDePasseModal';
 import { createUser, listRoles, listUsers, type CreateUserPayload, type UtilisateurDto } from '../services/users.service';
@@ -53,7 +51,7 @@ export default function UsersPage() {
     finally { setSaving(false); }
   };
 
-  return <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}><TopBar admin /><div className="shell"><Sidebar /><main className="main"><div className="container">
+  return <WorkspaceLayout tag="· COOKTRACE — Utilisateurs">
     <header className="page-heading"><div><h1>Utilisateurs</h1><p className="sub">Comptes, rôles, rattachement Dolibarr et état d’accès.</p></div><div className="row"><Link className="btn" to="/admin/users/new">Formulaire détaillé</Link><button className="btn primary" onClick={() => setCreateOpen(true)}>Créer un utilisateur</button></div></header>
     {error && <div role="alert" className="section-error">{error}</div>}
     <section className="card" aria-label="Filtres utilisateurs"><div className="filter-grid">
@@ -65,7 +63,6 @@ export default function UsersPage() {
       {visibleUsers.map(user => <tr key={user.id}><td className="strong-cell">{user.username}</td><td>{user.email}</td><td><span className="status-pill blue">{user.role?.name ?? 'Non défini'}</span></td><td>{user.subRole ?? '—'}</td><td>{user.organization?.name ?? user.organization?.id ?? '—'}{user.dolibarrTiersId && <small className="cell-secondary">Tiers {user.dolibarrTiersId}</small>}</td><td><span className={`status-pill ${user.isActive ? 'green' : 'grey'}`}>{user.isActive ? 'Actif' : 'Inactif'}</span></td><td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString('fr-FR') : '—'}</td></tr>)}
       {!loading && visibleUsers.length === 0 && <tr><td colSpan={7} className="empty-cell">Aucun compte ne correspond aux filtres.</td></tr>}{loading && <tr><td colSpan={7} className="empty-cell">Chargement des comptes…</td></tr>}
     </tbody></table></div></section>
-  </div></main></div><Footer />
   {createOpen && <Modal title="Créer un utilisateur" onClose={() => setCreateOpen(false)} size="wide"><p className="sub">Le mot de passe temporaire sera affiché une seule fois après la création.</p>{formError && <div role="alert" className="section-error">{formError}</div>}<form onSubmit={submit} className="form-grid">
     <label className="field">Prénom<input style={inputStyle} required value={form.firstName} onChange={e => setForm({ ...form, firstName: e.target.value })} /></label>
     <label className="field">Nom<input style={inputStyle} required value={form.lastName} onChange={e => setForm({ ...form, lastName: e.target.value })} /></label>
@@ -77,5 +74,5 @@ export default function UsersPage() {
     <div className="form-actions form-grid-wide"><button type="button" className="btn" onClick={() => setCreateOpen(false)}>Annuler</button><button className="btn primary" disabled={saving}>{saving ? 'Création…' : 'Créer le compte'}</button></div>
   </form></Modal>}
   <MotDePasseModal isOpen={passwordOpen} motDePasse={temporaryPassword} nomUtilisateur={createdUsername} onClose={() => setPasswordOpen(false)} />
-  </div>;
+  </WorkspaceLayout>;
 }

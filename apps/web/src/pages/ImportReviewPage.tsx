@@ -1,8 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import TopBar from '../components/layout/TopBar';
-import Sidebar from '../components/layout/Sidebar';
-import Footer from '../components/layout/Footer';
+import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import KpiCard from '../components/ui/KpiCard';
 import Callout from '../components/ui/Callout';
 import ImportDataGrid from '../components/ImportDataGrid';
@@ -255,17 +253,7 @@ export default function ImportReviewPage() {
   }, [rows]);
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg)' }}>
-      {/* Sidebar de navigation */}
-      <Sidebar
-		active="fiches"
-		onSelect={() => navigate('/admin')}
-		/>
-
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <TopBar />
-
-        <main style={{ padding: '24px', flex: 1, overflowY: 'auto' }}>
+    <WorkspaceLayout tag="· COOKTRACE — Relecture d’import">
           {/* En-tête de page & actions */}
           <div
             style={{
@@ -437,10 +425,6 @@ export default function ImportReviewPage() {
             onRowChange={handleRowChange}
             isLoading={isLoading}
           />
-        </main>
-
-        <Footer />
-      </div>
-    </div>
+    </WorkspaceLayout>
   );
 }

@@ -10,6 +10,7 @@ import {
 } from '../components/inventaire/VisionneusePreuvesModal';
 import { CarteComparaisonGps } from '../components/inventaire/CarteComparaisonGps';
 import Modal from '../components/ui/Modal';
+import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 
 export default function AnomaliesInventairePage() {
   const [controles, setControles] = useState<ControleInventaireItem[]>([]);
@@ -206,7 +207,8 @@ export default function AnomaliesInventairePage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <WorkspaceLayout tag="· COOKTRACE — Anomalies inventaire">
+    <div className="section-page anomaly-page">
       <div className="mx-auto max-w-7xl space-y-6">
         {/* En-tête */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -529,5 +531,6 @@ export default function AnomaliesInventairePage() {
         onFermer={() => setVisionneuseOuverte(false)}
       />
     </div>
+    </WorkspaceLayout>
   );
 }

@@ -165,7 +165,7 @@ export default function App() {
           path="/admin/activation"
           element={
             <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <ActivationQrPage />
+              <Navigate to="/admin/qrcodes/activation" replace />
             </ProtectedRoute>
           }
         />
@@ -183,7 +183,7 @@ export default function App() {
           path="/admin/inventaire/anomalies"
           element={
             <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <AnomaliesInventairePage />
+              <Navigate to="/admin/inventory/anomalies" replace />
             </ProtectedRoute>
           }
         />
@@ -191,7 +191,7 @@ export default function App() {
           path="/admin/anomalies-inventaire"
           element={
             <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <AnomaliesInventairePage />
+              <Navigate to="/admin/inventory/anomalies" replace />
             </ProtectedRoute>
           }
         />

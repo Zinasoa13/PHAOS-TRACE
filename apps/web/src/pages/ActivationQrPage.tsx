@@ -18,6 +18,7 @@ import { AlerteBlocageModal } from '../components/alertes/AlerteBlocageModal';
 import { AlertesCritiquesPanel } from '../components/alertes/AlertesCritiquesPanel';
 import { useAlertesRealtime } from '../hooks/useAlertesRealtime';
 import Modal from '../components/ui/Modal';
+import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 
 export const ActivationQrPage: React.FC = () => {
   const [items, setItems] = useState<QrActivationItem[]>([]);
@@ -281,7 +282,8 @@ export const ActivationQrPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50/50 p-6 sm:p-8 space-y-6">
+    <WorkspaceLayout tag="· COOKTRACE — Activation des QR codes">
+    <div className="section-page activation-page space-y-6">
       {/* 1. En-tête de la page */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -589,6 +591,7 @@ export const ActivationQrPage: React.FC = () => {
         <div className="form-actions"><button className="btn" onClick={() => setConfirmationActivationOuverte(false)}>Annuler</button><button className="btn primary" onClick={() => void confirmerActivation()}>Confirmer l’activation</button></div>
       </Modal>}
     </div>
+    </WorkspaceLayout>
   );
 };
 

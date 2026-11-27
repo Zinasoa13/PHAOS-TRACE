@@ -1,8 +1,7 @@
 import { type ReactNode } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
-import TopBar from "../components/layout/TopBar";
-import Sidebar, { type SectionId } from "../components/layout/Sidebar";
-import Footer from "../components/layout/Footer";
+import { Navigate, useParams, useNavigate, useLocation } from "react-router-dom";
+import { type SectionId } from "../components/layout/Sidebar";
+import WorkspaceLayout from "../components/layout/WorkspaceLayout";
 import DashboardSection from "../sections/DashboardSection";
 import EntreprisesSection from "../sections/EntreprisesSection";
 import QrManagementSection from "../sections/QrManagementSection";
@@ -42,6 +41,10 @@ export default function AdminPage({ onChangeView }: { onChangeView?: () => void 
     "demo",
   ];
 
+  if (sectionId && !validSections.includes(sectionId as SectionId)) {
+    return <Navigate to={`${basePath}/dashboard`} replace />;
+  }
+
   const currentSection: SectionId = validSections.includes(sectionId as SectionId)
     ? (sectionId as SectionId)
     : "dashboard";
@@ -63,19 +66,8 @@ export default function AdminPage({ onChangeView }: { onChangeView?: () => void 
   };
 
   return (
-    <>
-      <TopBar tag={tag} onChangeView={onChangeView ?? (() => navigate("/"))} />
-      <div className="shell">
-        <Sidebar
-          basePath={basePath}
-          active={currentSection}
-          onSelect={(s) => navigate(`${basePath}/${s}`)}
-        />
-        <main className="main">
-          <div className="container">{views[currentSection]}</div>
-        </main>
-      </div>
-      <Footer />
-    </>
+    <WorkspaceLayout basePath={basePath} active={currentSection} tag={tag} onChangeView={onChangeView ?? (() => navigate("/"))}>
+      {views[currentSection]}
+    </WorkspaceLayout>
   );
 }

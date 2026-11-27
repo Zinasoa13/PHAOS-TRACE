@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import TopBar from '../components/layout/TopBar';
-import Sidebar from '../components/layout/Sidebar';
-import Footer from '../components/layout/Footer';
+import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import { fetchImportHistory, uploadImportFile, type ImportHistoryItem } from '../services/imports.api';
 
 export default function ImportExportPage() {
@@ -36,7 +34,7 @@ export default function ImportExportPage() {
     finally { setBusy(false); }
   };
 
-  return <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}><TopBar admin /><div className="shell"><Sidebar /><main className="main"><div className="container">
+  return <WorkspaceLayout tag="· COOKTRACE — Import / Export">
     <h1>Import / Export</h1><p className="sub">Importez un fichier Excel ou CSV, vérifiez son empreinte puis relisez les lignes et leur conformité.</p>
     {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}{message && <p role="status" style={{ color: '#15803d', overflowWrap: 'anywhere' }}>{message}</p>}
     <section className="card import-upload-card" style={{ padding: 20, marginBottom: 20 }}><h2>Nouvel import</h2>
@@ -59,5 +57,5 @@ export default function ImportExportPage() {
       {history.map(item => <tr key={item.id}><td>{item.nom_fichier}</td><td style={{ maxWidth: 260, overflowWrap: 'anywhere' }}>{item.empreinte_fichier}</td><td>{item.nombre_lignes}</td><td>{item.statut}</td><td>{new Date(item.date_creation).toLocaleString()}</td><td><Link to={`/admin/imports/${item.id}/review`}>Ouvrir l’aperçu</Link></td></tr>)}
       {!history.length && <tr><td colSpan={6} className="empty-cell">{historyLoading ? 'Chargement de l’historique…' : 'Aucun import enregistré.'}</td></tr>}</tbody></table></div>
     </section>
-  </div></main></div><Footer /></div>;
+  </WorkspaceLayout>;
 }

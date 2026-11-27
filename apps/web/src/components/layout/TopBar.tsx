@@ -5,7 +5,10 @@ import ThemeToggle from "../ui/ThemeToggle";
 import { useAuthStore } from "../../store/auth.store";
 
 export default function TopBar({ admin, tag, onChangeView }: { admin?: boolean; tag?: string; onChangeView?: () => void }) {
-  const [lang, setLang] = useState<"FR" | "MG">("FR");
+  const [lang, setLang] = useState<"FR" | "MG">(() => {
+    try { return localStorage.getItem('cooktrace-language') === 'MG' ? 'MG' : 'FR'; }
+    catch { return 'FR'; }
+  });
   const navigate = useNavigate();
   const { isAuthenticated, user, logout } = useAuthStore();
 
@@ -35,7 +38,10 @@ export default function TopBar({ admin, tag, onChangeView }: { admin?: boolean; 
             <ArrowLeftRight size={12} /> Changer de vue
           </button>
         )}
-        <div className="lang">{(["FR", "MG"] as const).map((l) => <button key={l} className={lang === l ? "on" : ""} onClick={() => setLang(l)}>{l}</button>)}</div>
+        <div className="lang">{(["FR", "MG"] as const).map((l) => <button key={l} className={lang === l ? "on" : ""} onClick={() => {
+          setLang(l);
+          try { localStorage.setItem('cooktrace-language', l); } catch { /* Keep the current-page selection if storage is unavailable. */ }
+        }}>{l}</button>)}</div>
 
         {isAuthenticated ? (
           <div className="row" style={{ gap: 8, alignItems: "center" }}>

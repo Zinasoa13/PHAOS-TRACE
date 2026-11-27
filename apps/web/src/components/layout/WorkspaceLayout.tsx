@@ -1,0 +1,58 @@
+import { useState, type ReactNode } from 'react';
+import { Menu, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import Sidebar, { type SectionId } from './Sidebar';
+import TopBar from './TopBar';
+import Footer from './Footer';
+
+interface WorkspaceLayoutProps {
+  children: ReactNode;
+  basePath?: string;
+  active?: SectionId;
+  tag?: string;
+  onChangeView?: () => void;
+  contentClassName?: string;
+}
+
+/** Shared application chrome for all authenticated pages and workspace sections. */
+export default function WorkspaceLayout({
+  children,
+  basePath = '/admin',
+  active,
+  tag = '· COOKTRACE — Espace de travail',
+  onChangeView,
+  contentClassName = 'container',
+}: WorkspaceLayoutProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const navigate = useNavigate();
+
+  return (
+    <div className="workspace-layout">
+      <TopBar tag={tag} onChangeView={onChangeView ?? (() => navigate('/'))} />
+      <div className="shell workspace-shell">
+        <button
+          className="mobile-nav-toggle"
+          type="button"
+          aria-expanded={menuOpen}
+          aria-controls="workspace-navigation"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? <X size={17} /> : <Menu size={17} />}
+          {menuOpen ? 'Fermer le menu' : 'Navigation'}
+        </button>
+        {menuOpen && <button className="mobile-nav-backdrop" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} />}
+        <div id="workspace-navigation" className={`workspace-sidebar${menuOpen ? ' mobile-open' : ''}`}>
+          <Sidebar
+            basePath={basePath}
+            active={active}
+            onNavigate={() => setMenuOpen(false)}
+          />
+        </div>
+        <main className="main workspace-main">
+          <div className={contentClassName}>{children}</div>
+        </main>
+      </div>
+      <Footer />
+    </div>
+  );
+}

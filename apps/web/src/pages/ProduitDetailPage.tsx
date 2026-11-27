@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/products/ProductHistoryTimeline';
 import CarteTrajetProduit from '../components/products/CarteTrajetProduit';
+import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 
 type Onglet = 'specifications' | 'historique' | 'carte' | 'documents';
 const ONGLETS: Array<{ id: Onglet; titre: string }> = [
@@ -42,11 +43,14 @@ export default function ProduitDetailPage() {
   const preuves = useMemo(() => historique.flatMap((evenement) =>
     evenement.preuves.map((preuve) => ({ ...preuve, evenement: evenement.libelle }))), [historique]);
 
-  if (erreur) return <main className="mx-auto max-w-3xl p-6">
-    <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-4 text-rose-900">{erreur}</p>
-    <Link to="/" className="mt-4 inline-block text-blue-700">Retour</Link>
-  </main>;
-  if (!produit) return <main className="p-6" aria-live="polite">Chargement de la fiche produit…</main>;
+  if (erreur) return <WorkspaceLayout tag="· COOKTRACE — Fiche produit">
+    <div className="product-detail-page"><p role="alert" className="section-error">{erreur}</p>
+      <Link to="/products/search" className="btn">Retour à la recherche</Link>
+    </div>
+  </WorkspaceLayout>;
+  if (!produit) return <WorkspaceLayout tag="· COOKTRACE — Fiche produit">
+    <div className="product-detail-page" aria-live="polite"><div className="loading-state">Chargement de la fiche produit…</div></div>
+  </WorkspaceLayout>;
 
   const lignes: [string, string | number | undefined][] = [
     ['Numéro de série', produit.numero_serie], ['Modèle', produit.modele], ['Catégorie', produit.categorie],
@@ -58,8 +62,9 @@ export default function ProduitDetailPage() {
     ['Fichier d’import', produit.lotImport?.nom_fichier], ['Statut de l’import', produit.lotImport?.statut],
   ];
 
-  return <main className="mx-auto max-w-5xl p-6">
-    <Link to="/products/search" className="text-blue-700">← Retour à la recherche</Link>
+  return <WorkspaceLayout tag="· COOKTRACE — Fiche produit">
+  <div className="product-detail-page">
+    <Link to="/products/search" className="btn">← Retour à la recherche</Link>
     <div className="product-detail-heading"><div><h1 className="mb-2 mt-4 text-2xl font-semibold">Fiche produit · {produit.numero_serie}</h1><p className="mb-5 text-slate-600">{produit.modele}</p></div>
       <div className="product-statuses"><span className="status-pill blue">Stock : {produit.statut_stock || 'inconnu'}</span><span className={`status-pill ${produit.codeQr?.statut === 'active' ? 'green' : produit.codeQr?.statut === 'bloque' ? 'red' : 'blue'}`}>QR : {produit.codeQr?.statut || 'non attribué'}</span><span className={`status-pill ${produit.statut_conformite === 'conforme' || produit.statut_conformite === 'valide' ? 'green' : produit.statut_conformite?.includes('majeur') ? 'red' : 'amber'}`}>Conformité : {produit.statut_conformite || 'inconnue'}</span></div>
     </div>
@@ -108,5 +113,6 @@ export default function ProduitDetailPage() {
           </li>)}</ul>}
       </section>}
     </section>
-  </main>;
+  </div>
+  </WorkspaceLayout>;
 }

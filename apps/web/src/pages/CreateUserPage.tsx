@@ -7,6 +7,7 @@ import {
   type AgentType,
 } from "../services/users.service";
 import MotDePasseModal from "../components/modals/MotDePasseModal";
+import WorkspaceLayout from "../components/layout/WorkspaceLayout";
 
 type RoleOption = { id: string; name: string };
 
@@ -122,9 +123,9 @@ export default function CreateUserPage() {
     width: "100%",
     padding: "9px 12px",
     borderRadius: 7,
-    border: "1px solid var(--border, #2a2f47)",
-    background: "var(--bg, #131622)",
-    color: "var(--fg, #e2e8f0)",
+    border: "1px solid var(--line)",
+    background: "var(--card-bg)",
+    color: "var(--ink)",
     fontSize: 14,
     boxSizing: "border-box",
   };
@@ -133,14 +134,14 @@ export default function CreateUserPage() {
     display: "block",
     fontSize: 12,
     fontWeight: 600,
-    color: "var(--muted, #8892a4)",
+    color: "var(--muted)",
     marginBottom: 5,
   };
 
   const sectionTitle: React.CSSProperties = {
     fontSize: 11,
     fontWeight: 700,
-    color: "var(--muted, #8892a4)",
+    color: "var(--muted)",
     letterSpacing: 1,
     textTransform: "uppercase",
     marginBottom: 14,
@@ -148,18 +149,19 @@ export default function CreateUserPage() {
   };
 
   return (
-    <div style={{ maxWidth: 680, margin: "0 auto", padding: "32px 16px" }}>
+    <WorkspaceLayout tag="· COOKTRACE — Création utilisateur">
+    <div className="create-user-page">
       {/* En-tête */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 28 }}>
         <button
-          onClick={() => navigate(-1)}
+          onClick={() => navigate('/admin/users')}
           style={{
             background: "none",
-            border: "1px solid var(--border, #2a2f47)",
+            border: "1px solid var(--line)",
             borderRadius: 7,
             padding: "6px 12px",
             cursor: "pointer",
-            color: "var(--muted, #8892a4)",
+            color: "var(--muted)",
             fontSize: 13,
           }}
         >
@@ -167,7 +169,7 @@ export default function CreateUserPage() {
         </button>
         <div>
           <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Créer un utilisateur</h1>
-          <p style={{ margin: 0, fontSize: 13, color: "var(--muted, #8892a4)" }}>
+          <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
             Un mot de passe temporaire sera généré automatiquement.
           </p>
         </div>
@@ -312,7 +314,7 @@ export default function CreateUserPage() {
         {/* ── Synchronisation Dolibarr ── */}
         <div
           style={{
-            border: "1px solid var(--border, #2a2f47)",
+            border: "1px solid var(--line)",
             borderRadius: 10,
             padding: "14px 16px",
             marginBottom: 24,
@@ -430,13 +432,13 @@ export default function CreateUserPage() {
         <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
           <button
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => navigate('/admin/users')}
             style={{
               padding: "10px 20px",
               borderRadius: 7,
-              border: "1px solid var(--border, #2a2f47)",
+              border: "1px solid var(--line)",
               background: "none",
-              color: "var(--muted, #8892a4)",
+              color: "var(--muted)",
               cursor: "pointer",
               fontSize: 14,
             }}
@@ -470,5 +472,6 @@ export default function CreateUserPage() {
         onClose={() => setModalOuverte(false)}
       />
     </div>
+    </WorkspaceLayout>
   );
 }
