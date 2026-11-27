@@ -51,16 +51,16 @@ export default function TabLayout() {
       <Tabs.Screen
         name="two"
         options={{
-          title: 'Tab Two',
+          title: 'Réception Stock',
           tabBarIcon: ({ color }) => (
             <SymbolView
               name={{
-                ios: 'chevron.left.forwardslash.chevron.right',
-                android: 'code',
-                web: 'code',
+                ios: 'shippingbox.fill',
+                android: 'inventory',
+                web: 'inventory',
               }}
               tintColor={color}
-              size={28}
+              size={26}
             />
           ),
         }}
