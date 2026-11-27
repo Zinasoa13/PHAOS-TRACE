@@ -517,7 +517,7 @@ Cette tâche intègre un composant cartographique géographique interactif basé
 # Titre : Tâche 6.5 - Cloisonnement des données par organisation et vues adaptées Web / Mobile
 # description
 Cette tâche implémente le contrôle d'accès strict sur la consultation des fiches produits afin d'assurer l'isolation des données entre entreprises partenaires. Elle adapte également la présentation de l'information selon le terminal utilisé (vue analytique riche sur Web, vue synthétique épurée sur Mobile).
-# taches technique
+# taches technique 
 - Implémenter un filtre de sécurité au niveau du service produit vérifiant si l'utilisateur connecté est rattaché à l'entreprise propriétaire du produit
 - Autoriser le Superadmin à consulter l'ensemble des produits de toutes les organisations
 - Restreindre le Responsable d'entreprise et ses agents à la seule consultation des produits de leur structure

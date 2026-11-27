@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/products/ProductHistoryTimeline';
 import CarteTrajetProduit from '../components/products/CarteTrajetProduit';
+
+type Onglet = 'specifications' | 'historique' | 'carte' | 'documents';
+const ONGLETS: Array<{ id: Onglet; titre: string }> = [
+  { id: 'specifications', titre: 'Spécifications' },
+  { id: 'historique', titre: 'Historique' },
+  { id: 'carte', titre: 'Carte' },
+  { id: 'documents', titre: 'Documents' },
+];
 
 export default function ProduitDetailPage() {
   const { id = '' } = useParams();
@@ -11,11 +19,18 @@ export default function ProduitDetailPage() {
   const [historique, setHistorique] = useState<ProductHistoryEvent[]>([]);
   const [historiqueEnCours, setHistoriqueEnCours] = useState(true);
   const [erreurHistorique, setErreurHistorique] = useState('');
+  const [onglet, setOnglet] = useState<Onglet>('specifications');
+
   useEffect(() => {
     let actif = true;
+    setProduit(null);
+    setErreur('');
+    setHistorique([]);
+    setOnglet('specifications');
     setHistoriqueEnCours(true);
     setErreurHistorique('');
-    produitsApi.obtenir(id).then((p) => { if (actif) setProduit(p); })
+    produitsApi.obtenir(id)
+      .then((fiche) => { if (actif) setProduit(fiche); })
       .catch((e: Error) => { if (actif) setErreur(e.message); });
     produitsApi.obtenirHistorique(id)
       .then((events) => { if (actif) setHistorique(events); })
@@ -24,41 +39,73 @@ export default function ProduitDetailPage() {
     return () => { actif = false; };
   }, [id]);
 
-  if (erreur) return <main className="mx-auto max-w-3xl p-6"><p role="alert">{erreur}</p><Link to="/">Retour</Link></main>;
+  const preuves = useMemo(() => historique.flatMap((evenement) =>
+    evenement.preuves.map((preuve) => ({ ...preuve, evenement: evenement.libelle }))), [historique]);
+
+  if (erreur) return <main className="mx-auto max-w-3xl p-6">
+    <p role="alert" className="rounded-lg border border-rose-300 bg-rose-50 p-4 text-rose-900">{erreur}</p>
+    <Link to="/" className="mt-4 inline-block text-blue-700">Retour</Link>
+  </main>;
   if (!produit) return <main className="p-6" aria-live="polite">Chargement de la fiche produit…</main>;
+
   const lignes: [string, string | number | undefined][] = [
     ['Numéro de série', produit.numero_serie], ['Modèle', produit.modele], ['Catégorie', produit.categorie],
     ['Combustible', produit.combustible], ['Matériau', produit.materiau], ['Dimensions', produit.dimensions],
-    ['Prix indicatif', produit.prix_indicatif], ['Masse', produit.masse], ['Rendement', produit.rendement],
+    ['Prix indicatif PHAOS', produit.prix_indicatif], ['Masse', produit.masse], ['Rendement', produit.rendement],
     ['Économie de combustible', produit.economie_combustible], ['Conformité', produit.statut_conformite],
-    ['Stock', produit.statut_stock], ['Code QR', produit.codeQr?.code],
-    ['Statut du QR', produit.codeQr?.statut], ['Référence lot', produit.reference_lot],
-    ['Lot produit', produit.lotProduit?.code_lot], ['Fichier d’import', produit.lotImport?.nom_fichier],
-    ['Statut de l’import', produit.lotImport?.statut],
+    ['Stock', produit.statut_stock], ['Code QR', produit.codeQr?.code], ['Statut du QR', produit.codeQr?.statut],
+    ['Référence lot', produit.reference_lot], ['Lot produit', produit.lotProduit?.code_lot],
+    ['Fichier d’import', produit.lotImport?.nom_fichier], ['Statut de l’import', produit.lotImport?.statut],
   ];
-  return <main className="mx-auto max-w-3xl p-6">
+
+  return <main className="mx-auto max-w-5xl p-6">
     <Link to="/" className="text-blue-700">← Retour</Link>
-    <h1 className="mb-5 mt-4 text-2xl font-semibold">Fiche produit</h1>
+    <h1 className="mb-2 mt-4 text-2xl font-semibold">Fiche produit · {produit.numero_serie}</h1>
+    <p className="mb-5 text-slate-600">{produit.modele} · Statut : {produit.statut_stock || 'Non renseigné'}</p>
     {produit.dolibarr_indisponible && <aside role="status" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
       {produit.message_information || 'Données commerciales Dolibarr indisponibles. Les données locales PHAOS sont affichées.'}
     </aside>}
-    <section className="mb-6 rounded-xl border border-blue-200 bg-blue-50/50 p-5">
-      <h2 className="mb-3 text-lg font-semibold">Informations commerciales</h2>
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div><dt className="text-sm text-slate-500">Libellé</dt><dd className="font-medium">{produit.donnees_commerciales.libelle || 'Non renseigné'}</dd></div>
-        <div><dt className="text-sm text-slate-500">Prix de référence</dt><dd className="font-medium">{produit.donnees_commerciales.prix_reference ?? 'Non renseigné'}</dd></div>
-        {produit.donnees_commerciales.reference && <div><dt className="text-sm text-slate-500">Référence Dolibarr</dt><dd className="font-medium">{produit.donnees_commerciales.reference}</dd></div>}
-        <div className="sm:col-span-2"><dt className="text-sm text-slate-500">Description</dt><dd className="whitespace-pre-wrap">{produit.donnees_commerciales.description || 'Aucune description'}</dd></div>
-      </dl>
+
+    <div role="tablist" aria-label="Sections de la fiche produit" className="mb-6 flex flex-wrap gap-2 border-b pb-3">
+      {ONGLETS.map((item) => <button key={item.id} id={`tab-${item.id}`} role="tab" type="button"
+        aria-selected={onglet === item.id} aria-controls={`panel-${item.id}`} onClick={() => setOnglet(item.id)}
+        className={`rounded-lg px-4 py-2 text-sm font-semibold ${onglet === item.id ? 'bg-blue-700 text-white' : 'border bg-white text-slate-700 hover:bg-slate-50'}`}>
+        {item.titre}
+      </button>)}
+    </div>
+
+    <section id={`panel-${onglet}`} role="tabpanel" aria-labelledby={`tab-${onglet}`}>
+      {onglet === 'specifications' && <div className="space-y-6">
+        <section className="rounded-xl border border-blue-200 bg-blue-50/50 p-5">
+          <h2 className="mb-3 text-lg font-semibold">Informations commerciales · Dolibarr</h2>
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div><dt className="text-sm text-slate-500">Libellé</dt><dd className="font-medium">{produit.donnees_commerciales.libelle || 'Non renseigné'}</dd></div>
+            <div><dt className="text-sm text-slate-500">Prix de référence</dt><dd className="font-medium">{produit.donnees_commerciales.prix_reference ?? 'Non renseigné'}</dd></div>
+            {produit.donnees_commerciales.reference && <div><dt className="text-sm text-slate-500">Référence Dolibarr</dt><dd className="font-medium">{produit.donnees_commerciales.reference}</dd></div>}
+            <div className="sm:col-span-2"><dt className="text-sm text-slate-500">Description</dt><dd className="whitespace-pre-wrap">{produit.donnees_commerciales.description || 'Aucune description'}</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h2 className="mb-3 text-lg font-semibold">Traçabilité et caractéristiques PHAOS</h2>
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">{lignes.filter(([, valeur]) => valeur !== undefined && valeur !== null).map(([label, valeur]) =>
+            <div key={label} className="rounded-lg border p-4"><dt className="text-sm text-slate-500">{label}</dt><dd className="font-medium">{valeur}</dd></div>
+          )}</dl>
+        </section>
+      </div>}
+      {onglet === 'historique' && <ProductHistoryTimeline evenements={historique} chargement={historiqueEnCours} erreur={erreurHistorique} />}
+      {onglet === 'carte' && <CarteTrajetProduit produitId={produit.id} />}
+      {onglet === 'documents' && <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Documents et pièces de preuve</h2>
+        {preuves.length === 0 ? <p className="rounded-lg border p-4 text-slate-600">Aucune pièce justificative associée à cet historique.</p> :
+          <ul className="grid gap-3 sm:grid-cols-2">{preuves.map((preuve) => <li key={preuve.id} className="rounded-lg border p-4">
+            {preuve.type_mime.startsWith('image/') && <a href={preuve.url_fichier} target="_blank" rel="noreferrer" aria-label={`Ouvrir la preuve ${preuve.evenement}`}>
+              <img src={preuve.url_fichier} alt="" className="mb-3 max-h-56 w-full rounded object-contain" />
+            </a>}
+            <p className="font-medium">{preuve.evenement}</p>
+            <p className="text-sm text-slate-500">{preuve.type_source} · {new Date(preuve.date_capture).toLocaleString('fr-FR')}</p>
+            <a href={preuve.url_fichier} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-blue-700">Ouvrir le document</a>
+          </li>)}</ul>}
+      </section>}
     </section>
-    <h2 className="mb-3 text-lg font-semibold">Traçabilité et caractéristiques PHAOS</h2>
-    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">{lignes.filter(([, v]) => v !== undefined && v !== null).map(([label, value]) =>
-      <div key={label} className="rounded-lg border p-4"><dt className="text-sm text-slate-500">{label}</dt><dd className="font-medium">{value}</dd></div>
-    )}</dl>
-    <section className="mt-8">
-      <h2 className="mb-4 text-xl font-semibold">Historique et traçabilité</h2>
-      <ProductHistoryTimeline evenements={historique} chargement={historiqueEnCours} erreur={erreurHistorique} />
-    </section>
-    <CarteTrajetProduit produitId={produit.id} />
   </main>;
 }

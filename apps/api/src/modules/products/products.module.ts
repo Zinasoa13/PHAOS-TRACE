@@ -11,6 +11,7 @@ import { CodeQR } from '../qr/entities/code-qr.entity/code-qr.entity';
 import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { Entrepot } from '../inventaire/entities/entrepot.entity';
+import { RolesGuard } from '../../common/guards/roles.guard';
 
 @Module({
   imports: [
@@ -27,6 +28,6 @@ import { Entrepot } from '../inventaire/entities/entrepot.entity';
   ],
   exports: [TypeOrmModule, ProductsService, ProductHistoryService],
   controllers: [ProductsController],
-  providers: [ProductsService, ProductHistoryService],
+  providers: [ProductsService, ProductHistoryService, RolesGuard],
 })
 export class ProductsModule {}

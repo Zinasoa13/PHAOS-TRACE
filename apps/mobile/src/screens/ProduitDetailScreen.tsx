@@ -1,54 +1,103 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
-import { useRoute } from '@react-navigation/native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Button, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/ProductHistoryTimeline';
 
+const MESSAGE_ACCES_REFUSE = 'Accès refusé : produit rattaché à une autre organisation';
+
 export default function ProduitDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const route = useRoute<any>();
-  const produitId = id || route.params?.id || route.params?.produitId || '';
+  const router = useRouter();
+  const produitId = id || '';
   const [produit, setProduit] = useState<ProduitDetails | null>(null);
   const [erreur, setErreur] = useState('');
   const [historique, setHistorique] = useState<ProductHistoryEvent[]>([]);
   const [historiqueEnCours, setHistoriqueEnCours] = useState(true);
   const [erreurHistorique, setErreurHistorique] = useState('');
+  const [historiqueOuvert, setHistoriqueOuvert] = useState(false);
+
   useEffect(() => {
     let actif = true;
+    setProduit(null);
+    setErreur('');
+    setHistorique([]);
     setHistoriqueEnCours(true);
     setErreurHistorique('');
-    produitsApi.obtenir(produitId).then((p) => { if (actif) setProduit(p); })
-      .catch((e: Error) => { if (actif) setErreur(e.message); });
+    produitsApi.obtenir(produitId)
+      .then((fiche) => { if (actif) setProduit(fiche); })
+      .catch((e: Error) => { if (actif) setErreur(e.message === MESSAGE_ACCES_REFUSE ? MESSAGE_ACCES_REFUSE : e.message); });
     produitsApi.obtenirHistorique(produitId)
       .then((events) => { if (actif) setHistorique(events); })
       .catch((e: Error) => { if (actif) setErreurHistorique(e.message); })
       .finally(() => { if (actif) setHistoriqueEnCours(false); });
     return () => { actif = false; };
   }, [produitId]);
-  if (erreur) return <View style={styles.center}><Text accessibilityRole="alert">{erreur}</Text></View>;
+
+  const preuves = useMemo(() => historique.flatMap((event) => event.preuves), [historique]);
+  if (erreur) return <View style={styles.center}>
+    <Text accessibilityRole="alert" style={styles.error}>{erreur}</Text>
+    <Button title="Retour au scan" onPress={() => router.replace('/products/scan')} />
+  </View>;
   if (!produit) return <View style={styles.center}><ActivityIndicator /><Text>Chargement de la fiche produit…</Text></View>;
-  const lignes: [string, string | number | undefined][] = [
-    ['Numéro de série', produit.numero_serie], ['Modèle', produit.modele], ['Catégorie', produit.categorie],
-    ['Combustible', produit.combustible], ['Matériau', produit.materiau], ['Dimensions', produit.dimensions],
-    ['Prix indicatif', produit.prix_indicatif], ['Masse', produit.masse], ['Rendement', produit.rendement],
-    ['Économie de combustible', produit.economie_combustible], ['Conformité', produit.statut_conformite],
-    ['Stock', produit.statut_stock], ['Code QR', produit.codeQr?.code],
-    ['Statut du QR', produit.codeQr?.statut], ['Référence lot', produit.reference_lot],
-    ['Lot produit', produit.lotProduit?.code_lot], ['Fichier d’import', produit.lotImport?.nom_fichier],
-    ['Statut de l’import', produit.lotImport?.statut],
-  ];
-  return <ScrollView contentContainerStyle={styles.container}><Text style={styles.title}>Fiche produit</Text>
-    {produit.dolibarr_indisponible && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.noticeText}>{produit.message_information || 'Données commerciales Dolibarr indisponibles. Les données locales PHAOS sont affichées.'}</Text></View>}
-    <Text style={styles.sectionTitle}>Informations commerciales</Text>
-    <View style={styles.row}><Text style={styles.label}>Libellé</Text><Text style={styles.value}>{produit.donnees_commerciales.libelle || 'Non renseigné'}</Text></View>
-    <View style={styles.row}><Text style={styles.label}>Description</Text><Text style={styles.value}>{produit.donnees_commerciales.description || 'Aucune description'}</Text></View>
+
+  const statut = (produit.statut_stock || 'Non renseigné').toLowerCase();
+  const receptionAEffectuer = statut === 'en_attente';
+  const actionLabel = receptionAEffectuer ? 'Continuer vers la réception' :
+    statut === 'en_transit' ? 'Scanner pour vérifier l’équipement' :
+      statut === 'distribue' ? 'Scanner un autre produit' : 'Scanner pour vérifier le stock';
+
+  return <ScrollView contentContainerStyle={styles.container}>
+    <Text style={styles.title}>Fiche équipement</Text>
+    <View style={styles.hero}>
+      <Text style={styles.serialLabel}>Numéro de série</Text>
+      <Text selectable style={styles.serial}>{produit.numero_serie}</Text>
+      <Text style={styles.model}>{produit.modele}</Text>
+      <View style={styles.status}><Text style={styles.statusText}>{produit.statut_stock || 'Statut inconnu'}</Text></View>
+    </View>
+    <Pressable accessibilityRole="button" style={styles.action} onPress={() => router.push(receptionAEffectuer ? '/(tabs)/two' : '/products/scan')}>
+      <Text style={styles.actionText}>{actionLabel}</Text>
+    </Pressable>
+
+    {produit.dolibarr_indisponible && <View accessibilityRole="alert" style={styles.notice}>
+      <Text style={styles.noticeText}>{produit.message_information || 'Dolibarr indisponible ou non synchronisé. Les informations locales sont affichées.'}</Text>
+    </View>}
+
+    <Text style={styles.sectionTitle}>Informations clés</Text>
+    <View style={styles.row}><Text style={styles.label}>Localisation / lot</Text><Text style={styles.value}>{produit.lotProduit?.code_lot || produit.reference_lot || 'Non renseigné'}</Text></View>
+    <View style={styles.row}><Text style={styles.label}>Catégorie</Text><Text style={styles.value}>{produit.categorie || 'Non renseignée'}</Text></View>
+    <View style={styles.row}><Text style={styles.label}>Conformité</Text><Text style={styles.value}>{produit.statut_conformite || 'Non renseignée'}</Text></View>
+    <View style={styles.row}><Text style={styles.label}>Libellé commercial</Text><Text style={styles.value}>{produit.donnees_commerciales.libelle || 'Non synchronisé'}</Text></View>
     <View style={styles.row}><Text style={styles.label}>Prix de référence</Text><Text style={styles.value}>{produit.donnees_commerciales.prix_reference ?? 'Non renseigné'}</Text></View>
-    {produit.donnees_commerciales.reference && <View style={styles.row}><Text style={styles.label}>Référence Dolibarr</Text><Text style={styles.value}>{produit.donnees_commerciales.reference}</Text></View>}
-    <Text style={styles.sectionTitle}>Traçabilité et caractéristiques PHAOS</Text>
-    {lignes.filter(([, v]) => v !== undefined && v !== null).map(([label, value]) => <View key={label} style={styles.row}><Text style={styles.label}>{label}</Text><Text style={styles.value}>{value}</Text></View>)}
-    <Text style={styles.sectionTitle}>Historique et traçabilité</Text>
-    <ProductHistoryTimeline evenements={historique} chargement={historiqueEnCours} erreur={erreurHistorique} />
+    {!!produit.donnees_commerciales.description && <View style={styles.row}><Text style={styles.label}>Description</Text><Text style={styles.value}>{produit.donnees_commerciales.description}</Text></View>}
+    {!!produit.codeQr?.code && <View style={styles.row}><Text style={styles.label}>Code QR</Text><Text selectable style={styles.value}>{produit.codeQr.code}</Text></View>}
+
+    <Pressable style={styles.historyToggle} onPress={() => setHistoriqueOuvert((ouvert) => !ouvert)}>
+      <Text style={styles.sectionTitle}>Historique et preuves</Text><Text style={styles.link}>{historiqueOuvert ? 'Masquer' : `Afficher (${historique.length})`}</Text>
+    </Pressable>
+    {historiqueOuvert && <>
+      {preuves.length > 0 && <View style={styles.proofs}>
+        <Text style={styles.label}>Pièces justificatives</Text>
+        {preuves.map((preuve) => <Pressable key={preuve.id} onPress={() => void Linking.openURL(preuve.url_fichier)}>
+          <Text style={styles.link}>{preuve.type_source} · Ouvrir le document</Text>
+        </Pressable>)}
+      </View>}
+      <ProductHistoryTimeline evenements={historique} chargement={historiqueEnCours} erreur={erreurHistorique} />
+    </>}
   </ScrollView>;
 }
-const styles = StyleSheet.create({ container: { padding: 20, gap: 10 }, center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 12 }, title: { fontSize: 24, fontWeight: '700', marginBottom: 12 }, sectionTitle: { fontSize: 18, fontWeight: '700', marginTop: 10 }, notice: { backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 10, padding: 14 }, noticeText: { color: '#78350f' }, row: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, padding: 14 }, label: { color: '#64748b', fontSize: 13 }, value: { fontSize: 16, fontWeight: '600', marginTop: 4 } });
+
+const styles = StyleSheet.create({
+  container: { padding: 20, gap: 10, backgroundColor: '#fff' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
+  title: { fontSize: 24, fontWeight: '700', marginBottom: 4 },
+  hero: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 14, padding: 18, gap: 5 },
+  serialLabel: { color: '#64748b', fontSize: 13 }, serial: { fontSize: 23, fontWeight: '800', color: '#0f172a' },
+  model: { color: '#475569', fontSize: 16 }, status: { alignSelf: 'flex-start', backgroundColor: '#dbeafe', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, marginTop: 5 },
+  statusText: { color: '#1e40af', fontWeight: '700' }, action: { padding: 14, borderRadius: 10, backgroundColor: '#1d4ed8', alignItems: 'center' }, actionText: { color: '#fff', fontWeight: '700' },
+  error: { color: '#991b1b', textAlign: 'center', backgroundColor: '#fef2f2', padding: 14, borderRadius: 10 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', marginTop: 10 },
+  notice: { backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 10, padding: 14 }, noticeText: { color: '#78350f' },
+  row: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, padding: 14 }, label: { color: '#64748b', fontSize: 13 }, value: { fontSize: 16, fontWeight: '600', marginTop: 4 },
+  historyToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, link: { color: '#1d4ed8', marginTop: 8, fontWeight: '600' }, proofs: { gap: 5, borderRadius: 10, backgroundColor: '#f8fafc', padding: 14 },
+});

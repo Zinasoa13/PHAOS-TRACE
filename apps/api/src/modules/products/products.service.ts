@@ -3,17 +3,20 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Brackets, Repository } from 'typeorm';
 import { Produit } from './entities/produit.entity';
 import { DolibarrApiClient, FicheProduitDolibarr } from '../dolibarr/infrastructure/dolibarr-api.client';
 import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
 import { CartographieQueryDto } from './dto/cartographie-query.dto';
+import { User } from '../identity/users/entities/user.entity';
+import { verifierAccesProduit } from './product-access';
 
 const DOLIBARR_CACHE_TTL_MS = 5 * 60 * 1000;
 
-interface FicheProduitCommerciale {
+export interface FicheProduitCommerciale {
   libelle: string | null;
   description: string | null;
   prix_reference: number | null;
@@ -63,7 +66,7 @@ export class ProductsService {
     Promise<FicheProduitDolibarr>
   >();
 
-  async rechercher(query: string): Promise<Produit[]> {
+  async rechercher(query: string, user: User): Promise<Produit[]> {
     const valeur = query?.trim();
     if (!valeur) return [];
 
@@ -81,30 +84,59 @@ export class ProductsService {
     const qb = this.produitsRepository
       .createQueryBuilder('produit')
       .leftJoinAndSelect('produit.codeQr', 'codeQr')
-      .where('produit.numero_serie ILIKE :partiel', { partiel: `%${identifiant}%` })
-      .orWhere('codeQr.code = :code', { code: valeur })
-      .orWhere('codeQr.id = :id', { id: valeur });
+      .where(new Brackets((conditions) => conditions
+        .where('produit.numero_serie ILIKE :partiel', { partiel: `%${identifiant}%` })
+        .orWhere('codeQr.code = :code', { code: valeur })
+        .orWhere('codeQr.id = :id', { id: valeur })));
+
+    const role: string | undefined = typeof user.role === 'string' ? user.role : user.role?.name;
+    if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
+      const entrepriseUtilisateur = user.organizationId || (user as User & { entrepriseId?: string }).entrepriseId;
+      if (!entrepriseUtilisateur) throw new ForbiddenException('Accès refusé : produit rattaché à une autre organisation');
+      qb.innerJoin('produit.lotProduit', 'lotProduit')
+        .andWhere('lotProduit.id_entreprise_ref = :organizationId', { organizationId: entrepriseUtilisateur });
+    }
 
     const produits = await qb.orderBy('produit.numero_serie', 'ASC').take(20).getMany();
     if (produits.length) return produits;
+
+    // Distingue un identifiant valide appartenant à une autre structure d'un code inexistant.
+    if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
+      const correspondanceExacte = await this.produitsRepository
+        .createQueryBuilder('produit')
+        .leftJoin('produit.codeQr', 'codeQr')
+        .where('produit.numero_serie = :identifiant', { identifiant })
+        .orWhere('codeQr.code = :code', { code: valeur })
+        .orWhere('codeQr.id = :id', { id: valeur })
+        .getOne();
+      if (correspondanceExacte) {
+        const lot = await this.produitsRepository.findOne({
+          where: { id: correspondanceExacte.id },
+          relations: { lotProduit: true },
+        });
+        verifierAccesProduit(user, lot?.lotProduit?.id_entreprise_ref);
+      }
+    }
     throw new NotFoundException('Produit non trouvé');
   }
 
-  async trouverParId(id: string): Promise<Produit> {
+  async trouverParId(id: string, user: User): Promise<Produit> {
     const produit = await this.produitsRepository.findOne({
       where: { id },
-      relations: { codeQr: true },
+      relations: { codeQr: true, lotProduit: true },
     });
     if (!produit) throw new NotFoundException('Produit non trouvé');
+    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
     return produit;
   }
 
-  async obtenirDetails(id: string) {
+  async obtenirDetails(id: string, user: User) {
     const produit = await this.produitsRepository.findOne({
       where: { id },
       relations: { codeQr: true, lotProduit: true, lotImport: true },
     });
     if (!produit) throw new NotFoundException('Produit non trouvé');
+    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
 
     const idDolibarr = produit.id_produit_dolibarr?.trim();
     if (!idDolibarr) {
@@ -129,12 +161,14 @@ export class ProductsService {
   async obtenirTrajet(
     produitId: string,
     filtres: CartographieQueryDto,
+    user: User,
   ) {
     const produit = await this.produitsRepository.findOne({
       where: { id: produitId },
       relations: { lotProduit: true },
     });
     if (!produit) throw new NotFoundException('Produit non trouvé');
+    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
 
     const dateDebut = filtres.dateDebut ? new Date(filtres.dateDebut) : null;
     const dateFin = filtres.dateFin ? new Date(filtres.dateFin) : null;

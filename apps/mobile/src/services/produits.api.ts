@@ -61,7 +61,9 @@ async function demander<T>(url: string): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(message || `Erreur serveur (${response.status})`);
+    throw new Error(response.status === 403
+      ? (message || 'Accès refusé : produit rattaché à une autre organisation')
+      : message || `Erreur serveur (${response.status})`);
   }
   return body.data ?? body;
 }

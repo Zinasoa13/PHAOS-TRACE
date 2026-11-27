@@ -10,6 +10,8 @@ import {
   StatutControleInventaire,
 } from '../inventaire/entities/controle-inventaire.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { User } from '../identity/users/entities/user.entity';
+import { verifierAccesProduit } from './product-access';
 
 export type NatureEvenementProduit =
   | 'creation_produit'
@@ -57,11 +59,13 @@ export class ProductHistoryService {
     private readonly piecePreuveRepository: Repository<PiecePreuve>,
   ) {}
 
-  async obtenirHistorique(produitId: string): Promise<ProductHistoryEvent[]> {
+  async obtenirHistorique(produitId: string, user: User): Promise<ProductHistoryEvent[]> {
     const produit = await this.produitRepository.findOne({
       where: { id: produitId },
+      relations: { lotProduit: true },
     });
     if (!produit) throw new NotFoundException('Produit non trouvé');
+    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
 
     const evenements: ProductHistoryEvent[] = [
       {

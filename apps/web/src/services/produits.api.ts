@@ -1,4 +1,7 @@
+import { useAuthStore } from '../store/auth.store';
+
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const MESSAGE_ACCES_REFUSE = 'Accès refusé : produit rattaché à une autre organisation';
 
 export interface Produit {
   id: string;
@@ -103,11 +106,18 @@ export interface TrajetProduit {
 }
 
 async function demander<T>(url: string): Promise<T> {
-  const response = await fetch(url, { headers: { 'x-channel': 'WEB' } });
+  const token = useAuthStore.getState().accessToken ||
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('access_token') : null);
+  const response = await fetch(url, {
+    headers: {
+      'x-channel': 'WEB',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
-    throw new Error(message || `Erreur serveur (${response.status})`);
+    throw new Error(response.status === 403 ? MESSAGE_ACCES_REFUSE : message || `Erreur serveur (${response.status})`);
   }
   return body.data ?? body;
 }
