@@ -28,6 +28,8 @@ import { InventaireModule } from './modules/inventaire/inventaire.module';
 import { AlertesModule } from './modules/alertes/alertes.module';
 import { DistributionsModule } from './modules/distributions.module';
 
+import { TransfertsModule } from './modules/transferts/transferts.module';
+
 @Module({
   imports: [
     CommonModule,
@@ -70,6 +72,9 @@ import { DistributionsModule } from './modules/distributions.module';
     InventaireModule,
     AlertesModule,
     DistributionsModule,
+
+    // Module de gestion des transferts inter-entrepôts (Tâche 8.2)
+    TransfertsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

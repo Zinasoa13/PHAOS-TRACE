@@ -1,10 +1,15 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import * as fs from 'fs';
+import * as path from 'path';
+import { randomUUID } from 'crypto';
+
 import { Transfert } from './entities/transfert.entity';
 import {
   StatutTransfert,
@@ -12,6 +17,7 @@ import {
 } from './enums/statut-transfert.enum';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
+import { ShipTransferDto } from './dto/ship-transfer.dto';
 
 export interface AssocierProduitsTransfertInput {
   transfertId: string;
@@ -31,8 +37,18 @@ export interface ChangerStatutTransfertInput {
   dateReception?: Date;
 }
 
+/** Résultat d'une déclaration de départ de transfert. */
+export interface ResultatExpedition {
+  transfert: Transfert;
+  nombreProduits: number;
+  unites_en_transit: number;
+}
+
 @Injectable()
 export class TransfertsService {
+  private readonly logger = new Logger(TransfertsService.name);
+  private readonly storageDir: string;
+
   constructor(
     private readonly dataSource: DataSource,
     @InjectRepository(Transfert)
@@ -41,7 +57,195 @@ export class TransfertsService {
     private readonly produitRepository: Repository<Produit>,
     @InjectRepository(Entrepot)
     private readonly entrepotRepository: Repository<Entrepot>,
-  ) {}
+  ) {
+    const configuredPath =
+      process.env.TRANSFERT_STORAGE_PATH || 'uploads/transferts';
+    this.storageDir = path.resolve(process.cwd(), configuredPath);
+  }
+
+  /**
+   * Persiste un fichier binaire (Buffer Multer) dans le répertoire de stockage
+   * des preuves de transfert et retourne l'URL relative de téléchargement.
+   */
+  private async persisterFichier(
+    buffer: Buffer,
+    mimetype: string,
+  ): Promise<string> {
+    if (!fs.existsSync(this.storageDir)) {
+      fs.mkdirSync(this.storageDir, { recursive: true });
+    }
+    const extension = mimetype.includes('jpeg') ? 'jpg' : 'png';
+    const nomFichier = `${Date.now()}-${randomUUID()}.${extension}`;
+    const cheminPhysique = path.join(this.storageDir, nomFichier);
+    fs.writeFileSync(cheminPhysique, buffer);
+    return `/uploads/transferts/${nomFichier}`;
+  }
+
+  /**
+   * Tâche 8.2 — Déclaration de départ de transfert avec photos du chargement
+   * et localisation GPS.
+   *
+   * Flux atomique :
+   * 1. Valider les entrepôts (source ≠ destination et les deux existent).
+   * 2. Résoudre les produits (par produit_ids OU reference_lot).
+   * 3. Vérifier l'éligibilité : aucun QR code bloqué parmi les produits.
+   * 4. Dans une transaction TypeORM :
+   *    a. Persister les photos (chargement + bon d'enlèvement).
+   *    b. Créer le Transfert au statut EN_TRANSIT.
+   *    c. Mettre à jour chaque Produit : statut_stock → EN_TRANSIT,
+   *       unites_en_transit += unites_du_produit.
+   * 5. Retourner le transfert créé avec le nombre de produits et d'unités.
+   */
+  async expedierTransfert(
+    dto: ShipTransferDto,
+    fichiers: Express.Multer.File[],
+  ): Promise<ResultatExpedition> {
+    // ── 1. Validation des entrepôts ──────────────────────────────────────────
+    const [source, destination] = await Promise.all([
+      this.entrepotRepository.findOne({
+        where: { id: dto.entrepot_source_id },
+      }),
+      this.entrepotRepository.findOne({
+        where: { id: dto.entrepot_destination_id },
+      }),
+    ]);
+
+    if (!source) {
+      throw new NotFoundException(
+        `Entrepôt source introuvable : ${dto.entrepot_source_id}`,
+      );
+    }
+    if (!destination) {
+      throw new NotFoundException(
+        `Entrepôt destination introuvable : ${dto.entrepot_destination_id}`,
+      );
+    }
+    if (source.id === destination.id) {
+      throw new BadRequestException(
+        "L'entrepôt source et l'entrepôt destination doivent être différents.",
+      );
+    }
+
+    // ── 2. Résolution des produits ───────────────────────────────────────────
+    let produits: Produit[] = [];
+
+    if (dto.produit_ids && dto.produit_ids.length > 0) {
+      const uniqueIds = Array.from(new Set(dto.produit_ids));
+      produits = await this.produitRepository.find({
+        where: { id: In(uniqueIds) },
+        relations: { codeQr: true },
+      });
+      if (produits.length !== uniqueIds.length) {
+        throw new NotFoundException(
+          'Un ou plusieurs produits spécifiés sont introuvables.',
+        );
+      }
+    } else if (dto.reference_lot) {
+      produits = await this.produitRepository.find({
+        where: { reference_lot: dto.reference_lot },
+        relations: { codeQr: true },
+      });
+      if (produits.length === 0) {
+        throw new NotFoundException(
+          `Aucun produit trouvé pour le lot : ${dto.reference_lot}`,
+        );
+      }
+    } else {
+      throw new BadRequestException(
+        'Veuillez fournir au moins un produit_ids ou une reference_lot.',
+      );
+    }
+
+    // ── 3. Vérification de l'éligibilité (aucun QR bloqué) ──────────────────
+    const produitsBlockes = produits.filter(
+      (p) => p.codeQr?.statut === 'bloque',
+    );
+    if (produitsBlockes.length > 0) {
+      const serials = produitsBlockes.map((p) => p.numero_serie).join(', ');
+      throw new BadRequestException(
+        `Les produits suivants ont un QR code bloqué et ne peuvent pas être expédiés : ${serials}`,
+      );
+    }
+
+    // ── 4a. Persister les photos (hors transaction pour libérer l'I/O tôt) ──
+    const photosChargementUrls: string[] = [];
+    let photoBonEnlevementUrl: string | undefined;
+
+    // Séparer les fichiers multipart selon leur champ
+    const fichiersChargement = fichiers.filter(
+      (f) => f.fieldname === 'photos_chargement',
+    );
+    const fichierBon = fichiers.find(
+      (f) => f.fieldname === 'photo_bon_enlevement',
+    );
+
+    if (fichiersChargement.length === 0) {
+      throw new BadRequestException(
+        'Au moins une photo du chargement est obligatoire.',
+      );
+    }
+
+    for (const fichier of fichiersChargement) {
+      const url = await this.persisterFichier(fichier.buffer, fichier.mimetype);
+      photosChargementUrls.push(url);
+    }
+
+    if (fichierBon) {
+      photoBonEnlevementUrl = await this.persisterFichier(
+        fichierBon.buffer,
+        fichierBon.mimetype,
+      );
+    }
+
+    // ── 4b. Transaction atomique ─────────────────────────────────────────────
+    return this.dataSource.transaction(async (manager) => {
+      const transfertRepo = manager.getRepository(Transfert);
+      const produitRepo = manager.getRepository(Produit);
+
+      // Créer le transfert
+      const transfert = transfertRepo.create({
+        entrepot_source_id: dto.entrepot_source_id,
+        entrepotSource: source,
+        entrepot_destination_id: dto.entrepot_destination_id,
+        entrepotDestination: destination,
+        statut: StatutTransfert.EN_TRANSIT,
+        produits,
+        quantite_expediee: produits.reduce(
+          (acc, p) => acc + Math.max(1, p.unites ?? 1),
+          0,
+        ),
+        latitude_expedition: dto.latitude_expedition,
+        longitude_expedition: dto.longitude_expedition,
+        date_expedition: dto.date_expedition
+          ? new Date(dto.date_expedition)
+          : new Date(),
+        photos_chargement: photosChargementUrls,
+        photo_bon_enlevement: photoBonEnlevementUrl,
+      });
+
+      const transfertSauvegarde = await transfertRepo.save(transfert);
+
+      // Mise à jour des produits
+      let totalUnites = 0;
+      for (const produit of produits) {
+        const unites = Math.max(1, produit.unites ?? 1);
+        produit.unites_en_transit = (produit.unites_en_transit ?? 0) + unites;
+        produit.statut_stock = StatutStock.EN_TRANSIT;
+        totalUnites += unites;
+      }
+      await produitRepo.save(produits);
+
+      this.logger.log(
+        `Transfert ${transfertSauvegarde.id} créé : ${produits.length} produit(s), ${totalUnites} unité(s) en transit.`,
+      );
+
+      return {
+        transfert: transfertSauvegarde,
+        nombreProduits: produits.length,
+        unites_en_transit: totalUnites,
+      };
+    });
+  }
 
   async trouverParId(id: string): Promise<Transfert> {
     const transfert = await this.transfertRepository.findOne({

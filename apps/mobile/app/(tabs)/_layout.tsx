@@ -65,6 +65,23 @@ export default function TabLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="three"
+        options={{
+          title: 'Transfert',
+          tabBarIcon: ({ color }) => (
+            <SymbolView
+              name={{
+                ios: 'arrow.triangle.swap',
+                android: 'swap_horiz',
+                web: 'swap_horiz',
+              }}
+              tintColor={color}
+              size={26}
+            />
+          ),
+        }}
+      />
     </Tabs>
   );
 }

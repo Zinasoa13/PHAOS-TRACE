@@ -78,6 +78,20 @@ export class Transfert {
   @Column({ type: 'timestamptz', nullable: true })
   date_reception?: Date;
 
+  /**
+   * URLs des photos du chargement (prises lors de la déclaration de départ).
+   * Stockées sous forme de tableau JSONB.
+   */
+  @Column({ type: 'jsonb', nullable: true, default: [] })
+  photos_chargement?: string[];
+
+  /**
+   * URL de la photo du bon d'enlèvement signé (nullable : certains transferts
+   * initiés en interne n'ont pas de bon papier).
+   */
+  @Column({ type: 'varchar', nullable: true })
+  photo_bon_enlevement?: string;
+
   @ManyToMany(() => Produit, (produit) => produit.transferts)
   @JoinTable({
     name: 'transfert_produits',
