@@ -66,6 +66,40 @@ export class UpdateImportRowDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(150)
+  chambre_combustion?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  epaisseur_insert?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  epaisseur_coque?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  hauteur_pose_marmite?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  duree_vie?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  unites?: number;
+
+  @IsOptional()
+  @IsString()
   @MaxLength(100)
   reference_lot?: string;
 }

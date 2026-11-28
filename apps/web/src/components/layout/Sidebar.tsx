@@ -1,14 +1,13 @@
-import { LayoutGrid, Building2, QrCode, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, TriangleAlert } from "lucide-react";
+import { LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/auth.store";
 
-export type SectionId = "dashboard" | "entreprises" | "qr" | "fiches" | "verif" | "alertes" | "carte" | "rapports" | "demo";
+export type SectionId = "dashboard" | "entreprises" | "fiches" | "verif" | "alertes" | "carte" | "rapports" | "demo";
 
 export const NAV: { id: SectionId; label: string; icon: ReactNode }[] = [
   { id: "dashboard", label: "Tableau de bord", icon: <LayoutGrid size={14} /> },
   { id: "entreprises", label: "Entreprises", icon: <Building2 size={14} /> },
-  { id: "qr", label: "QR Management", icon: <QrCode size={14} /> },
   { id: "fiches", label: "Fiches techniques", icon: <Flame size={14} /> },
   { id: "verif", label: "Vérification", icon: <ShieldCheck size={14} /> },
   { id: "alertes", label: "Alertes", icon: <Bell size={14} /> },

@@ -42,6 +42,15 @@ export class Produit {
   @Column({ type: 'varchar', length: 100, unique: true })
   numero_serie!: string;
 
+  /** Identifiant métier du produit (segment unique du numéro de série). */
+  @Index()
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  id_produit?: string;
+
+  /** Code court de l'entreprise propriétaire (ex: PHAOS, FBA). */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  entreprise?: string;
+
   @Index()
   @Column({ type: 'varchar', length: 100, nullable: true })
   reference_lot?: string;
@@ -81,6 +90,30 @@ export class Produit {
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   dimensions?: string;
+
+  /** Chambre de combustion (ex: « Chambre secondaire »). */
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  chambre_combustion?: string;
+
+  /** Épaisseur de l'insert en millimètres. */
+  @Column({ type: 'float', nullable: true })
+  epaisseur_insert?: number;
+
+  /** Épaisseur de la coque en millimètres. */
+  @Column({ type: 'float', nullable: true })
+  epaisseur_coque?: number;
+
+  /** Hauteur de pose de la marmite en millimètres. */
+  @Column({ type: 'float', nullable: true })
+  hauteur_pose_marmite?: number;
+
+  /** Durée de vie estimée (ex: « 5 ans »). */
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  duree_vie?: string;
+
+  /** Nombre d'unités représentées par cette ligne produit. */
+  @Column({ type: 'integer', default: 1 })
+  unites!: number;
 
   @Column({
     type: 'enum',

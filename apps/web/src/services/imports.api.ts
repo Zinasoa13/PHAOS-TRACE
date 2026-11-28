@@ -13,6 +13,8 @@ export type StatutConformite =
 
 export interface ImportRow {
   id: string;
+  id_produit?: string;
+  entreprise?: string;
   numero_serie: string;
   reference_lot?: string;
   categorie?: string;
@@ -24,11 +26,20 @@ export interface ImportRow {
   rendement?: number;
   economie_combustible?: number;
   dimensions?: string;
+  chambre_combustion?: string;
+  epaisseur_insert?: number;
+  epaisseur_coque?: number;
+  hauteur_pose_marmite?: number;
+  duree_vie?: string;
+  unites?: number;
   statut_conformite: StatutConformite;
   score_risque?: number;
   motifs_non_conformite?: string[];
   lot_import_id?: string;
   lot_produit_id?: string;
+  code_qr_id?: string;
+  id_produit_dolibarr?: string;
+  codeQr?: { id: string; code: string; statut: string; url_image?: string };
 }
 
 export type UpdateImportRowPayload = Partial<
@@ -232,6 +243,34 @@ export async function updateImportRowApi(
   }
 
   const json = await res.json();
+  return json.data;
+}
+
+/**
+ * Envoie les fiches produits du lot vers Dolibarr (sans QR code).
+ */
+export async function syncImportToDolibarr(importId: string): Promise<{
+  total: number;
+  synchronises: number;
+  ignores: number;
+  succes: { numero_serie: string; id_dolibarr: string }[];
+  echecs: { numero_serie: string; erreur: string }[];
+}> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/imports/${encodeURIComponent(importId)}/sync-dolibarr`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(),
+    },
+  );
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = Array.isArray(json.message)
+      ? json.message.join(', ')
+      : json.message || `Erreur HTTP ${res.status}`;
+    throw new Error(message);
+  }
   return json.data;
 }
 

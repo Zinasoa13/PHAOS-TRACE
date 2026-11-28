@@ -51,25 +51,35 @@ export function useAlertesRealtime(): AlertesRealtimeState {
       return undefined;
     }
 
+    let actif = true;
     const recevoirAlerteCritique = (payload: unknown) => {
+      if (!actif) return;
       if (!estAlerte(payload)) return;
       setAlertesRouges((courantes) => mettreAJourAlertes(courantes, payload));
       setDerniereAlerte(payload);
     };
     const recevoirMiseAJour = (payload: unknown) => {
+      if (!actif) return;
       if (!estAlerte(payload)) return;
       setAlertesRouges((courantes) => mettreAJourAlertes(courantes, payload));
       setDerniereAlerte(payload);
     };
 
-    socket.on('connect', () => setConnecte(true));
-    socket.on('disconnect', () => setConnecte(false));
-    socket.on('connect_error', () => setConnecte(false));
+    const marquerConnecte = () => { if (actif) setConnecte(true); };
+    const marquerDeconnecte = () => { if (actif) setConnecte(false); };
+    socket.on('connect', marquerConnecte);
+    socket.on('disconnect', marquerDeconnecte);
+    socket.on('connect_error', marquerDeconnecte);
     socket.on('alerte_critique', recevoirAlerteCritique);
     socket.on('alerte_mise_a_jour', recevoirMiseAJour);
 
     return () => {
-      socket.removeAllListeners();
+      actif = false;
+      socket.off('connect', marquerConnecte);
+      socket.off('disconnect', marquerDeconnecte);
+      socket.off('connect_error', marquerDeconnecte);
+      socket.off('alerte_critique', recevoirAlerteCritique);
+      socket.off('alerte_mise_a_jour', recevoirMiseAJour);
       socket.disconnect();
     };
   }, []);

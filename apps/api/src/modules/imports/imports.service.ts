@@ -22,6 +22,7 @@ import {
   RapportConformiteLot,
   ResultatControleLigne,
 } from './controle-conformite.service';
+import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 
 @Injectable()
 export class ImportsService {
@@ -47,6 +48,7 @@ export class ImportsService {
     private readonly excelParserService: ExcelParserService,
     private readonly serialLotGeneratorService: SerialLotGeneratorService,
     private readonly controleConformiteService: ControleConformiteService,
+    private readonly dolibarrService: DolibarrService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -331,6 +333,11 @@ export class ImportsService {
     const lignes = conformite.details.map(({ produit, statut_conformite, score_risque, motifs }) =>
       this.produitRepository.create({
         numero_serie: produit.numero_serie_genere,
+        id_produit:
+          produit.id_produit ||
+          produit.numero_serie_genere.split('-').pop() ||
+          undefined,
+        entreprise: produit.entreprise || codeEntreprise,
         modele: produit.modele,
         categorie: produit.categorie,
         combustible: produit.combustible,
@@ -340,6 +347,12 @@ export class ImportsService {
         rendement: produit.rendement,
         economie_combustible: produit.economie_combustible,
         dimensions: produit.dimensions,
+        chambre_combustion: produit.chambre_combustion,
+        epaisseur_insert: produit.epaisseur_insert,
+        epaisseur_coque: produit.epaisseur_coque,
+        hauteur_pose_marmite: produit.hauteur_pose_marmite,
+        duree_vie: produit.duree_vie,
+        unites: produit.unites ?? 1,
         reference_lot: produit.reference_lot_generee,
         lot_import_id: lotImportId,
         lot_produit_id: produit.lot_produit_id,
@@ -390,6 +403,14 @@ export class ImportsService {
       produit.economie_combustible = updateDto.economie_combustible;
     }
     if (updateDto.dimensions !== undefined) produit.dimensions = updateDto.dimensions;
+    if (updateDto.chambre_combustion !== undefined) produit.chambre_combustion = updateDto.chambre_combustion;
+    if (updateDto.epaisseur_insert !== undefined) produit.epaisseur_insert = updateDto.epaisseur_insert;
+    if (updateDto.epaisseur_coque !== undefined) produit.epaisseur_coque = updateDto.epaisseur_coque;
+    if (updateDto.hauteur_pose_marmite !== undefined) {
+      produit.hauteur_pose_marmite = updateDto.hauteur_pose_marmite;
+    }
+    if (updateDto.duree_vie !== undefined) produit.duree_vie = updateDto.duree_vie;
+    if (updateDto.unites !== undefined) produit.unites = updateDto.unites;
     if (updateDto.reference_lot !== undefined) produit.reference_lot = updateDto.reference_lot;
 
     // Recalcul en temps réel de la conformité et du score de risque
@@ -428,5 +449,63 @@ export class ImportsService {
       where: { lot_import_id: lotImportId },
       order: { date_creation: 'ASC' },
     });
+  }
+
+  /**
+   * Envoie vers Dolibarr les fiches produits d'un lot d'import qui n'ont pas
+   * encore d'identifiant Dolibarr. Le payload Dolibarr ne contient jamais de
+   * QR code : uniquement les champs et valeurs de la fiche produit.
+   */
+  async synchroniserProduitsDolibarr(lotImportId: string): Promise<{
+    total: number;
+    synchronises: number;
+    ignores: number;
+    succes: { numero_serie: string; id_dolibarr: string }[];
+    echecs: { numero_serie: string; erreur: string }[];
+  }> {
+    const produits = await this.obtenirProduitsParLot(lotImportId);
+    const aSynchroniser = produits.filter((produit) => !produit.id_produit_dolibarr);
+    const ignores = produits.length - aSynchroniser.length;
+
+    if (aSynchroniser.length === 0) {
+      return {
+        total: produits.length,
+        synchronises: 0,
+        ignores,
+        succes: [],
+        echecs: [],
+      };
+    }
+
+    const resultat = await this.dolibarrService.envoyerBatchFichesProduits(
+      aSynchroniser,
+    );
+
+    const succes: { numero_serie: string; id_dolibarr: string }[] = [];
+    for (const envoi of resultat.succes) {
+      const produit = aSynchroniser.find(
+        (candidat) => candidat.numero_serie === envoi.ref,
+      );
+      if (!produit) continue;
+      produit.id_produit_dolibarr = envoi.id_dolibarr;
+      await this.produitRepository.save(produit);
+      succes.push({
+        numero_serie: produit.numero_serie,
+        id_dolibarr: envoi.id_dolibarr,
+      });
+    }
+
+    this.logger.log(
+      `Synchronisation Dolibarr du lot ${lotImportId} : ` +
+        `${succes.length} fiche(s) envoyée(s), ${resultat.echecs.length} échec(s), ${ignores} déjà synchronisée(s).`,
+    );
+
+    return {
+      total: produits.length,
+      synchronises: succes.length,
+      ignores,
+      succes,
+      echecs: resultat.echecs,
+    };
   }
 }

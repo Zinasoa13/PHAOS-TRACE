@@ -15,7 +15,7 @@ import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { verifierAccesProduit } from '../products/product-access';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
-import { Distribution, StatutPaiementDistribution } from './entities/distribution.entity/distribution.entity';
+import { CanalDistribution, Distribution, StatutPaiementDistribution } from './entities/distribution.entity/distribution.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';
 
 interface FichierDistributionStocke {
@@ -37,6 +37,35 @@ export class DistributionsService {
     private readonly dataSource: DataSource,
     private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  /**
+   * Liste les distributions enregistrées (vue Import / Export > Distribution).
+   * Filtres optionnels par canal et par région.
+   */
+  async lister(filtres?: {
+    canal?: CanalDistribution;
+    region?: string;
+    limite?: number;
+  }): Promise<Distribution[]> {
+    const qb = this.dataSource
+      .getRepository(Distribution)
+      .createQueryBuilder('distribution')
+      .leftJoinAndSelect('distribution.produit', 'produit')
+      .leftJoinAndSelect('distribution.piecesPreuve', 'preuve')
+      .orderBy('distribution.date_distribution', 'DESC')
+      .take(filtres?.limite ?? 500);
+
+    if (filtres?.canal) {
+      qb.andWhere('distribution.canal = :canal', { canal: filtres.canal });
+    }
+    if (filtres?.region) {
+      qb.andWhere('distribution.region ILIKE :region', {
+        region: `%${filtres.region}%`,
+      });
+    }
+
+    return qb.getMany();
+  }
 
   async creer(
     dto: CreateDistributionDto,

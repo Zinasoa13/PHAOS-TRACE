@@ -86,6 +86,7 @@ export class ProductsService {
       .leftJoinAndSelect('produit.codeQr', 'codeQr')
       .where(new Brackets((conditions) => conditions
         .where('produit.numero_serie ILIKE :partiel', { partiel: `%${identifiant}%` })
+        .orWhere('produit.id_produit ILIKE :partiel', { partiel: `%${identifiant}%` })
         .orWhere('produit.reference_lot ILIKE :partiel', { partiel: `%${identifiant}%` })
         .orWhere('produit.modele ILIKE :partiel', { partiel: `%${identifiant}%` })
         .orWhere('codeQr.code = :code', { code: valeur })

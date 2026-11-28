@@ -10,7 +10,7 @@
  * - Action corrective unitaire « Régénérer le QR code » directement depuis la liste sans rechargement de page.
  * - Téléchargement des planches d'étiquettes PDF A4 par lot.
  */
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { qrcodesApi } from '../services/qrcodes.api';
 import type { QrActivationItem } from '../services/qrcodes.api';
 import { ActivationLotTable } from '../components/ActivationLotTable';
@@ -49,6 +49,7 @@ export const ActivationQrPage: React.FC = () => {
 
   // Panneau des alertes critiques (repliable)
   const [afficherPanelAlertes, setAfficherPanelAlertes] = useState(true);
+  const requeteQrId = useRef(0);
 
   // Réception temps réel des alertes via WebSocket
   const { alertesRouges, connecte: wsConnecte, derniereAlerte } = useAlertesRealtime();
@@ -57,21 +58,25 @@ export const ActivationQrPage: React.FC = () => {
   // Chargement des données
   // ---------------------------------------------------------------------------
   const chargerQrCodes = useCallback(async () => {
+    const requeteId = ++requeteQrId.current;
     try {
       setChargement(true);
       setErreur(null);
       const data = await qrcodesApi.listerPourActivation();
+      if (requeteId !== requeteQrId.current) return;
       setItems(data);
     } catch (err: any) {
+      if (requeteId !== requeteQrId.current) return;
       console.error('Erreur chargement QR codes:', err);
       setErreur(err.message || 'Impossible de récupérer la liste des QR codes.');
     } finally {
-      setChargement(false);
+      if (requeteId === requeteQrId.current) setChargement(false);
     }
   }, []);
 
   useEffect(() => {
     chargerQrCodes();
+    return () => { requeteQrId.current += 1; };
   }, [chargerQrCodes]);
 
   // Actualisation automatique si une nouvelle alerte critique arrive par WebSocket

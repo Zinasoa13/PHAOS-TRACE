@@ -190,4 +190,20 @@ export class ImportsController {
       data: rows,
     };
   }
+
+  /**
+   * POST /api/v1/imports/:id/sync-dolibarr
+   * Envoie les fiches produits du lot vers Dolibarr (sans QR code).
+   */
+  @Post(':id/sync-dolibarr')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async synchroniserDolibarr(@Param('id') id: string) {
+    const resultat = await this.importsService.synchroniserProduitsDolibarr(id);
+    return {
+      success: true,
+      message: `${resultat.synchronises} fiche(s) produit synchronisée(s) avec Dolibarr.`,
+      data: resultat,
+    };
+  }
 }

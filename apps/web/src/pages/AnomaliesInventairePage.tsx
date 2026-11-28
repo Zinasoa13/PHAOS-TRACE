@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   inventaireApi,
   type ControleInventaireItem,
@@ -36,14 +36,17 @@ export default function AnomaliesInventairePage() {
   // Visionneuse HD
   const [visionneuseOuverte, setVisionneuseOuverte] = useState<boolean>(false);
   const [indexPreuveInitial, setIndexPreuveInitial] = useState<number>(0);
+  const requeteListeId = useRef(0);
 
   const chargerListe = useCallback(async () => {
+    const requeteId = ++requeteListeId.current;
     try {
       setChargementListe(true);
       setErreur(null);
       const data = await inventaireApi.listerControles(
         filtreScore === 'tous' ? undefined : { score_risque: filtreScore },
       );
+      if (requeteId !== requeteListeId.current) return;
       setControles(data);
       if (!data.length) {
         setSelectedId(null);
@@ -53,18 +56,20 @@ export default function AnomaliesInventairePage() {
         setDetailCourant(null);
       }
     } catch (err: unknown) {
+      if (requeteId !== requeteListeId.current) return;
       setErreur(
         err instanceof Error
           ? err.message
           : 'Impossible de charger les anomalies d’inventaire.',
       );
     } finally {
-      setChargementListe(false);
+      if (requeteId === requeteListeId.current) setChargementListe(false);
     }
   }, [filtreScore]);
 
   useEffect(() => {
     chargerListe();
+    return () => { requeteListeId.current += 1; };
   }, [chargerListe]);
 
   useEffect(() => {

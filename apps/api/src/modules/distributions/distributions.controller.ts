@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -35,6 +37,30 @@ const TYPES_IMAGE_AUTORISES = new Set([
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class DistributionsController {
   constructor(private readonly distributionsService: DistributionsService) {}
+
+  /**
+   * GET /api/v1/distributions
+   * Liste les distributions enregistrées avec leur produit et leurs preuves.
+   */
+  @Get()
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+  )
+  async lister(
+    @Query('canal') canal?: 'gratuit' | 'subventionne',
+    @Query('region') region?: string,
+  ) {
+    const distributions = await this.distributionsService.lister({
+      canal: canal as never,
+      region,
+    });
+    return {
+      success: true,
+      data: distributions,
+    };
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)

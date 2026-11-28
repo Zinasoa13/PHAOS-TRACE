@@ -15,8 +15,13 @@ import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
 import ImportExportPage from "./pages/ImportExportPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
+import type { SectionId } from "./components/layout/Sidebar";
 
 export type Space = "home" | "company" | "admin" | "institution";
+
+const ADMIN_SECTIONS: SectionId[] = [
+  "dashboard", "entreprises", "fiches", "verif", "alertes", "carte", "rapports", "demo",
+];
 
 function ProtectedRoute({
   children,
@@ -71,22 +76,15 @@ export default function App() {
         {/* Espace Admin (réservé SUPER_ADMIN) */}
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <AdminPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/:sectionId"
-          element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <AdminPage />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
+        <Route path="/admin" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>} />
+        {ADMIN_SECTIONS.map((sectionId) => (
+          <Route
+            key={sectionId}
+            path={`/admin/${sectionId}`}
+            element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><AdminPage sectionId={sectionId} /></ProtectedRoute>}
+          />
+        ))}
 
         {/* Espace Entreprise (COMPANY_MANAGER, RESPONSABLE_ENTREPRISE, STOCK_MANAGER) */}
         <Route
@@ -212,6 +210,13 @@ export default function App() {
               <ImportReviewPage />
             </ProtectedRoute>
           }
+        />
+
+        {/* Invalid admin paths settle on the dashboard instead of rendering an
+            unknown section or adding another history entry. */}
+        <Route
+          path="/admin/*"
+          element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>}
         />
 
         {/* Fallback */}

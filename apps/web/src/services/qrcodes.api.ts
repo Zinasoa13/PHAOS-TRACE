@@ -52,6 +52,29 @@ function getAuthHeaders(): HeadersInit {
 
 export const qrcodesApi = {
   /**
+   * Génère, stocke et persiste en lot les QR codes pour une liste de numéros de série.
+   */
+  async genererBatch(numeroSeries: string[]): Promise<{
+    nombre_saisies: number;
+    nombres_generes: number;
+    nombres_inconnus: string[];
+    qrcodes: Array<{ id: string; code: string; url_image?: string; statut: string; produit_id: string }>;
+  }> {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/qrcodes/generate-batch`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ qrcodes: numeroSeries }),
+    });
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message = Array.isArray(json.message) ? json.message.join(', ') : json.message;
+      throw new Error(message || `Erreur génération QR codes: ${res.statusText}`);
+    }
+    return json.data ?? json;
+  },
+
+  /**
    * Liste les QR codes / produits éligibles ou en cours d'activation (avec filtre optionnel par lot).
    */
   async listerPourActivation(lotId?: string): Promise<QrActivationItem[]> {

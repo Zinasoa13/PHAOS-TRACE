@@ -1,10 +1,9 @@
 import { type ReactNode } from "react";
-import { Navigate, useParams, useNavigate, useLocation } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { type SectionId } from "../components/layout/Sidebar";
 import WorkspaceLayout from "../components/layout/WorkspaceLayout";
 import DashboardSection from "../sections/DashboardSection";
 import EntreprisesSection from "../sections/EntreprisesSection";
-import QrManagementSection from "../sections/QrManagementSection";
 import FichesTechniquesSection from "../sections/FichesTechniquesSection";
 import VerificationSection from "../sections/VerificationSection";
 import AlertesSection from "../sections/AlertesSection";
@@ -12,8 +11,9 @@ import CarteSection from "../sections/CarteSection";
 import RapportsSection from "../sections/RapportsSection";
 import DemoLabSection from "../sections/DemoLabSection";
 
-export default function AdminPage({ onChangeView }: { onChangeView?: () => void }) {
-  const { sectionId } = useParams<{ sectionId?: string }>();
+export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }: { onChangeView?: () => void; sectionId?: SectionId }) {
+  const { sectionId: routeSectionId } = useParams<{ sectionId?: string }>();
+  const sectionId = sectionIdOverride ?? routeSectionId;
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -32,7 +32,6 @@ export default function AdminPage({ onChangeView }: { onChangeView?: () => void 
   const validSections: SectionId[] = [
     "dashboard",
     "entreprises",
-    "qr",
     "fiches",
     "verif",
     "alertes",
@@ -40,10 +39,6 @@ export default function AdminPage({ onChangeView }: { onChangeView?: () => void 
     "rapports",
     "demo",
   ];
-
-  if (sectionId && !validSections.includes(sectionId as SectionId)) {
-    return <Navigate to={`${basePath}/dashboard`} replace />;
-  }
 
   const currentSection: SectionId = validSections.includes(sectionId as SectionId)
     ? (sectionId as SectionId)
@@ -56,7 +51,6 @@ export default function AdminPage({ onChangeView }: { onChangeView?: () => void 
   const views: Record<SectionId, ReactNode> = {
     dashboard: <DashboardSection />,
     entreprises: <EntreprisesSection />,
-    qr: <QrManagementSection />,
     fiches: <FichesTechniquesSection />,
     verif: <VerificationSection />,
     alertes: <AlertesSection />,

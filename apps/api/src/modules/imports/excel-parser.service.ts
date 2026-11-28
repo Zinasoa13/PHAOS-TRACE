@@ -17,6 +17,19 @@ import { ResultatParseDto } from './dto/resultat-parse.dto';
  * remplacement des espaces/tirets multiples par un seul underscore.
  */
 const COLUMN_ALIASES: Record<string, string> = {
+  // id_produit
+  id_produit: 'id_produit',
+  identifiant_produit: 'id_produit',
+  code_produit: 'id_produit',
+  product_id: 'id_produit',
+
+  // entreprise
+  entreprise: 'entreprise',
+  company: 'entreprise',
+  organisation: 'entreprise',
+  organization: 'entreprise',
+  code_entreprise: 'entreprise',
+
   // numero_serie
   numero_serie: 'numero_serie',
   numeroserie: 'numero_serie',
@@ -94,6 +107,43 @@ const COLUMN_ALIASES: Record<string, string> = {
   size: 'dimensions',
   lxlxh: 'dimensions',
 
+  // chambre_combustion
+  chambre_combustion: 'chambre_combustion',
+  chambre_de_combustion: 'chambre_combustion',
+  chambre: 'chambre_combustion',
+  combustion_chamber: 'chambre_combustion',
+
+  // epaisseur_insert
+  epaisseur_insert: 'epaisseur_insert',
+  epaisseur_de_l_insert: 'epaisseur_insert',
+  epaisseur_de_linsert: 'epaisseur_insert',
+  insert_thickness: 'epaisseur_insert',
+
+  // epaisseur_coque
+  epaisseur_coque: 'epaisseur_coque',
+  epaisseur_de_la_coque: 'epaisseur_coque',
+  epaisseur_de_la_coque_metallique: 'epaisseur_coque',
+  shell_thickness: 'epaisseur_coque',
+
+  // hauteur_pose_marmite
+  hauteur_pose_marmite: 'hauteur_pose_marmite',
+  hauteur_marmite: 'hauteur_pose_marmite',
+  hauteur_de_pose_marmite: 'hauteur_pose_marmite',
+  pot_height: 'hauteur_pose_marmite',
+
+  // duree_vie
+  duree_vie: 'duree_vie',
+  duree_de_vie: 'duree_vie',
+  lifespan: 'duree_vie',
+  life_duration: 'duree_vie',
+
+  // unites
+  unites: 'unites',
+  unite: 'unites',
+  quantite: 'unites',
+  quantity: 'unites',
+  qty: 'unites',
+
   // reference_lot
   reference_lot: 'reference_lot',
   ref_lot: 'reference_lot',
@@ -117,6 +167,10 @@ const CHAMPS_NUMERIQUES: (keyof ProduitParseDto)[] = [
   'rendement',
   'economie_combustible',
   'prix_indicatif',
+  'epaisseur_insert',
+  'epaisseur_coque',
+  'hauteur_pose_marmite',
+  'unites',
 ];
 
 @Injectable()
@@ -390,11 +444,23 @@ export class ExcelParserService {
     produit.combustible = String(donnees['combustible'] ?? '').trim();
     produit.categorie = String(donnees['categorie'] ?? '').trim();
 
+    if (donnees['id_produit'] !== undefined && donnees['id_produit'] !== null) {
+      produit.id_produit = String(donnees['id_produit']).trim() || undefined;
+    }
+    if (donnees['entreprise'] !== undefined && donnees['entreprise'] !== null) {
+      produit.entreprise = String(donnees['entreprise']).trim() || undefined;
+    }
     if (donnees['materiau'] !== undefined && donnees['materiau'] !== null) {
       produit.materiau = String(donnees['materiau']).trim() || undefined;
     }
     if (donnees['dimensions'] !== undefined && donnees['dimensions'] !== null) {
       produit.dimensions = String(donnees['dimensions']).trim() || undefined;
+    }
+    if (donnees['chambre_combustion'] !== undefined && donnees['chambre_combustion'] !== null) {
+      produit.chambre_combustion = String(donnees['chambre_combustion']).trim() || undefined;
+    }
+    if (donnees['duree_vie'] !== undefined && donnees['duree_vie'] !== null) {
+      produit.duree_vie = String(donnees['duree_vie']).trim() || undefined;
     }
     if (donnees['reference_lot'] !== undefined && donnees['reference_lot'] !== null) {
       produit.reference_lot = String(donnees['reference_lot']).trim() || undefined;
@@ -404,6 +470,10 @@ export class ExcelParserService {
     produit.rendement = valeursNumeriques['rendement'];
     produit.economie_combustible = valeursNumeriques['economie_combustible'];
     produit.prix_indicatif = valeursNumeriques['prix_indicatif'];
+    produit.epaisseur_insert = valeursNumeriques['epaisseur_insert'];
+    produit.epaisseur_coque = valeursNumeriques['epaisseur_coque'];
+    produit.hauteur_pose_marmite = valeursNumeriques['hauteur_pose_marmite'];
+    produit.unites = valeursNumeriques['unites'] ?? 1;
 
     return { produit, champsEnErreur: [] };
   }
