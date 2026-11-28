@@ -3,7 +3,13 @@ pnpm --recursive --if-present run dev
 Test tâche 1.1 :
 docker ps
 
+Set up browse so you can use my Chrome: run irm https://opencode.ai/browse/install.ps1 | iex
+
 docker exec -it phaos_postgres psql -U phaos_admin -d phaos_trace_db
+
+pnpm --filter api run typeorm migration:generate src/database/migrations/CreateTransfertAndTransitColumns -d src/database/data-source.ts
+pnpm --filter api run typeorm migration:show -d src/database/data-source.ts
+pnpm --filter api run typeorm migration:run -d src/database/data-source.ts
 
 1. Vérifier la table, les colonnes, les types, nullable et est_actif = true
 # 1. Lister les tables pour vérifier la présence de "users" ou "utilisateurs"

@@ -23,7 +23,7 @@ import { QrStorageService } from './qr-storage/qr-storage.service';
 import { GenerateBatchDto } from './dto/generate-batch.dto';
 import { ActivateBatchDto } from './dto/activate-batch.dto/activate-batch.dto';
 
-@Controller('api/v1/qrcodes')
+@Controller(['api/v1/qrcodes', 'api/v1/qr'])
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class QrController {
   constructor(

@@ -212,7 +212,7 @@ export const ActivationQrPage: React.FC = () => {
       const resultat = await qrcodesApi.activerEnMasse(selectedIds);
       setProgression(100);
 
-      const nb = resultat?.nombreActives ?? selectedIds.length;
+      const nb = resultat?.nombre_actives ?? resultat?.nombreActives ?? selectedIds.length;
       setNotification({
         type: 'succes',
         message: `${nb} QR code(s) activé(s) avec succès ! Les produits sont désormais officiellement « Activé - En stock ».`,

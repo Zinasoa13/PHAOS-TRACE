@@ -9,11 +9,17 @@ import { Entrepot } from './inventaire/entities/entrepot.entity';
 import { DistributionsController } from './distributions/distributions.controller';
 import { DistributionsService } from './distributions/distributions.service';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { TransfertsModule } from './transferts/transferts.module';
+import { StockModule } from './stock/stock.module';
+import { EntrepotsModule } from './entrepots/entrepots.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Distribution, Produit, CodeQR, PiecePreuve, Entrepot]),
     EventEmitterModule,
+    TransfertsModule,
+    StockModule,
+    EntrepotsModule,
   ],
   controllers: [DistributionsController],
   providers: [DistributionsService, RolesGuard],

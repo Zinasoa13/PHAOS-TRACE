@@ -15,6 +15,7 @@ import { LotProduit } from './lot-produit.entity';
 import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity/code-qr.entity';
 import { ControleInventaire } from '../../inventaire/entities/controle-inventaire.entity';
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
+import { Transfert } from '../../transferts/entities/transfert.entity';
 
 export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
@@ -167,6 +168,10 @@ export class Produit {
   // Contrôles d'inventaire associés à ce produit (Tâche 5.1)
   @ManyToMany(() => ControleInventaire, (controle) => controle.produits)
   controlesInventaire?: ControleInventaire[];
+
+  // Transferts logistiques associés à ce produit (Tâche 8.1)
+  @ManyToMany(() => Transfert, (transfert) => transfert.produits)
+  transferts?: Transfert[];
 
   // Identifiant Dolibarr (Tâche 3.3) — null tant que la fiche n'a pas été synchronisée
   @Index()

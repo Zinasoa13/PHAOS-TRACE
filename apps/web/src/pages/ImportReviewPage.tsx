@@ -16,87 +16,11 @@ import {
 } from '../services/imports.api';
 import { qrcodesApi } from '../services/qrcodes.api';
 
-// Données de démonstration initiales si l'ID d'import est un template ou vide
-const INITIAL_DEMO_ROWS: ImportRow[] = [
-  {
-    id: 'row-1',
-    numero_serie: 'PHS-2026-FBA-000001',
-    modele: 'EcoCook Pro',
-    categorie: 'Foyer Biomasse',
-    combustible: 'Granulés de bois',
-    materiau: 'Inox',
-    prix_indicatif: 45.0,
-    masse: 4.5,
-    rendement: 32.5,
-    economie_combustible: 42.0,
-    dimensions: '30x30x40 cm',
-    statut_conformite: 'conforme',
-    score_risque: 0,
-    motifs_non_conformite: [],
-  },
-  {
-    id: 'row-2',
-    numero_serie: 'PHS-2026-FBA-000002',
-    modele: 'PyroFoyer Standard',
-    categorie: 'Foyer Biomasse',
-    combustible: 'Charbon actif',
-    materiau: 'Fonte émaillée',
-    prix_indicatif: 35.0,
-    masse: 6.2,
-    rendement: 22.0, // Limite < 25% -> mineur
-    economie_combustible: 28.0, // Limite < 30% -> mineur
-    dimensions: '35x35x45 cm',
-    statut_conformite: 'non_conforme_mineur',
-    score_risque: 40,
-    motifs_non_conformite: [
-      'Rendement sous le seuil standard (22.0% < 25%)',
-      "Économie de combustible sous l'objectif (28.0% < 30%)",
-    ],
-  },
-  {
-    id: 'row-3',
-    numero_serie: 'PHS-2026-FBA-000003',
-    modele: '', // Manquant -> dérive majeure
-    categorie: 'Foyer Métallique',
-    combustible: 'Bois bûche',
-    materiau: 'Tôle acier',
-    prix_indicatif: 22.0,
-    masse: 2.1,
-    rendement: 16.5, // Critique < 20% -> dérive majeure
-    economie_combustible: 18.0, // Critique < 20% -> dérive majeure
-    dimensions: '',
-    statut_conformite: 'non_conforme_majeur',
-    score_risque: 100,
-    motifs_non_conformite: [
-      'Modèle du produit absent',
-      'Rendement critique (< 20%) : 16.5%',
-      'Économie de combustible critique : 18.0%',
-      'Dimensions non renseignées',
-    ],
-  },
-  {
-    id: 'row-4',
-    numero_serie: 'PHS-2026-FBA-000004',
-    modele: 'BioHeat 500',
-    categorie: 'Foyer Biomasse',
-    combustible: 'Briquettes',
-    materiau: 'Inox réfractaire',
-    prix_indicatif: 52.0,
-    masse: 5.0,
-    rendement: 29.8,
-    economie_combustible: 36.5,
-    dimensions: '32x32x42 cm',
-    statut_conformite: 'conforme',
-    score_risque: 0,
-    motifs_non_conformite: [],
-  },
-];
-
 export default function ImportReviewPage() {
   const { id: routeImportId } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const importId = routeImportId || 'demo-import-2026';
+  const importId = routeImportId || '';
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -117,14 +41,10 @@ export default function ImportReviewPage() {
         setLocalDraftDate(draftMeta.savedAt);
       }
 
+      // Données exclusivement issues de la base (aucune donnée fictive).
+      // Le brouillon local utilisateur reste restaurable explicitement via « Reprendre la session ».
       const remoteRows = await fetchImportRows(importId);
-      if (remoteRows && remoteRows.length > 0) {
-        setRows(remoteRows);
-      } else {
-        // Fallback sur le brouillon local ou données de démo
-        const local = loadLocalImportState(importId);
-        setRows(local && local.length > 0 ? local : importId.startsWith('demo-') ? INITIAL_DEMO_ROWS : []);
-      }
+      setRows(remoteRows && remoteRows.length > 0 ? remoteRows : []);
 
       setIsLoading(false);
     }
@@ -187,7 +107,7 @@ export default function ImportReviewPage() {
     setLocalDraftDate(null);
     setIsLoading(true);
     const remote = await fetchImportRows(importId);
-    setRows(remote.length > 0 ? remote : importId.startsWith('demo-') ? INITIAL_DEMO_ROWS : []);
+    setRows(remote.length > 0 ? remote : []);
     setIsLoading(false);
     setNotification({
       tone: 'amber',
@@ -204,7 +124,7 @@ export default function ImportReviewPage() {
     setHasUnsavedChanges(true);
 
     // 2. Synchronisation en arrière-plan vers l'API si import distant
-    if (importId && !importId.startsWith('demo-')) {
+    if (importId) {
       try {
         await updateImportRowApi(importId, updatedRow.id, {
           modele: updatedRow.modele,

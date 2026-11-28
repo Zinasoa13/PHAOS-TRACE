@@ -198,6 +198,8 @@ export function calculateClientCompliance(row: Partial<ImportRow>): {
  * Récupère les lignes d'un lot d'import depuis le backend.
  */
 export async function fetchImportRows(importId: string): Promise<ImportRow[]> {
+  // Aucun identifiant d'import : pas d'appel API, liste vide (aucune donnée fictive).
+  if (!importId || !importId.trim()) return [];
   try {
     const res = await authenticatedFetch(`${API_BASE}/api/v1/imports/${encodeURIComponent(importId)}/rows`, {
       method: 'GET',
@@ -212,9 +214,8 @@ export async function fetchImportRows(importId: string): Promise<ImportRow[]> {
     return json.data ?? [];
   } catch (err) {
     console.warn(`[ImportsAPI] Impossible de charger l'import distant :`, err);
-    // Retourne le brouillon local en secours si présent
-    const local = loadLocalImportState(importId);
-    return local ?? [];
+    // Aucune donnée fictive : liste vide si l'API est indisponible.
+    return [];
   }
 }
 

@@ -67,7 +67,7 @@ export const ActivationLotTable: React.FC<ActivationLotTableProps> = ({
   if (items.length === 0) {
     return (
       <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
-        Aucun QR code trouvé pour ce périmètre ou ce lot.
+        Aucun QR code trouvé.
       </div>
     );
   }

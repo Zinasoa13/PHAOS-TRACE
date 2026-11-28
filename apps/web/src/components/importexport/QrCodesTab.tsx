@@ -287,7 +287,7 @@ export default function QrCodesTab() {
                 </tr>
               ))}
               {!history.length && (
-                <tr><td colSpan={6} className="empty-cell">{historyLoading ? 'Chargement de l’historique…' : 'Aucun import enregistré.'}</td></tr>
+                <tr><td colSpan={6} className="empty-cell">{historyLoading ? 'Chargement de l’historique…' : 'Aucun produit importé.'}</td></tr>
               )}
             </tbody>
           </table>
@@ -361,7 +361,7 @@ export default function QrCodesTab() {
                 </tr>
               ))}
               {!qrFiltres.length && (
-                <tr><td colSpan={7} className="empty-cell">{qrLoading ? 'Chargement des QR codes…' : 'Aucun QR code pour ces critères.'}</td></tr>
+                <tr><td colSpan={7} className="empty-cell">{qrLoading ? 'Chargement des QR codes…' : 'Aucun QR code trouvé.'}</td></tr>
               )}
             </tbody>
           </table>

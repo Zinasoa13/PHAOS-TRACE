@@ -37,9 +37,13 @@ export interface VerificationDoublonResult {
 }
 
 export interface BilanActivationMasse {
-  nombreActives: number;
-  idsActives: string[];
-  produitsEnStock: number;
+  /** Nombre réel d'éléments activés côté base (`nombre_actives`). */
+  nombre_actives: number;
+  /** Alias rétro-compatible. */
+  nombreActives?: number;
+  idsActives?: string[];
+  ids_actives?: string[];
+  produitsEnStock?: number;
   alertesRouges?: AlerteAnomalie[];
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import QrCodesTab from '../components/importexport/QrCodesTab';
 import { fetchImportHistory, uploadImportFile, type ImportHistoryItem } from '../services/imports.api';
 
 export default function ImportExportPage() {
@@ -55,7 +56,12 @@ export default function ImportExportPage() {
     </aside>}
     <section className="card" style={{ padding: 20 }}><h2>Historique des imports</h2><div style={{ overflowX: 'auto' }}><table><thead><tr><th>Fichier</th><th>SHA-256</th><th>Lignes</th><th>Statut</th><th>Date</th><th>Actions</th></tr></thead><tbody>
       {history.map(item => <tr key={item.id}><td>{item.nom_fichier}</td><td style={{ maxWidth: 260, overflowWrap: 'anywhere' }}>{item.empreinte_fichier}</td><td>{item.nombre_lignes}</td><td>{item.statut}</td><td>{new Date(item.date_creation).toLocaleString()}</td><td><Link to={`/admin/imports/${item.id}/review`}>Ouvrir l’aperçu</Link></td></tr>)}
-      {!history.length && <tr><td colSpan={6} className="empty-cell">{historyLoading ? 'Chargement de l’historique…' : 'Aucun import enregistré.'}</td></tr>}</tbody></table></div>
+      {!history.length && <tr><td colSpan={6} className="empty-cell">{historyLoading ? 'Chargement de l’historique…' : 'Aucun produit importé.'}</td></tr>}</tbody></table></div>
+    </section>
+    {/* Section Import / Export → QR CODES : données exclusivement issues de la base */}
+    <section className="card qr-codes-section" style={{ padding: 20, marginTop: 20 }} aria-label="QR CODES">
+      <h2>QR CODES</h2>
+      <QrCodesTab />
     </section>
   </WorkspaceLayout>;
 }

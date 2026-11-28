@@ -83,12 +83,7 @@ export const alertsSeed: Alert[] = [
   { id: 16, date: "2026-09-29", ent: "ENT01", type: "QR inconnu", obj: "PCT-ENT09-FA01-000077", constat: "Tentative de scan d'un QR inconnu", action: "Vérifier l'origine de l'étiquette ; signaler un code non émis par PHAOS." },
 ];
 
-export const qrBatches = [
-  ["LOT-ENT01-014", "ENT01", 20, "2026-11-23", false], ["LOT-ENT01-001", "ENT01", 193, "2026-04-11", true],
-  ["LOT-ENT01-002", "ENT01", 193, "2026-04-14", true], ["LOT-ENT02-001", "ENT02", 146, "2026-04-11", true],
-  ["LOT-ENT03-001", "ENT03", 160, "2026-04-11", true], ["LOT-ENT04-001", "ENT04", 130, "2026-04-11", true],
-  ["LOT-ENT05-001", "ENT05", 95, "2026-04-11", true], ["LOT-ENT06-001", "ENT06", 90, "2026-04-11", true],
-] as const;
+// `qrBatches` retiré : les sections QR reposent exclusivement sur les données de la base (aucune donnée fictive).
 
 export const fatanaSheets = [
   { code: "ENT01-FA01", name: "Moyen Modèle Charbon", cat: "Moyen Modèle", fuel: "Charbon de bois", mat: "Argile cuite avec coque métallique", price: "35 000 Ar", mass: "6.5 kg", eff: "32 %", saving: "41 %", chamber: "943 g", insert: "21 mm", shell: "1 mm", pot: "24 mm", dim: "Ø 26 cm × H 22 cm", life: "4 ans (estimation)", norm: "NMG 106-1/2025", status: "ok", units: 173 },

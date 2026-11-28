@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Camera, Printer } from "lucide-react";
 import PageHeader from "../components/ui/PageHeader";
 import Callout from "../components/ui/Callout";
 import Badge from "../components/ui/Badge";
 import Select from "../components/ui/Select";
-import { qrBatches } from "../data/mock";
+import { qrcodesApi, type QrActivationItem } from "../services/qrcodes.api";
 
 export default function QrManagementSection() {
   const [ent, setEnt] = useState("Entreprise 1");
@@ -13,6 +13,15 @@ export default function QrManagementSection() {
   const [codes, setCodes] = useState<string[]>(() => Array.from({ length: 20 }, (_, i) => `PCT-ENT01-FA00-${String(580 + i).padStart(6, "0")}`));
   const [log, setLog] = useState<string[]>([]);
   const [manual, setManual] = useState("");
+  const [qrCodes, setQrCodes] = useState<QrActivationItem[]>([]);
+
+  useEffect(() => {
+    let actif = true;
+    qrcodesApi.listerPourActivation()
+      .then((items) => { if (actif) setQrCodes(items); })
+      .catch(() => { if (actif) setQrCodes([]); });
+    return () => { actif = false; };
+  }, []);
 
   const generate = () => {
     const n = ent.slice(-1).padStart(2, "0");
@@ -43,12 +52,13 @@ export default function QrManagementSection() {
           <h2>Historique des lots</h2>
           <table>
             <thead><tr><th>Lot</th><th>Entreprise</th><th>Qté</th><th>Créé</th><th>Étapes</th><th /></tr></thead>
-            <tbody>{qrBatches.map(([lot, e, q, d, done], i) => (
-              <tr key={lot} className={i === 0 ? "sel" : ""}>
-                <td className="mono"><b>{lot}</b></td><td>{e}</td><td>{q}</td><td>{d}</td>
-                <td className="row"><Badge tone={done ? "green" : "grey"}>Imprimé</Badge><Badge tone={done ? "green" : "grey"}>Attribué</Badge><Badge tone={done ? "green" : "grey"}>Remis</Badge></td>
+            <tbody>{qrCodes.map((qr, i) => (
+              <tr key={qr.id} className={i === 0 ? "sel" : ""}>
+                <td className="mono"><b>{qr.code}</b></td><td>{qr.reference_lot || '—'}</td><td>{qr.numero_serie || '—'}</td><td>{qr.date_generation ? new Date(qr.date_generation).toLocaleDateString('fr-FR') : '—'}</td>
+                <td className="row"><Badge tone={qr.statut === 'active' ? "green" : "grey"}>{qr.statut === 'active' ? 'Activé' : 'Non attribué'}</Badge></td>
                 <td><button className="link" style={{ color: "var(--orange)" }}>Ouvrir</button></td>
-              </tr>))}</tbody>
+              </tr>))}
+              {qrCodes.length === 0 && <tr><td colSpan={6} className="empty-cell">Aucun QR code trouvé.</td></tr>}</tbody>
           </table>
         </div>
       </div>
@@ -66,7 +76,7 @@ export default function QrManagementSection() {
           ))}
         </div>
       </div>
-      <div className="card" style={{ marginTop: 16 }}><h2>Journal des opérations QR</h2>{log.length ? log.map((l) => <div key={l} className="mono">{l}</div>) : <div className="mono">2026-11-23 19:26 PHAOS · Génération de 20 codes QR attribués à ENT01 (LOT-ENT01-014)</div>}</div>
+      <div className="card" style={{ marginTop: 16 }}><h2>Journal des opérations QR</h2>{log.length ? log.map((l) => <div key={l} className="mono">{l}</div>) : <div className="mono">Aucune opération QR.</div>}</div>
     </>
   );
 }

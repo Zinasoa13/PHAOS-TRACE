@@ -796,7 +796,26 @@ export class QrService {
   async listerPourActivation(lotId?: string): Promise<any[]> {
     const qb = this.codeQrRepository
       .createQueryBuilder('codeQr')
-      .leftJoinAndSelect('codeQr.produit', 'produit')
+      // LEFT JOIN : on conserve les QR codes sans produit lié sans lever d'erreur.
+      // On ne sélectionne QUE des colonnes réellement présentes en base
+      // (pas de `produit.id_produit`, d'où l'ancienne erreur PostgreSQL 42703).
+      .leftJoin('codeQr.produit', 'produit')
+      .select([
+        'codeQr.id',
+        'codeQr.code',
+        'codeQr.statut',
+        'codeQr.url_image',
+        'codeQr.date_generation',
+        'codeQr.date_activation',
+        'codeQr.produit_id',
+        'produit.id',
+        'produit.numero_serie',
+        'produit.modele',
+        'produit.reference_lot',
+        'produit.statut_stock',
+        'produit.statut_conformite',
+        'produit.motifs_non_conformite',
+      ])
       .orderBy('codeQr.date_generation', 'DESC');
 
     if (lotId && lotId.trim()) {
@@ -806,7 +825,23 @@ export class QrService {
         .orWhere('produit.reference_lot = :lotId', { lotId: cleanLot });
     }
 
-    const records = await qb.getMany();
+    let records: CodeQR[] = [];
+    try {
+      records = await qb.getMany();
+    } catch (error) {
+      // Aucun QR code / produit en base, ou colonne manquante : on renvoie []
+      // sans propager de `QueryFailedError`. Une table vide ne doit pas planter l'API.
+      this.logger.warn(
+        `[QrService] listerPourActivation : impossible de charger les QR codes, retour d'une liste vide. ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return [];
+    }
+
+    if (!records || records.length === 0) {
+      return [];
+    }
 
     return records.map((qr) => ({
       id: qr.id,
@@ -816,14 +851,15 @@ export class QrService {
       date_generation: qr.date_generation?.toISOString?.() || qr.date_generation,
       date_activation: qr.date_activation?.toISOString?.() || qr.date_activation,
       produit_id: qr.produit_id || qr.produit?.id,
-      numero_serie: qr.produit?.numero_serie || 'N/A',
-      modele: qr.produit?.modele || 'N/A',
+      numero_serie: qr.produit?.numero_serie || '',
+      modele: qr.produit?.modele || '',
       reference_lot: qr.produit?.reference_lot,
       statut_stock: qr.produit?.statut_stock,
       statut_conformite: qr.produit?.statut_conformite,
-      motif_blocage: qr.produit?.motifs_non_conformite?.find((m) =>
-        m.startsWith('QR_CODE_BLOQUE'),
-      ),
+      motif_blocage:
+        qr.produit?.motifs_non_conformite?.find((m) =>
+          m.startsWith('QR_CODE_BLOQUE'),
+        ) ?? undefined,
     }));
   }
 

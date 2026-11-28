@@ -312,7 +312,7 @@ export default function ImportDataGrid({
             ) : paginatedRows.length === 0 ? (
               <tr>
                 <td colSpan={11} style={{ textAlign: 'center', padding: '30px', color: 'var(--muted)' }}>
-                  Aucune ligne ne correspond aux critères de recherche.
+                  {rows.length === 0 ? 'Aucun produit importé.' : 'Aucune ligne ne correspond aux critères de recherche.'}
                 </td>
               </tr>
             ) : (
