@@ -16,6 +16,7 @@ import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity/code-qr.e
 import { ControleInventaire } from '../../inventaire/entities/controle-inventaire.entity';
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
 import { Transfert } from '../../transferts/entities/transfert.entity';
+import { Entrepot } from '../../entrepots/entities/entrepot.entity';
 
 export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
@@ -141,6 +142,18 @@ export class Produit {
   @Column({ type: 'integer', default: 0 })
   unites_en_transit!: number;
 
+  // Entrepôt courant auquel le produit est rattaché
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  entrepot_id?: string;
+
+  @ManyToOne(() => Entrepot, (entrepot) => entrepot.produits, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'entrepot_id' })
+  entrepot?: Entrepot;
+
   // Clé étrangère et relation vers LotImport
   @Index()
   @Column({ type: 'uuid', nullable: true })
@@ -193,6 +206,16 @@ export class Produit {
   distribution?: Distribution;
 
   /**
+   * Rattache le produit à l'entrepôt destination, passe son statut à `en_stock`
+   * et solde `unites_en_transit` à `0` lors de la validation d'un transfert.
+   */
+  rattacherAEntrepotEnStock(entrepotId: string): void {
+    this.entrepot_id = entrepotId;
+    this.statut_stock = StatutStock.EN_STOCK;
+    this.unites_en_transit = 0;
+  }
+
+  /**
    * Tâche 4.2 — Contrôle d'inaccessibilité en cas de QR code bloqué.
    * Empêche toute opération de distribution ou transfert si le QR code
    * rattaché au produit est au statut 'bloque'.
@@ -231,6 +254,13 @@ export class Produit {
   date_mise_a_jour!: Date;
 
   // Alias / Accesseurs de commodité
+  get entrepotId(): string | undefined {
+    return this.entrepot_id;
+  }
+  set entrepotId(value: string | undefined) {
+    this.entrepot_id = value;
+  }
+
   get numeroSerie(): string {
     return this.numero_serie;
   }

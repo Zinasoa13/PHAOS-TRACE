@@ -112,10 +112,11 @@ export const transfersService = {
   },
 
   /**
-   * Valide un transfert conforme (écart = 0).
-   * Sort les unités du transit et met à jour définitivement le stock de destination.
+   * Tâche 8.5 — Valide un transfert conforme (écart = 0).
+   * Double écriture atomique : décrément source, incrément cible, solde du transit
+   * et passage des produits en stock rattachés au nouvel entrepôt.
    */
-  async validerTransfert(id: string, commentaire?: string): Promise<TransfertItem> {
+  async validateTransfer(id: string, commentaire?: string): Promise<TransfertItem> {
     const res = await authenticatedFetch(`${API_BASE}/api/v1/transfers/${id}/validate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -127,6 +128,11 @@ export const transfersService = {
     }
 
     return res.json();
+  },
+
+  /** Alias français pour validateTransfer */
+  async validerTransfert(id: string, commentaire?: string): Promise<TransfertItem> {
+    return this.validateTransfer(id, commentaire);
   },
 
   /**

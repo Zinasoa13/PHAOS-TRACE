@@ -1,708 +1,668 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import {
-  ArrowLeftRight,
-  CheckCircle,
-  AlertOctagon,
-  RefreshCw,
-  Search,
-  Filter,
-  Package,
-  Building2,
-  Calendar,
-  AlertTriangle,
-  Scale,
-  Check,
-  X,
-  FileCheck2,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { authenticatedFetch } from '../services/api-client';
+import { transfersService } from '../services/transfers.service';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
-import Modal from '../components/ui/Modal';
-import {
-  transfersService,
-  type TransfertItem,
-} from '../services/transfers.service';
-import { TransferComparisonTable } from '../components/transfers/TransferComparisonTable';
-import { TransferEvidenceCompare } from '../components/transfers/TransferEvidenceCompare';
 
-export default function TransfersReconciliationPage() {
-  const [transferts, setTransferts] = useState<TransfertItem[]>([]);
+export interface TransferEvidenceItem {
+  url: string;
+  label?: string;
+}
+
+export interface TransferWarehouseSummary {
+  id: string;
+  code?: string;
+  nom: string;
+  region?: string | null;
+  commune?: string | null;
+}
+
+export interface TransferReconciliationRecord {
+  id: string;
+  reference?: string;
+  statut: string;
+  entrepot_source_id: string;
+  entrepot_destination_id: string;
+  entrepotSource?: TransferWarehouseSummary | null;
+  entrepotDestination?: TransferWarehouseSummary | null;
+  quantite_expediee: number;
+  quantite_recue: number;
+  quantite_brouillon_deduction?: number;
+  latitude_expedition?: number | null;
+  longitude_expedition?: number | null;
+  date_expedition?: string | null;
+  latitude_reception?: number | null;
+  longitude_reception?: number | null;
+  date_reception?: string | null;
+  date_validation?: string | null;
+  photos_chargement?: string[] | null;
+  photo_bon_enlevement?: string | null;
+  photos_dechargement?: string[] | null;
+  produits_recus_ids?: string[] | null;
+  motif_anomalie?: string | null;
+  commentaire_resolution?: string | null;
+  valide_par?: string | null;
+  date_creation?: string;
+}
+
+function extraireMessageErreur(body: unknown, fallback: string): string {
+  if (!body || typeof body !== 'object') return fallback;
+  const record = body as Record<string, unknown>;
+  if (Array.isArray(record.message)) {
+    const items = record.message.map((item) => String(item)).filter(Boolean);
+    return items.length > 0 ? items.join(' • ') : fallback;
+  }
+  if (typeof record.message === 'string' && record.message.trim()) {
+    return record.message.trim();
+  }
+  if (typeof record.error === 'string' && record.error.trim()) {
+    return record.error.trim();
+  }
+  return fallback;
+}
+
+function formaterDate(dateIso?: string | null): string {
+  if (!dateIso) return '—';
+  const parsed = new Date(dateIso);
+  if (Number.isNaN(parsed.getTime())) return dateIso;
+  return new Intl.DateTimeFormat('fr-FR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(parsed);
+}
+
+function formaterGps(lat?: number | null, lng?: number | null): string {
+  if (
+    typeof lat !== 'number' ||
+    typeof lng !== 'number' ||
+    Number.isNaN(lat) ||
+    Number.isNaN(lng)
+  ) {
+    return 'Coordonnées non renseignées';
+  }
+  return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+}
+
+export const TransfersReconciliationPage: React.FC = () => {
+  const [transferts, setTransferts] = useState<TransferReconciliationRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [transfertDetail, setTransfertDetail] = useState<TransfertItem | null>(null);
+  const [loadingList, setLoadingList] = useState<boolean>(false);
+  const [submittingAction, setSubmittingAction] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const [filtreStatut, setFiltreStatut] = useState<string>('reception_brouillon');
-  const [recherche, setRecherche] = useState<string>('');
-
-  const [chargementListe, setChargementListe] = useState<boolean>(true);
-  const [chargementDetail, setChargementDetail] = useState<boolean>(false);
-  const [actionEnCours, setActionEnCours] = useState<boolean>(false);
-
-  const [messageSucces, setMessageSucces] = useState<string | null>(null);
-  const [messageErreur, setMessageErreur] = useState<string | null>(null);
-
-  // Modales d'action
-  const [modalValidationOuverte, setModalValidationOuverte] = useState<boolean>(false);
-  const [modalAnomalieOuverte, setModalAnomalieOuverte] = useState<boolean>(false);
-
-  // Formulaires
-  const [commentaireValidation, setCommentaireValidation] = useState<string>('');
+  const [commentaireResolution, setCommentaireResolution] = useState<string>('');
   const [motifAnomalie, setMotifAnomalie] = useState<string>('');
-  const [commentaireAnomalie, setCommentaireAnomalie] = useState<string>('');
+  const [anomalieModalOuverte, setAnomalieModalOuverte] = useState<boolean>(false);
 
-  // ── Chargement de la liste ──
-  const chargerTransferts = useCallback(async () => {
+  const chargerTransfertsEnAttente = useCallback(async (preferredId?: string | null) => {
+    setLoadingList(true);
+    setErrorMessage(null);
     try {
-      setChargementListe(true);
-      setMessageErreur(null);
-      const data = await transfersService.listerTransferts(
-        filtreStatut === 'tous' ? undefined : { statut: filtreStatut },
+      const response = await authenticatedFetch(
+        '/api/v1/transfers?statut=reception_brouillon',
+        { method: 'GET' },
       );
-      setTransferts(data);
+      const data = await response.json().catch(() => null);
 
-      if (data.length > 0) {
-        // Préserver ou sélectionner le premier
-        setSelectedId((prev) => (prev && data.some((t) => t.id === prev) ? prev : data[0].id));
-      } else {
-        setSelectedId(null);
-        setTransfertDetail(null);
+      if (!response.ok) {
+        throw new Error(
+          extraireMessageErreur(
+            data,
+            'Impossible de charger les transferts en attente de validation.',
+          ),
+        );
       }
-    } catch (err: any) {
-      setMessageErreur(
-        err.message || 'Impossible de charger la liste des transferts.',
+
+      const liste: TransferReconciliationRecord[] = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.data)
+            ? data.data
+            : [];
+
+      setTransferts(liste);
+
+      const cible = preferredId ?? selectedId;
+      if (liste.length === 0) {
+        setSelectedId(null);
+      } else if (cible && liste.some((item) => item.id === cible)) {
+        setSelectedId(cible);
+      } else {
+        setSelectedId(liste[0].id);
+      }
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Erreur inattendue lors du chargement des transferts.',
       );
     } finally {
-      setChargementListe(false);
+      setLoadingList(false);
     }
-  }, [filtreStatut]);
-
-  useEffect(() => {
-    chargerTransferts();
-  }, [chargerTransferts]);
-
-  // ── Chargement du détail du transfert sélectionné ──
-  useEffect(() => {
-    if (!selectedId) {
-      setTransfertDetail(null);
-      return;
-    }
-
-    let actif = true;
-    const chargerDetail = async () => {
-      try {
-        setChargementDetail(true);
-        const detail = await transfersService.obtenirTransfert(selectedId);
-        if (actif) {
-          setTransfertDetail(detail);
-        }
-      } catch (err: any) {
-        if (actif) {
-          setMessageErreur(
-            err.message || 'Impossible de charger les détails du transfert sélectionné.',
-          );
-        }
-      } finally {
-        if (actif) setChargementDetail(false);
-      }
-    };
-
-    chargerDetail();
-    return () => {
-      actif = false;
-    };
   }, [selectedId]);
 
-  // ── Filtrage de recherche ──
-  const transfertsFiltres = useMemo(() => {
-    if (!recherche.trim()) return transferts;
-    const q = recherche.toLowerCase();
-    return transferts.filter((t) => {
-      const sourceNom = t.entrepotSource?.nom?.toLowerCase() || '';
-      const destNom = t.entrepotDestination?.nom?.toLowerCase() || '';
-      const idShort = t.id.toLowerCase();
-      return sourceNom.includes(q) || destNom.includes(q) || idShort.includes(q);
-    });
-  }, [transferts, recherche]);
+  useEffect(() => {
+    void chargerTransfertsEnAttente();
+  }, []);
 
-  // ── Compteurs de statut ──
-  const stats = useMemo(() => {
-    return {
-      enAttente: transferts.filter((t) => t.statut === 'reception_brouillon').length,
-      valides: transferts.filter((t) => t.statut === 'valide').length,
-      anomalies: transferts.filter((t) => t.statut === 'anomalie').length,
-    };
-  }, [transferts]);
+  const transfertActif = useMemo(
+    () => transferts.find((t) => t.id === selectedId) ?? null,
+    [transferts, selectedId],
+  );
 
-  // ── Écart du dossier actif ──
-  const ecartActuel = useMemo(() => {
-    if (!transfertDetail) return 0;
-    const expedie = transfertDetail.quantite_expediee ?? 0;
-    const recue = transfertDetail.quantite_recue ?? 0;
-    return recue - expedie;
-  }, [transfertDetail]);
+  const ecartCalcule = useMemo(() => {
+    if (!transfertActif) return 0;
+    const exp = Number(transfertActif.quantite_expediee ?? 0);
+    const rec = Number(transfertActif.quantite_recue ?? 0);
+    return rec - exp;
+  }, [transfertActif]);
 
-  // ── Action : Valider le transfert ──
-  const executerValidation = async () => {
-    if (!transfertDetail) return;
+  const estConforme = transfertActif !== null && ecartCalcule === 0;
+
+  useEffect(() => {
+    setCommentaireResolution(transfertActif?.commentaire_resolution ?? '');
+    setMotifAnomalie(transfertActif?.motif_anomalie ?? '');
+    setAnomalieModalOuverte(false);
+  }, [transfertActif?.id]);
+
+  const photosExpedition = useMemo<TransferEvidenceItem[]>(() => {
+    if (!transfertActif) return [];
+    const items: TransferEvidenceItem[] = [];
+    for (const [index, url] of (transfertActif.photos_chargement ?? []).entries()) {
+      if (url) {
+        items.push({ url, label: `Chargement #${index + 1}` });
+      }
+    }
+    if (transfertActif.photo_bon_enlevement) {
+      items.push({
+        url: transfertActif.photo_bon_enlevement,
+        label: "Bon d'enlèvement",
+      });
+    }
+    return items;
+  }, [transfertActif]);
+
+  const photosReception = useMemo<TransferEvidenceItem[]>(() => {
+    if (!transfertActif) return [];
+    return (transfertActif.photos_dechargement ?? [])
+      .filter((url): url is string => Boolean(url))
+      .map((url, index) => ({
+        url,
+        label: `Déchargement #${index + 1}`,
+      }));
+  }, [transfertActif]);
+
+  const handleValiderTransfert = async () => {
+    if (!transfertActif || !estConforme) return;
+    setSubmittingAction(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
     try {
-      setActionEnCours(true);
-      setMessageErreur(null);
-      await transfersService.validerTransfert(
-        transfertDetail.id,
-        commentaireValidation.trim() || undefined,
+      await transfersService.validateTransfer(
+        transfertActif.id,
+        commentaireResolution.trim() || undefined,
       );
-      setMessageSucces(
-        `Transfert #${transfertDetail.id.slice(-6).toUpperCase()} validé avec succès. Les unités sont sorties du transit et intégrées au stock destination.`,
+
+      setSuccessMessage(
+        `Transfert ${transfertActif.reference ?? '#' + transfertActif.id.slice(-6).toUpperCase()} validé avec succès : stocks source et destination mis à jour, unités sorties du transit.`,
       );
-      setModalValidationOuverte(false);
-      setCommentaireValidation('');
-      await chargerTransferts();
-    } catch (err: any) {
-      setMessageErreur(err.message || 'Erreur lors de la validation du transfert.');
+      await chargerTransfertsEnAttente(null);
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Erreur lors de la validation du transfert.',
+      );
     } finally {
-      setActionEnCours(false);
+      setSubmittingAction(false);
     }
   };
 
-  // ── Action : Déclarer une anomalie d'écart ──
-  const executerDeclarationAnomalie = async () => {
-    if (!transfertDetail) return;
-    if (!motifAnomalie.trim()) {
-      setMessageErreur("Le motif de l'anomalie est obligatoire.");
+  const handleDeclarerAnomalie = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!transfertActif || estConforme) return;
+
+    const motifNettoye = motifAnomalie.trim();
+    if (!motifNettoye) {
+      setErrorMessage("Veuillez renseigner le motif de l'anomalie d'écart.");
       return;
     }
 
-    try {
-      setActionEnCours(true);
-      setMessageErreur(null);
-      await transfersService.declarerAnomalie(
-        transfertDetail.id,
-        motifAnomalie.trim(),
-        commentaireAnomalie.trim() || undefined,
-      );
-      setMessageSucces(
-        `Anomalie déclarée pour le transfert #${transfertDetail.id.slice(-6).toUpperCase()}. Le transfert a été consigné au registre des anomalies.`,
-      );
-      setModalAnomalieOuverte(false);
-      setMotifAnomalie('');
-      setCommentaireAnomalie('');
-      await chargerTransferts();
-    } catch (err: any) {
-      setMessageErreur(err.message || "Erreur lors de la déclaration d'anomalie.");
-    } finally {
-      setActionEnCours(false);
-    }
-  };
+    setSubmittingAction(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
 
-  const getBadgeStatut = (statut: string) => {
-    switch (statut) {
-      case 'reception_brouillon':
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-xs font-bold">
-            <Scale size={12} /> Réception brouillon
-          </span>
+    try {
+      const response = await authenticatedFetch(
+        `/api/v1/transfers/${encodeURIComponent(transfertActif.id)}/anomaly`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            motif_anomalie: motifNettoye,
+            commentaire_resolution: commentaireResolution.trim() || undefined,
+          }),
+        },
+      );
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(
+          extraireMessageErreur(
+            data,
+            "La déclaration d'anomalie d'écart a échoué.",
+          ),
         );
-      case 'valide':
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 text-xs font-bold">
-            <CheckCircle size={12} /> Validé
-          </span>
-        );
-      case 'anomalie':
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-2.5 py-0.5 text-xs font-bold">
-            <AlertOctagon size={12} /> Anomalie d'écart
-          </span>
-        );
-      case 'en_transit':
-        return (
-          <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-800 px-2.5 py-0.5 text-xs font-medium">
-            En transit
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-2.5 py-0.5 text-xs font-medium">
-            {statut}
-          </span>
-        );
+      }
+
+      setAnomalieModalOuverte(false);
+      setSuccessMessage(
+        `Anomalie d'écart (écart : ${ecartCalcule > 0 ? `+${ecartCalcule}` : ecartCalcule}) déclarée pour le transfert ${transfertActif.reference ?? transfertActif.id}.`,
+      );
+      await chargerTransfertsEnAttente(null);
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "Erreur lors de la déclaration d'anomalie.",
+      );
+    } finally {
+      setSubmittingAction(false);
     }
   };
 
   return (
-    <WorkspaceLayout
-      active="verif"
-      tag="· Rapprochement des transferts"
-    >
-      <div className="space-y-6">
-        {/* ── En-tête principal & compteurs ── */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
-          <div>
-            <div className="flex items-center gap-2">
-              <ArrowLeftRight className="text-blue-600" size={24} />
-              <h1 className="text-xl font-bold text-slate-900">
-                Rapprochement & contrôle de cohérence des transferts
-              </h1>
-            </div>
-            <p className="text-sm text-slate-500 mt-1">
-              Mettez en vis-à-vis la quantité déclarée à l'expédition et celle constatée à l'arrivée (brouillon) pour valider ou déclarer une anomalie.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <button
-              onClick={chargerTransferts}
-              disabled={chargementListe}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs transition disabled:opacity-50"
-            >
-              <RefreshCw size={14} className={chargementListe ? 'animate-spin' : ''} />
-              Actualiser
-            </button>
-          </div>
+    <WorkspaceLayout active="verif" tag="· Rapprochement des transferts">
+      <div className="p-6 space-y-6 bg-slate-50 min-h-screen text-slate-900">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            Rapprochement & Contrôle des Transferts
+          </h1>
+          <p className="text-sm text-slate-600">
+            Revue des réceptions en brouillon (<code>reception_brouillon</code>), comparaison des quantités, preuves photo et horodatage GPS.
+          </p>
         </div>
 
-        {/* ── Messages alertes / succès ── */}
-        {messageSucces && (
-          <div className="flex items-center justify-between rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900 shadow-xs">
-            <div className="flex items-center gap-2">
-              <CheckCircle size={18} className="text-emerald-600 shrink-0" />
-              <span>{messageSucces}</span>
-            </div>
-            <button
-              onClick={() => setMessageSucces(null)}
-              className="text-emerald-700 hover:text-emerald-900"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => void chargerTransfertsEnAttente(selectedId)}
+          disabled={loadingList || submittingAction}
+          className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+        >
+          {loadingList ? 'Actualisation...' : 'Actualiser la file'}
+        </button>
+      </header>
 
-        {messageErreur && (
-          <div className="flex items-center justify-between rounded-xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-900 shadow-xs">
-            <div className="flex items-center gap-2">
-              <AlertTriangle size={18} className="text-rose-600 shrink-0" />
-              <span>{messageErreur}</span>
-            </div>
-            <button
-              onClick={() => setMessageErreur(null)}
-              className="text-rose-700 hover:text-rose-900"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          {errorMessage}
+        </div>
+      )}
 
-        {/* ── Disposition principale 2 colonnes ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* ── Colonne de gauche : Dossiers à examiner (4 colonnes) ── */}
-          <div className="lg:col-span-4 space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-3">
-              {/* Filtre par statut */}
-              <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setFiltreStatut('reception_brouillon')}
-                  className={`flex-1 rounded-md py-1.5 px-2 text-center transition ${
-                    filtreStatut === 'reception_brouillon'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  À réconcilier
-                  {stats.enAttente > 0 && (
-                    <span className="ml-1.5 rounded-full bg-amber-500 text-white px-1.5 py-0.2 text-[10px] font-bold">
-                      {stats.enAttente}
+      {successMessage && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+        >
+          {successMessage}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Liste des transferts en attente de validation */}
+        <section className="lg:col-span-4 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+          <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+            <h2 className="font-semibold text-sm uppercase tracking-wider text-slate-700">
+              En attente de validation
+            </h2>
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+              {transferts.length}
+            </span>
+          </div>
+
+          {loadingList && transferts.length === 0 ? (
+            <div className="p-6 text-sm text-slate-500">Chargement des transferts...</div>
+          ) : transferts.length === 0 ? (
+            <div className="p-6 text-sm text-slate-500">
+              Aucun transfert en statut <code>reception_brouillon</code> à contrôler.
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100 max-h-[70vh] overflow-y-auto">
+              {transferts.map((item) => {
+                const diff = Number(item.quantite_recue ?? 0) - Number(item.quantite_expediee ?? 0);
+                const actif = item.id === selectedId;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(item.id)}
+                      className={`w-full text-left px-4 py-3.5 transition ${
+                        actif
+                          ? 'bg-orange-50 border-l-4 border-orange-500'
+                          : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-sm text-slate-900">
+                          {item.reference ?? item.id.slice(0, 8).toUpperCase()}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            diff === 0
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-red-100 text-red-800'
+                          }`}
+                        >
+                          {diff === 0 ? 'Écart 0' : `Écart ${diff > 0 ? `+${diff}` : diff}`}
+                        </span>
+                      </div>
+
+                      <p className="mt-1 text-xs text-slate-600 truncate">
+                        {item.entrepotSource?.nom ?? item.entrepot_source_id} →{' '}
+                        {item.entrepotDestination?.nom ?? item.entrepot_destination_id}
+                      </p>
+
+                      <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500">
+                        <span>
+                          Exp. : <strong>{item.quantite_expediee}</strong>
+                        </span>
+                        <span>
+                          Reçu (brouillon) : <strong>{item.quantite_recue}</strong>
+                        </span>
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* Panneau détaillé de rapprochement */}
+        <section className="lg:col-span-8 space-y-6">
+          {!transfertActif ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+              Sélectionnez un transfert dans la liste de gauche pour inspecter les quantités, les coordonnées GPS et les preuves photo.
+            </div>
+          ) : (
+            <>
+              {/* En-tête du dossier actif */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <h2 className="text-lg font-bold text-slate-900">
+                      Dossier {transfertActif.reference ?? transfertActif.id}
+                    </h2>
+                    <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-semibold text-amber-900">
+                      {transfertActif.statut}
                     </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFiltreStatut('valide')}
-                  className={`flex-1 rounded-md py-1.5 px-2 text-center transition ${
-                    filtreStatut === 'valide'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Validés
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFiltreStatut('anomalie')}
-                  className={`flex-1 rounded-md py-1.5 px-2 text-center transition ${
-                    filtreStatut === 'anomalie'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Anomalies
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFiltreStatut('tous')}
-                  className={`flex-1 rounded-md py-1.5 px-2 text-center transition ${
-                    filtreStatut === 'tous'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Tous
-                </button>
-              </div>
-
-              {/* Barre de recherche rapide */}
-              <div className="relative">
-                <Search
-                  size={14}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-                <input
-                  type="text"
-                  placeholder="Rechercher par entrepôt, référence..."
-                  value={recherche}
-                  onChange={(e) => setRecherche(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50/50 pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Liste des dossiers */}
-            <div className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-              <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Dossiers de transfert ({transfertsFiltres.length})
-                </span>
-              </div>
-
-              <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
-                {chargementListe ? (
-                  <div className="p-8 text-center text-xs text-slate-400">
-                    <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-blue-500" />
-                    Chargement des dossiers...
                   </div>
-                ) : transfertsFiltres.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-slate-400">
-                    <Package size={24} className="mx-auto mb-2 text-slate-300" />
-                    Aucun transfert trouvé pour ce filtre
+                  <p className="mt-1 text-sm text-slate-600">
+                    Source : <strong>{transfertActif.entrepotSource?.nom ?? transfertActif.entrepot_source_id}</strong>{' '}
+                    — Destination : <strong>{transfertActif.entrepotDestination?.nom ?? transfertActif.entrepot_destination_id}</strong>
+                  </p>
+                </div>
+
+                <div className="text-right text-xs text-slate-500">
+                  <div>Déduction brouillon consignée :</div>
+                  <div className="text-sm font-semibold text-slate-800">
+                    {transfertActif.quantite_brouillon_deduction ?? transfertActif.quantite_recue} unité(s)
                   </div>
-                ) : (
-                  transfertsFiltres.map((t) => {
-                    const estActif = selectedId === t.id;
-                    const expedie = t.quantite_expediee ?? 0;
-                    const recue = t.quantite_recue ?? 0;
-                    const ecart = recue - expedie;
+                </div>
+              </div>
 
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setSelectedId(t.id)}
-                        className={`w-full text-left p-4 transition flex flex-col gap-2 ${
-                          estActif
-                            ? 'bg-blue-50/80 border-l-4 border-blue-600'
-                            : 'hover:bg-slate-50 border-l-4 border-transparent'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono font-bold text-xs text-slate-800">
-                            #{t.id.slice(-6).toUpperCase()}
-                          </span>
-                          {getBadgeStatut(t.statut)}
-                        </div>
-
-                        <div className="text-xs text-slate-600 flex items-center gap-1.5">
-                          <Building2 size={13} className="text-slate-400 shrink-0" />
-                          <span className="truncate font-medium text-slate-800">
-                            {t.entrepotSource?.nom || 'Origine'}
-                          </span>
-                          <span className="text-slate-400">➔</span>
-                          <span className="truncate font-medium text-slate-800">
-                            {t.entrepotDestination?.nom || 'Cible'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between text-xs mt-1 pt-2 border-t border-slate-100/80">
-                          <span className="text-slate-500">
-                            Expédié: <strong>{expedie}</strong> · Reçu: <strong>{recue}</strong>
-                          </span>
+              {/* Tableau comparatif quantités */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h3 className="text-base font-semibold text-slate-900 mb-3">
+                  Rapprochement des quantités
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-600">
+                        <th className="py-2.5 px-3 font-medium">Quantité expédiée</th>
+                        <th className="py-2.5 px-3 font-medium">Quantité reçue (brouillon)</th>
+                        <th className="py-2.5 px-3 font-medium">Écart calculé</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      <tr>
+                        <td className="py-3 px-3 font-semibold text-slate-900">
+                          {transfertActif.quantite_expediee}
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-slate-900">
+                          {transfertActif.quantite_recue}
+                        </td>
+                        <td className="py-3 px-3">
                           <span
-                            className={`font-bold ${
-                              ecart === 0
-                                ? 'text-emerald-700'
-                                : ecart < 0
-                                ? 'text-rose-700'
-                                : 'text-amber-700'
+                            className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${
+                              ecartCalcule === 0
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-red-100 text-red-800'
                             }`}
                           >
-                            Écart: {ecart > 0 ? `+${ecart}` : ecart}
+                            {ecartCalcule === 0
+                              ? '0 (Conforme)'
+                              : ecartCalcule > 0
+                                ? `+${ecartCalcule}`
+                                : ecartCalcule}
                           </span>
-                        </div>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
 
-          {/* ── Colonne de droite : Fiche détaillée de rapprochement (8 colonnes) ── */}
-          <div className="lg:col-span-8 space-y-6">
-            {chargementDetail ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-slate-400 shadow-xs">
-                <RefreshCw size={24} className="animate-spin mx-auto mb-3 text-blue-500" />
-                Chargement des détails du transfert...
-              </div>
-            ) : !transfertDetail ? (
-              <div className="rounded-xl border border-dashed border-slate-300 bg-white p-16 text-center text-slate-400 shadow-xs">
-                <ArrowLeftRight size={36} className="mx-auto mb-3 text-slate-300" />
-                <h3 className="text-sm font-bold text-slate-700">Aucun dossier sélectionné</h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  Sélectionnez un transfert dans la liste de gauche pour procéder au rapprochement.
-                </p>
-              </div>
-            ) : (
-              <>
-                {/* ── Barre d'action supérieure Superadmin ── */}
-                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-base font-bold text-slate-900">
-                        Transfert #{transfertDetail.id.slice(-8).toUpperCase()}
-                      </h2>
-                      {getBadgeStatut(transfertDetail.statut)}
+                {/* Dates et positions GPS des deux opérations */}
+                <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-100 text-sm">
+                  <div className="rounded-lg bg-slate-50 p-3.5 border border-slate-200/70">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Expédition (Départ)
                     </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Rapprochement des données déclarées lors du départ et de l’arrivée.
-                    </p>
+                    <div className="mt-1.5 text-slate-800">
+                      <span className="font-medium">Date :</span>{' '}
+                      {formaterDate(transfertActif.date_expedition)}
+                    </div>
+                    <div className="mt-1 text-slate-700 font-mono text-xs">
+                      <span className="font-sans font-medium text-slate-800">GPS :</span>{' '}
+                      {formaterGps(
+                        transfertActif.latitude_expedition,
+                        transfertActif.longitude_expedition,
+                      )}
+                    </div>
                   </div>
 
-                  {/* Boutons d'action conditionnels */}
-                  <div className="flex items-center gap-2.5">
-                    {transfertDetail.statut === 'reception_brouillon' && (
-                      <>
-                        {/* Bouton Valider : activé uniquement si écart = 0 */}
-                        <button
-                          type="button"
-                          onClick={() => setModalValidationOuverte(true)}
-                          disabled={ecartActuel !== 0 || actionEnCours}
-                          title={
-                            ecartActuel !== 0
-                              ? `Validation impossible : écart de ${ecartActuel} unité(s) constaté`
-                              : 'Valider définitivement ce transfert conforme'
-                          }
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition shadow-xs ${
-                            ecartActuel === 0
-                              ? 'bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer'
-                              : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                          }`}
-                        >
-                          <Check size={14} />
-                          Valider le transfert
-                        </button>
+                  <div className="rounded-lg bg-slate-50 p-3.5 border border-slate-200/70">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Réception (Arrivée brouillon)
+                    </div>
+                    <div className="mt-1.5 text-slate-800">
+                      <span className="font-medium">Date :</span>{' '}
+                      {formaterDate(transfertActif.date_reception)}
+                    </div>
+                    <div className="mt-1 text-slate-700 font-mono text-xs">
+                      <span className="font-sans font-medium text-slate-800">GPS :</span>{' '}
+                      {formaterGps(
+                        transfertActif.latitude_reception,
+                        transfertActif.longitude_reception,
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-                        {/* Bouton Déclarer anomalie : mis en évidence si écart != 0 */}
-                        <button
-                          type="button"
-                          onClick={() => setModalAnomalieOuverte(true)}
-                          disabled={actionEnCours}
-                          className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition shadow-xs ${
-                            ecartActuel !== 0
-                              ? 'bg-rose-600 text-white hover:bg-rose-700 cursor-pointer'
-                              : 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50 cursor-pointer'
-                          }`}
-                        >
-                          <AlertTriangle size={14} />
-                          Déclarer une anomalie d’écart
-                        </button>
-                      </>
+              {/* Comparaison visuelle côte à côte des photos */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h3 className="text-base font-semibold text-slate-900 mb-4">
+                  Preuves photographiques (Expédition vs Réception)
+                </h3>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Colonne photos expédition */}
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-700 mb-2.5">
+                      Photos d'expédition ({photosExpedition.length})
+                    </h4>
+                    {photosExpedition.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
+                        Aucune photo d'expédition enregistrée.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {photosExpedition.map((photo, idx) => (
+                          <figure
+                            key={`${photo.url}-${idx}`}
+                            className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50"
+                          >
+                            <a href={photo.url} target="_blank" rel="noreferrer">
+                              <img
+                                src={photo.url}
+                                alt={photo.label ?? `Photo expédition ${idx + 1}`}
+                                className="h-40 w-full object-cover"
+                              />
+                            </a>
+                            <figcaption className="px-2.5 py-1.5 text-xs font-medium text-slate-600 truncate">
+                              {photo.label ?? `Expédition ${idx + 1}`}
+                            </figcaption>
+                          </figure>
+                        ))}
+                      </div>
                     )}
+                  </div>
 
-                    {transfertDetail.statut === 'valide' && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
-                        <CheckCircle size={14} className="text-emerald-600" />
-                        Transfert validé et stock synchronisé
-                      </span>
-                    )}
-
-                    {transfertDetail.statut === 'anomalie' && (
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-800 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg">
-                        <AlertOctagon size={14} className="text-rose-600" />
-                        Dossier consigné en anomalie
-                      </span>
+                  {/* Colonne photos réception */}
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-700 mb-2.5">
+                      Photos de réception ({photosReception.length})
+                    </h4>
+                    {photosReception.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
+                        Aucune photo de déchargement enregistrée.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {photosReception.map((photo, idx) => (
+                          <figure
+                            key={`${photo.url}-${idx}`}
+                            className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50"
+                          >
+                            <a href={photo.url} target="_blank" rel="noreferrer">
+                              <img
+                                src={photo.url}
+                                alt={photo.label ?? `Photo réception ${idx + 1}`}
+                                className="h-40 w-full object-cover"
+                              />
+                            </a>
+                            <figcaption className="px-2.5 py-1.5 text-xs font-medium text-slate-600 truncate">
+                              {photo.label ?? `Réception ${idx + 1}`}
+                            </figcaption>
+                          </figure>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>
+              </div>
 
-                {/* ── Table comparative expédition / réception ── */}
-                <TransferComparisonTable transfert={transfertDetail} />
+              {/* Décision Superadmin & boutons conditionnels */}
+              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+                <div>
+                  <label
+                    htmlFor="commentaire-resolution"
+                    className="block text-sm font-medium text-slate-700 mb-1"
+                  >
+                    Commentaire de contrôle (optionnel)
+                  </label>
+                  <input
+                    id="commentaire-resolution"
+                    type="text"
+                    value={commentaireResolution}
+                    onChange={(e) => setCommentaireResolution(e.target.value)}
+                    placeholder="Observation ou instruction du Superadmin..."
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
+                  />
+                </div>
 
-                {/* ── Preuves photographiques comparatives ── */}
-                <TransferEvidenceCompare transfert={transfertDetail} />
+                <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+                  {estConforme ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleValiderTransfert()}
+                      disabled={submittingAction}
+                      className="px-5 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {submittingAction ? 'Validation en cours...' : 'Valider le transfert'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setAnomalieModalOuverte((prev) => !prev)}
+                      disabled={submittingAction}
+                      className="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50"
+                    >
+                      Déclarer une anomalie d'écart
+                    </button>
+                  )}
+                </div>
 
-                {/* ── Notes et commentaires de résolution existants ── */}
-                {(transfertDetail.commentaire_resolution || transfertDetail.motif_anomalie) && (
-                  <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                      Historique de clôture du dossier
-                    </h4>
-                    {transfertDetail.motif_anomalie && (
-                      <div className="rounded-lg bg-rose-50 border border-rose-100 p-3 text-xs">
-                        <span className="font-bold text-rose-900 block mb-1">
-                          Motif de l'anomalie déclaré :
-                        </span>
-                        <p className="text-rose-800">{transfertDetail.motif_anomalie}</p>
-                      </div>
-                    )}
-                    {transfertDetail.commentaire_resolution && (
-                      <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs">
-                        <span className="font-bold text-slate-900 block mb-1">
-                          Commentaire du Superadmin :
-                        </span>
-                        <p className="text-slate-700">{transfertDetail.commentaire_resolution}</p>
-                      </div>
-                    )}
-                    {transfertDetail.valide_par && (
-                      <p className="text-[11px] text-slate-500">
-                        Décision consignée par : <strong>{transfertDetail.valide_par}</strong>
-                      </p>
-                    )}
-                  </div>
+                {!estConforme && anomalieModalOuverte && (
+                  <form
+                    onSubmit={handleDeclarerAnomalie}
+                    className="mt-4 rounded-lg border border-red-200 bg-red-50/70 p-4 space-y-3"
+                  >
+                    <div className="text-sm font-semibold text-red-900">
+                      Déclaration d'anomalie d'écart (Écart constaté :{' '}
+                      {ecartCalcule > 0 ? `+${ecartCalcule}` : ecartCalcule})
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="motif-anomalie"
+                        className="block text-xs font-medium text-red-900 mb-1"
+                      >
+                        Motif de l'anomalie (obligatoire)
+                      </label>
+                      <textarea
+                        id="motif-anomalie"
+                        rows={3}
+                        required
+                        value={motifAnomalie}
+                        onChange={(e) => setMotifAnomalie(e.target.value)}
+                        placeholder="Précisez la cause de l'écart entre quantité expédiée et quantité reçue..."
+                        className="w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAnomalieModalOuverte(false)}
+                        className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={submittingAction}
+                        className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {submittingAction ? 'Enregistrement...' : "Confirmer l'anomalie"}
+                      </button>
+                    </div>
+                  </form>
                 )}
-              </>
-            )}
-          </div>
-        </div>
+              </div>
+            </>
+          )}
+        </section>
       </div>
-
-      {/* ── Modale de validation définitive ── */}
-      {modalValidationOuverte && (
-        <Modal
-          onClose={() => setModalValidationOuverte(false)}
-          title="Validation définitive du transfert"
-        >
-          <div className="p-6 space-y-4">
-            <div className="flex items-center gap-3 rounded-lg bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-900">
-              <CheckCircle size={20} className="text-emerald-600 shrink-0" />
-              <div>
-                <p className="font-bold">Contrôle de conformité validé</p>
-                <p className="text-emerald-800 mt-0.5">
-                  La quantité reçue ({transfertDetail?.quantite_recue}) correspond exactement à la quantité expédiée ({transfertDetail?.quantite_expediee}). L'écart constaté est nul (0).
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Cette action va clore l'opération de transfert. Les unités en transit seront décrémentées et le stock définitif de l'entrepôt destinataire sera mis à jour en état <strong>« EN_STOCK »</strong>.
-            </p>
-
-            <div>
-              <label
-                htmlFor="commentaire-validation"
-                className="block text-xs font-bold text-slate-700 mb-1"
-              >
-                Commentaire ou référence d’approbation (optionnel)
-              </label>
-              <textarea
-                id="commentaire-validation"
-                rows={3}
-                value={commentaireValidation}
-                onChange={(e) => setCommentaireValidation(e.target.value)}
-                placeholder="Ex: Vérification effectuée, palettes complètes et étiquettes conformes..."
-                className="w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-emerald-600 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalValidationOuverte(false)}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={executerValidation}
-                disabled={actionEnCours}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-              >
-                {actionEnCours ? 'Validation en cours...' : 'Confirmer la validation'}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
-      {/* ── Modale de déclaration d'anomalie ── */}
-      {modalAnomalieOuverte && (
-        <Modal
-          onClose={() => setModalAnomalieOuverte(false)}
-          title="Déclaration d'anomalie d'écart"
-        >
-          <div className="p-6 space-y-4">
-            <div className="flex items-center gap-3 rounded-lg bg-rose-50 border border-rose-200 p-3.5 text-xs text-rose-900">
-              <AlertTriangle size={20} className="text-rose-600 shrink-0" />
-              <div>
-                <p className="font-bold">Déclaration d'écart critique</p>
-                <p className="text-rose-800 mt-0.5">
-                  Écart constaté : <strong>{ecartActuel > 0 ? `+${ecartActuel}` : ecartActuel} unité(s)</strong> (Expédié: {transfertDetail?.quantite_expediee}, Reçu: {transfertDetail?.quantite_recue}).
-                </p>
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="motif-anomalie"
-                className="block text-xs font-bold text-slate-700 mb-1"
-              >
-                Motif de l’anomalie <span className="text-rose-500">*</span>
-              </label>
-              <input
-                id="motif-anomalie"
-                type="text"
-                required
-                value={motifAnomalie}
-                onChange={(e) => setMotifAnomalie(e.target.value)}
-                placeholder="Ex: Manquant de 2 colis à l'ouverture du conteneur"
-                className="w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-rose-600 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="commentaire-anomalie"
-                className="block text-xs font-bold text-slate-700 mb-1"
-              >
-                Précisions et consignes d'investigation
-              </label>
-              <textarea
-                id="commentaire-anomalie"
-                rows={3}
-                value={commentaireAnomalie}
-                onChange={(e) => setCommentaireAnomalie(e.target.value)}
-                placeholder="Indiquez les actions entreprises (enquête transporteur, vérification stock départ, etc.)"
-                className="w-full rounded-lg border border-slate-300 p-2.5 text-xs text-slate-900 focus:border-rose-600 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalAnomalieOuverte(false)}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Annuler
-              </button>
-              <button
-                type="button"
-                onClick={executerDeclarationAnomalie}
-                disabled={actionEnCours || !motifAnomalie.trim()}
-                className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50 cursor-pointer"
-              >
-                {actionEnCours ? 'Enregistrement...' : 'Déclarer l’anomalie'}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-    </WorkspaceLayout>
+    </div>
+  </WorkspaceLayout>
   );
-}
+};
+
+export default TransfersReconciliationPage;

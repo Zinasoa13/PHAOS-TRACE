@@ -441,15 +441,17 @@ export class TransfertsService {
   }
 
   /**
-   * Tâche 8.4 — Validation du transfert par le Superadmin.
-   * Condition métier stricte : uniquement autorisée lorsque l'écart vaut 0
-   * (quantite_recue === quantite_expediee).
+   * Tâche 8.5 — Procédure de validation nominale et mise à jour automatique
+   * des stocks source et cible.
    *
-   * Actions atomiques :
-   * - Transitionne le statut vers `VALIDE`.
-   * - Décrémente `unites_en_transit` sur chaque produit expédié.
-   * - Passe le statut de stock des produits à `EN_STOCK`.
-   * - Consigne le commentaire et l'identifiant du Superadmin.
+   * Exécute la double écriture de stock au sein d'une transaction atomique :
+   * 1. Vérifie l'existence du transfert et le statut « reception_brouillon ».
+   * 2. Vérifie l'égalité stricte : quantite_expediee === quantite_recue.
+   * 3. Décrémente définitivement le stock de l'entrepôt source.
+   * 4. Incrémente le stock disponible de l'entrepôt destination.
+   * 5. Solde à zéro les unites_en_transit sur les produits et les entrepôts.
+   * 6. Rattache les produits à l'entrepôt destination avec le statut en_stock.
+   * 7. Clôture le transfert en statut « valide » avec horodatage date_validation.
    */
   async validerTransfert(
     id: string,
@@ -469,52 +471,77 @@ export class TransfertsService {
       throw new NotFoundException(`Transfert introuvable : ${id}`);
     }
 
-    if (
-      transfert.statut !== StatutTransfert.RECEPTION_BROUILLON &&
-      transfert.statut !== StatutTransfert.EN_TRANSIT
-    ) {
+    if (transfert.statut !== StatutTransfert.RECEPTION_BROUILLON) {
       throw new BadRequestException(
-        `Ce transfert ne peut pas être validé : statut actuel « ${transfert.statut} » (attendu: reception_brouillon ou en_transit).`,
+        `Ce transfert ne peut pas être validé : statut actuel « ${transfert.statut} » (attendu: reception_brouillon).`,
       );
     }
 
-    const ecart =
-      (transfert.quantite_recue ?? 0) - (transfert.quantite_expediee ?? 0);
+    const quantiteExpediee = Number(transfert.quantite_expediee ?? 0);
+    const quantiteRecue = Number(transfert.quantite_recue ?? 0);
+    const ecart = quantiteRecue - quantiteExpediee;
 
-    if (ecart !== 0) {
+    if (ecart !== 0 || quantiteExpediee <= 0) {
       throw new BadRequestException(
-        `Impossible de valider le transfert ${id} : un écart de ${ecart} unité(s) a été constaté (expédié: ${transfert.quantite_expediee}, reçu: ${transfert.quantite_recue}). Veuillez déclarer une anomalie d'écart.`,
+        `Validation impossible pour le transfert ${id} : un écart de ${ecart} unité(s) a été constaté (expédié: ${quantiteExpediee}, reçu: ${quantiteRecue}). La validation nominale requiert une égalité stricte (écart = 0).`,
       );
     }
 
     return this.dataSource.transaction(async (manager) => {
       const transfertRepo = manager.getRepository(Transfert);
       const produitRepo = manager.getRepository(Produit);
+      const entrepotRepo = manager.getRepository(Entrepot);
 
-      transfert.transitionnerVers(StatutTransfert.VALIDE);
-      transfert.commentaire_resolution = commentaire ?? undefined;
-      transfert.valide_par = adminId ?? undefined;
-      transfert.date_reception = transfert.date_reception ?? new Date();
+      // Verrouiller et charger les entrepôts source et destination
+      const [source, destination] = await Promise.all([
+        entrepotRepo.findOne({ where: { id: transfert.entrepot_source_id } }),
+        entrepotRepo.findOne({ where: { id: transfert.entrepot_destination_id } }),
+      ]);
 
-      // Mise à jour définitive du stock : sortie du transit et entrée en stock destination
+      if (!source || !destination) {
+        throw new NotFoundException(
+          `Entrepôt source (${transfert.entrepot_source_id}) ou destination (${transfert.entrepot_destination_id}) introuvable.`,
+        );
+      }
+
+      // ── Double écriture de stock atomique ──
+      // Entrepôt source : décrément définitif du stock et remise à zéro du transit
+      source.stock_disponible = Math.max(0, (source.stock_disponible ?? 0) - quantiteExpediee);
+      source.unites_en_transit = Math.max(0, (source.unites_en_transit ?? 0) - quantiteExpediee);
+
+      // Entrepôt cible : incrément du stock disponible
+      destination.stock_disponible = (destination.stock_disponible ?? 0) + quantiteRecue;
+
+      await entrepotRepo.save([source, destination]);
+
+      // ── Mise à jour des produits rattachés ──
+      // Soldage du transit, rattachement à l'entrepôt cible et passage en stock
       if (transfert.produits && transfert.produits.length > 0) {
         for (const produit of transfert.produits) {
-          const unites = Math.max(1, produit.unites ?? 1);
-          produit.unites_en_transit = Math.max(
-            0,
-            (produit.unites_en_transit ?? 0) - unites,
-          );
-          if (produit.unites_en_transit === 0) {
-            produit.statut_stock = StatutStock.EN_STOCK;
-          }
+          produit.unites_en_transit = 0;
+          produit.statut_stock = StatutStock.EN_STOCK;
+          produit.entrepot_id = destination.id;
+          produit.entrepot = destination;
         }
         await produitRepo.save(transfert.produits);
       }
 
+      // ── Clôture nominale du dossier de transfert ──
+      const dateValidation = new Date();
+      transfert.transitionnerVers(StatutTransfert.VALIDE);
+      transfert.date_validation = dateValidation;
+      transfert.date_reception = transfert.date_reception ?? dateValidation;
+      transfert.commentaire_resolution = commentaire ?? transfert.commentaire_resolution ?? undefined;
+      transfert.valide_par = adminId ?? transfert.valide_par ?? undefined;
+
       const transfertSauvegarde = await transfertRepo.save(transfert);
+
       this.logger.log(
-        `Transfert ${transfertSauvegarde.id} validé avec succès par ${adminId ?? 'Superadmin'}. Stock mis à jour.`,
+        `Transfert ${transfertSauvegarde.id} validé avec succès par ${adminId ?? 'SUPERADMIN'}. ` +
+          `Stock source (${source.nom}): -${quantiteExpediee}, cible (${destination.nom}): +${quantiteRecue}. ` +
+          `${transfert.produits?.length ?? 0} produit(s) rattaché(s) à l’entrepôt destination.`,
       );
+
       return transfertSauvegarde;
     });
   }

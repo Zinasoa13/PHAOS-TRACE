@@ -79,6 +79,12 @@ export class Transfert {
   date_reception?: Date;
 
   /**
+   * Date de validation finale du transfert (clôture nominale ou en anomalie).
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  date_validation?: Date;
+
+  /**
    * URLs des photos du chargement (prises lors de la déclaration de départ).
    * Stockées sous forme de tableau JSONB.
    */
@@ -189,6 +195,39 @@ export class Transfert {
     }
     if (params.produitsRecus !== undefined) {
       this.produitsRecus = params.produitsRecus;
+    }
+  }
+
+  /**
+   * Valide définitivement un transfert lorsque quantite_expediee === quantite_recue
+   * et que le dossier est en reception_brouillon.
+   */
+  validerTransfert(params?: {
+    validePar?: string;
+    commentaireResolution?: string;
+    dateValidation?: Date;
+  }): void {
+    if (this.statut !== StatutTransfert.RECEPTION_BROUILLON) {
+      throw new Error(
+        `Validation impossible pour le transfert ${this.id} : statut actuel "${this.statut}" (attendu "${StatutTransfert.RECEPTION_BROUILLON}").`,
+      );
+    }
+
+    if (this.quantite_expediee !== this.quantite_recue) {
+      throw new Error(
+        `Validation nominale impossible pour le transfert ${this.id} : écart détecté (expédié=${this.quantite_expediee}, reçu=${this.quantite_recue}).`,
+      );
+    }
+
+    this.transitionnerVers(StatutTransfert.VALIDE);
+    this.quantite_brouillon_deduction = 0;
+    this.date_validation = params?.dateValidation ?? new Date();
+
+    if (params?.validePar !== undefined) {
+      this.valide_par = params.validePar;
+    }
+    if (params?.commentaireResolution !== undefined) {
+      this.commentaire_resolution = params.commentaireResolution;
     }
   }
 }
