@@ -1,4 +1,4 @@
-import { authenticatedFetch } from './api-client';
+import { authenticatedFetch, readApiError } from './api-client';
 /**
  * Service d'appel API pour la gestion des utilisateurs.
  * Communique avec le backend PHAOS TRACE (NestJS).
@@ -25,6 +25,7 @@ export interface CreateUserPayload {
   lastName: string;
   roleId: string;
   phoneNumber?: string;
+  address?: string;
   subRole?: string;
   organizationId?: string;
   agentType?: AgentType;
@@ -45,6 +46,8 @@ export interface UtilisateurDto {
   email: string;
   firstName?: string;
   lastName?: string;
+  phoneNumber?: string;
+  address?: string;
   isActive: boolean;
   isSuspended?: boolean;
   subRole?: string;
@@ -68,28 +71,41 @@ export interface ListUsersResponse {
   data: UtilisateurDto[];
 }
 
+/** Supprime les champs vides (`""`, `null`, `undefined`) avant envoi à l'API. */
+export function nettoyerPayload<T extends Record<string, unknown>>(payload: T): Partial<T> {
+  const propre: Record<string, unknown> = {};
+  for (const [cle, valeur] of Object.entries(payload)) {
+    if (valeur === undefined || valeur === null) continue;
+    if (typeof valeur === 'string') {
+      const texte = valeur.trim();
+      if (texte) propre[cle] = texte;
+      continue;
+    }
+    if (typeof valeur === 'object' && !Array.isArray(valeur)) {
+      const imbrique = nettoyerPayload(valeur as Record<string, unknown>);
+      if (Object.keys(imbrique).length > 0) propre[cle] = imbrique;
+      continue;
+    }
+    propre[cle] = valeur;
+  }
+  return propre as Partial<T>;
+}
+
 // ─── API Calls ───────────────────────────────────────────────────────────────
 
 /**
  * Crée un compte utilisateur (Superadmin uniquement).
  * Retourne l'utilisateur créé + le mot de passe temporaire en clair (une seule fois).
+ * Les erreurs HTTP (400, 409…) portent le `body.message` exact de l'API.
  */
 export async function createUser(payload: CreateUserPayload): Promise<CreateUserResponse> {
   const res = await authenticatedFetch(`${API_BASE}/api/v1/auth/users`, {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify(payload),
+    body: JSON.stringify(nettoyerPayload(payload as unknown as Record<string, unknown>)),
   });
 
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({ message: 'Erreur inconnue' }));
-    const message =
-      Array.isArray(error.message)
-        ? error.message.join(' | ')
-        : error.message ?? `Erreur HTTP ${res.status}`;
-    throw new Error(message);
-  }
-
+  if (!res.ok) throw await readApiError(res);
   return res.json() as Promise<CreateUserResponse>;
 }
 
@@ -103,11 +119,7 @@ export async function listUsers(organizationId?: string): Promise<ListUsersRespo
     headers: getAuthHeaders(),
   });
 
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({ message: 'Erreur inconnue' }));
-    throw new Error(error.message ?? `Erreur HTTP ${res.status}`);
-  }
-
+  if (!res.ok) throw await readApiError(res);
   return res.json() as Promise<ListUsersResponse>;
 }
 
@@ -120,10 +132,7 @@ export async function listRoles(): Promise<{ id: string; name: string }[]> {
     headers: getAuthHeaders(),
   });
 
-  if (!res.ok) {
-    return [];
-  }
-
+  if (!res.ok) return [];
   const body = await res.json();
   return body.data ?? [];
 }

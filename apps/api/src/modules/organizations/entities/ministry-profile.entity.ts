@@ -13,15 +13,15 @@ import { Organization } from './organization.entity';
 @Entity('ministry_profiles')
 export class MinistryProfile {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index({ unique: true })
   @Column({ type: 'uuid', unique: true })
-  organizationId: string;
+  organizationId!: string;
 
   @OneToOne(() => Organization, (org) => org.ministryProfile, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'organizationId' })
-  organization: Organization;
+  organization!: Organization;
 
   @Column({ type: 'varchar', length: 150, nullable: true })
   jurisdiction?: string;
@@ -36,8 +36,8 @@ export class MinistryProfile {
   metadata?: Record<string, any>;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 }

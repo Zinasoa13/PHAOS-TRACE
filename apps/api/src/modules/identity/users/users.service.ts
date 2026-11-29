@@ -6,10 +6,11 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, FindOptionsRelations, FindOptionsWhere } from 'typeorm';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { CreateUserByAdminDto } from './dto/create-user-by-admin.dto';
+import { CreateEnterpriseWithManagerDto } from '../auth/dto/create-enterprise-with-manager.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { RolesService } from '../roles/roles.service';
 import { OrganizationsService } from '../../organizations/organizations.service';
@@ -87,10 +88,11 @@ export class UsersService {
         );
         dolibarrTiersId = String(idTiers);
         this.logger.log(`Tiers Dolibarr créé avec l'ID ${dolibarrTiersId} pour l'utilisateur ${dto.username}`);
-      } catch (err: any) {
+      } catch (err: unknown) {
         // La synchronisation Dolibarr est non-bloquante : on avertit mais on ne lève pas
+        const message = err instanceof Error ? err.message : String(err);
         this.logger.warn(
-          `Synchronisation Dolibarr échouée pour "${dto.nomTiers}" — le compte sera créé sans ID tiers. Erreur : ${err?.message}`,
+          `Synchronisation Dolibarr échouée pour "${dto.nomTiers}" — le compte sera créé sans ID tiers. Erreur : ${message}`,
         );
       }
     }
@@ -109,6 +111,7 @@ export class UsersService {
       firstName: dto.firstName,
       lastName: dto.lastName,
       phoneNumber: dto.phoneNumber,
+      address: dto.address,
       roleId: dto.roleId,
       organizationId: dto.organizationId || undefined,
       agentType: dto.agentType,
@@ -141,6 +144,95 @@ export class UsersService {
 
     // Le mot de passe temporaire est retourné une seule fois — JAMAIS journalisé
     return { utilisateur, motDePasseTemporaire };
+  }
+
+  /**
+   * Crée en une seule opération une entreprise (synchronisée dans le module
+   * Tiers Dolibarr) et le compte de son responsable, rattaché à cette
+   * entreprise. Si la création du compte échoue, l'entreprise est annulée.
+   */
+  async createEnterpriseWithManager(
+    dto: CreateEnterpriseWithManagerDto,
+    authorId: string,
+  ): Promise<{
+    organisation: Organization;
+    utilisateur: User;
+    motDePasseTemporaire: string;
+  }> {
+    const existingUsername = await this.userRepository.findOne({
+      where: { username: dto.responsable.username },
+    });
+    if (existingUsername) {
+      throw new ConflictException(
+        `Le nom d'utilisateur "${dto.responsable.username}" est déjà utilisé.`,
+      );
+    }
+    const existingEmail = await this.userRepository.findOne({
+      where: { email: dto.responsable.email },
+    });
+    if (existingEmail) {
+      throw new ConflictException(
+        `L'adresse email "${dto.responsable.email}" est déjà utilisée.`,
+      );
+    }
+
+    const role = dto.responsable.roleId
+      ? await this.rolesService.findById(dto.responsable.roleId)
+      : await this.rolesService.findByName(RoleName.COMPANY_MANAGER);
+    if (!role || role.name !== RoleName.COMPANY_MANAGER) {
+      throw new BadRequestException(
+        "Le responsable d'une entreprise doit impérativement avoir le rôle COMPANY_MANAGER.",
+      );
+    }
+
+    if (dto.type !== OrganizationType.COMPANY) {
+      throw new BadRequestException(
+        "Une entreprise doit être créée avec le type d'organisation COMPANY.",
+      );
+    }
+
+    const organisationDto = {
+      ...dto,
+      email: dto.email ?? dto.responsable.email,
+      address: dto.address ?? dto.responsable.address,
+      responsableNom:
+        dto.responsableNom ??
+        `${dto.responsable.firstName} ${dto.responsable.lastName}`.trim(),
+      contactResponsable: dto.contactResponsable ?? dto.responsable.phoneNumber,
+      synchroniserDolibarr: true,
+    };
+
+    const organisation = await this.organizationsService.create(
+      organisationDto,
+      authorId,
+    );
+
+    try {
+      const result = await this.createByAdmin(
+        {
+          username: dto.responsable.username,
+          email: dto.responsable.email,
+          firstName: dto.responsable.firstName,
+          lastName: dto.responsable.lastName,
+          phoneNumber: dto.responsable.phoneNumber,
+          address: dto.responsable.address ?? dto.address,
+          roleId: role.id,
+          organizationId: organisation.id,
+          dolibarrTiersId: organisation.dolibarrTiersId,
+        },
+        authorId,
+      );
+
+      return {
+        organisation,
+        utilisateur: result.utilisateur,
+        motDePasseTemporaire: result.motDePasseTemporaire,
+      };
+    } catch (error: unknown) {
+      // Compensation : on ne garde pas une entreprise orpheline de responsable.
+      await this.organizationsService.deleteById(organisation.id);
+      throw error;
+    }
   }
 
   async create(dto: CreateUserDto, authorId?: string): Promise<User> {
@@ -314,17 +406,16 @@ export class UsersService {
   }
 
   async findById(id: string): Promise<User> {
-    const user = await this.userRepository.findOne({
-      where: { id },
-      relations: {
-        role: {
-          rolePermissions: {
-            permission: true,
-          },
+    const where: FindOptionsWhere<User> = { id };
+    const relations: FindOptionsRelations<User> = {
+      role: {
+        rolePermissions: {
+          permission: true,
         },
-        organization: true,
       },
-    });
+      organization: true,
+    };
+    const user = await this.userRepository.findOne({ where, relations });
     if (!user) {
       throw new NotFoundException(`Utilisateur avec l'ID "${id}" introuvable.`);
     }

@@ -46,6 +46,11 @@ export class CreateUserByAdminDto {
   @IsOptional()
   phoneNumber?: string;
 
+  /** Adresse du responsable (siège social de l'entreprise le cas échéant) */
+  @IsString()
+  @IsOptional()
+  address?: string;
+
   /** Sous-rôle fonctionnel (optionnel) */
   @IsString()
   @IsOptional()

@@ -19,19 +19,19 @@ import { Subscription } from '../../subscriptions/entities/subscription.entity';
 @Entity('organizations')
 export class Organization {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 150, unique: true })
-  name: string;
+  name!: string;
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 50, unique: true })
-  code: string;
+  code!: string;
 
   @Index()
   @Column({ type: 'enum', enum: OrganizationType })
-  type: OrganizationType;
+  type!: OrganizationType;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   email?: string;
@@ -39,17 +39,35 @@ export class Organization {
   @Column({ type: 'varchar', length: 50, nullable: true })
   phone?: string;
 
+  /** Siège social de l'entreprise (alias : `siege_social`). */
   @Column({ type: 'text', nullable: true })
   address?: string;
 
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'forme_juridique' })
+  formeJuridique?: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'activite' })
+  activite?: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'responsable_nom' })
+  responsableNom?: string;
+
+  @Column({ type: 'varchar', length: 50, nullable: true, name: 'contact_responsable' })
+  contactResponsable?: string;
+
+  /** Identifiant du tiers Dolibarr (`/thirdparties`) associé à l'entreprise. */
+  @Index('IDX_organizations_dolibarr_tiers_id')
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'dolibarr_tiers_id' })
+  dolibarrTiersId?: string;
+
   @Column({ type: 'boolean', default: true })
-  isActive: boolean;
+  isActive!: boolean;
 
   @OneToMany(() => User, (user) => user.organization)
-  users: User[];
+  users!: User[];
 
   @OneToMany(() => Subscription, (sub) => sub.organization)
-  subscriptions: Subscription[];
+  subscriptions!: Subscription[];
 
   @OneToOne(() => CompanyProfile, (profile) => profile.organization, { cascade: true })
   companyProfile?: CompanyProfile;
@@ -61,11 +79,54 @@ export class Organization {
   donorProfile?: DonorProfile;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 
   @DeleteDateColumn({ type: 'timestamptz', nullable: true })
   deletedAt?: Date;
+
+  // Accesseurs français (compatibilité diagramme de classe / fiche Entreprise)
+  get nom(): string {
+    return this.name;
+  }
+  set nom(value: string) {
+    this.name = value;
+  }
+
+  get forme_juridique(): string | undefined {
+    return this.formeJuridique;
+  }
+  set forme_juridique(value: string | undefined) {
+    this.formeJuridique = value;
+  }
+
+  get siege_social(): string | undefined {
+    return this.address;
+  }
+  set siege_social(value: string | undefined) {
+    this.address = value;
+  }
+
+  get responsable_nom(): string | undefined {
+    return this.responsableNom;
+  }
+  set responsable_nom(value: string | undefined) {
+    this.responsableNom = value;
+  }
+
+  get contact_responsable(): string | undefined {
+    return this.contactResponsable;
+  }
+  set contact_responsable(value: string | undefined) {
+    this.contactResponsable = value;
+  }
+
+  get dolibarr_tiers_id(): string | undefined {
+    return this.dolibarrTiersId;
+  }
+  set dolibarr_tiers_id(value: string | undefined) {
+    this.dolibarrTiersId = value;
+  }
 }

@@ -1,5 +1,6 @@
 import {
   IsEnum,
+  IsBoolean,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -36,9 +37,44 @@ export class CreateOrganizationDto {
   @IsOptional()
   phone?: string;
 
+  /** Siège social (alias : `siege_social`) */
   @IsString()
   @IsOptional()
   address?: string;
+
+  @IsString()
+  @IsOptional()
+  formeJuridique?: string;
+
+  @IsString()
+  @IsOptional()
+  activite?: string;
+
+  @IsString()
+  @IsOptional()
+  responsableNom?: string;
+
+  @IsString()
+  @IsOptional()
+  contactResponsable?: string;
+
+  /** Identifiant du tiers Dolibarr si l'entreprise a déjà été synchronisée */
+  @IsString()
+  @IsOptional()
+  dolibarrTiersId?: string;
+
+  /** Type de tiers Dolibarr (défaut : `entreprise`) */
+  @IsString()
+  @IsOptional()
+  typeClient?: string;
+
+  /**
+   * Demande la synchronisation vers Dolibarr lors de la création.
+   * Optionnel pour ne pas casser les créations d'organisations sans Dolibarr.
+   */
+  @IsBoolean()
+  @IsOptional()
+  synchroniserDolibarr?: boolean;
 
   @ValidateIf((o) => o.type === OrganizationType.COMPANY)
   @ValidateNested()

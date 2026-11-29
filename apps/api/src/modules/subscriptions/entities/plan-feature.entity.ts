@@ -15,30 +15,30 @@ import { SubscriptionFeature } from './subscription-feature.entity';
 @Unique(['planId', 'featureId'])
 export class PlanFeature {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index()
   @Column({ type: 'uuid' })
-  planId: string;
+  planId!: string;
 
   @Index()
   @Column({ type: 'uuid' })
-  featureId: string;
+  featureId!: string;
 
   @ManyToOne(() => SubscriptionPlan, (plan) => plan.planFeatures, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'planId' })
-  plan: SubscriptionPlan;
+  plan!: SubscriptionPlan;
 
   @ManyToOne(() => SubscriptionFeature, (feature) => feature.planFeatures, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'featureId' })
-  feature: SubscriptionFeature;
+  feature!: SubscriptionFeature;
 
   @Column({ type: 'boolean', default: true })
-  isEnabled: boolean;
+  isEnabled!: boolean;
 
   @Column({ type: 'int', nullable: true })
   limitValue?: number;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 }

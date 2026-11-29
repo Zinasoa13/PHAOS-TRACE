@@ -11,6 +11,10 @@ pnpm --filter api run typeorm migration:generate src/database/migrations/CreateT
 pnpm --filter api run typeorm migration:show -d src/database/data-source.ts
 pnpm --filter api run typeorm migration:run -d src/database/data-source.ts
 
+pnpm --filter api exec tsc --noEmit
+pnpm --filter web exec tsc --noEmit
+pnpm --filter mobile exec tsc --noEmit
+
 1. Vérifier la table, les colonnes, les types, nullable et est_actif = true
 # 1. Lister les tables pour vérifier la présence de "users" ou "utilisateurs"
                      List of tables

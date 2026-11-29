@@ -92,6 +92,19 @@ export class Transfert {
   @Column({ type: 'varchar', nullable: true })
   photo_bon_enlevement?: string;
 
+  /**
+   * URLs des photos de déchargement (prises lors de la déclaration de réception).
+   * Stockées sous forme de tableau JSONB.
+   */
+  @Column({ type: 'jsonb', nullable: true, default: [] })
+  photos_dechargement?: string[];
+
+  /**
+   * Identifiants ou références des produits effectivement scannés/reçus à l'arrivée.
+   */
+  @Column({ type: 'jsonb', nullable: true, default: [] })
+  produits_recus_ids?: string[];
+
   @ManyToMany(() => Produit, (produit) => produit.transferts)
   @JoinTable({
     name: 'transfert_produits',
@@ -99,6 +112,14 @@ export class Transfert {
     inverseJoinColumn: { name: 'produit_id', referencedColumnName: 'id' },
   })
   produits?: Produit[];
+
+  @ManyToMany(() => Produit)
+  @JoinTable({
+    name: 'transfert_produits_recus',
+    joinColumn: { name: 'transfert_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'produit_id', referencedColumnName: 'id' },
+  })
+  produitsRecus?: Produit[];
 
   @CreateDateColumn({ type: 'timestamptz' })
   date_creation!: Date;
@@ -116,5 +137,40 @@ export class Transfert {
       );
     }
     this.statut = prochainStatut;
+  }
+
+  /**
+   * Enregistre la réception provisoire en brouillon sans modifier le stock définitif.
+   */
+  enregistrerReceptionBrouillon(params: {
+    quantiteRecue: number;
+    latitudeReception?: number;
+    longitudeReception?: number;
+    dateReception?: Date;
+    photosDechargement?: string[];
+    produitsRecusIds?: string[];
+    produitsRecus?: Produit[];
+  }): void {
+    this.transitionnerVers(StatutTransfert.RECEPTION_BROUILLON);
+    this.quantite_recue = params.quantiteRecue;
+    this.quantite_brouillon_deduction = params.quantiteRecue;
+
+    if (params.latitudeReception !== undefined) {
+      this.latitude_reception = params.latitudeReception;
+    }
+    if (params.longitudeReception !== undefined) {
+      this.longitude_reception = params.longitudeReception;
+    }
+    this.date_reception = params.dateReception ?? new Date();
+
+    if (params.photosDechargement !== undefined) {
+      this.photos_dechargement = params.photosDechargement;
+    }
+    if (params.produitsRecusIds !== undefined) {
+      this.produits_recus_ids = params.produitsRecusIds;
+    }
+    if (params.produitsRecus !== undefined) {
+      this.produitsRecus = params.produitsRecus;
+    }
   }
 }

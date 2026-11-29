@@ -6,6 +6,7 @@ import {
   type CreateUserPayload,
   type AgentType,
 } from "../services/users.service";
+import { listEnterprises, type OrganisationDto } from "../services/entreprises.service";
 import MotDePasseModal from "../components/modals/MotDePasseModal";
 import WorkspaceLayout from "../components/layout/WorkspaceLayout";
 
@@ -58,6 +59,7 @@ export default function CreateUserPage() {
 
   // ── UI state ──
   const [roles, setRoles] = useState<RoleOption[]>([]);
+  const [organizations, setOrganizations] = useState<OrganisationDto[]>([]);
   const [showDolibarr, setShowDolibarr] = useState(false);
   const [loading, setLoading] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -70,7 +72,12 @@ export default function CreateUserPage() {
   // Charger les rôles au montage
   useEffect(() => {
     listRoles().then(setRoles).catch(() => setRoles([]));
+    listEnterprises().then(result => setOrganizations(result.data)).catch(() => setOrganizations([]));
   }, []);
+
+  const roleName = roles.find(r => r.id === form.roleId)?.name ?? "";
+  const orgObligatoire = ["COMPANY_MANAGER", "STOCK_MANAGER", "MINISTRY", "DONOR"].includes(roleName);
+  const entrepriseChoisie = organizations.find(o => o.id === form.organizationId);
 
   const updateForm = (key: keyof CreateUserPayload, value: string | undefined) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -81,21 +88,26 @@ export default function CreateUserPage() {
     setErreur(null);
     setLoading(true);
 
-    // Nettoyer les champs optionnels vides
+    if (orgObligatoire && !form.organizationId) {
+      setErreur(
+        roleName === "COMPANY_MANAGER"
+          ? "Un responsable d'entreprise doit obligatoirement être rattaché à une entreprise."
+          : `Le rôle ${roleName} nécessite un rattachement à une organisation.`,
+      );
+      setLoading(false);
+      return;
+    }
+
+    // Les champs vides (« ») sont supprimés avant l'envoi à l'API.
     const payload: CreateUserPayload = {
       ...form,
-      phoneNumber: form.phoneNumber || undefined,
-      subRole: form.subRole || undefined,
-      organizationId: form.organizationId || undefined,
-      agentType: form.agentType || undefined,
-      nomTiers: showDolibarr ? form.nomTiers || undefined : undefined,
-      dolibarrTiersId: form.dolibarrTiersId || undefined,
-      typeClient: showDolibarr ? form.typeClient || undefined : undefined,
-      adresse: showDolibarr ? form.adresse || undefined : undefined,
-      codePostal: showDolibarr ? form.codePostal || undefined : undefined,
-      ville: showDolibarr ? form.ville || undefined : undefined,
-      emailTiers: showDolibarr ? form.emailTiers || undefined : undefined,
-      phoneTiers: showDolibarr ? form.phoneTiers || undefined : undefined,
+      nomTiers: showDolibarr ? form.nomTiers : undefined,
+      typeClient: showDolibarr ? form.typeClient : undefined,
+      adresse: showDolibarr ? form.adresse : undefined,
+      codePostal: showDolibarr ? form.codePostal : undefined,
+      ville: showDolibarr ? form.ville : undefined,
+      emailTiers: showDolibarr ? form.emailTiers : undefined,
+      phoneTiers: showDolibarr ? form.phoneTiers : undefined,
     };
 
     try {
@@ -112,8 +124,9 @@ export default function CreateUserPage() {
         adresse: "", codePostal: "", ville: "", emailTiers: "", phoneTiers: "",
       });
       setShowDolibarr(false);
-    } catch (err: any) {
-      setErreur(err?.message ?? "Une erreur inattendue s'est produite.");
+    } catch (err: unknown) {
+      // ApiError contient le message exact renvoyé par l'API (body.message).
+      setErreur(err instanceof Error ? err.message : "Une erreur inattendue s'est produite.");
     } finally {
       setLoading(false);
     }
@@ -284,31 +297,51 @@ export default function CreateUserPage() {
           </select>
         </div>
 
+        {roleName === "COMPANY_MANAGER" && (
+          <div style={{ marginBottom: 14, fontSize: 13, color: "var(--muted)" }}>
+            Le responsable d'entreprise doit être rattaché à une entreprise existante.
+            Pour créer l'entreprise et son responsable en une seule action, utilisez la section « Entreprises ».
+          </div>
+        )}
+
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
           <div>
-            <label style={labelStyle}>ID Organisation</label>
-            <input
-              style={fieldStyle}
-              value={form.organizationId ?? ""}
-              onChange={(e) => updateForm("organizationId", e.target.value)}
-              placeholder="UUID (optionnel)"
-            />
-          </div>
-          <div>
-            <label style={labelStyle}>Type d'agent terrain</label>
+            <label style={labelStyle}>ID Organisation {orgObligatoire ? "*" : "(optionnel)"}</label>
             <select
               style={fieldStyle}
-              value={form.agentType ?? ""}
-              onChange={(e) => updateForm("agentType", e.target.value as AgentType | "")}
+              required={orgObligatoire}
+              value={form.organizationId ?? ""}
+              onChange={(e) => updateForm("organizationId", e.target.value)}
             >
-              <option value="">— Aucun —</option>
-              {AGENT_TYPES.map((a) => (
-                <option key={a.value} value={a.value}>
-                  {a.label}
-                </option>
+              <option value="">— Aucune —</option>
+              {organizations.map((o) => (
+                <option key={o.id} value={o.id}>{o.name} — {o.id}</option>
               ))}
             </select>
+            {entrepriseChoisie && (
+              <div style={{ marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
+                Nom entreprise repris : {entrepriseChoisie.name}
+              </div>
+            )}
           </div>
+          {roleName === "FIELD_AGENT" && (
+            <div>
+              <label style={labelStyle}>Type d'agent terrain *</label>
+              <select
+                style={fieldStyle}
+                required
+                value={form.agentType ?? ""}
+                onChange={(e) => updateForm("agentType", e.target.value as AgentType | "")}
+              >
+                <option value="">— Sélectionner —</option>
+                {AGENT_TYPES.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         {/* ── Synchronisation Dolibarr ── */}

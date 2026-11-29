@@ -13,15 +13,15 @@ import { Organization } from './organization.entity';
 @Entity('donor_profiles')
 export class DonorProfile {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index({ unique: true })
   @Column({ type: 'uuid', unique: true })
-  organizationId: string;
+  organizationId!: string;
 
   @OneToOne(() => Organization, (org) => org.donorProfile, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'organizationId' })
-  organization: Organization;
+  organization!: Organization;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   fundingFocus?: string;
@@ -36,8 +36,8 @@ export class DonorProfile {
   metadata?: Record<string, any>;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 }

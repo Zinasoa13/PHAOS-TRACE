@@ -13,18 +13,18 @@ import { User } from '../../users/entities/user.entity';
 @Entity('user_sessions')
 export class UserSession {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index()
   @Column({ type: 'uuid' })
-  userId: string;
+  userId!: string;
 
   @ManyToOne(() => User, (user) => user.sessions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
-  user: User;
+  user!: User;
 
   @Column({ type: 'varchar', length: 255 })
-  refreshTokenHash: string;
+  refreshTokenHash!: string;
 
   @Column({ type: 'varchar', length: 45, nullable: true })
   ipAddress?: string;
@@ -34,14 +34,14 @@ export class UserSession {
 
   @Index()
   @Column({ type: 'boolean', default: false })
-  isRevoked: boolean;
+  isRevoked!: boolean;
 
   @Column({ type: 'timestamptz' })
-  expiresAt: Date;
+  expiresAt!: Date;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 }

@@ -19,27 +19,31 @@ import { AuditLog } from '../../../audit/entities/audit-log.entity';
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 50, unique: true })
-  username: string;
+  username!: string;
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 255, unique: true })
-  email: string;
+  email!: string;
 
   @Column({ type: 'varchar', length: 255 })
-  passwordHash: string;
+  passwordHash!: string;
 
   @Column({ type: 'varchar', length: 100 })
-  firstName: string;
+  firstName!: string;
 
   @Column({ type: 'varchar', length: 100 })
-  lastName: string;
+  lastName!: string;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
   phoneNumber?: string;
+
+  /** Adresse du responsable (le siège social de l'entreprise lors d'une création couplée). */
+  @Column({ type: 'text', nullable: true })
+  address?: string;
 
   @Column({ type: 'varchar', length: 50, nullable: true, name: 'sub_role' })
   subRole?: string;
@@ -49,21 +53,21 @@ export class User {
   dolibarrTiersId?: string;
 
   @Column({ type: 'boolean', default: true })
-  isActive: boolean;
+  isActive!: boolean;
 
   @Column({ type: 'boolean', default: false })
-  isSuspended: boolean;
+  isSuspended!: boolean;
 
   @Column({ type: 'enum', enum: AgentType, nullable: true })
   agentType?: AgentType;
 
   @Index()
   @Column({ type: 'uuid' })
-  roleId: string;
+  roleId!: string;
 
   @ManyToOne(() => Role, (role) => role.users, { eager: false })
   @JoinColumn({ name: 'roleId' })
-  role: Role;
+  role!: Role;
 
   @Index()
   @Column({ type: 'uuid', nullable: true })
@@ -74,24 +78,56 @@ export class User {
   organization?: Organization;
 
   @OneToMany(() => UserSession, (session) => session.user)
-  sessions: UserSession[];
+  sessions!: UserSession[];
 
   @OneToMany(() => AuditLog, (audit) => audit.user)
-  auditLogs: AuditLog[];
+  auditLogs!: AuditLog[];
 
   @Column({ type: 'timestamptz', nullable: true })
   lastLoginAt?: Date;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 
   @DeleteDateColumn({ type: 'timestamptz', nullable: true })
   deletedAt?: Date;
 
   // Accesseurs français (compatibilité diagramme de classe et Tâche 1.1)
+  get nom(): string {
+    return this.lastName;
+  }
+  set nom(value: string) {
+    this.lastName = value;
+  }
+
+  get contact(): string | undefined {
+    return this.phoneNumber;
+  }
+  set contact(value: string | undefined) {
+    this.phoneNumber = value;
+  }
+
+  get adresse(): string | undefined {
+    return this.address;
+  }
+  set adresse(value: string | undefined) {
+    this.address = value;
+  }
+
+  get id_entreprise(): string | undefined {
+    return this.organizationId;
+  }
+  set id_entreprise(value: string | undefined) {
+    this.organizationId = value;
+  }
+
+  get nom_entreprise(): string | undefined {
+    return this.organization?.name;
+  }
+
   get nom_utilisateur(): string {
     return this.username;
   }

@@ -29,6 +29,26 @@ export class UpdateOrganizationDto {
   @IsOptional()
   address?: string;
 
+  @IsString()
+  @IsOptional()
+  formeJuridique?: string;
+
+  @IsString()
+  @IsOptional()
+  activite?: string;
+
+  @IsString()
+  @IsOptional()
+  responsableNom?: string;
+
+  @IsString()
+  @IsOptional()
+  contactResponsable?: string;
+
+  @IsString()
+  @IsOptional()
+  dolibarrTiersId?: string;
+
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;

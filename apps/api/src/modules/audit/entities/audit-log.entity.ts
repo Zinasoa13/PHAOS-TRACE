@@ -12,7 +12,7 @@ import { User } from '../../identity/users/entities/user.entity';
 @Entity('audit_logs')
 export class AuditLog {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index()
   @Column({ type: 'uuid', nullable: true })
@@ -24,11 +24,11 @@ export class AuditLog {
 
   @Index()
   @Column({ type: 'varchar', length: 100 })
-  action: string;
+  action!: string;
 
   @Index()
   @Column({ type: 'varchar', length: 100 })
-  entity: string;
+  entity!: string;
 
   @Index()
   @Column({ type: 'varchar', length: 255, nullable: true })
@@ -48,5 +48,5 @@ export class AuditLog {
   details?: Record<string, any>;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 }

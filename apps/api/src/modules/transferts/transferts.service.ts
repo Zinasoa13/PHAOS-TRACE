@@ -18,6 +18,7 @@ import {
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { ShipTransferDto } from './dto/ship-transfer.dto';
+import { ReceiveTransferDto } from './dto/receive-transfer.dto';
 
 export interface AssocierProduitsTransfertInput {
   transfertId: string;
@@ -42,6 +43,14 @@ export interface ResultatExpedition {
   transfert: Transfert;
   nombreProduits: number;
   unites_en_transit: number;
+}
+
+/** Résultat d'une déclaration de réception en brouillon. */
+export interface ResultatReceptionBrouillon {
+  transfert: Transfert;
+  quantite_recue: number;
+  quantite_brouillon_deduction: number;
+  nombreProduitsScannees: number;
 }
 
 @Injectable()
@@ -245,6 +254,144 @@ export class TransfertsService {
         unites_en_transit: totalUnites,
       };
     });
+  }
+
+  /**
+   * Tâche 8.3 — Déclaration de réception de transfert en mode brouillon.
+   *
+   * Flux atomique :
+   * 1. Vérifier que le transfert existe et est au statut EN_TRANSIT.
+   * 2. Résoudre optionnellement les produits scannés (par UUID ou codes QR).
+   * 3. Persister les photos de déchargement sur disque.
+   * 4. Dans une transaction TypeORM :
+   *    a. Appeler enregistrerReceptionBrouillon() sur l'entité (machine à états).
+   *    b. Sauvegarder le transfert (statut → RECEPTION_BROUILLON).
+   *    c. NE PAS modifier le stock de l'entrepôt (différé à la validation).
+   * 5. Retourner le transfert mis à jour.
+   */
+  async recevoirTransfert(
+    dto: ReceiveTransferDto,
+    fichiers: Express.Multer.File[],
+  ): Promise<ResultatReceptionBrouillon> {
+    // ── 1. Charger le transfert avec ses produits ────────────────────────────
+    const transfert = await this.transfertRepository.findOne({
+      where: { id: dto.transfert_id },
+      relations: { produits: true, entrepotSource: true, entrepotDestination: true },
+    });
+
+    if (!transfert) {
+      throw new NotFoundException(
+        `Transfert introuvable : ${dto.transfert_id}`,
+      );
+    }
+
+    if (transfert.statut !== StatutTransfert.EN_TRANSIT) {
+      throw new BadRequestException(
+        `Ce transfert ne peut pas être réceptionné : statut actuel « ${transfert.statut} » (attendu : en_transit).`,
+      );
+    }
+
+    // ── 2. Résolution optionnelle des produits scannés ───────────────────────
+    let produitsScannees: Produit[] = [];
+    let produitsRecusIds: string[] = [];
+
+    if (dto.produit_ids && dto.produit_ids.length > 0) {
+      const uniqueIds = Array.from(new Set(dto.produit_ids));
+      produitsScannees = await this.produitRepository.find({
+        where: { id: In(uniqueIds) },
+      });
+      produitsRecusIds = produitsScannees.map((p) => p.id);
+    } else if (dto.codes_qr_scannes && dto.codes_qr_scannes.length > 0) {
+      // Résolution par numéro de série (= donnée encodée dans le QR code)
+      produitsScannees = await this.produitRepository.find({
+        where: dto.codes_qr_scannes.map((ns) => ({ numero_serie: ns })),
+      });
+      produitsRecusIds = produitsScannees.map((p) => p.id);
+    }
+
+    // ── 3. Persister les photos de déchargement ──────────────────────────────
+    const photosDechargementUrls: string[] = [];
+    const fichiersDecharge = fichiers.filter(
+      (f) => f.fieldname === 'photos_dechargement',
+    );
+
+    if (fichiersDecharge.length === 0) {
+      throw new BadRequestException(
+        'Au moins une photo de déchargement est obligatoire pour déclarer la réception.',
+      );
+    }
+
+    for (const fichier of fichiersDecharge) {
+      const url = await this.persisterFichier(fichier.buffer, fichier.mimetype);
+      photosDechargementUrls.push(url);
+    }
+
+    // ── 4. Transaction atomique (brouillon — stock non modifié) ──────────────
+    return this.dataSource.transaction(async (manager) => {
+      const transfertRepo = manager.getRepository(Transfert);
+
+      // Recharger l'entité dans la transaction pour le verrou
+      const transfertTx = await transfertRepo.findOne({
+        where: { id: dto.transfert_id },
+        relations: { produits: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!transfertTx) {
+        throw new NotFoundException(`Transfert introuvable : ${dto.transfert_id}`);
+      }
+
+      // Machine à états : INITIE/EN_TRANSIT → RECEPTION_BROUILLON
+      transfertTx.enregistrerReceptionBrouillon({
+        quantiteRecue: dto.quantite_recue,
+        latitudeReception: dto.latitude_reception,
+        longitudeReception: dto.longitude_reception,
+        dateReception: dto.date_reception
+          ? new Date(dto.date_reception)
+          : new Date(),
+        photosDechargement: photosDechargementUrls,
+        produitsRecusIds,
+        produitsRecus: produitsScannees.length > 0 ? produitsScannees : undefined,
+      });
+
+      const transfertSauvegarde = await transfertRepo.save(transfertTx);
+
+      this.logger.log(
+        `Transfert ${transfertSauvegarde.id} → RECEPTION_BROUILLON : ` +
+          `quantite_recue=${dto.quantite_recue}, ` +
+          `${photosDechargementUrls.length} photo(s), ` +
+          `${produitsScannees.length} produit(s) scanné(s).`,
+      );
+
+      return {
+        transfert: transfertSauvegarde,
+        quantite_recue: dto.quantite_recue,
+        quantite_brouillon_deduction: dto.quantite_recue,
+        nombreProduitsScannees: produitsScannees.length,
+      };
+    });
+  }
+
+  /**
+   * Liste les transferts au statut EN_TRANSIT (pour la sélection côté mobile).
+   * Filtre optionnel par entrepôt de destination.
+   */
+  async listerEnTransit(entrepotDestinationId?: string): Promise<Transfert[]> {
+    const qb = this.transfertRepository
+      .createQueryBuilder('t')
+      .leftJoinAndSelect('t.entrepotSource', 'source')
+      .leftJoinAndSelect('t.entrepotDestination', 'destination')
+      .leftJoinAndSelect('t.produits', 'produits')
+      .where('t.statut = :statut', { statut: StatutTransfert.EN_TRANSIT })
+      .orderBy('t.date_expedition', 'DESC');
+
+    if (entrepotDestinationId) {
+      qb.andWhere('t.entrepot_destination_id = :destId', {
+        destId: entrepotDestinationId,
+      });
+    }
+
+    return qb.getMany();
   }
 
   async trouverParId(id: string): Promise<Transfert> {

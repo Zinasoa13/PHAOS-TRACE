@@ -12,24 +12,24 @@ import { PlanFeature } from './plan-feature.entity';
 @Entity('subscription_features')
 export class SubscriptionFeature {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 100, unique: true })
-  code: string;
+  code!: string;
 
   @Column({ type: 'varchar', length: 150 })
-  name: string;
+  name!: string;
 
   @Column({ type: 'text', nullable: true })
   description?: string;
 
   @OneToMany(() => PlanFeature, (pf) => pf.feature)
-  planFeatures: PlanFeature[];
+  planFeatures!: PlanFeature[];
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 }

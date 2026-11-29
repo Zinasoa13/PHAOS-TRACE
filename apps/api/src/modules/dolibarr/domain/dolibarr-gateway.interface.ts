@@ -35,8 +35,53 @@ export interface CreateTiersDto {
   /** Adresse email */
   email?: string;
 
+  /** Forme juridique (champ métier Dolibarr / array_options) */
+  forme_juridique?: string;
+
+  /** Secteur d'activité (array_options Dolibarr) */
+  activite?: string;
+
+  /** Nom du responsable de l'entreprise (array_options Dolibarr) */
+  responsable_nom?: string;
+
+  /** Champs personnalisés Dolibarr (ex : `options_activite`) */
+  array_options?: Record<string, string | number>;
+
+  /** Note publique du tiers (utilisée pour le responsable) */
+  note_public?: string;
+
   /** Champs additionnels libres */
   [key: string]: unknown;
+}
+
+/** Données d'une entreprise PHAOS à synchroniser dans le module Tiers Dolibarr. */
+export interface SynchroniserEntrepriseDto {
+  /** Raison sociale (`nom`) */
+  nom: string;
+
+  /** Forme juridique (`forme juridique`) */
+  formeJuridique?: string;
+
+  /** Siège social (`siege social`) */
+  siegeSocial?: string;
+
+  /** Activité de l'entreprise */
+  activite?: string;
+
+  /** Nom du responsable entreprise */
+  responsableNom?: string;
+
+  /** Contact du responsable entreprise */
+  contactResponsable?: string;
+
+  /** Email de l'entreprise / du responsable */
+  email?: string;
+
+  /** Type de tiers Dolibarr (défaut : `entreprise`) */
+  typeClient?: string;
+
+  codePostal?: string;
+  ville?: string;
 }
 
 /** Représentation simplifiée d'un tiers Dolibarr retourné par l'API */
@@ -99,6 +144,14 @@ export interface IDolibarrGateway {
   creerTiers(data: CreateTiersDto): Promise<string>;
 
   /**
+   * Met à jour un tiers existant dans Dolibarr
+   * @param id - Identifiant du tiers
+   * @param data - Champs à mettre à jour
+   * @returns L'identifiant du tiers mis à jour
+   */
+  modifierTiers(id: string, data: Partial<CreateTiersDto>): Promise<string>;
+
+  /**
    * Synchronise un tiers : le recherche d'abord par nom,
    * le crée s'il n'existe pas, et retourne son identifiant
    * @param nom - Raison sociale
@@ -111,6 +164,12 @@ export interface IDolibarrGateway {
     typeClient: string,
     details?: Partial<CreateTiersDto>,
   ): Promise<string>;
+
+  /**
+   * Mappe et synchronise une entreprise PHAOS vers le module Tiers Dolibarr
+   * @returns L'identifiant Dolibarr (`dolibarr_tiers_id`)
+   */
+  synchroniserEntreprise(dto: SynchroniserEntrepriseDto): Promise<string>;
 }
 
 /** Token d'injection pour le gateway Dolibarr */

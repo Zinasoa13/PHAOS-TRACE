@@ -6,6 +6,7 @@ import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreateUserByAdminDto } from '../users/dto/create-user-by-admin.dto';
+import { CreateEnterpriseWithManagerDto } from './dto/create-enterprise-with-manager.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
@@ -204,6 +205,32 @@ export class AuthController {
       data: {
         utilisateur: result.utilisateur,
         mot_de_passe_temporaire: result.motDePasseTemporaire,
+      },
+    };
+  }
+
+  /**
+   * POST /api/v1/auth/entreprises
+   * Crée l'entreprise, synchronise le tiers Dolibarr et crée le compte du
+   * responsable entreprise rattaché — en une seule opération.
+   */
+  @Post('entreprises')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async createEnterpriseWithManager(
+    @Body() dto: CreateEnterpriseWithManagerDto,
+    @CurrentUser() user: User,
+  ) {
+    const result = await this.usersService.createEnterpriseWithManager(dto, user.id);
+    return {
+      success: true,
+      message: 'Entreprise synchronisée et responsable créé avec succès.',
+      data: {
+        entreprise: result.organisation,
+        utilisateur: result.utilisateur,
+        mot_de_passe_temporaire: result.motDePasseTemporaire,
+        dolibarr_tiers_id: result.organisation.dolibarrTiersId,
       },
     };
   }

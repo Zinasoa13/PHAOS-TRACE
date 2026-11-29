@@ -129,11 +129,12 @@ export class DolibarrApiClient {
   /**
    * Gestion centralisée des erreurs HTTP Dolibarr
    */
-  private handleError(error: any, context: string): never {
-    const status = error.response?.status;
-    const responseData = error.response?.data;
+  private handleError(error: unknown, context: string): never {
+    const axiosError = error as AxiosError<unknown> & { message?: string };
+    const status = axiosError.response?.status;
+    const responseData = axiosError.response?.data;
 
-    this.logger.error(`${context} : ${error.message}`);
+    this.logger.error(`${context} : ${axiosError.message ?? 'erreur inconnue'}`);
 
     if (status) {
       this.logger.error(`Code HTTP Dolibarr : ${status}`);
@@ -145,7 +146,7 @@ export class DolibarrApiClient {
       );
     }
 
-    if (!error.response) {
+    if (!axiosError.response) {
       this.logger.error(
         'Aucune réponse HTTP reçue. Vérifie la connexion à Dolibarr.',
       );
@@ -159,9 +160,9 @@ export class DolibarrApiClient {
   /**
    * Exécute une requête GET avec retry automatique
    */
-  async get<T = any>(
+  async get<T = unknown>(
     path: string,
-    params?: Record<string, any>,
+    params?: Record<string, string | number | boolean | undefined>,
   ): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const config: AxiosRequestConfig = {
@@ -207,9 +208,9 @@ export class DolibarrApiClient {
   /**
    * Exécute une requête POST avec retry automatique
    */
-  async post<T = any>(
+  async post<T = unknown, TBody = unknown>(
     path: string,
-    data?: any,
+    data?: TBody,
   ): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const config: AxiosRequestConfig = {
@@ -253,9 +254,9 @@ export class DolibarrApiClient {
   /**
    * Exécute une requête PUT avec retry automatique
    */
-  async put<T = any>(
+  async put<T = unknown, TBody = unknown>(
     path: string,
-    data?: any,
+    data?: TBody,
   ): Promise<T> {
     const url = `${this.baseUrl}${path}`;
     const config: AxiosRequestConfig = {
@@ -344,9 +345,10 @@ export class DolibarrApiClient {
         `Recherche tiers « ${nom} » : ${Array.isArray(result) ? result.length : 0} résultat(s)`,
       );
       return Array.isArray(result) ? result : [];
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Dolibarr renvoie 404 quand aucun résultat
-      if (error.response?.status === 404) {
+      const statut = (error as AxiosError).response?.status;
+      if (statut === 404) {
         this.logger.log(`Recherche tiers « ${nom} » : aucun résultat`);
         return [];
       }
@@ -364,6 +366,29 @@ export class DolibarrApiClient {
   }
 
   /**
+   * Dolibarr renvoie selon les versions l'id brut, une chaîne ou un objet
+   * contenant `id` / `rowid`. On normalise toujours vers une chaîne.
+   */
+  private extraireIdTiers(reponse: unknown): string {
+    const lire = (valeur: unknown): string | undefined => {
+      if (typeof valeur === 'string' && valeur.trim()) return valeur.trim();
+      if (typeof valeur === 'number' && Number.isFinite(valeur)) return String(valeur);
+      return undefined;
+    };
+
+    const direct = lire(reponse);
+    if (direct) return direct;
+
+    if (reponse && typeof reponse === 'object') {
+      const objet = reponse as Record<string, unknown>;
+      const id = lire(objet.id) ?? lire(objet.rowid);
+      if (id) return id;
+    }
+
+    throw new Error("Réponse Dolibarr invalide : identifiant du tiers introuvable");
+  }
+
+  /**
    * Crée un nouveau tiers dans Dolibarr
    * @param data - Données du tiers
    * @returns L'identifiant (id) du tiers créé
@@ -373,10 +398,39 @@ export class DolibarrApiClient {
       `Création tiers Dolibarr : « ${data.name} » (client=${data.client}, fournisseur=${data.fournisseur})`,
     );
 
-    const id = await this.post<string | number>('/thirdparties', data);
-    const idStr = String(id);
+    const reponse = await this.post<unknown, CreateTiersDto>('/thirdparties', data);
+    const idStr = this.extraireIdTiers(reponse);
 
     this.logger.log(`Tiers créé avec succès — id Dolibarr : ${idStr}`);
     return idStr;
+  }
+
+  /**
+   * Met à jour un tiers existant dans Dolibarr
+   * @param id - Identifiant du tiers
+   * @param data - Champs à mettre à jour
+   * @returns L'identifiant du tiers mis à jour
+   */
+  async modifierTiers(
+    id: string,
+    data: Partial<CreateTiersDto>,
+  ): Promise<string> {
+    const idTiers = String(id).trim();
+    if (!idTiers) {
+      throw new Error('Identifiant du tiers Dolibarr manquant');
+    }
+
+    this.logger.log(`Mise à jour du tiers Dolibarr id=${idTiers}`);
+    const reponse = await this.put<unknown, Partial<CreateTiersDto>>(
+      `/thirdparties/${encodeURIComponent(idTiers)}`,
+      data,
+    );
+
+    try {
+      return this.extraireIdTiers(reponse);
+    } catch {
+      // Dolibarr répond parfois uniquement par un corps de succès sans identifiant.
+      return idTiers;
+    }
   }
 }

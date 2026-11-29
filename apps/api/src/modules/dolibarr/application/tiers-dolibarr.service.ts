@@ -4,6 +4,7 @@ import {
   CreateTiersDto,
   TiersDolibarr,
   DOLIBARR_GATEWAY,
+  SynchroniserEntrepriseDto,
 } from '../domain/dolibarr-gateway.interface';
 import { DolibarrApiClient } from '../infrastructure/dolibarr-api.client';
 
@@ -17,6 +18,9 @@ import { DolibarrApiClient } from '../infrastructure/dolibarr-api.client';
  * - fournisseur = 1 → Fournisseur
  * - fournisseur = 0 → Pas fournisseur
  */
+const messageErreur = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
 const TYPE_CLIENT_MAP: Record<string, { client: number; fournisseur: number }> = {
   client: { client: 1, fournisseur: 0 },
   fournisseur: { client: 0, fournisseur: 1 },
@@ -48,9 +52,9 @@ export class TiersDolibarrService implements IDolibarrGateway {
 
     try {
       return await this.dolibarrClient.rechercherTiers(nom);
-    } catch (error: any) {
+    } catch (error: unknown) {
       this.logger.error(
-        `Erreur lors de la recherche de tiers « ${nom} » : ${error.message}`,
+        `Erreur lors de la recherche de tiers « ${nom} » : ${messageErreur(error)}`,
       );
       return [];
     }
@@ -74,12 +78,50 @@ export class TiersDolibarrService implements IDolibarrGateway {
       const id = await this.dolibarrClient.creerTiers(data);
       this.logger.log(`Tiers « ${data.name} » créé avec succès — id=${id}`);
       return id;
-    } catch (error: any) {
+    } catch (error: unknown) {
       this.logger.error(
-        `Échec de la création du tiers « ${data.name} » : ${error.message}`,
+        `Échec de la création du tiers « ${data.name} » : ${messageErreur(error)}`,
       );
       throw error;
     }
+  }
+
+  /**
+   * Met à jour un tiers existant dans Dolibarr
+   */
+  async modifierTiers(
+    id: string,
+    data: Partial<CreateTiersDto>,
+  ): Promise<string> {
+    this.logger.log(`Mise à jour du tiers Dolibarr id=${id}`);
+    try {
+      return await this.dolibarrClient.modifierTiers(id, data);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Échec de la mise à jour du tiers id=${id} : ${message}`);
+      throw error;
+    }
+  }
+
+  /** Champs métier à mettre à jour sur un tiers déjà présent dans Dolibarr. */
+  private extraireChampsMiseAJour(
+    details?: Partial<CreateTiersDto>,
+  ): Partial<CreateTiersDto> {
+    if (!details) return {};
+
+    const champs: Partial<CreateTiersDto> = {};
+    const cles = [
+      'address', 'zip', 'town', 'phone', 'email', 'forme_juridique',
+      'activite', 'responsable_nom', 'array_options', 'note_public',
+    ] as const;
+
+    for (const cle of cles) {
+      const valeur = details[cle];
+      if (valeur !== undefined && valeur !== '') {
+        Object.assign(champs, { [cle]: valeur });
+      }
+    }
+    return champs;
   }
 
   /**
@@ -115,6 +157,10 @@ export class TiersDolibarrService implements IDolibarrGateway {
         this.logger.log(
           `Tiers « ${nom} » déjà existant dans Dolibarr — id=${tiersExact.id}`,
         );
+        const champsMiseAJour = this.extraireChampsMiseAJour(details);
+        if (Object.keys(champsMiseAJour).length > 0) {
+          await this.modifierTiers(tiersExact.id, champsMiseAJour);
+        }
         return tiersExact.id;
       }
 
@@ -150,15 +196,61 @@ export class TiersDolibarrService implements IDolibarrGateway {
       );
 
       return idTiers;
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = messageErreur(error);
       this.logger.error(
-        `Échec de la synchronisation du tiers « ${nom} » : ${error.message}`,
+        `Échec de la synchronisation du tiers « ${nom} » : ${message}`,
       );
 
       // Ne pas crasher l'application — propager l'erreur de manière contrôlée
       throw new Error(
-        `Impossible de synchroniser le tiers « ${nom} » avec Dolibarr : ${error.message}`,
+        `Impossible de synchroniser le tiers « ${nom} » avec Dolibarr : ${message}`,
       );
     }
+  }
+
+  /**
+   * Mappe une entreprise PHAOS vers le module Tiers Dolibarr (`/thirdparties`).
+   *
+   * Correspondance des champs :
+   * - `nom` → `name`
+   * - `forme juridique` → `forme_juridique` + `array_options.options_forme_juridique`
+   * - `siege social` → `address`
+   * - `contact responsable` → `phone`
+   * - `email` → `email`
+   * - `activite` → `array_options.options_activite`
+   */
+  async synchroniserEntreprise(dto: SynchroniserEntrepriseDto): Promise<string> {
+    const arrayOptions: Record<string, string | number> = {};
+    if (dto.formeJuridique) {
+      arrayOptions.options_forme_juridique = dto.formeJuridique;
+    }
+    if (dto.activite) {
+      arrayOptions.options_activite = dto.activite;
+    }
+    if (dto.responsableNom) {
+      arrayOptions.options_responsable_nom = dto.responsableNom;
+    }
+
+    const details: Partial<CreateTiersDto> = {
+      address: dto.siegeSocial,
+      zip: dto.codePostal,
+      town: dto.ville,
+      phone: dto.contactResponsable,
+      email: dto.email,
+      forme_juridique: dto.formeJuridique,
+      activite: dto.activite,
+      responsable_nom: dto.responsableNom,
+      note_public: dto.responsableNom
+        ? `Responsable entreprise : ${dto.responsableNom}`
+        : undefined,
+      ...(Object.keys(arrayOptions).length > 0 ? { array_options: arrayOptions } : {}),
+    };
+
+    return this.synchroniserTiers(
+      dto.nom,
+      dto.typeClient ?? 'entreprise',
+      details,
+    );
   }
 }

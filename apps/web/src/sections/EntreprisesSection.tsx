@@ -1,41 +1,93 @@
-import { useState } from "react";
-import PageHeader from "../components/ui/PageHeader";
-import Badge from "../components/ui/Badge";
-import CreateCompanyModal from "../components/modals/CreateCompanyModal";
-import ConfigureCompanyModal from "../components/modals/ConfigureCompanyModal";
-import { companies as seed } from "../data/mock";
+import { useCallback, useEffect, useState } from 'react';
+import PageHeader from '../components/ui/PageHeader';
+import Badge from '../components/ui/Badge';
+import CreateEnterpriseModal from '../components/modals/CreateEnterpriseModal';
+import MotDePasseModal from '../components/modals/MotDePasseModal';
+import {
+  listEnterprises,
+  type CreateEnterpriseResponse,
+  type OrganisationDto,
+} from '../services/entreprises.service';
 
 export default function EntreprisesSection() {
-  const [list, setList] = useState(seed);
+  const [list, setList] = useState<OrganisationDto[]>([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [configuring, setConfiguring] = useState<string | null>(null);
+  const [created, setCreated] = useState<CreateEnterpriseResponse | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
-  const create = (name: string) => {
-    setList([...list, { id: list.length + 1, name, phase: "Phase de démarrage", regions: "—", nif: `NIF-DEMO-${4000 + list.length * 17}`, tagged: 0, sales: 0, validated: 0, models: "—", pv: 0, agents: 0 }]);
-    setCreating(false);
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await listEnterprises();
+      setList(result.data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Chargement des entreprises impossible');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const onCreated = (response: CreateEnterpriseResponse) => {
+    setCreated(response);
+    setPasswordOpen(true);
+    void refresh();
   };
 
   return (
     <>
-      <PageHeader title="Entreprises accompagnées" subtitle={`${list.length} entreprises anonymisées — aucune donnée réelle.`}
-        action={<button className="btn primary" onClick={() => setCreating(true)}>+ Créer une entreprise</button>} />
+      <PageHeader
+        title="Entreprises accompagnées"
+        subtitle={`${list.length} entreprise(s) enregistrée(s) — création avec responsable et synchronisation Dolibarr.`}
+        action={<button className="btn primary" onClick={() => setCreating(true)}>+ Créer une entreprise</button>}
+      />
+      {error && <div role="alert" className="section-error">{error}</div>}
+      {created && (
+        <div className="card" role="status">
+          <b>Entreprise créée : {created.data.entreprise.name}</b>
+          <p className="sub">
+            ID entreprise : {created.data.entreprise.id} · Tiers Dolibarr : {created.data.dolibarr_tiers_id ?? created.data.entreprise.dolibarrTiersId ?? '—'} · Responsable : {created.data.utilisateur.username}
+          </p>
+        </div>
+      )}
+      {loading && <div className="card">Chargement des entreprises…</div>}
+      {!loading && list.length === 0 && !error && <div className="card">Aucune entreprise enregistrée.</div>}
       <div className="grid g3">
         {list.map((c) => (
           <div className="card" key={c.id}>
-            <div className="row" style={{ justifyContent: "space-between" }}><b style={{ fontSize: 15 }}>{c.name}</b><span style={{ color: "var(--muted)", fontSize: 11 }}>{c.phase}</span></div>
-            <p style={{ color: "var(--muted)", fontSize: 11 }}>SARLU · {c.regions} · {c.nif}</p>
-            <div className="row" style={{ justifyContent: "space-around", textAlign: "center" }}>
-              <div><b style={{ fontSize: 16 }}>{c.tagged}</b><br />Étiquetés</div>
-              <div><b style={{ fontSize: 16 }}>{c.sales}</b><br />Ventes</div>
-              <div><b style={{ fontSize: 16, color: "var(--green)" }}>{c.validated}</b><br />Validées</div>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <b style={{ fontSize: 15 }}>{c.name}</b>
+              <span style={{ color: 'var(--muted)', fontSize: 11 }}>{c.code}</span>
             </div>
-            <p style={{ fontSize: 11 }}>Modèles : {c.models} · PV : {c.pv} · Agents : {c.agents}</p>
-            <div className="row"><Badge tone="amber">COOKTRACE</Badge><button className="btn" onClick={() => setConfiguring(c.name)}>Configurer</button></div>
+            <p style={{ color: 'var(--muted)', fontSize: 11 }}>
+              {c.formeJuridique ?? '—'} · {c.address ?? 'Siège social non renseigné'} · {c.activite ?? 'Activité non renseignée'}
+            </p>
+            <p style={{ fontSize: 11 }}>
+              Responsable : {c.responsableNom ?? '—'} · Contact : {c.contactResponsable ?? '—'}
+            </p>
+            <div className="row">
+              <Badge tone="amber">COMPANY</Badge>
+              {c.dolibarrTiersId && <Badge tone="green">Tiers Dolibarr {c.dolibarrTiersId}</Badge>}
+            </div>
           </div>
         ))}
       </div>
-      {creating && <CreateCompanyModal nextName={`Entreprise ${list.length + 1}`} onCreate={create} onClose={() => setCreating(false)} />}
-      {configuring && <ConfigureCompanyModal name={configuring} onClose={() => setConfiguring(null)} />}
+      {creating && (
+        <CreateEnterpriseModal
+          onClose={() => setCreating(false)}
+          onCreated={onCreated}
+        />
+      )}
+      <MotDePasseModal
+        isOpen={passwordOpen}
+        motDePasse={created?.data.mot_de_passe_temporaire ?? ''}
+        nomUtilisateur={created?.data.utilisateur.username ?? ''}
+        onClose={() => setPasswordOpen(false)}
+      />
     </>
   );
 }

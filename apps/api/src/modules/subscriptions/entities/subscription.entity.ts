@@ -15,43 +15,43 @@ import { SubscriptionPlan } from './subscription-plan.entity';
 @Entity('subscriptions')
 export class Subscription {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index()
   @Column({ type: 'uuid' })
-  organizationId: string;
+  organizationId!: string;
 
   @ManyToOne(() => Organization, (org) => org.subscriptions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'organizationId' })
-  organization: Organization;
+  organization!: Organization;
 
   @Index()
   @Column({ type: 'uuid' })
-  planId: string;
+  planId!: string;
 
   @ManyToOne(() => SubscriptionPlan, (plan) => plan.subscriptions, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'planId' })
-  plan: SubscriptionPlan;
+  plan!: SubscriptionPlan;
 
   @Index()
   @Column({ type: 'enum', enum: SubscriptionStatus, default: SubscriptionStatus.ACTIVE })
-  status: SubscriptionStatus;
+  status!: SubscriptionStatus;
 
   @Column({ type: 'timestamptz' })
-  startDate: Date;
+  startDate!: Date;
 
   @Column({ type: 'timestamptz' })
-  endDate: Date;
+  endDate!: Date;
 
   @Column({ type: 'boolean', default: false })
-  autoRenew: boolean;
+  autoRenew!: boolean;
 
   @Column({ type: 'jsonb', nullable: true })
   metadata?: Record<string, any>;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 }

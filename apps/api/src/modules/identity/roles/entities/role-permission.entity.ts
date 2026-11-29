@@ -15,24 +15,24 @@ import { Permission } from './permission.entity';
 @Unique(['roleId', 'permissionId'])
 export class RolePermission {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index()
   @Column({ type: 'uuid' })
-  roleId: string;
+  roleId!: string;
 
   @Index()
   @Column({ type: 'uuid' })
-  permissionId: string;
+  permissionId!: string;
 
   @ManyToOne(() => Role, (role) => role.rolePermissions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'roleId' })
-  role: Role;
+  role!: Role;
 
   @ManyToOne(() => Permission, (permission) => permission.rolePermissions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'permissionId' })
-  permission: Permission;
+  permission!: Permission;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 }

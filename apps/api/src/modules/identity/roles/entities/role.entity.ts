@@ -14,30 +14,30 @@ import { User } from '../../users/entities/user.entity';
 @Entity('roles')
 export class Role {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index({ unique: true })
   @Column({ type: 'enum', enum: RoleName, unique: true })
-  name: RoleName;
+  name!: RoleName;
 
   @Column({ type: 'varchar', length: 100 })
-  label: string;
+  label!: string;
 
   @Column({ type: 'text', nullable: true })
   description?: string;
 
   @Column({ type: 'boolean', default: true })
-  isSystem: boolean;
+  isSystem!: boolean;
 
   @OneToMany(() => RolePermission, (rolePermission) => rolePermission.role)
-  rolePermissions: RolePermission[];
+  rolePermissions!: RolePermission[];
 
   @OneToMany(() => User, (user) => user.role)
-  users: User[];
+  users!: User[];
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 }

@@ -2,10 +2,14 @@ import {
   Injectable,
   ConflictException,
   NotFoundException,
-  BadRequestException,
+  BadGatewayException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import {
+  Repository,
+  FindOptionsRelations,
+  FindOptionsWhere,
+} from 'typeorm';
 import { Organization } from './entities/organization.entity';
 import { CompanyProfile } from './entities/company-profile.entity';
 import { MinistryProfile } from './entities/ministry-profile.entity';
@@ -14,6 +18,7 @@ import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpdateOrganizationDto } from './dto/update-organization.dto';
 import { OrganizationType, AuditAction } from '../../common/enums';
 import { AuditService } from '../audit/audit.service';
+import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
 
 @Injectable()
 export class OrganizationsService {
@@ -27,16 +32,56 @@ export class OrganizationsService {
     @InjectRepository(DonorProfile)
     private readonly donorProfileRepository: Repository<DonorProfile>,
     private readonly auditService: AuditService,
+    private readonly tiersDolibarrService: TiersDolibarrService,
   ) {}
 
+  /** Relations chargées systématiquement lors d'une lecture d'organisation. */
+  private readonly lectureRelations: FindOptionsRelations<Organization> = {
+    companyProfile: true,
+    ministryProfile: true,
+    donorProfile: true,
+    subscriptions: {
+      plan: {
+        planFeatures: {
+          feature: true,
+        },
+      },
+    },
+  };
+
   async create(dto: CreateOrganizationDto, authorId?: string): Promise<Organization> {
-    const existing = await this.orgRepository.findOne({
-      where: [{ name: dto.name }, { code: dto.code }],
-    });
+    const where: FindOptionsWhere<Organization>[] = [
+      { name: dto.name },
+      { code: dto.code },
+    ];
+    const existing = await this.orgRepository.findOne({ where });
     if (existing) {
       throw new ConflictException(
         `Une organisation avec ce nom (${dto.name}) ou ce code (${dto.code}) existe déjà.`,
       );
+    }
+
+    // Synchronisation Dolibarr (/thirdparties) avant l'écriture en base afin de
+    // persister directement l'identifiant du tiers sur l'entreprise.
+    let dolibarrTiersId = dto.dolibarrTiersId;
+    if (dto.synchroniserDolibarr === true && !dolibarrTiersId) {
+      try {
+        dolibarrTiersId = await this.tiersDolibarrService.synchroniserEntreprise({
+          nom: dto.name,
+          formeJuridique: dto.formeJuridique,
+          siegeSocial: dto.address,
+          activite: dto.activite,
+          responsableNom: dto.responsableNom,
+          contactResponsable: dto.contactResponsable,
+          email: dto.email,
+          typeClient: dto.typeClient,
+        });
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new BadGatewayException(
+          `Synchronisation Dolibarr impossible pour l'entreprise « ${dto.name} » : ${message}`,
+        );
+      }
     }
 
     const org = this.orgRepository.create({
@@ -44,8 +89,13 @@ export class OrganizationsService {
       code: dto.code,
       type: dto.type,
       email: dto.email,
-      phone: dto.phone,
+      phone: dto.phone ?? dto.contactResponsable,
       address: dto.address,
+      formeJuridique: dto.formeJuridique,
+      activite: dto.activite,
+      responsableNom: dto.responsableNom,
+      contactResponsable: dto.contactResponsable,
+      dolibarrTiersId,
     });
 
     const savedOrg = await this.orgRepository.save(org);
@@ -77,7 +127,12 @@ export class OrganizationsService {
       entity: 'Organization',
       entityId: savedOrg.id,
       organizationId: savedOrg.id,
-      details: { name: savedOrg.name, code: savedOrg.code, type: savedOrg.type },
+      details: {
+        name: savedOrg.name,
+        code: savedOrg.code,
+        type: savedOrg.type,
+        dolibarrTiersId: savedOrg.dolibarrTiersId,
+      },
     });
 
     return this.findById(savedOrg.id);
@@ -99,20 +154,10 @@ export class OrganizationsService {
   }
 
   async findById(id: string): Promise<Organization> {
+    const where: FindOptionsWhere<Organization> = { id };
     const org = await this.orgRepository.findOne({
-      where: { id },
-      relations: {
-        companyProfile: true,
-        ministryProfile: true,
-        donorProfile: true,
-        subscriptions: {
-          plan: {
-            planFeatures: {
-              feature: true,
-            },
-          },
-        },
-      },
+      where,
+      relations: this.lectureRelations,
     });
     if (!org) {
       throw new NotFoundException(`Organisation avec l'identifiant "${id}" introuvable.`);
@@ -121,13 +166,27 @@ export class OrganizationsService {
   }
 
   async findByCode(code: string): Promise<Organization | null> {
-    return this.orgRepository.findOne({
-      where: { code },
-      relations: {
-        companyProfile: true,
-        ministryProfile: true,
-        donorProfile: true,
-      },
+    const where: FindOptionsWhere<Organization> = { code };
+    const relations: FindOptionsRelations<Organization> = {
+      companyProfile: true,
+      ministryProfile: true,
+      donorProfile: true,
+    };
+    return this.orgRepository.findOne({ where, relations });
+  }
+
+  /**
+   * Suppression logique utilisée pour compenser une création couplée
+   * entreprise + responsable lorsque la création du compte échoue.
+   */
+  async deleteById(id: string): Promise<void> {
+    await this.orgRepository.softDelete({ id });
+    await this.auditService.log({
+      action: AuditAction.ORGANIZATION_UPDATE,
+      entity: 'Organization',
+      entityId: id,
+      organizationId: id,
+      details: { suppressionCompensation: true },
     });
   }
 
@@ -145,6 +204,11 @@ export class OrganizationsService {
     if (dto.email !== undefined) org.email = dto.email;
     if (dto.phone !== undefined) org.phone = dto.phone;
     if (dto.address !== undefined) org.address = dto.address;
+    if (dto.formeJuridique !== undefined) org.formeJuridique = dto.formeJuridique;
+    if (dto.activite !== undefined) org.activite = dto.activite;
+    if (dto.responsableNom !== undefined) org.responsableNom = dto.responsableNom;
+    if (dto.contactResponsable !== undefined) org.contactResponsable = dto.contactResponsable;
+    if (dto.dolibarrTiersId !== undefined) org.dolibarrTiersId = dto.dolibarrTiersId;
     if (dto.isActive !== undefined) org.isActive = dto.isActive;
 
     await this.orgRepository.save(org);

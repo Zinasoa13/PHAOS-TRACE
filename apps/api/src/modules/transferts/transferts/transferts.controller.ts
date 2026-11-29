@@ -1,9 +1,12 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
+  Query,
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
@@ -11,6 +14,7 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { TransfertsService } from '../transferts.service';
 import { ShipTransferDto } from '../dto/ship-transfer.dto';
+import { ReceiveTransferDto } from '../dto/receive-transfer.dto';
 
 /**
  * Contrôleur REST pour la gestion des transferts de stock entre entrepôts.
@@ -21,17 +25,31 @@ export class TransfertsController {
   constructor(private readonly transfertsService: TransfertsService) {}
 
   /**
+   * GET /api/v1/transfers/in-transit
+   *
+   * Liste les transferts en cours de transport (statut: en_transit).
+   * Permet à l'agent destinataire de sélectionner le dossier attendu.
+   */
+  @Get('in-transit')
+  async listerEnTransit(
+    @Query('entrepot_destination_id') entrepotDestinationId?: string,
+  ) {
+    return this.transfertsService.listerEnTransit(entrepotDestinationId);
+  }
+
+  /**
+   * GET /api/v1/transfers/:id
+   * Récupère le détail complet d'un transfert.
+   */
+  @Get(':id')
+  async obtenirParId(@Param('id') id: string) {
+    return this.transfertsService.trouverParId(id);
+  }
+
+  /**
    * POST /api/v1/transfers/ship
    *
    * Déclare le départ d'un transfert de matériel depuis un entrepôt source.
-   * Requiert au minimum :
-   *  - une photo du chargement (champ multipart « photos_chargement »)
-   *  - les coordonnées GPS de l'expéditeur
-   *  - une liste de produits (produit_ids) ou une référence de lot (reference_lot)
-   *
-   * Résultat : le transfert est créé au statut EN_TRANSIT et les produits
-   * concernés passent au statut EN_TRANSIT avec leur compteur unites_en_transit
-   * incrémenté.
    */
   @Post('ship')
   @HttpCode(HttpStatus.CREATED)
@@ -54,5 +72,38 @@ export class TransfertsController {
   ) {
     return this.transfertsService.expedierTransfert(dto, fichiers ?? []);
   }
+
+  /**
+   * POST /api/v1/transfers/receive
+   *
+   * Tâche 8.3 — Déclaration mobile de réception et génération de la quantité
+   * à déduire en état brouillon.
+   *
+   * Consigne les photos de déchargement, les coordonnées GPS, la date et
+   * la quantité effectivement constatée (dans quantite_brouillon_deduction).
+   * Le statut passe en « reception_brouillon » sans modifier le stock définitif.
+   */
+  @Post('receive')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FilesInterceptor('photos_dechargement', 10, {
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024 }, // 10 Mo par fichier
+      fileFilter: (_req, file, cb) => {
+        if (file.mimetype.startsWith('image/')) {
+          cb(null, true);
+        } else {
+          cb(new Error('Seules les images sont acceptées.'), false);
+        }
+      },
+    }),
+  )
+  async recevoir(
+    @Body() dto: ReceiveTransferDto,
+    @UploadedFiles() fichiers: Express.Multer.File[],
+  ) {
+    return this.transfertsService.recevoirTransfert(dto, fichiers ?? []);
+  }
 }
+
 

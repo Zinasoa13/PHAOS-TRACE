@@ -6,6 +6,7 @@ import { MinistryProfile } from './entities/ministry-profile.entity';
 import { DonorProfile } from './entities/donor-profile.entity';
 import { OrganizationsService } from './organizations.service';
 import { OrganizationsController } from './organizations.controller';
+import { DolibarrModule } from '../dolibarr/dolibarr.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { OrganizationsController } from './organizations.controller';
       MinistryProfile,
       DonorProfile,
     ]),
+    DolibarrModule,
   ],
   controllers: [OrganizationsController],
   providers: [OrganizationsService],

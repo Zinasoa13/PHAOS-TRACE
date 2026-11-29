@@ -13,6 +13,46 @@ function avecToken(init: RequestInit, token: string | null): RequestInit {
   return { ...init, headers, credentials: init.credentials ?? 'include' };
 }
 
+/** Erreur HTTP portant le message exact renvoyé par l'API (body.message). */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body?: unknown;
+
+  constructor(status: number, message: string, body?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/** Extrait `message` d'un corps d'erreur NestJS (string ou string[]). */
+export function messageFromApiBody(body: unknown, fallback: string): string {
+  if (!body || typeof body !== 'object') return fallback;
+  const message = (body as { message?: unknown }).message;
+  if (typeof message === 'string' && message.trim()) return message;
+  if (Array.isArray(message)) {
+    const lignes = message.filter((ligne): ligne is string => typeof ligne === 'string' && ligne.trim().length > 0);
+    if (lignes.length > 0) return lignes.join(' | ');
+  }
+  return fallback;
+}
+
+/** Construit l'erreur à partir d'une réponse HTTP en échec (400, 403, 500…). */
+export async function readApiError(response: Response): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = await response.clone().json();
+  } catch {
+    body = undefined;
+  }
+  return new ApiError(
+    response.status,
+    messageFromApiBody(body, `Erreur HTTP ${response.status}`),
+    body,
+  );
+}
+
 /** Fetch protégée : un refresh partagé et un rejeu maximum par requête. */
 export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const tokenInitial = useAuthStore.getState().accessToken;
@@ -38,31 +78,37 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
   }
 
   let response = await fetch(input, avecToken(init, tokenPourRequete));
-  if (response.status !== 401) return response;
 
-  const latestAccessToken = useAuthStore.getState().accessToken;
-  if (latestAccessToken && latestAccessToken !== tokenPourRequete) {
-    tokenPourRequete = latestAccessToken;
-  } else {
-    try {
-      const session = await renewWebSession();
-      if (!session) {
-        clearLocalAuth();
-        return response;
+  if (response.status === 401) {
+    const latestAccessToken = useAuthStore.getState().accessToken;
+    if (latestAccessToken && latestAccessToken !== tokenPourRequete) {
+      tokenPourRequete = latestAccessToken;
+    } else {
+      try {
+        const session = await renewWebSession();
+        if (!session) {
+          clearLocalAuth();
+          throw await readApiError(response);
+        }
+        tokenPourRequete = session.accessToken;
+        useAuthStore.setState({
+          user: session.user, role: session.user.role?.name ?? null,
+          subRole: session.user.subRole ?? session.user.sous_role ?? null,
+          sous_role: session.user.subRole ?? session.user.sous_role ?? null,
+          accessToken: session.accessToken, isAuthenticated: true, isLoading: false,
+        });
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        throw await readApiError(response);
       }
-      tokenPourRequete = session.accessToken;
-      useAuthStore.setState({
-        user: session.user, role: session.user.role?.name ?? null,
-        subRole: session.user.subRole ?? session.user.sous_role ?? null,
-        sous_role: session.user.subRole ?? session.user.sous_role ?? null,
-        accessToken: session.accessToken, isAuthenticated: true, isLoading: false,
-      });
-    } catch {
-      return response;
     }
+
+    response = await fetch(input, avecToken(init, tokenPourRequete));
+    if (response.status === 401) clearLocalAuth();
   }
 
-  response = await fetch(input, avecToken(init, tokenPourRequete));
-  if (response.status === 401) clearLocalAuth();
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
   return response;
 }

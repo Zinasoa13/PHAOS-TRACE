@@ -13,39 +13,39 @@ import { Subscription } from './subscription.entity';
 @Entity('subscription_plans')
 export class SubscriptionPlan {
   @PrimaryGeneratedColumn('uuid')
-  id: string;
+  id!: string;
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 50, unique: true })
-  code: string;
+  code!: string;
 
   @Column({ type: 'varchar', length: 100 })
-  name: string;
+  name!: string;
 
   @Column({ type: 'text', nullable: true })
   description?: string;
 
   @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
-  price: number;
+  price!: number;
 
   @Column({ type: 'varchar', length: 10, default: 'EUR' })
-  currency: string;
+  currency!: string;
 
   @Column({ type: 'int', default: 12 })
-  durationMonths: number;
+  durationMonths!: number;
 
   @Column({ type: 'boolean', default: true })
-  isActive: boolean;
+  isActive!: boolean;
 
   @OneToMany(() => PlanFeature, (pf) => pf.plan, { cascade: true })
-  planFeatures: PlanFeature[];
+  planFeatures!: PlanFeature[];
 
   @OneToMany(() => Subscription, (sub) => sub.plan)
-  subscriptions: Subscription[];
+  subscriptions!: Subscription[];
 
   @CreateDateColumn({ type: 'timestamptz' })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt: Date;
+  updatedAt!: Date;
 }
