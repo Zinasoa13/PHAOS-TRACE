@@ -105,6 +105,24 @@ export class Transfert {
   @Column({ type: 'jsonb', nullable: true, default: [] })
   produits_recus_ids?: string[];
 
+  /**
+   * Commentaire d'instruction ou de résolution renseigné par le Superadmin lors de la validation.
+   */
+  @Column({ type: 'text', nullable: true })
+  commentaire_resolution?: string;
+
+  /**
+   * Motif explicatif renseigné lors de la déclaration d'une anomalie d'écart.
+   */
+  @Column({ type: 'text', nullable: true })
+  motif_anomalie?: string;
+
+  /**
+   * Identifiant ou nom du Superadmin ayant statué (validé ou déclaré en anomalie).
+   */
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  valide_par?: string;
+
   @ManyToMany(() => Produit, (produit) => produit.transferts)
   @JoinTable({
     name: 'transfert_produits',

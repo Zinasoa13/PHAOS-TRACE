@@ -7,22 +7,41 @@ import {
   Param,
   Post,
   Query,
+  Req,
   UploadedFiles,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
+import { RoleName } from '../../../common/enums';
 import { TransfertsService } from '../transferts.service';
 import { ShipTransferDto } from '../dto/ship-transfer.dto';
 import { ReceiveTransferDto } from '../dto/receive-transfer.dto';
 
 /**
  * Contrôleur REST pour la gestion des transferts de stock entre entrepôts.
- * Base : /api/v1/transfers
+ * Base : /api/v1/transfers et /transfers
  */
-@Controller('transfers')
+@Controller(['api/v1/transfers', 'transfers'])
+@UseGuards(JwtAuthGuard, RolesGuard)
 export class TransfertsController {
   constructor(private readonly transfertsService: TransfertsService) {}
+
+  /**
+   * GET /api/v1/transfers
+   *
+   * Tâche 8.4 — Liste l'ensemble des transferts, avec filtrage optionnel par statut
+   * (ex: reception_brouillon pour l'interface de réconciliation Superadmin).
+   */
+  @Get()
+  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  async listerTransferts(@Query('statut') statut?: string) {
+    return this.transfertsService.listerTransferts({ statut });
+  }
 
   /**
    * GET /api/v1/transfers/in-transit
@@ -31,6 +50,12 @@ export class TransfertsController {
    * Permet à l'agent destinataire de sélectionner le dossier attendu.
    */
   @Get('in-transit')
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
   async listerEnTransit(
     @Query('entrepot_destination_id') entrepotDestinationId?: string,
   ) {
@@ -39,9 +64,15 @@ export class TransfertsController {
 
   /**
    * GET /api/v1/transfers/:id
-   * Récupère le détail complet d'un transfert.
+   * Récupère le détail complet d'un transfert avec ses relations.
    */
   @Get(':id')
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
   async obtenirParId(@Param('id') id: string) {
     return this.transfertsService.trouverParId(id);
   }
@@ -53,6 +84,12 @@ export class TransfertsController {
    */
   @Post('ship')
   @HttpCode(HttpStatus.CREATED)
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
   @UseInterceptors(
     FilesInterceptor('photos_chargement', 10, {
       storage: memoryStorage(),
@@ -78,13 +115,15 @@ export class TransfertsController {
    *
    * Tâche 8.3 — Déclaration mobile de réception et génération de la quantité
    * à déduire en état brouillon.
-   *
-   * Consigne les photos de déchargement, les coordonnées GPS, la date et
-   * la quantité effectivement constatée (dans quantite_brouillon_deduction).
-   * Le statut passe en « reception_brouillon » sans modifier le stock définitif.
    */
   @Post('receive')
   @HttpCode(HttpStatus.OK)
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
   @UseInterceptors(
     FilesInterceptor('photos_dechargement', 10, {
       storage: memoryStorage(),
@@ -104,6 +143,49 @@ export class TransfertsController {
   ) {
     return this.transfertsService.recevoirTransfert(dto, fichiers ?? []);
   }
+
+  /**
+   * POST /api/v1/transfers/:id/validate
+   *
+   * Tâche 8.4 — Validation du transfert par le Superadmin.
+   * Uniquement possible lorsque l'écart constaté est égal à 0.
+   * Déclenche la mise à jour définitive du stock et la sortie du transit.
+   */
+  @Post(':id/validate')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async validerTransfert(
+    @Param('id') id: string,
+    @Body() body: { commentaire?: string },
+    @Req() req: any,
+  ) {
+    const adminId = req?.user?.email || req?.user?.id || req?.user?.sub || 'SUPERADMIN';
+    return this.transfertsService.validerTransfert(id, adminId, body?.commentaire);
+  }
+
+  /**
+   * POST /api/v1/transfers/:id/anomaly
+   *
+   * Tâche 8.4 — Déclaration d'une anomalie d'écart par le Superadmin.
+   * Transitionne le transfert vers `ANOMALIE` et génère une alerte officielle.
+   */
+  @Post(':id/anomaly')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async declarerAnomalie(
+    @Param('id') id: string,
+    @Body() body: { motif: string; commentaire?: string },
+    @Req() req: any,
+  ) {
+    const adminId = req?.user?.email || req?.user?.id || req?.user?.sub || 'SUPERADMIN';
+    return this.transfertsService.declarerAnomalieEcart(
+      id,
+      body?.motif,
+      adminId,
+      body?.commentaire,
+    );
+  }
 }
+
 
 

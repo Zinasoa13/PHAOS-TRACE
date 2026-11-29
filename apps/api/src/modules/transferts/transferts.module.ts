@@ -6,6 +6,7 @@ import { memoryStorage } from 'multer';
 import { Transfert } from './entities/transfert.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
+import { Alerte } from '../alertes/entities/alerte.entity';
 import { ProductsModule } from '../products/products.module';
 import { EntrepotsModule } from '../entrepots/entrepots.module';
 import { TransfertsController } from './transferts/transferts.controller';
@@ -13,7 +14,7 @@ import { TransfertsService } from './transferts.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Transfert, Produit, Entrepot]),
+    TypeOrmModule.forFeature([Transfert, Produit, Entrepot, Alerte]),
     MulterModule.register({ storage: memoryStorage() }),
     forwardRef(() => ProductsModule),
     forwardRef(() => EntrepotsModule),

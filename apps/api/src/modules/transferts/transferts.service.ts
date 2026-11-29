@@ -17,6 +17,7 @@ import {
 } from './enums/statut-transfert.enum';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
+import { Alerte } from '../alertes/entities/alerte.entity';
 import { ShipTransferDto } from './dto/ship-transfer.dto';
 import { ReceiveTransferDto } from './dto/receive-transfer.dto';
 
@@ -66,6 +67,8 @@ export class TransfertsService {
     private readonly produitRepository: Repository<Produit>,
     @InjectRepository(Entrepot)
     private readonly entrepotRepository: Repository<Entrepot>,
+    @InjectRepository(Alerte)
+    private readonly alerteRepository: Repository<Alerte>,
   ) {
     const configuredPath =
       process.env.TRANSFERT_STORAGE_PATH || 'uploads/transferts';
@@ -394,13 +397,39 @@ export class TransfertsService {
     return qb.getMany();
   }
 
+  /**
+   * Tâche 8.4 — Liste les transferts avec possibilité de filtrer par statut.
+   * Utilisé notamment par le portail Superadmin pour lister les dossiers
+   * sous statut « reception_brouillon » en attente de rapprochement.
+   */
+  async listerTransferts(filtre?: { statut?: string }): Promise<Transfert[]> {
+    const qb = this.transfertRepository
+      .createQueryBuilder('t')
+      .leftJoinAndSelect('t.entrepotSource', 'source')
+      .leftJoinAndSelect('t.entrepotDestination', 'destination')
+      .leftJoinAndSelect('t.produits', 'produits')
+      .leftJoinAndSelect('t.produitsRecus', 'produitsRecus')
+      .orderBy('t.date_mise_a_jour', 'DESC');
+
+    if (filtre?.statut) {
+      qb.andWhere('t.statut = :statut', { statut: filtre.statut });
+    }
+
+    return qb.getMany();
+  }
+
   async trouverParId(id: string): Promise<Transfert> {
     const transfert = await this.transfertRepository.findOne({
       where: { id },
       relations: {
         entrepotSource: true,
         entrepotDestination: true,
-        produits: true,
+        produits: {
+          codeQr: true,
+        },
+        produitsRecus: {
+          codeQr: true,
+        },
       },
     });
 
@@ -409,6 +438,171 @@ export class TransfertsService {
     }
 
     return transfert;
+  }
+
+  /**
+   * Tâche 8.4 — Validation du transfert par le Superadmin.
+   * Condition métier stricte : uniquement autorisée lorsque l'écart vaut 0
+   * (quantite_recue === quantite_expediee).
+   *
+   * Actions atomiques :
+   * - Transitionne le statut vers `VALIDE`.
+   * - Décrémente `unites_en_transit` sur chaque produit expédié.
+   * - Passe le statut de stock des produits à `EN_STOCK`.
+   * - Consigne le commentaire et l'identifiant du Superadmin.
+   */
+  async validerTransfert(
+    id: string,
+    adminId?: string,
+    commentaire?: string,
+  ): Promise<Transfert> {
+    const transfert = await this.transfertRepository.findOne({
+      where: { id },
+      relations: {
+        produits: true,
+        entrepotSource: true,
+        entrepotDestination: true,
+      },
+    });
+
+    if (!transfert) {
+      throw new NotFoundException(`Transfert introuvable : ${id}`);
+    }
+
+    if (
+      transfert.statut !== StatutTransfert.RECEPTION_BROUILLON &&
+      transfert.statut !== StatutTransfert.EN_TRANSIT
+    ) {
+      throw new BadRequestException(
+        `Ce transfert ne peut pas être validé : statut actuel « ${transfert.statut} » (attendu: reception_brouillon ou en_transit).`,
+      );
+    }
+
+    const ecart =
+      (transfert.quantite_recue ?? 0) - (transfert.quantite_expediee ?? 0);
+
+    if (ecart !== 0) {
+      throw new BadRequestException(
+        `Impossible de valider le transfert ${id} : un écart de ${ecart} unité(s) a été constaté (expédié: ${transfert.quantite_expediee}, reçu: ${transfert.quantite_recue}). Veuillez déclarer une anomalie d'écart.`,
+      );
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const transfertRepo = manager.getRepository(Transfert);
+      const produitRepo = manager.getRepository(Produit);
+
+      transfert.transitionnerVers(StatutTransfert.VALIDE);
+      transfert.commentaire_resolution = commentaire ?? undefined;
+      transfert.valide_par = adminId ?? undefined;
+      transfert.date_reception = transfert.date_reception ?? new Date();
+
+      // Mise à jour définitive du stock : sortie du transit et entrée en stock destination
+      if (transfert.produits && transfert.produits.length > 0) {
+        for (const produit of transfert.produits) {
+          const unites = Math.max(1, produit.unites ?? 1);
+          produit.unites_en_transit = Math.max(
+            0,
+            (produit.unites_en_transit ?? 0) - unites,
+          );
+          if (produit.unites_en_transit === 0) {
+            produit.statut_stock = StatutStock.EN_STOCK;
+          }
+        }
+        await produitRepo.save(transfert.produits);
+      }
+
+      const transfertSauvegarde = await transfertRepo.save(transfert);
+      this.logger.log(
+        `Transfert ${transfertSauvegarde.id} validé avec succès par ${adminId ?? 'Superadmin'}. Stock mis à jour.`,
+      );
+      return transfertSauvegarde;
+    });
+  }
+
+  /**
+   * Tâche 8.4 — Déclaration d'une anomalie d'écart par le Superadmin.
+   * Déclenchée lorsque l'écart entre expédition et réception est non nul,
+   * ou qu'une non-conformité grave est constatée.
+   *
+   * Actions atomiques :
+   * - Transitionne le statut vers `ANOMALIE`.
+   * - Consigne le motif de l'anomalie, les commentaires et le validateur.
+   * - Génère une entrée dans le registre officiel des alertes (`alertes`).
+   */
+  async declarerAnomalieEcart(
+    id: string,
+    motif: string,
+    adminId?: string,
+    commentaire?: string,
+  ): Promise<Transfert> {
+    if (!motif || !motif.trim()) {
+      throw new BadRequestException("Le motif de l'anomalie est obligatoire.");
+    }
+
+    const transfert = await this.transfertRepository.findOne({
+      where: { id },
+      relations: {
+        produits: true,
+        entrepotSource: true,
+        entrepotDestination: true,
+      },
+    });
+
+    if (!transfert) {
+      throw new NotFoundException(`Transfert introuvable : ${id}`);
+    }
+
+    if (
+      transfert.statut !== StatutTransfert.RECEPTION_BROUILLON &&
+      transfert.statut !== StatutTransfert.EN_TRANSIT
+    ) {
+      throw new BadRequestException(
+        `Impossible de déclarer une anomalie sur le transfert ${id} : statut actuel « ${transfert.statut} ».`,
+      );
+    }
+
+    const ecart =
+      (transfert.quantite_recue ?? 0) - (transfert.quantite_expediee ?? 0);
+
+    return this.dataSource.transaction(async (manager) => {
+      const transfertRepo = manager.getRepository(Transfert);
+      const alerteRepo = manager.getRepository(Alerte);
+
+      transfert.transitionnerVers(StatutTransfert.ANOMALIE);
+      transfert.motif_anomalie = motif.trim();
+      transfert.commentaire_resolution = commentaire?.trim() ?? undefined;
+      transfert.valide_par = adminId ?? undefined;
+
+      const transfertSauvegarde = await transfertRepo.save(transfert);
+
+      // Création de l'alerte correspondante
+      const alerte = alerteRepo.create({
+        type_anomalie: 'ECART_QUANTITE_TRANSFERT',
+        gravite: 'grave',
+        couleur: 'rouge',
+        statut: 'ouverte',
+        description: `Écart de transfert détecté sur #${transfert.id.slice(-6).toUpperCase()} : expédié ${transfert.quantite_expediee}, reçu ${transfert.quantite_recue} (écart: ${ecart}). Motif : ${motif}`,
+        metadata: {
+          transfert_id: transfert.id,
+          entrepot_source_id: transfert.entrepot_source_id,
+          entrepot_source_nom: transfert.entrepotSource?.nom,
+          entrepot_destination_id: transfert.entrepot_destination_id,
+          entrepot_destination_nom: transfert.entrepotDestination?.nom,
+          quantite_expediee: transfert.quantite_expediee,
+          quantite_recue: transfert.quantite_recue,
+          ecart,
+          motif,
+          commentaire,
+          admin_id: adminId,
+        },
+      });
+      await alerteRepo.save(alerte);
+
+      this.logger.warn(
+        `Transfert ${transfertSauvegarde.id} passé en ANOMALIE : écart=${ecart}, motif="${motif}". Alerte créée.`,
+      );
+      return transfertSauvegarde;
+    });
   }
 
   async associerProduitsEnMasse(

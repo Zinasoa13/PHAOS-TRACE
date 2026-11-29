@@ -1,0 +1,153 @@
+import { authenticatedFetch, readApiError } from './api-client';
+
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+export type StatutTransfert =
+  | 'initie'
+  | 'en_transit'
+  | 'reception_brouillon'
+  | 'valide'
+  | 'bloque'
+  | 'anomalie';
+
+export interface EntrepotTransfert {
+  id: string;
+  nom: string;
+  code?: string;
+  libelle_lieu?: string;
+  nom_contact?: string;
+  telephone_contact?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface ProduitTransfert {
+  id: string;
+  numero_serie: string;
+  modele: string;
+  reference_lot?: string;
+  statut_stock?: string;
+  statut_conformite?: string;
+  codeQr?: {
+    id?: string;
+    code?: string;
+    statut?: string;
+  };
+}
+
+export interface TransfertItem {
+  id: string;
+  entrepot_source_id: string;
+  entrepot_destination_id: string;
+  statut: StatutTransfert;
+  quantite_expediee: number;
+  quantite_recue: number;
+  quantite_brouillon_deduction: number;
+  latitude_expedition?: number | null;
+  longitude_expedition?: number | null;
+  date_expedition?: string | null;
+  latitude_reception?: number | null;
+  longitude_reception?: number | null;
+  date_reception?: string | null;
+  photos_chargement?: string[];
+  photo_bon_enlevement?: string | null;
+  photos_dechargement?: string[];
+  produits_recus_ids?: string[];
+  commentaire_resolution?: string | null;
+  motif_anomalie?: string | null;
+  valide_par?: string | null;
+  date_creation: string;
+  date_mise_a_jour: string;
+  entrepotSource?: EntrepotTransfert;
+  entrepotDestination?: EntrepotTransfert;
+  produits?: ProduitTransfert[];
+  produitsRecus?: ProduitTransfert[];
+}
+
+/**
+ * Service API Web pour le rapprochement et le contrôle des transferts inter-entrepôts (Tâche 8.4).
+ */
+export const transfersService = {
+  /**
+   * Récupère la liste des transferts avec possibilité de filtrage par statut.
+   */
+  async listerTransferts(filtre?: { statut?: string }): Promise<TransfertItem[]> {
+    const params = new URLSearchParams();
+    if (filtre?.statut) {
+      params.set('statut', filtre.statut);
+    }
+    const query = params.toString() ? `?${params.toString()}` : '';
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/transfers${query}`, {
+      method: 'GET',
+    });
+
+    if (!res.ok) {
+      throw await readApiError(res);
+    }
+
+    const data = await res.json();
+    return Array.isArray(data) ? data : data?.data || [];
+  },
+
+  /**
+   * Récupère spécifiquement les transferts en attente de validation (statut: reception_brouillon).
+   */
+  async listerTransfertsEnAttente(): Promise<TransfertItem[]> {
+    return this.listerTransferts({ statut: 'reception_brouillon' });
+  },
+
+  /**
+   * Récupère le détail exhaustif d'un dossier de transfert.
+   */
+  async obtenirTransfert(id: string): Promise<TransfertItem> {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/transfers/${id}`, {
+      method: 'GET',
+    });
+
+    if (!res.ok) {
+      throw await readApiError(res);
+    }
+
+    return res.json();
+  },
+
+  /**
+   * Valide un transfert conforme (écart = 0).
+   * Sort les unités du transit et met à jour définitivement le stock de destination.
+   */
+  async validerTransfert(id: string, commentaire?: string): Promise<TransfertItem> {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/transfers/${id}/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commentaire }),
+    });
+
+    if (!res.ok) {
+      throw await readApiError(res);
+    }
+
+    return res.json();
+  },
+
+  /**
+   * Déclare une anomalie d'écart sur un transfert (écart ≠ 0).
+   * Marque le transfert en anomalie et consigne l'alerte officielle.
+   */
+  async declarerAnomalie(
+    id: string,
+    motif: string,
+    commentaire?: string,
+  ): Promise<TransfertItem> {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/transfers/${id}/anomaly`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ motif, commentaire }),
+    });
+
+    if (!res.ok) {
+      throw await readApiError(res);
+    }
+
+    return res.json();
+  },
+};
