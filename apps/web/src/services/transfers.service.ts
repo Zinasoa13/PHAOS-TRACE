@@ -136,18 +136,17 @@ export const transfersService = {
   },
 
   /**
-   * Déclare une anomalie d'écart sur un transfert (écart ≠ 0).
-   * Marque le transfert en anomalie et consigne l'alerte officielle.
+   * Tâche 8.6 — Déclare une anomalie d'écart sur un transfert (écart ≠ 0).
+   * Marque le transfert en anomalie, calcule le risque et consigne l'alerte officielle.
    */
-  async declarerAnomalie(
+  async declareTransferAnomaly(
     id: string,
-    motif: string,
-    commentaire?: string,
+    payload: { motif: string; commentaire?: string; forcer_anomalie?: boolean },
   ): Promise<TransfertItem> {
     const res = await authenticatedFetch(`${API_BASE}/api/v1/transfers/${id}/anomaly`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ motif, commentaire }),
+      body: JSON.stringify(payload),
     });
 
     if (!res.ok) {
@@ -155,5 +154,16 @@ export const transfersService = {
     }
 
     return res.json();
+  },
+
+  /**
+   * Alias rétrocompatible pour declareTransferAnomaly
+   */
+  async declarerAnomalie(
+    id: string,
+    motif: string,
+    commentaire?: string,
+  ): Promise<TransfertItem> {
+    return this.declareTransferAnomaly(id, { motif, commentaire });
   },
 };

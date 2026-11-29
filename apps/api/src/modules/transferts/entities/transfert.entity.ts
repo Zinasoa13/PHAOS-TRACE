@@ -57,6 +57,13 @@ export class Transfert {
   @Column({ type: 'integer', default: 0 })
   quantite_recue!: number;
 
+  /**
+   * Écart de quantité constaté (quantite_recue - quantite_expediee) :
+   * négatif = unités manquantes, positif = unités surnuméraires, 0 = conforme.
+   */
+  @Column({ type: 'integer', nullable: true })
+  ecart_quantite?: number;
+
   @Column({ type: 'integer', default: 0 })
   quantite_brouillon_deduction!: number;
 
@@ -152,6 +159,20 @@ export class Transfert {
   date_mise_a_jour!: Date;
 
   /**
+   * Calcule le delta entre quantité reçue et quantité expédiée.
+   */
+  calculerEcart(): number {
+    return (this.quantite_recue ?? 0) - (this.quantite_expediee ?? 0);
+  }
+
+  /**
+   * Indique si une divergence de quantité existe entre expédition et réception.
+   */
+  aEcartQuantite(): boolean {
+    return this.calculerEcart() !== 0;
+  }
+
+  /**
    * Valide et applique une transition de statut selon la machine à états.
    */
   transitionnerVers(prochainStatut: StatutTransfert): void {
@@ -178,6 +199,7 @@ export class Transfert {
     this.transitionnerVers(StatutTransfert.RECEPTION_BROUILLON);
     this.quantite_recue = params.quantiteRecue;
     this.quantite_brouillon_deduction = params.quantiteRecue;
+    this.ecart_quantite = params.quantiteRecue - (this.quantite_expediee ?? 0);
 
     if (params.latitudeReception !== undefined) {
       this.latitude_reception = params.latitudeReception;
@@ -220,6 +242,7 @@ export class Transfert {
     }
 
     this.transitionnerVers(StatutTransfert.VALIDE);
+    this.ecart_quantite = 0;
     this.quantite_brouillon_deduction = 0;
     this.date_validation = params?.dateValidation ?? new Date();
 
@@ -229,5 +252,47 @@ export class Transfert {
     if (params?.commentaireResolution !== undefined) {
       this.commentaire_resolution = params.commentaireResolution;
     }
+  }
+
+  /**
+   * Bascule le transfert vers l'état ANOMALIE tout en conservant l'écart,
+   * le motif et les informations de décision, sans appliquer de mouvement de stock définitif.
+   */
+  declarerAnomalieEcart(params: {
+    motifAnomalie?: string;
+    commentaireResolution?: string;
+    validePar?: string;
+    dateValidation?: Date;
+  }): number {
+    const ecart = this.calculerEcart();
+    if (ecart === 0) {
+      throw new Error(
+        `Déclaration d'anomalie d'écart impossible pour le transfert ${this.id} : aucun écart détecté (expédié=${this.quantite_expediee}, reçu=${this.quantite_recue}).`,
+      );
+    }
+
+    this.transitionnerVers(StatutTransfert.ANOMALIE);
+    this.ecart_quantite = ecart;
+    this.date_validation = params.dateValidation ?? new Date();
+
+    const motifNettoye = params.motifAnomalie?.trim();
+    if (motifNettoye) {
+      this.motif_anomalie = motifNettoye;
+    } else if (!this.motif_anomalie) {
+      const volume = Math.abs(ecart);
+      this.motif_anomalie =
+        ecart < 0
+          ? `Écart de stock : ${volume} unité(s) manquante(s) à la réception.`
+          : `Écart de stock : ${volume} unité(s) surnuméraire(s) constatée(s) à la réception.`;
+    }
+
+    if (params.commentaireResolution !== undefined) {
+      this.commentaire_resolution = params.commentaireResolution;
+    }
+    if (params.validePar !== undefined) {
+      this.valide_par = params.validePar;
+    }
+
+    return ecart;
   }
 }

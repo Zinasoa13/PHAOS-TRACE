@@ -18,8 +18,11 @@ import {
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { Alerte } from '../alertes/entities/alerte.entity';
+import { AlertesService } from '../alertes/alertes/alertes.service';
+import { RiskService } from '../risk/risk/risk.service';
 import { ShipTransferDto } from './dto/ship-transfer.dto';
 import { ReceiveTransferDto } from './dto/receive-transfer.dto';
+import { DeclareTransferAnomalyDto } from './dto/declare-transfer-anomaly.dto';
 
 export interface AssocierProduitsTransfertInput {
   transfertId: string;
@@ -54,6 +57,17 @@ export interface ResultatReceptionBrouillon {
   nombreProduitsScannees: number;
 }
 
+/** Résultat de l'analyse d'écart de quantité sur un transfert (Tâche 8.6). */
+export interface DetectionEcartTransfertResultat {
+  ecart: number;
+  delta: number;
+  sens: 'manquant' | 'excedentaire' | 'conforme';
+  manquant: number;
+  excedentaire: number;
+  quantiteExpediee: number;
+  quantiteRecue: number;
+}
+
 @Injectable()
 export class TransfertsService {
   private readonly logger = new Logger(TransfertsService.name);
@@ -69,10 +83,46 @@ export class TransfertsService {
     private readonly entrepotRepository: Repository<Entrepot>,
     @InjectRepository(Alerte)
     private readonly alerteRepository: Repository<Alerte>,
+    private readonly riskService: RiskService,
+    private readonly alertesService: AlertesService,
   ) {
     const configuredPath =
       process.env.TRANSFERT_STORAGE_PATH || 'uploads/transferts';
     this.storageDir = path.resolve(process.cwd(), configuredPath);
+  }
+
+  /**
+   * Tâche 8.6 — Moteur de détection des écarts de quantité sur un transfert.
+   * Analyse la différence entre quantite_recue et quantite_expediee,
+   * calcule le volume absolu (delta) et qualifie le sens (manquant vs excédentaire).
+   */
+  detecterEcartTransfert(transfert: Transfert): DetectionEcartTransfertResultat {
+    const quantiteExpediee = Number(transfert.quantite_expediee ?? 0);
+    const quantiteRecue = Number(transfert.quantite_recue ?? 0);
+    const ecart = quantiteRecue - quantiteExpediee;
+    const delta = Math.abs(ecart);
+
+    let sens: 'manquant' | 'excedentaire' | 'conforme' = 'conforme';
+    let manquant = 0;
+    let excedentaire = 0;
+
+    if (ecart < 0) {
+      sens = 'manquant';
+      manquant = delta;
+    } else if (ecart > 0) {
+      sens = 'excedentaire';
+      excedentaire = delta;
+    }
+
+    return {
+      ecart,
+      delta,
+      sens,
+      manquant,
+      excedentaire,
+      quantiteExpediee,
+      quantiteRecue,
+    };
   }
 
   /**
@@ -547,21 +597,30 @@ export class TransfertsService {
   }
 
   /**
-   * Tâche 8.4 — Déclaration d'une anomalie d'écart par le Superadmin.
-   * Déclenchée lorsque l'écart entre expédition et réception est non nul,
+   * Tâche 8.6 — Déclaration d'une anomalie d'écart par le Superadmin.
+   * Déclenchée lorsque l'écart entre expédition et réception est non nul (quantite_recue !== quantite_expediee)
    * ou qu'une non-conformité grave est constatée.
    *
-   * Actions atomiques :
-   * - Transitionne le statut vers `ANOMALIE`.
-   * - Consigne le motif de l'anomalie, les commentaires et le validateur.
-   * - Génère une entrée dans le registre officiel des alertes (`alertes`).
+   * Actions atomiques & orchestrées :
+   * 1. Analyse de l'écart via `detecterEcartTransfert()`.
+   * 2. Évaluation du risque via le moteur `RiskService.evaluerRisqueEcartTransfert()`.
+   * 3. Transition du transfert au statut `ANOMALIE` (SANS mouvement de stock définitif).
+   * 4. Création d'une `AlerteAnomalie` officielle (type: `ECART_TRANSFERT_STOCK`, gravité: `grave`, couleur: `rouge`).
+   * 5. Émission de la notification prioritaire vers le Superadmin.
    */
   async declarerAnomalieEcart(
     id: string,
-    motif: string,
+    dtoOrMotif: DeclareTransferAnomalyDto | string,
     adminId?: string,
     commentaire?: string,
   ): Promise<Transfert> {
+    const motif =
+      typeof dtoOrMotif === 'string' ? dtoOrMotif : dtoOrMotif.motif;
+    const commentaireResolution =
+      typeof dtoOrMotif === 'string' ? commentaire : dtoOrMotif.commentaire;
+    const forcer =
+      typeof dtoOrMotif === 'string' ? false : (dtoOrMotif.forcer_anomalie ?? false);
+
     if (!motif || !motif.trim()) {
       throw new BadRequestException("Le motif de l'anomalie est obligatoire.");
     }
@@ -581,53 +640,70 @@ export class TransfertsService {
 
     if (
       transfert.statut !== StatutTransfert.RECEPTION_BROUILLON &&
-      transfert.statut !== StatutTransfert.EN_TRANSIT
+      transfert.statut !== StatutTransfert.EN_TRANSIT &&
+      !forcer
     ) {
       throw new BadRequestException(
         `Impossible de déclarer une anomalie sur le transfert ${id} : statut actuel « ${transfert.statut} ».`,
       );
     }
 
-    const ecart =
-      (transfert.quantite_recue ?? 0) - (transfert.quantite_expediee ?? 0);
+    // 1. Détection de l'écart
+    const ecartInfo = this.detecterEcartTransfert(transfert);
 
+    // 2. Évaluation du risque via RiskService
+    const evaluationRisque = await this.riskService.evaluerRisqueEcartTransfert({
+      source: 'ECART_TRANSFERT',
+      transfert_id: transfert.id,
+      delta: ecartInfo.delta,
+      sens: ecartInfo.sens,
+      motif: motif.trim(),
+    });
+
+    // 3. Mise à jour atomique du statut du transfert (SANS impact sur les stocks réels)
     return this.dataSource.transaction(async (manager) => {
       const transfertRepo = manager.getRepository(Transfert);
-      const alerteRepo = manager.getRepository(Alerte);
 
       transfert.transitionnerVers(StatutTransfert.ANOMALIE);
       transfert.motif_anomalie = motif.trim();
-      transfert.commentaire_resolution = commentaire?.trim() ?? undefined;
+      transfert.commentaire_resolution =
+        commentaireResolution?.trim() ?? undefined;
       transfert.valide_par = adminId ?? undefined;
 
       const transfertSauvegarde = await transfertRepo.save(transfert);
 
-      // Création de l'alerte correspondante
-      const alerte = alerteRepo.create({
-        type_anomalie: 'ECART_QUANTITE_TRANSFERT',
-        gravite: 'grave',
-        couleur: 'rouge',
-        statut: 'ouverte',
-        description: `Écart de transfert détecté sur #${transfert.id.slice(-6).toUpperCase()} : expédié ${transfert.quantite_expediee}, reçu ${transfert.quantite_recue} (écart: ${ecart}). Motif : ${motif}`,
+      // 4. Création officielle de l'alerte d'anomalie et notification prioritaire du Superadmin
+      await this.alertesService.creerAlerteEcartTransfert({
+        transfertId: transfertSauvegarde.id,
+        quantiteExpediee: ecartInfo.quantiteExpediee,
+        quantiteRecue: ecartInfo.quantiteRecue,
+        ecartQuantite: ecartInfo.ecart,
+        entrepotSourceId: transfertSauvegarde.entrepot_source_id,
+        entrepotDestinationId: transfertSauvegarde.entrepot_destination_id,
+        motifAnomalie: motif.trim(),
         metadata: {
-          transfert_id: transfert.id,
-          entrepot_source_id: transfert.entrepot_source_id,
-          entrepot_source_nom: transfert.entrepotSource?.nom,
-          entrepot_destination_id: transfert.entrepot_destination_id,
-          entrepot_destination_nom: transfert.entrepotDestination?.nom,
-          quantite_expediee: transfert.quantite_expediee,
-          quantite_recue: transfert.quantite_recue,
-          ecart,
-          motif,
-          commentaire,
+          transfert_id: transfertSauvegarde.id,
+          entrepot_source_nom: transfertSauvegarde.entrepotSource?.nom,
+          entrepot_destination_nom: transfertSauvegarde.entrepotDestination?.nom,
+          score_risque: evaluationRisque.scoreRisque,
+          couleur_risque: evaluationRisque.couleur,
+          niveau_risque: evaluationRisque.niveau,
+          detail_risque: evaluationRisque.detail,
+          delta: ecartInfo.delta,
+          unites_manquantes: ecartInfo.manquant,
+          unites_surnumeraires: ecartInfo.excedentaire,
+          sens_ecart: ecartInfo.sens,
           admin_id: adminId,
+          commentaire: commentaireResolution,
+          date_declaration: new Date().toISOString(),
         },
+        notifierSuperadminImmediatement: true,
       });
-      await alerteRepo.save(alerte);
 
       this.logger.warn(
-        `Transfert ${transfertSauvegarde.id} passé en ANOMALIE : écart=${ecart}, motif="${motif}". Alerte créée.`,
+        `[ANOMALIE TRANSFERT VALIDÉE] Transfert ${transfertSauvegarde.id} passé en ANOMALIE : écart=${ecartInfo.ecart} (${ecartInfo.sens}), score_risque=${evaluationRisque.scoreRisque} (${evaluationRisque.couleur}). Aucun mouvement de stock appliqué.`,
       );
+
       return transfertSauvegarde;
     });
   }

@@ -21,6 +21,7 @@ import { RoleName } from '../../../common/enums';
 import { TransfertsService } from '../transferts.service';
 import { ShipTransferDto } from '../dto/ship-transfer.dto';
 import { ReceiveTransferDto } from '../dto/receive-transfer.dto';
+import { DeclareTransferAnomalyDto } from '../dto/declare-transfer-anomaly.dto';
 
 /**
  * Contrôleur REST pour la gestion des transferts de stock entre entrepôts.
@@ -166,24 +167,21 @@ export class TransfertsController {
   /**
    * POST /api/v1/transfers/:id/anomaly
    *
-   * Tâche 8.4 — Déclaration d'une anomalie d'écart par le Superadmin.
-   * Transitionne le transfert vers `ANOMALIE` et génère une alerte officielle.
+   * Tâche 8.6 — Déclaration d'une anomalie d'écart par le Superadmin.
+   * Détecte l'écart de quantité, évalue le risque, transitionne le transfert vers `ANOMALIE`
+   * et déclenche la création d'une alerte prioritaire Superadmin.
    */
   @Post(':id/anomaly')
   @HttpCode(HttpStatus.OK)
   @Roles(RoleName.SUPER_ADMIN)
   async declarerAnomalie(
     @Param('id') id: string,
-    @Body() body: { motif: string; commentaire?: string },
+    @Body() dto: DeclareTransferAnomalyDto,
     @Req() req: any,
   ) {
-    const adminId = req?.user?.email || req?.user?.id || req?.user?.sub || 'SUPERADMIN';
-    return this.transfertsService.declarerAnomalieEcart(
-      id,
-      body?.motif,
-      adminId,
-      body?.commentaire,
-    );
+    const adminId =
+      req?.user?.email || req?.user?.id || req?.user?.sub || 'SUPERADMIN';
+    return this.transfertsService.declarerAnomalieEcart(id, dto, adminId);
   }
 }
 

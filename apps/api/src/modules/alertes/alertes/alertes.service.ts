@@ -5,6 +5,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   Alerte,
   CouleurAlerte,
+  CreerAlerteEcartTransfertParams,
   GraviteAlerte,
   StatutAlerte,
 } from '../entities/alerte.entity';
@@ -14,6 +15,8 @@ export interface CreerAlerteInput {
   gravite: GraviteAlerte;
   couleur: CouleurAlerte;
   description: string;
+  transfert_id?: string;
+  ecart_quantite?: number;
   controle_inventaire_id?: string;
   code_qr_id?: string;
   numero_serie?: string;
@@ -38,28 +41,82 @@ export class AlertesService {
       date_detection: new Date(),
     });
 
-    const enregistrée = await this.alerteRepository.save(alerte);
+    const enregistree = await this.alerteRepository.save(alerte);
 
-    if (enregistrée.couleur === 'rouge') {
+    if (enregistree.couleur === 'rouge') {
       this.logger.warn(
-        `ALERTE ROUGE [${enregistrée.id}] (${enregistrée.type_anomalie}) : ${enregistrée.description}`,
+        `ALERTE ROUGE [${enregistree.id}] (${enregistree.type_anomalie}) : ${enregistree.description}`,
       );
-      this.eventEmitter.emit('alerte.rouge.created', enregistrée);
+      this.eventEmitter.emit('alerte.rouge.created', enregistree);
     } else {
-      this.eventEmitter.emit('alerte.created', enregistrée);
+      this.eventEmitter.emit('alerte.created', enregistree);
     }
 
-    return enregistrée;
+    return enregistree;
+  }
+
+  /**
+   * Tâche 8.6 — Crée et enregistre une alerte spécifique d'écart de stock de transfert
+   * (ECART_TRANSFERT_STOCK, rouge, grave) et notifie immédiatement le Superadmin.
+   */
+  async creerAlerteEcartTransfert(
+    params: CreerAlerteEcartTransfertParams,
+  ): Promise<Alerte> {
+    const entiteAlerte = Alerte.creerAlerteEcartTransfert(params);
+    const enregistree = await this.alerteRepository.save(entiteAlerte);
+
+    this.logger.warn(
+      `[ALERTE PRIORITAIRE SUPERADMIN] Transfert ${params.transfertId} : Écart=${params.ecartQuantite} (Exp=${params.quantiteExpediee}, Reçu=${params.quantiteRecue})`,
+    );
+
+    // Émettre les événements internes
+    this.eventEmitter.emit('alerte.transfert.ecart', enregistree);
+    this.eventEmitter.emit('alerte.rouge.created', enregistree);
+    this.eventEmitter.emit('superadmin.notification.priority', {
+      type: 'ECART_TRANSFERT_STOCK',
+      alerteId: enregistree.id,
+      transfertId: params.transfertId,
+      ecart: params.ecartQuantite,
+      description: enregistree.description,
+      date: enregistree.date_notification_superadmin ?? new Date(),
+    });
+
+    return enregistree;
+  }
+
+  /**
+   * Tâche 8.6 — Émet une notification prioritaire vers le Superadmin pour une alerte donnée
+   * et consigne l'horodatage de notification.
+   */
+  async notifierSuperadminAnomalieTransfert(alerte: Alerte): Promise<Alerte> {
+    alerte.emettreNotificationPrioritaireSuperadmin();
+    const enregistree = await this.alerteRepository.save(alerte);
+
+    this.logger.warn(
+      `[NOTIFICATION SUPERADMIN PRIORITAIRE TRANSMISE] Alerte ${enregistree.id} | Dossier transfert ${enregistree.transfert_id ?? 'N/A'}`,
+    );
+
+    this.eventEmitter.emit('superadmin.notification.priority', {
+      type: enregistree.type_anomalie,
+      alerteId: enregistree.id,
+      transfertId: enregistree.transfert_id,
+      description: enregistree.description,
+      date: enregistree.date_notification_superadmin,
+    });
+
+    return enregistree;
   }
 
   async obtenirAlertes(filtres?: {
     statut?: StatutAlerte;
     couleur?: CouleurAlerte;
+    transfertId?: string;
   }): Promise<Alerte[]> {
     return this.alerteRepository.find({
       where: {
         ...(filtres?.statut ? { statut: filtres.statut } : {}),
         ...(filtres?.couleur ? { couleur: filtres.couleur } : {}),
+        ...(filtres?.transfertId ? { transfert_id: filtres.transfertId } : {}),
       },
       order: { date_detection: 'DESC' },
     });

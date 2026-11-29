@@ -9,6 +9,8 @@ import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { Alerte } from '../alertes/entities/alerte.entity';
 import { ProductsModule } from '../products/products.module';
 import { EntrepotsModule } from '../entrepots/entrepots.module';
+import { AlertesModule } from '../alertes/alertes.module';
+import { RiskModule } from '../risk/risk.module';
 import { TransfertsController } from './transferts/transferts.controller';
 import { TransfertsService } from './transferts.service';
 
@@ -18,6 +20,8 @@ import { TransfertsService } from './transferts.service';
     MulterModule.register({ storage: memoryStorage() }),
     forwardRef(() => ProductsModule),
     forwardRef(() => EntrepotsModule),
+    AlertesModule,
+    RiskModule,
   ],
   controllers: [TransfertsController],
   providers: [TransfertsService],

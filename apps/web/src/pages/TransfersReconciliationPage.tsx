@@ -235,31 +235,14 @@ export const TransfersReconciliationPage: React.FC = () => {
     setSuccessMessage(null);
 
     try {
-      const response = await authenticatedFetch(
-        `/api/v1/transfers/${encodeURIComponent(transfertActif.id)}/anomaly`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            motif_anomalie: motifNettoye,
-            commentaire_resolution: commentaireResolution.trim() || undefined,
-          }),
-        },
-      );
-
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(
-          extraireMessageErreur(
-            data,
-            "La déclaration d'anomalie d'écart a échoué.",
-          ),
-        );
-      }
+      await transfersService.declareTransferAnomaly(transfertActif.id, {
+        motif: motifNettoye,
+        commentaire: commentaireResolution.trim() || undefined,
+      });
 
       setAnomalieModalOuverte(false);
       setSuccessMessage(
-        `Anomalie d'écart (écart : ${ecartCalcule > 0 ? `+${ecartCalcule}` : ecartCalcule}) déclarée pour le transfert ${transfertActif.reference ?? transfertActif.id}.`,
+        `Anomalie d'écart (écart : ${ecartCalcule > 0 ? `+${ecartCalcule}` : ecartCalcule}) déclarée pour le transfert ${transfertActif.reference ?? transfertActif.id}. Alerte officielle et notification prioritaire Superadmin générées.`,
       );
       await chargerTransfertsEnAttente(null);
     } catch (err: unknown) {
