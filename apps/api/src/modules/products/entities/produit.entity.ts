@@ -31,6 +31,7 @@ export enum StatutStock {
   EN_ATTENTE = 'en_attente',
   EN_STOCK = 'en_stock',
   EN_TRANSIT = 'en_transit',
+  BLOQUE = 'bloque',
   DISTRIBUE = 'distribue',
   REFORME = 'reforme',
 }
@@ -142,6 +143,15 @@ export class Produit {
   @Column({ type: 'integer', default: 0 })
   unites_en_transit!: number;
 
+  /** Indique si le produit est verrouillé suite à un transfert bloqué en litige. */
+  @Index()
+  @Column({ type: 'boolean', default: false })
+  en_litige_transfert!: boolean;
+
+  /** Motif ou référence du litige de transfert verrouillant le produit. */
+  @Column({ type: 'text', nullable: true })
+  motif_litige_transfert?: string;
+
   // Entrepôt courant auquel le produit est rattaché
   @Index()
   @Column({ type: 'uuid', nullable: true })
@@ -216,24 +226,58 @@ export class Produit {
   }
 
   /**
-   * Tâche 4.2 — Contrôle d'inaccessibilité en cas de QR code bloqué.
-   * Empêche toute opération de distribution ou transfert si le QR code
-   * rattaché au produit est au statut 'bloque'.
+   * Verrouille le produit suite à un transfert bloqué : empêche toute distribution
+   * ou remise en circulation tant que le litige n'est pas formellement levé.
+   */
+  verrouillerEnLitigeTransfert(motif?: string): void {
+    this.en_litige_transfert = true;
+    this.statut_stock = StatutStock.BLOQUE;
+    this.unites_en_transit = 0;
+    if (motif?.trim()) {
+      this.motif_litige_transfert = motif.trim();
+    }
+  }
+
+  /**
+   * Lève le verrouillage de litige sur le produit après résolution formelle.
+   */
+  leverLitigeTransfert(prochainStatutStock: StatutStock = StatutStock.EN_STOCK): void {
+    this.en_litige_transfert = false;
+    this.motif_litige_transfert = undefined;
+    if (this.statut_stock === StatutStock.BLOQUE) {
+      this.statut_stock = prochainStatutStock;
+    }
+  }
+
+  /**
+   * Tâche 4.2 & 8.7 — Contrôle d'inaccessibilité en cas de QR code bloqué
+   * ou de produit verrouillé suite à un transfert bloqué.
    */
   get estBloque(): boolean {
-    return this.codeQr?.statut === StatutCodeQr.BLOQUE;
+    return (
+      this.codeQr?.statut === StatutCodeQr.BLOQUE ||
+      this.en_litige_transfert === true ||
+      this.statut_stock === StatutStock.BLOQUE
+    );
   }
 
   /**
    * Vérifie formellement si le produit peut être distribué ou transféré.
-   * Lève une exception si le QR code rattaché est bloqué suite à une anomalie.
+   * Lève une exception si le produit est en litige de transfert ou si son QR code est bloqué.
    */
   verifierEligibiliteDistributionOuTransfert(): boolean {
+    if (this.en_litige_transfert || this.statut_stock === StatutStock.BLOQUE) {
+      throw new Error(
+        `Opération interdite : le produit "${this.numero_serie}" est verrouillé suite à un transfert bloqué en litige${this.motif_litige_transfert ? ` (${this.motif_litige_transfert})` : ''}.`,
+      );
+    }
+
     if (this.codeQr?.statut === StatutCodeQr.BLOQUE) {
       throw new Error(
         `Opération interdite : le produit "${this.numero_serie}" est associé à un QR code bloqué suite à un incident critique.`,
       );
     }
+
     return true;
   }
 
@@ -241,7 +285,11 @@ export class Produit {
    * Indicateur booléen d'éligibilité pour les interfaces et workflows.
    */
   peutEtreDistribueOuTransfere(): boolean {
-    if (this.codeQr?.statut === StatutCodeQr.BLOQUE) {
+    if (
+      this.en_litige_transfert ||
+      this.statut_stock === StatutStock.BLOQUE ||
+      this.codeQr?.statut === StatutCodeQr.BLOQUE
+    ) {
       return false;
     }
     return true;

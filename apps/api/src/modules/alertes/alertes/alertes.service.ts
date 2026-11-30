@@ -138,4 +138,75 @@ export class AlertesService {
 
     return this.alerteRepository.save(alerte);
   }
+
+  /**
+   * Tâche 8.7 — Marque comme traitées (résolues) les alertes d'anomalie
+   * associées à un transfert suite à une régularisation par le Superadmin.
+   */
+  async marquerCommeTraite(
+    transfertId: string,
+    params?: {
+      procesVerbal?: string;
+      traitePar?: string;
+      dateResolution?: Date;
+    },
+  ): Promise<Alerte[]> {
+    const alertes = await this.alerteRepository.find({
+      where: { transfert_id: transfertId },
+    });
+
+    const misesAJour: Alerte[] = [];
+    for (const alerte of alertes) {
+      alerte.marquerCommeTraite(params);
+      misesAJour.push(alerte);
+    }
+
+    if (misesAJour.length > 0) {
+      await this.alerteRepository.save(misesAJour);
+      for (const al of misesAJour) {
+        this.eventEmitter.emit('alerte.resolue', al);
+        this.eventEmitter.emit('alerte.traitee', al);
+      }
+      this.logger.log(
+        `[ARBITRAGE] ${misesAJour.length} alerte(s) marquée(s) comme traitée(s) pour le transfert ${transfertId}.`,
+      );
+    }
+
+    return misesAJour;
+  }
+
+  /**
+   * Tâche 8.7 — Maintient l'alerte active (`ouverte` ou `en_cours`) dans le registre
+   * des contentieux lors du blocage définitif d'un transfert.
+   */
+  async maintenirAlerteActive(
+    transfertId: string,
+    params: {
+      justificationBlocage: string;
+      statutActif?: Extract<StatutAlerte, 'ouverte' | 'en_cours'>;
+      traitePar?: string;
+    },
+  ): Promise<Alerte[]> {
+    const alertes = await this.alerteRepository.find({
+      where: { transfert_id: transfertId },
+    });
+
+    const misesAJour: Alerte[] = [];
+    for (const alerte of alertes) {
+      alerte.maintenirAlerteActiveEnLitige(params);
+      misesAJour.push(alerte);
+    }
+
+    if (misesAJour.length > 0) {
+      await this.alerteRepository.save(misesAJour);
+      for (const al of misesAJour) {
+        this.eventEmitter.emit('alerte.litige.bloque', al);
+      }
+      this.logger.warn(
+        `[CONTENTIEUX ACTIF] ${misesAJour.length} alerte(s) maintenue(s) active(s) en litige pour le transfert bloqué ${transfertId}.`,
+      );
+    }
+
+    return misesAJour;
+  }
 }

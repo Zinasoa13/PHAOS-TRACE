@@ -23,6 +23,10 @@ import { RiskService } from '../risk/risk/risk.service';
 import { ShipTransferDto } from './dto/ship-transfer.dto';
 import { ReceiveTransferDto } from './dto/receive-transfer.dto';
 import { DeclareTransferAnomalyDto } from './dto/declare-transfer-anomaly.dto';
+import {
+  BlockTransferDto,
+  ResolveTransferDto,
+} from './dto/arbitrate-transfer.dto';
 
 export interface AssocierProduitsTransfertInput {
   transfertId: string;
@@ -878,6 +882,250 @@ export class TransfertsService {
       }
 
       return transfertRepo.save(transfert);
+    });
+  }
+
+  /**
+   * Tâche 8.7 — Procédure d'arbitrage Superadmin : régularisation comptable et physique des stocks.
+   *
+   * Sur resolve :
+   * 1. Vérifie l'existence du transfert et son éligibilité à l'arbitrage (statut ANOMALIE ou RECEPTION_BROUILLON).
+   * 2. Extrait le procès-verbal de régularisation obligatoire et la quantité retenue.
+   * 3. Dans une transaction atomique :
+   *    a. Décrémente définitivement le stock source et solde son transit.
+   *    b. Incrémente le stock disponible destination selon la quantité retenue.
+   *    c. Rattache les produits à l'entrepôt destination au statut `en_stock` et lève tout litige éventuel.
+   *    d. Clôture le transfert au statut `valide` en consignant le PV de régularisation.
+   * 4. Clôture l'anomalie en marquant les alertes correspondantes comme traitées (`marquerCommeTraite()`).
+   */
+  async regulariserTransfert(
+    id: string,
+    dto: ResolveTransferDto,
+    adminId?: string,
+  ): Promise<Transfert> {
+    const pv = (
+      dto.proces_verbal_regularisation ||
+      dto.justification ||
+      ''
+    ).trim();
+    if (!pv) {
+      throw new BadRequestException(
+        'Le procès-verbal de régularisation ou justification est obligatoire pour régulariser le transfert.',
+      );
+    }
+
+    const transfert = await this.transfertRepository.findOne({
+      where: { id },
+      relations: {
+        produits: true,
+        entrepotSource: true,
+        entrepotDestination: true,
+      },
+    });
+
+    if (!transfert) {
+      throw new NotFoundException(`Transfert introuvable : ${id}`);
+    }
+
+    if (
+      transfert.statut !== StatutTransfert.ANOMALIE &&
+      transfert.statut !== StatutTransfert.RECEPTION_BROUILLON
+    ) {
+      throw new BadRequestException(
+        `Impossible de régulariser le transfert ${id} : statut actuel « ${transfert.statut} » (attendu: anomalie ou reception_brouillon).`,
+      );
+    }
+
+    const quantiteExpediee = Number(transfert.quantite_expediee ?? 0);
+    const quantiteRetenue =
+      dto.quantite_retenue !== undefined
+        ? Number(dto.quantite_retenue)
+        : Number(transfert.quantite_recue ?? quantiteExpediee);
+
+    return this.dataSource.transaction(async (manager) => {
+      const transfertRepo = manager.getRepository(Transfert);
+      const produitRepo = manager.getRepository(Produit);
+      const entrepotRepo = manager.getRepository(Entrepot);
+
+      // Charger avec verrou les entrepôts source et destination
+      const [source, destination] = await Promise.all([
+        entrepotRepo.findOne({
+          where: { id: transfert.entrepot_source_id },
+          lock: { mode: 'pessimistic_write' },
+        }),
+        entrepotRepo.findOne({
+          where: { id: transfert.entrepot_destination_id },
+          lock: { mode: 'pessimistic_write' },
+        }),
+      ]);
+
+      if (!source || !destination) {
+        throw new NotFoundException(
+          `Entrepôt source (${transfert.entrepot_source_id}) ou destination (${transfert.entrepot_destination_id}) introuvable.`,
+        );
+      }
+
+      // ── Régularisation comptable et physique des stocks ──
+      // Source : décrémente le stock disponible du volume expédié et solde le transit
+      source.stock_disponible = Math.max(
+        0,
+        (source.stock_disponible ?? 0) - quantiteExpediee,
+      );
+      source.unites_en_transit = Math.max(
+        0,
+        (source.unites_en_transit ?? 0) - quantiteExpediee,
+      );
+
+      // Destination : incrémente le stock disponible de la quantité arbitrée
+      destination.stock_disponible =
+        (destination.stock_disponible ?? 0) + quantiteRetenue;
+
+      await entrepotRepo.save([source, destination]);
+
+      // ── Mise à jour des produits rattachés ──
+      if (transfert.produits && transfert.produits.length > 0) {
+        for (const produit of transfert.produits) {
+          produit.rattacherAEntrepotEnStock(destination.id);
+          produit.leverLitigeTransfert(StatutStock.EN_STOCK);
+          produit.unites_en_transit = 0;
+        }
+        await produitRepo.save(transfert.produits);
+      }
+
+      // Si le transfert était en RECEPTION_BROUILLON, on transitionne vers ANOMALIE d'abord
+      if (transfert.statut === StatutTransfert.RECEPTION_BROUILLON) {
+        transfert.transitionnerVers(StatutTransfert.ANOMALIE);
+      }
+
+      transfert.regulariserTransfert({
+        procesVerbalRegularisation: pv,
+        quantiteRetenue,
+        commentaireResolution: dto.commentaire?.trim() || pv,
+        validePar: adminId ?? 'SUPERADMIN',
+        dateValidation: new Date(),
+      });
+
+      const transfertSauvegarde = await transfertRepo.save(transfert);
+
+      // ── Clôture de l'anomalie : marquer les alertes comme traitées ──
+      await this.alertesService.marquerCommeTraite(transfertSauvegarde.id, {
+        procesVerbal: pv,
+        traitePar: adminId ?? 'SUPERADMIN',
+        dateResolution: new Date(),
+      });
+
+      this.logger.log(
+        `[ARBITRAGE RÉGULARISÉ] Transfert ${transfertSauvegarde.id} régularisé par ${adminId ?? 'SUPERADMIN'}. ` +
+          `Quantité retenue : ${quantiteRetenue} (expédiée: ${quantiteExpediee}). Stock cible (${destination.nom}): +${quantiteRetenue}. PV consigné.`,
+      );
+
+      return transfertSauvegarde;
+    });
+  }
+
+  /**
+   * Tâche 8.7 — Procédure d'arbitrage Superadmin : blocage définitif d'un transfert non conforme.
+   *
+   * Sur block :
+   * 1. Vérifie l'existence du transfert et la présence de la justification obligatoire.
+   * 2. Dans une transaction atomique :
+   *    a. Passe le statut du transfert à `BLOQUE`.
+   *    b. Solde le compteur de transit de l'entrepôt source pour ne pas fausser le monitoring.
+   *    c. Verrouille chaque produit/unité en litige (`en_litige_transfert = true`, `statut_stock = BLOQUE`)
+   *       pour interdire formellement toute remise en circulation ou distribution.
+   *    d. Consigne la justification du blocage et l'administrateur responsable.
+   * 3. Maintient l'alerte `ECART_TRANSFERT_STOCK` active (`ouverte` ou `en_cours`) dans le registre des contentieux.
+   */
+  async bloquerTransfert(
+    id: string,
+    dto: BlockTransferDto,
+    adminId?: string,
+  ): Promise<Transfert> {
+    const justification = (dto.justification || dto.motif || '').trim();
+    if (!justification) {
+      throw new BadRequestException(
+        'Une justification textuelle est obligatoire pour bloquer définitivement le transfert.',
+      );
+    }
+
+    const transfert = await this.transfertRepository.findOne({
+      where: { id },
+      relations: {
+        produits: true,
+        entrepotSource: true,
+        entrepotDestination: true,
+      },
+    });
+
+    if (!transfert) {
+      throw new NotFoundException(`Transfert introuvable : ${id}`);
+    }
+
+    if (
+      transfert.statut !== StatutTransfert.ANOMALIE &&
+      transfert.statut !== StatutTransfert.RECEPTION_BROUILLON &&
+      transfert.statut !== StatutTransfert.EN_TRANSIT
+    ) {
+      throw new BadRequestException(
+        `Impossible de bloquer le transfert ${id} : statut actuel « ${transfert.statut} ».`,
+      );
+    }
+
+    const quantiteExpediee = Number(transfert.quantite_expediee ?? 0);
+
+    return this.dataSource.transaction(async (manager) => {
+      const transfertRepo = manager.getRepository(Transfert);
+      const produitRepo = manager.getRepository(Produit);
+      const entrepotRepo = manager.getRepository(Entrepot);
+
+      // Verrouiller l'entrepôt source pour annuler le transit en cours
+      const source = await entrepotRepo.findOne({
+        where: { id: transfert.entrepot_source_id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (source) {
+        source.unites_en_transit = Math.max(
+          0,
+          (source.unites_en_transit ?? 0) - quantiteExpediee,
+        );
+        await entrepotRepo.save(source);
+      }
+
+      // Verrouiller formellement les produits en litige
+      if (transfert.produits && transfert.produits.length > 0) {
+        for (const produit of transfert.produits) {
+          produit.verrouillerEnLitigeTransfert(justification);
+        }
+        await produitRepo.save(transfert.produits);
+      }
+
+      // Si le transfert n'est pas encore en ANOMALIE, transitionner vers ANOMALIE d'abord
+      if (transfert.statut !== StatutTransfert.ANOMALIE) {
+        transfert.transitionnerVers(StatutTransfert.ANOMALIE);
+      }
+
+      transfert.bloquerTransfert({
+        justification,
+        commentaireResolution: dto.commentaire?.trim() || justification,
+        validePar: adminId ?? 'SUPERADMIN',
+        dateValidation: new Date(),
+      });
+
+      const transfertSauvegarde = await transfertRepo.save(transfert);
+
+      // Maintien de l'alerte active dans le registre des contentieux
+      await this.alertesService.maintenirAlerteActive(transfertSauvegarde.id, {
+        justificationBlocage: justification,
+        traitePar: adminId ?? 'SUPERADMIN',
+      });
+
+      this.logger.warn(
+        `[TRANSFERT BLOQUÉ] Transfert ${transfertSauvegarde.id} définitivement bloqué par ${adminId ?? 'SUPERADMIN'}. ` +
+          `Unités verrouillées en litige : ${transfert.produits?.length ?? 0}. Justification : "${justification}". Alerte maintenue en contentieux.`,
+      );
+
+      return transfertSauvegarde;
     });
   }
 }

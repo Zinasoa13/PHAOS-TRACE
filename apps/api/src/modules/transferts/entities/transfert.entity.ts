@@ -86,7 +86,7 @@ export class Transfert {
   date_reception?: Date;
 
   /**
-   * Date de validation finale du transfert (clôture nominale ou en anomalie).
+   * Date de validation finale du transfert (clôture nominale, régularisée ou bloquée).
    */
   @Column({ type: 'timestamptz', nullable: true })
   date_validation?: Date;
@@ -119,19 +119,25 @@ export class Transfert {
   produits_recus_ids?: string[];
 
   /**
-   * Commentaire d'instruction ou de résolution renseigné par le Superadmin lors de la validation.
+   * Commentaire d'instruction ou de résolution renseigné par le Superadmin.
    */
   @Column({ type: 'text', nullable: true })
   commentaire_resolution?: string;
 
   /**
-   * Motif explicatif renseigné lors de la déclaration d'une anomalie d'écart.
+   * Procès-verbal de régularisation rédigé lors de l'arbitrage d'une anomalie.
+   */
+  @Column({ type: 'text', nullable: true })
+  proces_verbal_regularisation?: string;
+
+  /**
+   * Motif explicatif renseigné lors de la déclaration d'une anomalie d'écart ou d'un blocage.
    */
   @Column({ type: 'text', nullable: true })
   motif_anomalie?: string;
 
   /**
-   * Identifiant ou nom du Superadmin ayant statué (validé ou déclaré en anomalie).
+   * Identifiant ou nom du Superadmin ayant statué (validé, anomalie, régularisé ou bloqué).
    */
   @Column({ type: 'varchar', length: 150, nullable: true })
   valide_par?: string;
@@ -294,5 +300,90 @@ export class Transfert {
     }
 
     return ecart;
+  }
+
+  /**
+   * Arbitre un transfert en anomalie par régularisation : enregistre le procès-verbal
+   * de régularisation, solde le transit brouillon et passe le transfert à VALIDE.
+   */
+  regulariserTransfert(params: {
+    procesVerbalRegularisation: string;
+    quantiteRetenue?: number;
+    commentaireResolution?: string;
+    validePar?: string;
+    dateValidation?: Date;
+  }): void {
+    if (this.statut !== StatutTransfert.ANOMALIE) {
+      throw new Error(
+        `Régularisation impossible pour le transfert ${this.id} : statut actuel "${this.statut}" (attendu "${StatutTransfert.ANOMALIE}").`,
+      );
+    }
+
+    const pvNettoye = params.procesVerbalRegularisation?.trim();
+    if (!pvNettoye) {
+      throw new Error(
+        `Le procès-verbal de régularisation est obligatoire pour régulariser le transfert ${this.id}.`,
+      );
+    }
+
+    if (params.quantiteRetenue !== undefined) {
+      this.quantite_recue = params.quantiteRetenue;
+    }
+
+    this.proces_verbal_regularisation = pvNettoye;
+    this.ecart_quantite = 0;
+    this.quantite_brouillon_deduction = 0;
+    this.date_validation = params.dateValidation ?? new Date();
+
+    if (params.commentaireResolution !== undefined) {
+      this.commentaire_resolution = params.commentaireResolution.trim() || pvNettoye;
+    } else if (!this.commentaire_resolution) {
+      this.commentaire_resolution = pvNettoye;
+    }
+
+    if (params.validePar !== undefined) {
+      this.valide_par = params.validePar;
+    }
+
+    this.transitionnerVers(StatutTransfert.VALIDE);
+  }
+
+  /**
+   * Arbitre un transfert en anomalie par blocage définitif : passe le statut à BLOQUE
+   * et conserve la justification du blocage.
+   */
+  bloquerTransfert(params: {
+    justification: string;
+    commentaireResolution?: string;
+    validePar?: string;
+    dateValidation?: Date;
+  }): void {
+    if (this.statut !== StatutTransfert.ANOMALIE) {
+      throw new Error(
+        `Blocage impossible pour le transfert ${this.id} : statut actuel "${this.statut}" (attendu "${StatutTransfert.ANOMALIE}").`,
+      );
+    }
+
+    const justificationNettoyee = params.justification?.trim();
+    if (!justificationNettoyee) {
+      throw new Error(
+        `Une justification textuelle est obligatoire pour bloquer définitivement le transfert ${this.id}.`,
+      );
+    }
+
+    this.motif_anomalie = justificationNettoyee;
+    this.date_validation = params.dateValidation ?? new Date();
+
+    if (params.commentaireResolution !== undefined) {
+      this.commentaire_resolution = params.commentaireResolution.trim() || justificationNettoyee;
+    } else if (!this.commentaire_resolution) {
+      this.commentaire_resolution = justificationNettoyee;
+    }
+
+    if (params.validePar !== undefined) {
+      this.valide_par = params.validePar;
+    }
+
+    this.transitionnerVers(StatutTransfert.BLOQUE);
   }
 }

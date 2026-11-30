@@ -54,8 +54,10 @@ export interface TransfertItem {
   photos_dechargement?: string[];
   produits_recus_ids?: string[];
   commentaire_resolution?: string | null;
+  proces_verbal_regularisation?: string | null;
   motif_anomalie?: string | null;
   valide_par?: string | null;
+  date_validation?: string | null;
   date_creation: string;
   date_mise_a_jour: string;
   entrepotSource?: EntrepotTransfert;
@@ -165,5 +167,88 @@ export const transfersService = {
     commentaire?: string,
   ): Promise<TransfertItem> {
     return this.declareTransferAnomaly(id, { motif, commentaire });
+  },
+
+  /**
+   * Tâche 8.7 — Régularise un transfert en anomalie suite à arbitrage Superadmin.
+   * Transmet le procès-verbal de régularisation, ajuste les stocks et clôture l'anomalie.
+   */
+  async resolveTransferAnomaly(
+    id: string,
+    payload: {
+      proces_verbal_regularisation?: string;
+      justification?: string;
+      quantite_retenue?: number;
+      commentaire?: string;
+    },
+  ): Promise<TransfertItem> {
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/transfers/${encodeURIComponent(id)}/resolve`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    );
+
+    if (!res.ok) {
+      throw await readApiError(res);
+    }
+
+    return res.json();
+  },
+
+  /** Alias français pour resolveTransferAnomaly */
+  async regulariserTransfert(
+    id: string,
+    payload: {
+      proces_verbal_regularisation?: string;
+      justification?: string;
+      quantite_retenue?: number;
+      commentaire?: string;
+    },
+  ): Promise<TransfertItem> {
+    return this.resolveTransferAnomaly(id, payload);
+  },
+
+  /**
+   * Tâche 8.7 — Bloque définitivement un transfert en anomalie ou en litige.
+   * Transmet la justification obligatoire, verrouille les unités en litige
+   * et maintient l'alerte active dans le registre des contentieux.
+   */
+  async blockTransfer(
+    id: string,
+    payload: {
+      justification: string;
+      motif?: string;
+      commentaire?: string;
+    },
+  ): Promise<TransfertItem> {
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/transfers/${encodeURIComponent(id)}/block`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    );
+
+    if (!res.ok) {
+      throw await readApiError(res);
+    }
+
+    return res.json();
+  },
+
+  /** Alias français pour blockTransfer */
+  async bloquerTransfert(
+    id: string,
+    payload: {
+      justification: string;
+      motif?: string;
+      commentaire?: string;
+    },
+  ): Promise<TransfertItem> {
+    return this.blockTransfer(id, payload);
   },
 };

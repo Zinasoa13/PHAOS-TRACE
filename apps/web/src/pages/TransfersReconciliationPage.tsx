@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { authenticatedFetch } from '../services/api-client';
 import { transfersService } from '../services/transfers.service';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import { TransferArbitrationPanel } from '../components/transfers/TransferArbitrationPanel';
+import { CheckCircle2, ShieldAlert } from 'lucide-react';
 
 export interface TransferEvidenceItem {
   url: string;
@@ -40,6 +42,7 @@ export interface TransferReconciliationRecord {
   produits_recus_ids?: string[] | null;
   motif_anomalie?: string | null;
   commentaire_resolution?: string | null;
+  proces_verbal_regularisation?: string | null;
   valide_par?: string | null;
   date_creation?: string;
 }
@@ -89,62 +92,72 @@ export const TransfersReconciliationPage: React.FC = () => {
   const [submittingAction, setSubmittingAction] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [filtreStatut, setFiltreStatut] = useState<string>('tous');
 
   const [commentaireResolution, setCommentaireResolution] = useState<string>('');
   const [motifAnomalie, setMotifAnomalie] = useState<string>('');
   const [anomalieModalOuverte, setAnomalieModalOuverte] = useState<boolean>(false);
 
-  const chargerTransfertsEnAttente = useCallback(async (preferredId?: string | null) => {
-    setLoadingList(true);
-    setErrorMessage(null);
-    try {
-      const response = await authenticatedFetch(
-        '/api/v1/transfers?statut=reception_brouillon',
-        { method: 'GET' },
-      );
-      const data = await response.json().catch(() => null);
+  const chargerTransferts = useCallback(
+    async (preferredId?: string | null, filtreChoisi?: string) => {
+      setLoadingList(true);
+      setErrorMessage(null);
+      try {
+        const statutCible = filtreChoisi !== undefined ? filtreChoisi : filtreStatut;
+        const queryParam = statutCible === 'tous' ? '' : `?statut=${encodeURIComponent(statutCible)}`;
+        const response = await authenticatedFetch(`/api/v1/transfers${queryParam}`, {
+          method: 'GET',
+        });
+        const data = await response.json().catch(() => null);
 
-      if (!response.ok) {
-        throw new Error(
-          extraireMessageErreur(
-            data,
-            'Impossible de charger les transferts en attente de validation.',
-          ),
+        if (!response.ok) {
+          throw new Error(
+            extraireMessageErreur(
+              data,
+              'Impossible de charger les dossiers de transfert.',
+            ),
+          );
+        }
+
+        const liste: TransferReconciliationRecord[] = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.items)
+            ? data.items
+            : Array.isArray(data?.data)
+              ? data.data
+              : [];
+
+        setTransferts(liste);
+
+        const cible = preferredId ?? selectedId;
+        if (liste.length === 0) {
+          setSelectedId(null);
+        } else if (cible && liste.some((item) => item.id === cible)) {
+          setSelectedId(cible);
+        } else {
+          setSelectedId(liste[0].id);
+        }
+      } catch (err: unknown) {
+        setErrorMessage(
+          err instanceof Error
+            ? err.message
+            : 'Erreur inattendue lors du chargement des transferts.',
         );
+      } finally {
+        setLoadingList(false);
       }
-
-      const liste: TransferReconciliationRecord[] = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.items)
-          ? data.items
-          : Array.isArray(data?.data)
-            ? data.data
-            : [];
-
-      setTransferts(liste);
-
-      const cible = preferredId ?? selectedId;
-      if (liste.length === 0) {
-        setSelectedId(null);
-      } else if (cible && liste.some((item) => item.id === cible)) {
-        setSelectedId(cible);
-      } else {
-        setSelectedId(liste[0].id);
-      }
-    } catch (err: unknown) {
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : 'Erreur inattendue lors du chargement des transferts.',
-      );
-    } finally {
-      setLoadingList(false);
-    }
-  }, [selectedId]);
+    },
+    [selectedId, filtreStatut],
+  );
 
   useEffect(() => {
-    void chargerTransfertsEnAttente();
+    void chargerTransferts();
   }, []);
+
+  const handleChangerFiltre = (nouveauStatut: string) => {
+    setFiltreStatut(nouveauStatut);
+    void chargerTransferts(null, nouveauStatut);
+  };
 
   const transfertActif = useMemo(
     () => transferts.find((t) => t.id === selectedId) ?? null,
@@ -208,7 +221,7 @@ export const TransfersReconciliationPage: React.FC = () => {
       setSuccessMessage(
         `Transfert ${transfertActif.reference ?? '#' + transfertActif.id.slice(-6).toUpperCase()} validé avec succès : stocks source et destination mis à jour, unités sorties du transit.`,
       );
-      await chargerTransfertsEnAttente(null);
+      await chargerTransferts(null);
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof Error
@@ -244,12 +257,65 @@ export const TransfersReconciliationPage: React.FC = () => {
       setSuccessMessage(
         `Anomalie d'écart (écart : ${ecartCalcule > 0 ? `+${ecartCalcule}` : ecartCalcule}) déclarée pour le transfert ${transfertActif.reference ?? transfertActif.id}. Alerte officielle et notification prioritaire Superadmin générées.`,
       );
-      await chargerTransfertsEnAttente(null);
+      await chargerTransferts(null);
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof Error
           ? err.message
           : "Erreur lors de la déclaration d'anomalie.",
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleResolveAnomaly = async (payload: {
+    proces_verbal_regularisation: string;
+    quantite_retenue?: number;
+    commentaire?: string;
+  }) => {
+    if (!transfertActif) return;
+    setSubmittingAction(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      await transfersService.resolveTransferAnomaly(transfertActif.id, payload);
+      setSuccessMessage(
+        `Transfert ${transfertActif.reference ?? '#' + transfertActif.id.slice(-6).toUpperCase()} régularisé avec succès. Les stocks ont été ajustés et l'anomalie est clôturée.`,
+      );
+      await chargerTransferts(transfertActif.id);
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Erreur lors de la régularisation du transfert.',
+      );
+    } finally {
+      setSubmittingAction(false);
+    }
+  };
+
+  const handleBlockTransfer = async (payload: {
+    justification: string;
+    commentaire?: string;
+  }) => {
+    if (!transfertActif) return;
+    setSubmittingAction(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      await transfersService.blockTransfer(transfertActif.id, payload);
+      setSuccessMessage(
+        `Transfert ${transfertActif.reference ?? '#' + transfertActif.id.slice(-6).toUpperCase()} définitivement bloqué. Les unités sont verrouillées en litige et l'alerte est maintenue au registre des contentieux.`,
+      );
+      await chargerTransferts(transfertActif.id);
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : 'Erreur lors du blocage du transfert.',
       );
     } finally {
       setSubmittingAction(false);
@@ -271,7 +337,7 @@ export const TransfersReconciliationPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => void chargerTransfertsEnAttente(selectedId)}
+          onClick={() => void chargerTransferts(selectedId)}
           disabled={loadingList || submittingAction}
           className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
         >
@@ -298,22 +364,46 @@ export const TransfersReconciliationPage: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Liste des transferts en attente de validation */}
+        {/* Liste des transferts et filtres */}
         <section className="lg:col-span-4 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
           <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
             <h2 className="font-semibold text-sm uppercase tracking-wider text-slate-700">
-              En attente de validation
+              Dossiers de transfert
             </h2>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800 border border-slate-200">
               {transferts.length}
             </span>
+          </div>
+
+          {/* Onglets de filtrage par statut */}
+          <div className="p-2 border-b border-slate-200 bg-slate-50 flex flex-wrap gap-1">
+            {[
+              { id: 'tous', label: 'Tous' },
+              { id: 'reception_brouillon', label: 'En attente' },
+              { id: 'anomalie', label: 'Anomalies' },
+              { id: 'bloque', label: 'Bloqués' },
+              { id: 'valide', label: 'Validés' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleChangerFiltre(tab.id)}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                  filtreStatut === tab.id
+                    ? 'bg-orange-600 text-white shadow-xs'
+                    : 'bg-white text-slate-600 hover:bg-slate-200 border border-slate-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
           {loadingList && transferts.length === 0 ? (
             <div className="p-6 text-sm text-slate-500">Chargement des transferts...</div>
           ) : transferts.length === 0 ? (
             <div className="p-6 text-sm text-slate-500">
-              Aucun transfert en statut <code>reception_brouillon</code> à contrôler.
+              Aucun transfert trouvé pour le filtre « {filtreStatut} ».
             </div>
           ) : (
             <ul className="divide-y divide-slate-100 max-h-[70vh] overflow-y-auto">
@@ -335,15 +425,30 @@ export const TransfersReconciliationPage: React.FC = () => {
                         <span className="font-semibold text-sm text-slate-900">
                           {item.reference ?? item.id.slice(0, 8).toUpperCase()}
                         </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            diff === 0
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-red-100 text-red-800'
-                          }`}
-                        >
-                          {diff === 0 ? 'Écart 0' : `Écart ${diff > 0 ? `+${diff}` : diff}`}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-2xs font-bold uppercase ${
+                              item.statut === 'anomalie'
+                                ? 'bg-red-100 text-red-800 border border-red-300'
+                                : item.statut === 'bloque'
+                                  ? 'bg-red-900 text-white'
+                                  : item.statut === 'valide'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {item.statut}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              diff === 0
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-red-100 text-red-800'
+                            }`}
+                          >
+                            {diff === 0 ? '0' : diff > 0 ? `+${diff}` : diff}
+                          </span>
+                        </div>
                       </div>
 
                       <p className="mt-1 text-xs text-slate-600 truncate">
@@ -356,7 +461,7 @@ export const TransfersReconciliationPage: React.FC = () => {
                           Exp. : <strong>{item.quantite_expediee}</strong>
                         </span>
                         <span>
-                          Reçu (brouillon) : <strong>{item.quantite_recue}</strong>
+                          Reçu : <strong>{item.quantite_recue}</strong>
                         </span>
                       </div>
                     </button>
@@ -553,92 +658,124 @@ export const TransfersReconciliationPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Décision Superadmin & boutons conditionnels */}
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-                <div>
-                  <label
-                    htmlFor="commentaire-resolution"
-                    className="block text-sm font-medium text-slate-700 mb-1"
-                  >
-                    Commentaire de contrôle (optionnel)
-                  </label>
-                  <input
-                    id="commentaire-resolution"
-                    type="text"
-                    value={commentaireResolution}
-                    onChange={(e) => setCommentaireResolution(e.target.value)}
-                    placeholder="Observation ou instruction du Superadmin..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
-                  />
-                </div>
+              {/* Arbitrage Superadmin : Panneau d'arbitrage si dossier en anomalie, bloqué ou régularisé */}
+              {transfertActif.statut === 'anomalie' ||
+              transfertActif.statut === 'bloque' ||
+              (transfertActif.statut === 'valide' &&
+                transfertActif.proces_verbal_regularisation) ? (
+                <TransferArbitrationPanel
+                  transfert={transfertActif as any}
+                  onResolve={handleResolveAnomaly}
+                  onBlock={handleBlockTransfer}
+                  isSubmitting={submittingAction}
+                />
+              ) : null}
 
-                <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-                  {estConforme ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleValiderTransfert()}
-                      disabled={submittingAction}
-                      className="px-5 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50"
+              {/* Décision Superadmin & boutons conditionnels si réception en brouillon */}
+              {transfertActif.statut === 'reception_brouillon' && (
+                <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+                  <div>
+                    <label
+                      htmlFor="commentaire-resolution"
+                      className="block text-sm font-medium text-slate-700 mb-1"
                     >
-                      {submittingAction ? 'Validation en cours...' : 'Valider le transfert'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setAnomalieModalOuverte((prev) => !prev)}
-                      disabled={submittingAction}
-                      className="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50"
-                    >
-                      Déclarer une anomalie d'écart
-                    </button>
-                  )}
-                </div>
+                      Commentaire de contrôle (optionnel)
+                    </label>
+                    <input
+                      id="commentaire-resolution"
+                      type="text"
+                      value={commentaireResolution}
+                      onChange={(e) => setCommentaireResolution(e.target.value)}
+                      placeholder="Observation ou instruction du Superadmin..."
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
+                    />
+                  </div>
 
-                {!estConforme && anomalieModalOuverte && (
-                  <form
-                    onSubmit={handleDeclarerAnomalie}
-                    className="mt-4 rounded-lg border border-red-200 bg-red-50/70 p-4 space-y-3"
-                  >
-                    <div className="text-sm font-semibold text-red-900">
-                      Déclaration d'anomalie d'écart (Écart constaté :{' '}
-                      {ecartCalcule > 0 ? `+${ecartCalcule}` : ecartCalcule})
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="motif-anomalie"
-                        className="block text-xs font-medium text-red-900 mb-1"
-                      >
-                        Motif de l'anomalie (obligatoire)
-                      </label>
-                      <textarea
-                        id="motif-anomalie"
-                        rows={3}
-                        required
-                        value={motifAnomalie}
-                        onChange={(e) => setMotifAnomalie(e.target.value)}
-                        placeholder="Précisez la cause de l'écart entre quantité expédiée et quantité reçue..."
-                        className="w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
-                      />
-                    </div>
-                    <div className="flex justify-end gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+                    {estConforme ? (
                       <button
                         type="button"
-                        onClick={() => setAnomalieModalOuverte(false)}
-                        className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        Annuler
-                      </button>
-                      <button
-                        type="submit"
+                        onClick={() => void handleValiderTransfert()}
                         disabled={submittingAction}
-                        className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+                        className="px-5 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50"
                       >
-                        {submittingAction ? 'Enregistrement...' : "Confirmer l'anomalie"}
+                        {submittingAction ? 'Validation en cours...' : 'Valider le transfert'}
                       </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setAnomalieModalOuverte((prev) => !prev)}
+                        disabled={submittingAction}
+                        className="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-50"
+                      >
+                        Déclarer une anomalie d'écart
+                      </button>
+                    )}
+                  </div>
+
+                  {!estConforme && anomalieModalOuverte && (
+                    <form
+                      onSubmit={handleDeclarerAnomalie}
+                      className="mt-4 rounded-lg border border-red-200 bg-red-50/70 p-4 space-y-3"
+                    >
+                      <div className="text-sm font-semibold text-red-900">
+                        Déclaration d'anomalie d'écart (Écart constaté :{' '}
+                        {ecartCalcule > 0 ? `+${ecartCalcule}` : ecartCalcule})
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="motif-anomalie"
+                          className="block text-xs font-medium text-red-900 mb-1"
+                        >
+                          Motif de l'anomalie (obligatoire)
+                        </label>
+                        <textarea
+                          id="motif-anomalie"
+                          rows={3}
+                          required
+                          value={motifAnomalie}
+                          onChange={(e) => setMotifAnomalie(e.target.value)}
+                          placeholder="Précisez la cause de l'écart entre quantité expédiée et quantité reçue..."
+                          className="w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-red-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAnomalieModalOuverte(false)}
+                          className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          Annuler
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={submittingAction}
+                          className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+                        >
+                          {submittingAction ? 'Enregistrement...' : "Confirmer l'anomalie"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {/* Si validé nominalement (écart 0, sans arbitrage) */}
+              {transfertActif.statut === 'valide' &&
+                !transfertActif.proces_verbal_regularisation && (
+                  <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-5 shadow-sm flex items-center gap-3">
+                    <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                    <div>
+                      <h4 className="text-sm font-bold text-emerald-900">
+                        Transfert validé nominalement (Conforme)
+                      </h4>
+                      <p className="text-xs text-emerald-700 mt-0.5">
+                        Ce dossier a été validé sans divergence. Les stocks source et destination
+                        ont été mis à jour et les unités sont en stock dans l'entrepôt récepteur.
+                      </p>
                     </div>
-                  </form>
+                  </div>
                 )}
-              </div>
             </>
           )}
         </section>

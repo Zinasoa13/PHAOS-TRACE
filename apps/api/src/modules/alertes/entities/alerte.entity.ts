@@ -102,12 +102,57 @@ export class Alerte {
   }
 
   /**
+   * Clôture l'alerte suite à une régularisation arbitrée par le Superadmin
+   * et consigne la date et le procès-verbal / commentaire de traitement.
+   */
+  marquerCommeTraite(params?: {
+    procesVerbal?: string;
+    traitePar?: string;
+    dateResolution?: Date;
+  }): void {
+    this.statut = 'resolue';
+    this.date_resolution = params?.dateResolution ?? new Date();
+    this.metadata = {
+      ...(this.metadata ?? {}),
+      statutArbitrage: 'REGULARISE',
+      procesVerbalRegularisation: params?.procesVerbal,
+      traitePar: params?.traitePar,
+      dateTraitement: this.date_resolution.toISOString(),
+    };
+  }
+
+  /**
+   * Maintient l'alerte active (`ouverte` ou `en_cours`) dans le registre des contentieux
+   * lorsqu'un transfert est définitivement bloqué.
+   */
+  maintenirAlerteActiveEnLitige(params?: {
+    justificationBlocage?: string;
+    statutActif?: Extract<StatutAlerte, 'ouverte' | 'en_cours'>;
+    traitePar?: string;
+  }): void {
+    this.gravite = 'grave';
+    this.couleur = 'rouge';
+    this.statut = params?.statutActif ?? (this.statut === 'en_cours' ? 'en_cours' : 'ouverte');
+    this.date_resolution = undefined;
+    this.emettreNotificationPrioritaireSuperadmin();
+    this.metadata = {
+      ...(this.metadata ?? {}),
+      statutArbitrage: 'BLOQUE_EN_LITIGE',
+      contentieuxActif: true,
+      justificationBlocage: params?.justificationBlocage,
+      traitePar: params?.traitePar,
+    };
+  }
+
+  /**
    * Clôture ou fait évoluer le statut de l'alerte.
    */
   mettreAJourStatut(prochainStatut: StatutAlerte, dateResolution?: Date): void {
     this.statut = prochainStatut;
     if (prochainStatut === 'resolue') {
       this.date_resolution = dateResolution ?? new Date();
+    } else {
+      this.date_resolution = undefined;
     }
   }
 

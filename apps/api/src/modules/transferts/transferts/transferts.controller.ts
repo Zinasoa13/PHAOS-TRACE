@@ -22,6 +22,10 @@ import { TransfertsService } from '../transferts.service';
 import { ShipTransferDto } from '../dto/ship-transfer.dto';
 import { ReceiveTransferDto } from '../dto/receive-transfer.dto';
 import { DeclareTransferAnomalyDto } from '../dto/declare-transfer-anomaly.dto';
+import {
+  BlockTransferDto,
+  ResolveTransferDto,
+} from '../dto/arbitrate-transfer.dto';
 
 /**
  * Contrôleur REST pour la gestion des transferts de stock entre entrepôts.
@@ -182,6 +186,46 @@ export class TransfertsController {
     const adminId =
       req?.user?.email || req?.user?.id || req?.user?.sub || 'SUPERADMIN';
     return this.transfertsService.declarerAnomalieEcart(id, dto, adminId);
+  }
+
+  /**
+   * POST /api/v1/transfers/:id/resolve
+   *
+   * Tâche 8.7 — Procédure d'arbitrage Superadmin : régularisation comptable et physique des stocks.
+   * Enregistre le procès-verbal de régularisation, ajuste les stocks source/destination
+   * et clôture l'anomalie en marquant les alertes comme traitées.
+   */
+  @Post(':id/resolve')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async regulariserTransfert(
+    @Param('id') id: string,
+    @Body() dto: ResolveTransferDto,
+    @Req() req: any,
+  ) {
+    const adminId =
+      req?.user?.email || req?.user?.id || req?.user?.sub || 'SUPERADMIN';
+    return this.transfertsService.regulariserTransfert(id, dto, adminId);
+  }
+
+  /**
+   * POST /api/v1/transfers/:id/block
+   *
+   * Tâche 8.7 — Procédure d'arbitrage Superadmin : blocage définitif d'un transfert non conforme.
+   * Passe le statut à BLOQUE, verrouille les produits en litige (interdisant distribution/mouvement)
+   * et maintient l'alerte active dans le registre des contentieux.
+   */
+  @Post(':id/block')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async bloquerTransfert(
+    @Param('id') id: string,
+    @Body() dto: BlockTransferDto,
+    @Req() req: any,
+  ) {
+    const adminId =
+      req?.user?.email || req?.user?.id || req?.user?.sub || 'SUPERADMIN';
+    return this.transfertsService.bloquerTransfert(id, dto, adminId);
   }
 }
 
