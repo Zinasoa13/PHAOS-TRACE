@@ -10,6 +10,7 @@ import AlertesSection from "../sections/AlertesSection";
 import CarteSection from "../sections/CarteSection";
 import RapportsSection from "../sections/RapportsSection";
 import DemoLabSection from "../sections/DemoLabSection";
+import PointsDeVenteMap from "../components/company/PointsDeVenteMap";
 
 export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }: { onChangeView?: () => void; sectionId?: SectionId }) {
   const { sectionId: routeSectionId } = useParams<{ sectionId?: string }>();
@@ -48,13 +49,22 @@ export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }
     navigate(`${basePath}/${target}`);
   };
 
+  const isCompanySpace = basePath === "/company";
+
   const views: Record<SectionId, ReactNode> = {
-    dashboard: <DashboardSection />,
+    dashboard: isCompanySpace ? (
+      <div className="space-y-6">
+        <DashboardSection />
+        <PointsDeVenteMap />
+      </div>
+    ) : (
+      <DashboardSection />
+    ),
     entreprises: <EntreprisesSection />,
     fiches: <FichesTechniquesSection />,
     verif: <VerificationSection />,
     alertes: <AlertesSection />,
-    carte: <CarteSection />,
+    carte: isCompanySpace ? <PointsDeVenteMap /> : <CarteSection />,
     rapports: <RapportsSection />,
     demo: <DemoLabSection onLaunch={handleLaunchDemo} />,
   };

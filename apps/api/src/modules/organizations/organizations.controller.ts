@@ -12,16 +12,14 @@ import {
 import { OrganizationsService } from './organizations.service';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpdateOrganizationDto } from './dto/update-organization.dto';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { SubscriptionActiveGuard } from '../../common/guards/subscription-active.guard';
+import { RequireActiveSubscription } from '../../common/decorators/require-active-subscription.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RoleName, OrganizationType } from '../../common/enums';
 import { User } from '../identity/users/entities/user.entity';
 
 @Controller('api/v1/organizations')
-@UseGuards(JwtAuthGuard, RolesGuard, SubscriptionActiveGuard)
+@RequireActiveSubscription()
 export class OrganizationsController {
   constructor(private readonly orgService: OrganizationsService) {}
 

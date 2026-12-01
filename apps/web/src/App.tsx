@@ -16,7 +16,8 @@ import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
 import ImportExportPage from "./pages/ImportExportPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
-import AbonnementsPage from "./pages/AbonnementsPage";
+import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
+import DonorMinistryDashboardPage from "./pages/DonorMinistryDashboardPage";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
@@ -94,7 +95,7 @@ export default function App() {
         <Route path="/products/:id" element={<ProtectedRoute><ProduitDetailPage /></ProtectedRoute>} />
 
         {/* Espace Admin (réservé SUPER_ADMIN) */}
-        <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><AbonnementsPage /></ProtectedRoute>} />
+        <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
@@ -139,14 +140,14 @@ export default function App() {
           }
         />
 
-        {/* Espace Institution (MINISTRY, DONOR) */}
+        {/* Espace Institution (MINISTRY, DONOR) — Lecture seule */}
         <Route
           path="/institution"
           element={
             <ProtectedRoute
               allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}
             >
-              <AdminPage />
+              <DonorMinistryDashboardPage />
             </ProtectedRoute>
           }
         />
@@ -156,7 +157,7 @@ export default function App() {
             <ProtectedRoute
               allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}
             >
-              <AdminPage />
+              <DonorMinistryDashboardPage />
             </ProtectedRoute>
           }
         />

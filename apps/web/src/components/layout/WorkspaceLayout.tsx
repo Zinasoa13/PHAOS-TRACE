@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import Sidebar, { type SectionId } from './Sidebar';
 import TopBar from './TopBar';
 import Footer from './Footer';
+import ActiveSubscriptionHeaderBanner from '../subscription/ActiveSubscriptionHeaderBanner';
 
 interface WorkspaceLayoutProps {
   children: ReactNode;
@@ -29,6 +30,7 @@ export default function WorkspaceLayout({
   return (
     <div className="workspace-layout">
       <TopBar tag={tag} onChangeView={onChangeView ?? (() => navigate('/'))} />
+      <ActiveSubscriptionHeaderBanner />
       <div className="shell workspace-shell">
         <button
           className="mobile-nav-toggle"

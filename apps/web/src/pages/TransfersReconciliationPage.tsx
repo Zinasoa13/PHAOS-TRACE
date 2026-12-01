@@ -3,7 +3,7 @@ import { authenticatedFetch } from '../services/api-client';
 import { transfersService } from '../services/transfers.service';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import { TransferArbitrationPanel } from '../components/transfers/TransferArbitrationPanel';
-import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import { CheckCircle2} from 'lucide-react';
 
 export interface TransferEvidenceItem {
   url: string;

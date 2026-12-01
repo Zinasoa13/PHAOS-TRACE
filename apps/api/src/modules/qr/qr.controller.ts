@@ -13,9 +13,7 @@ import {
 
 import type { Response } from 'express';
 
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { SubscriptionActiveGuard } from '../../common/guards/subscription-active.guard';
+import { RequireActiveSubscription } from '../../common/decorators/require-active-subscription.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
 
@@ -25,7 +23,7 @@ import { GenerateBatchDto } from './dto/generate-batch.dto';
 import { ActivateBatchDto } from './dto/activate-batch.dto/activate-batch.dto';
 
 @Controller(['api/v1/qrcodes', 'api/v1/qr'])
-@UseGuards(JwtAuthGuard, RolesGuard, SubscriptionActiveGuard)
+@RequireActiveSubscription()
 export class QrController {
   constructor(
     private readonly qrService: QrService,

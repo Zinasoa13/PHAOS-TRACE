@@ -16,9 +16,7 @@ import { memoryStorage } from 'multer';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { SubscriptionActiveGuard } from '../../common/guards/subscription-active.guard';
+import { RequireActiveSubscription } from '../../common/decorators/require-active-subscription.decorator';
 import { User } from '../identity/users/entities/user.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';
 import { DistributionsService } from './distributions.service';
@@ -35,7 +33,7 @@ const TYPES_IMAGE_AUTORISES = new Set([
 ]);
 
 @Controller('api/v1/distributions')
-@UseGuards(JwtAuthGuard, RolesGuard, SubscriptionActiveGuard)
+@RequireActiveSubscription()
 export class DistributionsController {
   constructor(private readonly distributionsService: DistributionsService) {}
 

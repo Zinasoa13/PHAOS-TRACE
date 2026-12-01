@@ -103,7 +103,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       navigation.navigate('ScannerQr', { mode: 'distribution' });
       return;
     }
-    router.push({ pathname: '/products/scan', params: { mode: 'distribution' } });
+    router.push({ pathname: '/products/scan', params: { mode: 'distribution' } } as never);
   }
 
   async function choisirPhoto() {

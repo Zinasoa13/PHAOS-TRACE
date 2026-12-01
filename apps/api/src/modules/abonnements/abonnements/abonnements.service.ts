@@ -245,6 +245,64 @@ export class AbonnementsService {
     return this.mapperAbonnementEnrichi(sauvegarde, referenceDate);
   }
 
+  /**
+   * Tâche 1.6 — Retourne l'état d'abonnement de l'utilisateur connecté
+   * pour affichage dans l'en-tête client (Web & Mobile).
+   */
+  async obtenirMonAbonnement(
+    utilisateurId: string,
+    roleName?: string,
+    referenceDate: Date = new Date(),
+  ) {
+    const estSoumis = roleName ? this.estRoleEligible(roleName) : true;
+    if (!estSoumis) {
+      return {
+        est_soumis_abonnement: false,
+        est_actif: true,
+        statut: StatutAbonnement.ACTIF,
+        pourcentage_restant: 100,
+        jours_restants: DUREE_ABONNEMENT_JOURS,
+        date_debut: null,
+        date_expiration: null,
+      };
+    }
+
+    const abonnement = await this.abonnementsRepository.findByUtilisateurId(
+      utilisateurId,
+      false,
+    );
+
+    if (!abonnement) {
+      return {
+        est_soumis_abonnement: true,
+        est_actif: false,
+        statut: StatutAbonnement.EXPIRE,
+        pourcentage_restant: 0,
+        jours_restants: 0,
+        date_debut: null,
+        date_expiration: null,
+      };
+    }
+
+    abonnement.actualiserEtatEtPourcentage(referenceDate);
+    const estActif = abonnement.estActifEtValide(referenceDate);
+    const msRestants = Math.max(
+      0,
+      new Date(abonnement.date_expiration).getTime() - referenceDate.getTime(),
+    );
+
+    return {
+      id: abonnement.id,
+      est_soumis_abonnement: true,
+      est_actif: estActif,
+      statut: abonnement.statut,
+      pourcentage_restant: abonnement.pourcentage_restant,
+      jours_restants: estActif ? Math.ceil(msRestants / MS_PAR_JOUR) : 0,
+      date_debut: abonnement.date_debut,
+      date_expiration: abonnement.date_expiration,
+    };
+  }
+
   async findById(id: string, includeUtilisateur = false): Promise<Abonnement> {
     const abonnement = await this.abonnementsRepository.findById(
       id,

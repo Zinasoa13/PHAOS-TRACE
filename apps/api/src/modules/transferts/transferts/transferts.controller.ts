@@ -14,9 +14,7 @@ import {
 } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
-import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../../common/guards/roles.guard';
-import { SubscriptionActiveGuard } from '../../../common/guards/subscription-active.guard';
+import { RequireActiveSubscription } from '../../../common/decorators/require-active-subscription.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { RoleName } from '../../../common/enums';
 import { TransfertsService } from '../transferts.service';
@@ -33,7 +31,7 @@ import {
  * Base : /api/v1/transfers et /transfers
  */
 @Controller(['api/v1/transfers', 'transfers'])
-@UseGuards(JwtAuthGuard, RolesGuard, SubscriptionActiveGuard)
+@RequireActiveSubscription()
 export class TransfertsController {
   constructor(private readonly transfertsService: TransfertsService) {}
 

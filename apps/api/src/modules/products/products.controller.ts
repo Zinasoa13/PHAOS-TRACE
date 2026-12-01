@@ -2,13 +2,11 @@ import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { ProductHistoryService } from './product-history.service';
 import { CartographieQueryDto } from './dto/cartographie-query.dto';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../../common/guards/roles.guard';
-import { SubscriptionActiveGuard } from '../../common/guards/subscription-active.guard';
+import { RequireActiveSubscription } from '../../common/decorators/require-active-subscription.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { User } from '../identity/users/entities/user.entity';
 
-@UseGuards(JwtAuthGuard, RolesGuard, SubscriptionActiveGuard)
+@RequireActiveSubscription()
 @Controller('api/v1/products')
 export class ProductsController {
   constructor(
