@@ -12,7 +12,7 @@ import {
 } from 'typeorm';
 import { LotImport } from '../../imports/entities/lot-import.entity';
 import { LotProduit } from './lot-produit.entity';
-import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity/code-qr.entity';
+import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity';
 import { ControleInventaire } from '../../inventaire/entities/controle-inventaire.entity';
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
 import { Transfert } from '../../transferts/entities/transfert.entity';
@@ -30,6 +30,7 @@ export enum StatutConformite {
 export enum StatutStock {
   EN_ATTENTE = 'en_attente',
   EN_STOCK = 'en_stock',
+  RESERVE = 'reserve',
   EN_TRANSIT = 'en_transit',
   BLOQUE = 'bloque',
   DISTRIBUE = 'distribue',
@@ -215,20 +216,12 @@ export class Produit {
   @OneToOne(() => Distribution, (distribution) => distribution.produit)
   distribution?: Distribution;
 
-  /**
-   * Rattache le produit à l'entrepôt destination, passe son statut à `en_stock`
-   * et solde `unites_en_transit` à `0` lors de la validation d'un transfert.
-   */
   rattacherAEntrepotEnStock(entrepotId: string): void {
     this.entrepot_id = entrepotId;
     this.statut_stock = StatutStock.EN_STOCK;
     this.unites_en_transit = 0;
   }
 
-  /**
-   * Verrouille le produit suite à un transfert bloqué : empêche toute distribution
-   * ou remise en circulation tant que le litige n'est pas formellement levé.
-   */
   verrouillerEnLitigeTransfert(motif?: string): void {
     this.en_litige_transfert = true;
     this.statut_stock = StatutStock.BLOQUE;
@@ -238,9 +231,6 @@ export class Produit {
     }
   }
 
-  /**
-   * Lève le verrouillage de litige sur le produit après résolution formelle.
-   */
   leverLitigeTransfert(prochainStatutStock: StatutStock = StatutStock.EN_STOCK): void {
     this.en_litige_transfert = false;
     this.motif_litige_transfert = undefined;
@@ -249,10 +239,6 @@ export class Produit {
     }
   }
 
-  /**
-   * Tâche 4.2 & 8.7 — Contrôle d'inaccessibilité en cas de QR code bloqué
-   * ou de produit verrouillé suite à un transfert bloqué.
-   */
   get estBloque(): boolean {
     return (
       this.codeQr?.statut === StatutCodeQr.BLOQUE ||
@@ -261,10 +247,6 @@ export class Produit {
     );
   }
 
-  /**
-   * Vérifie formellement si le produit peut être distribué ou transféré.
-   * Lève une exception si le produit est en litige de transfert ou si son QR code est bloqué.
-   */
   verifierEligibiliteDistributionOuTransfert(): boolean {
     if (this.en_litige_transfert || this.statut_stock === StatutStock.BLOQUE) {
       throw new Error(
@@ -281,9 +263,6 @@ export class Produit {
     return true;
   }
 
-  /**
-   * Indicateur booléen d'éligibilité pour les interfaces et workflows.
-   */
   peutEtreDistribueOuTransfere(): boolean {
     if (
       this.en_litige_transfert ||
@@ -301,7 +280,6 @@ export class Produit {
   @UpdateDateColumn({ type: 'timestamptz' })
   date_mise_a_jour!: Date;
 
-  // Alias / Accesseurs de commodité
   get entrepotId(): string | undefined {
     return this.entrepot_id;
   }

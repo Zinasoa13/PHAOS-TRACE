@@ -13,7 +13,7 @@ jest.mock('@nestjs/typeorm', () => ({
 
 import { NotFoundException } from '@nestjs/common';
 
-import { StatutCodeQr } from './entities/code-qr.entity/code-qr.entity';
+import { StatutCodeQr } from './entities/code-qr.entity';
 import {
   Produit,
   StatutConformite,

@@ -19,7 +19,7 @@ import { LotProduit } from '../modules/products/entities/lot-produit.entity';
 import { Produit } from '../modules/products/entities/produit.entity';
 
 // Entité QR code (Tâche 3.2)
-import { CodeQR } from '../modules/qr/entities/code-qr.entity/code-qr.entity';
+import { CodeQR } from '../modules/qr/entities/code-qr.entity';
 
 export const entities = [
   User,

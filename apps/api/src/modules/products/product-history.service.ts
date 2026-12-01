@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Produit } from './entities/produit.entity';
 import { LotImport } from '../imports/entities/lot-import.entity';
-import { CodeQR } from '../qr/entities/code-qr.entity/code-qr.entity';
+import { CodeQR } from '../qr/entities/code-qr.entity';
 import {
   ControleInventaire,
   ScoreRisqueControle,

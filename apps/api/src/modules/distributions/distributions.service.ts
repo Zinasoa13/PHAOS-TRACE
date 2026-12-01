@@ -13,7 +13,7 @@ import * as path from 'path';
 import { User } from '../identity/users/entities/user.entity';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { verifierAccesProduit } from '../products/product-access';
-import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity/code-qr.entity';
+import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { CanalDistribution, Distribution, StatutPaiementDistribution } from './entities/distribution.entity/distribution.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';

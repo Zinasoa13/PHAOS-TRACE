@@ -4,7 +4,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { Distribution } from './distributions/entities/distribution.entity/distribution.entity';
 import { Produit } from './products/entities/produit.entity';
 import { PiecePreuve } from './inventaire/entities/piece-preuve.entity';
-import { CodeQR } from './qr/entities/code-qr.entity/code-qr.entity';
+import { CodeQR } from './qr/entities/code-qr.entity';
 import { Entrepot } from './inventaire/entities/entrepot.entity';
 import { DistributionsController } from './distributions/distributions.controller';
 import { DistributionsService } from './distributions/distributions.service';

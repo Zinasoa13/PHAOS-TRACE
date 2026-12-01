@@ -31,6 +31,7 @@ import { DistributionsModule } from './modules/distributions.module';
 
 import { TransfertsModule } from './modules/transferts/transferts.module';
 import { AbonnementsModule } from './modules/abonnements/abonnements.module';
+import { CommandesExpeditionsModule } from './modules/commandes/commandes-expeditions.module';
 
 @Module({
   imports: [
@@ -81,6 +82,9 @@ import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 
     // Module de gestion des abonnements clients 1 mois (Tâche 1.1 v2)
     AbonnementsModule,
+
+    // Module Commandes & Expéditions Dolibarr (Tâche 2.1 v2)
+    CommandesExpeditionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

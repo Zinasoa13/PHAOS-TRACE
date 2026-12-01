@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
-import { CodeQR, StatutCodeQr } from './entities/code-qr.entity/code-qr.entity';
+import { CodeQR, StatutCodeQr } from './entities/code-qr.entity';
 import {
   Produit,
   StatutConformite,

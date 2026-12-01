@@ -7,11 +7,12 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { Produit } from '../../../products/entities/produit.entity';
+import { Produit } from '../../products/entities/produit.entity';
 
 export enum StatutCodeQr {
   NON_ATTRIBUE = 'non-attribue',
   ACTIVE = 'active',
+  RESERVE = 'reserve',
   BLOQUE = 'bloque',
   DISTRIBUE = 'distribue',
 }
@@ -42,7 +43,6 @@ export class CodeQR {
   @Column({ type: 'timestamptz', nullable: true })
   date_activation?: Date;
 
-  // Liaison vers Produit (nullable pour autoriser l'historique de QR révoqués)
   @Index()
   @Column({ type: 'uuid', nullable: true })
   produit_id?: string;
@@ -53,7 +53,6 @@ export class CodeQR {
   @JoinColumn({ name: 'produit_id' })
   produit?: Produit;
 
-  // Alias / Accesseurs de commodité
   get urlImage(): string {
     return this.url_image;
   }
@@ -82,23 +81,18 @@ export class CodeQR {
     this.produit_id = value;
   }
 
-  /**
-   * Vérifie si le code QR est dans l'état préalable requis ('non-attribue') pour l'activation.
-   */
   estActivable(): boolean {
     return this.statut === StatutCodeQr.NON_ATTRIBUE;
   }
 
-  /**
-   * Vérifie si le code QR est déjà activé.
-   */
   estActive(): boolean {
     return this.statut === StatutCodeQr.ACTIVE;
   }
 
-  /**
-   * Vérifie si le code QR est bloqué suite à un incident ou litige.
-   */
+  estReserve(): boolean {
+    return this.statut === StatutCodeQr.RESERVE;
+  }
+
   estBloque(): boolean {
     return this.statut === StatutCodeQr.BLOQUE;
   }
