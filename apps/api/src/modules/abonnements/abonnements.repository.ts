@@ -24,7 +24,9 @@ export class AbonnementsRepository {
   async findById(id: string, includeUtilisateur = false): Promise<Abonnement | null> {
     return this.repository.findOne({
       where: { id },
-      relations: includeUtilisateur ? { utilisateur: true } : undefined,
+      relations: includeUtilisateur
+        ? { utilisateur: { role: true, organization: true } }
+        : undefined,
     });
   }
 
@@ -108,5 +110,12 @@ export class AbonnementsRepository {
 
   async save(abonnement: Abonnement): Promise<Abonnement> {
     return this.repository.save(abonnement);
+  }
+
+  async saveMany(abonnements: Abonnement[]): Promise<Abonnement[]> {
+    if (abonnements.length === 0) {
+      return [];
+    }
+    return this.repository.save(abonnements);
   }
 }

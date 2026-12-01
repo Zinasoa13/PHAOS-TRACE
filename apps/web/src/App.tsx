@@ -16,6 +16,7 @@ import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
 import ImportExportPage from "./pages/ImportExportPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
+import AbonnementsPage from "./pages/AbonnementsPage";
 import type { SectionId } from "./components/layout/Sidebar";
 
 export type Space = "home" | "company" | "admin" | "institution";
@@ -75,6 +76,7 @@ export default function App() {
         <Route path="/products/:id" element={<ProtectedRoute><ProduitDetailPage /></ProtectedRoute>} />
 
         {/* Espace Admin (réservé SUPER_ADMIN) */}
+        <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><AbonnementsPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />

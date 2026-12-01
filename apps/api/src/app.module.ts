@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CommonModule } from './common/common.module';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
 import * as path from 'path';
 
 import { AppController } from './app.controller';
@@ -47,6 +48,7 @@ import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 
     // Modules d'infrastructure globale
     EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     RedisModule,
     SecurityModule,

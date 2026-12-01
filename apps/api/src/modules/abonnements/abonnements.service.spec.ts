@@ -8,9 +8,19 @@ import {
   calculerPourcentageRestantAbonnement,
 } from './enums/statut-abonnement.enum';
 import { AbonnementsService } from './abonnements/abonnements.service';
+import { AbonnementsController } from './abonnements/abonnements.controller';
 
 jest.mock('./abonnements.repository', () => ({
   AbonnementsRepository: jest.fn(),
+}));
+
+jest.mock('@nestjs/schedule', () => ({
+  Cron: () => () => undefined,
+  CronExpression: { EVERY_HOUR: '0 * * * *' },
+}));
+
+jest.mock('@nestjs/passport', () => ({
+  AuthGuard: () => class {},
 }));
 
 describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () => {
@@ -86,6 +96,7 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       updateStatut: jest.fn(),
       findExpiringBefore: jest.fn(),
       save: jest.fn(),
+      saveMany: jest.fn(),
     };
 
     let service: AbonnementsService;
@@ -170,6 +181,94 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       expect(service.estRoleEligible('SUPER_ADMIN')).toBe(false);
       expect(service.estRoleEligible('FIELD_AGENT')).toBe(false);
       expect(service.estRoleEligible('STOCK_MANAGER')).toBe(false);
+    });
+
+    it('verifierEtExpirerAbonnements bascule les abonnements échus en EXPIRE', async () => {
+      const refDate = new Date('2026-12-01T10:00:00.000Z');
+      const echu = new Abonnement();
+      echu.id = 'abo-echu-1';
+      echu.statut = StatutAbonnement.ACTIF;
+      echu.date_debut = new Date('2026-10-30T10:00:00.000Z');
+      echu.date_expiration = new Date('2026-11-29T10:00:00.000Z');
+
+      mockRepo.findExpiringBefore.mockResolvedValue([echu]);
+      mockRepo.saveMany.mockResolvedValue([echu]);
+
+      const count = await service.verifierEtExpirerAbonnements(refDate);
+      expect(count).toBe(1);
+      expect(echu.statut).toBe(StatutAbonnement.EXPIRE);
+      expect(echu.pourcentage_restant).toBe(0);
+      expect(mockRepo.saveMany).toHaveBeenCalledWith([echu]);
+    });
+
+    it('listerAbonnements retourne les métadonnées enrichies avec pourcentage temps réel', async () => {
+      const refDate = new Date('2026-12-16T00:00:00.000Z');
+      const debut = new Date('2026-12-01T00:00:00.000Z');
+      const abo = new Abonnement();
+      abo.id = 'abo-1';
+      abo.utilisateur_id = 'user-1';
+      abo.activerCycle30Jours(debut);
+      abo.utilisateur = {
+        id: 'user-1',
+        username: 'resp_ent',
+        email: 'resp@entreprise.mg',
+        firstName: 'Marc',
+        lastName: 'Rabe',
+        dolibarrTiersId: '42',
+        role: { name: 'COMPANY_MANAGER' },
+        organization: { id: 'org-1', name: 'Phaos Partner', code: 'PP-01', type: 'COMPANY' },
+      } as any;
+
+      mockRepo.findExpiringBefore.mockResolvedValue([]);
+      mockRepo.findAll.mockResolvedValue([abo]);
+
+      const liste = await service.listerAbonnements(undefined, refDate);
+      expect(liste).toHaveLength(1);
+      expect(liste[0].pourcentage_restant).toBe(50);
+      expect(liste[0].jours_restants).toBe(15);
+      expect(liste[0].utilisateur?.role).toBe('COMPANY_MANAGER');
+      expect(liste[0].utilisateur?.organization?.name).toBe('Phaos Partner');
+    });
+
+    it('reactiverAbonnement remet statut=ACTIF, date_debut=now et date_expiration=J+30', async () => {
+      const refDate = new Date('2026-12-01T09:00:00.000Z');
+      const abo = new Abonnement();
+      abo.id = 'abo-exp-1';
+      abo.utilisateur_id = 'user-2';
+      abo.statut = StatutAbonnement.EXPIRE;
+      abo.date_debut = new Date('2026-10-01T09:00:00.000Z');
+      abo.date_expiration = new Date('2026-10-31T09:00:00.000Z');
+
+      mockRepo.findById.mockResolvedValue(abo);
+      mockRepo.save.mockImplementation(async (entity) => entity);
+
+      const res = await service.reactiverAbonnement('abo-exp-1', refDate);
+      expect(res.statut).toBe(StatutAbonnement.ACTIF);
+      expect(new Date(res.date_debut).getTime()).toBe(refDate.getTime());
+      expect(new Date(res.date_expiration).getTime() - refDate.getTime()).toBe(30 * MS_PAR_JOUR);
+      expect(res.pourcentage_restant).toBe(100);
+    });
+
+    it('AbonnementsController délègue listerAbonnements et reactiverAbonnement', async () => {
+      const controller = new AbonnementsController(service);
+      mockRepo.findExpiringBefore.mockResolvedValue([]);
+      mockRepo.findAll.mockResolvedValue([]);
+
+      const listResp = await controller.listerAbonnements();
+      expect(listResp).toEqual({ success: true, data: [] });
+
+      const abo = new Abonnement();
+      abo.id = 'abo-ctrl-1';
+      abo.utilisateur_id = 'u-1';
+      abo.statut = StatutAbonnement.EXPIRE;
+      abo.date_debut = new Date('2026-10-01T00:00:00.000Z');
+      abo.date_expiration = new Date('2026-10-31T00:00:00.000Z');
+      mockRepo.findById.mockResolvedValue(abo);
+      mockRepo.save.mockImplementation(async (e) => e);
+
+      const reactResp = await controller.reactiverAbonnement('abo-ctrl-1');
+      expect(reactResp.success).toBe(true);
+      expect(reactResp.data.statut).toBe(StatutAbonnement.ACTIF);
     });
   });
 });

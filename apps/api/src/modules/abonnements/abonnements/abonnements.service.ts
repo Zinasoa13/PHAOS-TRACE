@@ -1,8 +1,10 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { EntityManager } from 'typeorm';
 import {
   AbonnementsRepository,
@@ -11,6 +13,7 @@ import {
 import { Abonnement } from '../entities/abonnement.entity';
 import {
   DUREE_ABONNEMENT_JOURS,
+  MS_PAR_JOUR,
   StatutAbonnement,
   calculerDateExpirationAbonnement,
   calculerPourcentageRestantAbonnement,
@@ -23,12 +26,41 @@ export interface ActiverAbonnementInitialOptions {
   manager?: EntityManager;
 }
 
+export interface AbonnementClientEnrichi {
+  id: string;
+  utilisateur_id: string;
+  statut: StatutAbonnement;
+  date_debut: Date;
+  date_expiration: Date;
+  pourcentage_restant: number;
+  jours_restants: number;
+  date_creation: Date;
+  date_mise_a_jour: Date;
+  utilisateur: {
+    id: string;
+    username: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    dolibarrTiersId?: string;
+    role: string | null;
+    organization: {
+      id: string;
+      name: string;
+      code?: string;
+      type?: string;
+    } | null;
+  } | null;
+}
+
 /**
- * Service métier encapsulant l'accès aux abonnements clients et les règles
- * de calcul du cycle de vie d'un mois (30 jours).
+ * Service métier encapsulant l'accès aux abonnements clients, le calcul du
+ * pourcentage restant, la tâche planifiée d'expiration et la réactivation.
  */
 @Injectable()
 export class AbonnementsService {
+  private readonly logger = new Logger(AbonnementsService.name);
+
   constructor(private readonly abonnementsRepository: AbonnementsRepository) {}
 
   /**
@@ -36,6 +68,57 @@ export class AbonnementsService {
    */
   estRoleEligible(roleName: string): boolean {
     return estRoleEligibleAbonnement(roleName);
+  }
+
+  /**
+   * Formate un abonnement avec calcul en temps réel du pourcentage restant
+   * et métadonnées du client (utilisateur, rôle, organisation).
+   */
+  private mapperAbonnementEnrichi(
+    abonnement: Abonnement,
+    referenceDate: Date = new Date(),
+  ): AbonnementClientEnrichi {
+    const pourcentage = this.calculerPourcentageRestant(
+      abonnement.date_debut,
+      abonnement.date_expiration,
+      referenceDate,
+    );
+    const msRestants = Math.max(
+      0,
+      new Date(abonnement.date_expiration).getTime() - referenceDate.getTime(),
+    );
+    const joursRestants = Math.ceil(msRestants / MS_PAR_JOUR);
+
+    return {
+      id: abonnement.id,
+      utilisateur_id: abonnement.utilisateur_id,
+      statut: abonnement.statut,
+      date_debut: abonnement.date_debut,
+      date_expiration: abonnement.date_expiration,
+      pourcentage_restant: pourcentage,
+      jours_restants: abonnement.statut === StatutAbonnement.ACTIF ? joursRestants : 0,
+      date_creation: abonnement.date_creation,
+      date_mise_a_jour: abonnement.date_mise_a_jour,
+      utilisateur: abonnement.utilisateur
+        ? {
+            id: abonnement.utilisateur.id,
+            username: abonnement.utilisateur.username,
+            email: abonnement.utilisateur.email,
+            firstName: abonnement.utilisateur.firstName,
+            lastName: abonnement.utilisateur.lastName,
+            dolibarrTiersId: abonnement.utilisateur.dolibarrTiersId,
+            role: abonnement.utilisateur.role?.name ?? null,
+            organization: abonnement.utilisateur.organization
+              ? {
+                  id: abonnement.utilisateur.organization.id,
+                  name: abonnement.utilisateur.organization.name,
+                  code: abonnement.utilisateur.organization.code,
+                  type: abonnement.utilisateur.organization.type,
+                }
+              : null,
+          }
+        : null,
+    };
   }
 
   /**
@@ -89,6 +172,77 @@ export class AbonnementsService {
       dureeJours,
       statut: StatutAbonnement.ACTIF,
     });
+  }
+
+  /**
+   * Tâche 1.3 — Tâche planifiée vérifiant périodiquement les abonnements actifs
+   * arrivés à expiration et les basculant automatiquement en statut `expire`.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  async verifierEtExpirerAbonnements(
+    referenceDate: Date = new Date(),
+  ): Promise<number> {
+    const echus = await this.abonnementsRepository.findExpiringBefore(
+      referenceDate,
+      StatutAbonnement.ACTIF,
+    );
+
+    if (echus.length === 0) {
+      return 0;
+    }
+
+    for (const abonnement of echus) {
+      abonnement.marquerExpire();
+    }
+
+    await this.abonnementsRepository.saveMany(echus);
+    this.logger.warn(
+      `[CRON ABONNEMENTS] ${echus.length} abonnement(s) arrivé(s) à échéance basculé(s) en statut EXPIRE.`,
+    );
+    return echus.length;
+  }
+
+  /**
+   * Tâche 1.3 — Retourne tous les abonnements clients enrichis des métadonnées
+   * utilisateur/rôle/organisation avec calcul en temps réel du pourcentage restant.
+   */
+  async listerAbonnements(
+    statut?: StatutAbonnement,
+    referenceDate: Date = new Date(),
+  ): Promise<AbonnementClientEnrichi[]> {
+    // Synchronise à la volée les abonnements échus avant restitution
+    await this.verifierEtExpirerAbonnements(referenceDate);
+
+    const abonnements = await this.abonnementsRepository.findAll(statut);
+    return abonnements.map((abo) =>
+      this.mapperAbonnementEnrichi(abo, referenceDate),
+    );
+  }
+
+  /**
+   * Tâche 1.3 — Réactive un abonnement pour un nouveau cycle d'un mois (J+30)
+   * à compter de l'instant présent (statut = ACTIF, date_debut = now, date_expiration = now + 30j).
+   */
+  async reactiverAbonnement(
+    id: string,
+    referenceDate: Date = new Date(),
+  ): Promise<AbonnementClientEnrichi> {
+    const abonnement = await this.abonnementsRepository.findById(id, true);
+    if (!abonnement) {
+      throw new NotFoundException(`Abonnement "${id}" introuvable.`);
+    }
+
+    abonnement.activerCycle30Jours(referenceDate, DUREE_ABONNEMENT_JOURS);
+    const sauvegarde = await this.abonnementsRepository.save(abonnement);
+
+    // Conserve les relations utilisateur chargées pour la réponse enrichie
+    sauvegarde.utilisateur = abonnement.utilisateur;
+
+    this.logger.log(
+      `[ABONNEMENT RÉACTIVÉ] Abonnement ${sauvegarde.id} réactivé jusqu'au ${sauvegarde.date_expiration.toISOString()} pour l'utilisateur ${sauvegarde.utilisateur_id}.`,
+    );
+
+    return this.mapperAbonnementEnrichi(sauvegarde, referenceDate);
   }
 
   async findById(id: string, includeUtilisateur = false): Promise<Abonnement> {

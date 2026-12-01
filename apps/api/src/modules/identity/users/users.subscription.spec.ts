@@ -13,6 +13,11 @@ jest.mock('@nestjs/event-emitter', () => ({
   OnEvent: () => () => undefined,
 }));
 
+jest.mock('@nestjs/schedule', () => ({
+  Cron: () => () => undefined,
+  CronExpression: { EVERY_HOUR: '0 * * * *' },
+}));
+
 jest.mock('../../abonnements/abonnements.repository', () => ({
   AbonnementsRepository: jest.fn(),
 }));
