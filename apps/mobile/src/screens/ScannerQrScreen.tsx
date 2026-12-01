@@ -3,6 +3,11 @@ import { Button, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { distributionsApi } from '../services/distributions.api';
+import { useAuthStore } from '../store/auth.store';
+import {
+  SubscriptionBlockedBanner,
+  SubscriptionBlockedGuard,
+} from '../components/SubscriptionBlockedBanner';
 
 interface ScannerQrScreenProps {
   route?: { params?: { mode?: string } };
@@ -18,9 +23,12 @@ export default function ScannerQrScreen({ route, navigation }: ScannerQrScreenPr
   const [message, setMessage] = useState('Cadrez le QR code du produit.');
   const [rechercheEnCours, setRechercheEnCours] = useState(false);
   const router = useRouter();
+  const subscriptionBlocked = useAuthStore((s) => s.subscriptionBlocked);
+  const subscriptionBlockedMessage = useAuthStore((s) => s.subscriptionBlockedMessage);
+  const clearSubscriptionBlocked = useAuthStore((s) => s.clearSubscriptionBlocked);
 
   async function decoder(code: string) {
-    if (rechercheEnCours || !code) return;
+    if (subscriptionBlocked || rechercheEnCours || !code) return;
     setRechercheEnCours(true);
     setMessage('Recherche du produit…');
     try {
@@ -50,6 +58,19 @@ export default function ScannerQrScreen({ route, navigation }: ScannerQrScreenPr
     }
   }
 
+  if (subscriptionBlocked) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>{modeDistribution ? 'Choisir l’équipement à distribuer' : 'Scanner un produit'}</Text>
+        <SubscriptionBlockedBanner
+          blocked={subscriptionBlocked}
+          message={subscriptionBlockedMessage ?? undefined}
+          onRetry={clearSubscriptionBlocked}
+        />
+      </View>
+    );
+  }
+
   if (!permission) return <View style={styles.center}><Text>Chargement des autorisations caméra…</Text></View>;
   if (!permission.granted) return <View style={styles.center}>
     <Text style={styles.message}>L’accès à la caméra est nécessaire pour scanner un produit.</Text>
@@ -58,9 +79,15 @@ export default function ScannerQrScreen({ route, navigation }: ScannerQrScreenPr
 
   return <View style={styles.container}>
     <Text style={styles.title}>{modeDistribution ? 'Choisir l’équipement à distribuer' : 'Scanner un produit'}</Text>
-    <CameraView style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-      onBarcodeScanned={rechercheEnCours ? undefined : ({ data }) => void decoder(data)} />
-    <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
+    <SubscriptionBlockedGuard
+      blocked={subscriptionBlocked}
+      message={subscriptionBlockedMessage ?? undefined}
+      onRetry={clearSubscriptionBlocked}
+    >
+      <CameraView style={styles.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+        onBarcodeScanned={subscriptionBlocked || rechercheEnCours ? undefined : ({ data }) => void decoder(data)} />
+      <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>
+    </SubscriptionBlockedGuard>
   </View>;
 }
 

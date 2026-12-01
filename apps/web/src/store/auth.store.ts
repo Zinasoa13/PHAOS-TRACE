@@ -11,6 +11,12 @@ export function getRoleDefaultPath(roleName?: string): string {
   return '/';
 }
 
+export interface SubscriptionExpiredInfo {
+  message?: string;
+  dateExpiration?: string;
+  pourcentageRestant?: number;
+}
+
 interface AuthState {
   user: UserProfile | null;
   role: string | null;
@@ -20,11 +26,15 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
+  subscriptionExpired: boolean;
+  subscriptionExpiredInfo: SubscriptionExpiredInfo | null;
   login: (credentials: LoginCredentials) => Promise<string>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
   clearError: () => void;
   setUser: (user: UserProfile) => void;
+  setSubscriptionExpired: (info?: SubscriptionExpiredInfo) => void;
+  clearSubscriptionExpired: () => void;
 }
 
 let logoutEnCours: Promise<void> | null = null;
@@ -53,6 +63,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   isLoading: true,
   error: null,
+  subscriptionExpired: false,
+  subscriptionExpiredInfo: null,
 
   restoreSession: () => {
     if (restaurationEnCours) return restaurationEnCours;
@@ -79,7 +91,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const result = await loginApi(credentials);
       clearLegacyBrowserTokens();
-      set({ ...profileState(result.user), accessToken: result.accessToken, isLoading: false, error: null });
+      set({
+        ...profileState(result.user),
+        accessToken: result.accessToken,
+        isLoading: false,
+        error: null,
+        subscriptionExpired: false,
+        subscriptionExpiredInfo: null,
+      });
       return getRoleDefaultPath(result.user.role?.name);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erreur lors de la connexion.';
@@ -96,7 +115,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       catch { /* Local sign-out must finish even when the API is unreachable. */ }
       finally {
         clearLegacyBrowserTokens();
-        set({ user: null, role: null, subRole: null, sous_role: null, accessToken: null, isAuthenticated: false, isLoading: false, error: null });
+        set({
+          user: null,
+          role: null,
+          subRole: null,
+          sous_role: null,
+          accessToken: null,
+          isAuthenticated: false,
+          isLoading: false,
+          error: null,
+          subscriptionExpired: false,
+          subscriptionExpiredInfo: null,
+        });
         logoutEnCours = null;
       }
     })();
@@ -105,4 +135,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   clearError: () => set({ error: null }),
   setUser: (user) => set(profileState(user)),
+  setSubscriptionExpired: (info) =>
+    set({
+      subscriptionExpired: true,
+      subscriptionExpiredInfo: info ?? null,
+    }),
+  clearSubscriptionExpired: () =>
+    set({
+      subscriptionExpired: false,
+      subscriptionExpiredInfo: null,
+    }),
 }));

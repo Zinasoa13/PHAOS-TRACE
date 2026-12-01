@@ -3,6 +3,8 @@ import { ActivityIndicator, Button, Linking, Pressable, ScrollView, StyleSheet, 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/ProductHistoryTimeline';
+import { useAuthStore } from '../store/auth.store';
+import { SubscriptionBlockedBanner } from '../components/SubscriptionBlockedBanner';
 
 const MESSAGE_ACCES_REFUSE = 'Accès refusé : produit rattaché à une autre organisation';
 
@@ -20,8 +22,15 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
   const [historiqueEnCours, setHistoriqueEnCours] = useState(true);
   const [erreurHistorique, setErreurHistorique] = useState('');
   const [historiqueOuvert, setHistoriqueOuvert] = useState(false);
+  const subscriptionBlocked = useAuthStore((s) => s.subscriptionBlocked);
+  const subscriptionBlockedMessage = useAuthStore((s) => s.subscriptionBlockedMessage);
+  const clearSubscriptionBlocked = useAuthStore((s) => s.clearSubscriptionBlocked);
 
   useEffect(() => {
+    if (subscriptionBlocked) {
+      setHistoriqueEnCours(false);
+      return;
+    }
     let actif = true;
     setProduit(null);
     setErreur('');
@@ -36,9 +45,20 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
       .catch((e: Error) => { if (actif) setErreurHistorique(e.message); })
       .finally(() => { if (actif) setHistoriqueEnCours(false); });
     return () => { actif = false; };
-  }, [produitId]);
+  }, [produitId, subscriptionBlocked]);
 
   const preuves = useMemo(() => historique.flatMap((event) => event.preuves), [historique]);
+  if (subscriptionBlocked) {
+    return (
+      <View style={styles.container}>
+        <SubscriptionBlockedBanner
+          blocked={subscriptionBlocked}
+          message={subscriptionBlockedMessage ?? undefined}
+          onRetry={clearSubscriptionBlocked}
+        />
+      </View>
+    );
+  }
   if (erreur) return <View style={styles.center}>
     <Text accessibilityRole="alert" style={styles.error}>{erreur}</Text>
     <Button title="Retour au scan" onPress={() => router.replace('/products/scan')} />

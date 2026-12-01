@@ -18,6 +18,7 @@ import { memoryStorage } from 'multer';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
+import { SubscriptionActiveGuard } from '../../../common/guards/subscription-active.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { RoleName } from '../../../common/enums';
 import { CreateReceptionInventaireDto } from '../dto/create-reception-inventaire.dto';
@@ -37,7 +38,7 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 Mo par cliché
 const MAX_FILES_COUNT = 15;
 
 @Controller('api/v1/inventory')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, SubscriptionActiveGuard)
 export class InventaireController {
   constructor(private readonly inventaireService: InventaireService) {}
 

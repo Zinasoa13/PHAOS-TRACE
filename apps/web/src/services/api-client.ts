@@ -46,6 +46,24 @@ export async function readApiError(response: Response): Promise<ApiError> {
   } catch {
     body = undefined;
   }
+
+  if (response.status === 403 && body && typeof body === 'object') {
+    const record = body as Record<string, unknown>;
+    if (record.code === 'SUBSCRIPTION_EXPIRED') {
+      useAuthStore.getState().setSubscriptionExpired({
+        message: typeof record.message === 'string' ? record.message : undefined,
+        dateExpiration:
+          typeof record.date_expiration === 'string'
+            ? record.date_expiration
+            : undefined,
+        pourcentageRestant:
+          typeof record.pourcentage_restant === 'number'
+            ? record.pourcentage_restant
+            : undefined,
+      });
+    }
+  }
+
   return new ApiError(
     response.status,
     messageFromApiBody(body, `Erreur HTTP ${response.status}`),

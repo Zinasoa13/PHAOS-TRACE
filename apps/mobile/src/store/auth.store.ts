@@ -43,12 +43,16 @@ interface MobileAuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
+  subscriptionBlocked: boolean;
+  subscriptionBlockedMessage: string | null;
 
   // Actions
   login: (identifier: string, password: string) => Promise<string>;
   logout: () => Promise<void>;
   checkAuth: () => Promise<boolean>;
   clearError: () => void;
+  setSubscriptionBlocked: (message?: string) => void;
+  clearSubscriptionBlocked: () => void;
 }
 
 export const useAuthStore = create<MobileAuthState>((set, get) => ({
@@ -58,6 +62,8 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
   isAuthenticated: false,
   isLoading: false,
   error: null,
+  subscriptionBlocked: false,
+  subscriptionBlockedMessage: null,
 
   login: async (identifier: string, password: string) => {
     set({ isLoading: true, error: null });
@@ -122,6 +128,8 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
         isAuthenticated: true,
         isLoading: false,
         error: null,
+        subscriptionBlocked: false,
+        subscriptionBlockedMessage: null,
       });
 
       return getRoleInitialRoute(roleName || undefined);
@@ -150,6 +158,8 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
           isAuthenticated: false,
           isLoading: false,
           error: null,
+          subscriptionBlocked: false,
+          subscriptionBlockedMessage: null,
         });
         logoutEnCours = null;
       }
@@ -218,4 +228,16 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
+  setSubscriptionBlocked: (message) =>
+    set({
+      subscriptionBlocked: true,
+      subscriptionBlockedMessage:
+        message ||
+        "Abonnement expiré ou inactif : le scan de numéro de série et la recherche de produits sont bloqués. Contactez le Superadmin.",
+    }),
+  clearSubscriptionBlocked: () =>
+    set({
+      subscriptionBlocked: false,
+      subscriptionBlockedMessage: null,
+    }),
 }));

@@ -6,7 +6,30 @@ let renouvellementEnCours: Promise<string | null> | null = null;
 
 async function effacerSessionLocale(): Promise<void> {
   await authStorage.clearAuth();
-  useAuthStore.setState({ user: null, role: null, token: null, isAuthenticated: false, isLoading: false, error: null });
+  useAuthStore.setState({
+    user: null,
+    role: null,
+    token: null,
+    isAuthenticated: false,
+    isLoading: false,
+    error: null,
+    subscriptionBlocked: false,
+    subscriptionBlockedMessage: null,
+  });
+}
+
+async function verifierAbonnementExpire(response: Response): Promise<void> {
+  if (response.status !== 403) return;
+  try {
+    const body = await response.clone().json();
+    if (body && typeof body === 'object' && body.code === 'SUBSCRIPTION_EXPIRED') {
+      useAuthStore.getState().setSubscriptionBlocked(
+        typeof body.message === 'string' ? body.message : undefined,
+      );
+    }
+  } catch {
+    // Corps non-JSON ignoré
+  }
 }
 
 async function renouvelerSession(tokenUtilise: string | null): Promise<string | null> {
@@ -58,7 +81,10 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
   if (!tokenUtilise) tokenUtilise = await renouvelerSession(null);
   if (tokenUtilise) headers.set('Authorization', `Bearer ${tokenUtilise}`);
   let response = await fetch(input, { ...init, headers });
-  if (response.status !== 401) return response;
+  if (response.status !== 401) {
+    await verifierAbonnementExpire(response);
+    return response;
+  }
 
   const tokenActuel = await authStorage.getAccessToken();
   const tokenRejeu = tokenActuel && tokenActuel !== tokenUtilise
@@ -69,5 +95,6 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
   headers.set('Authorization', `Bearer ${tokenRejeu}`);
   response = await fetch(input, { ...init, headers });
   if (response.status === 401) await effacerSessionLocale();
+  await verifierAbonnementExpire(response);
   return response;
 }

@@ -17,6 +17,7 @@ import UsersPage from "./pages/UsersPage";
 import ImportExportPage from "./pages/ImportExportPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
 import AbonnementsPage from "./pages/AbonnementsPage";
+import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
 export type Space = "home" | "company" | "admin" | "institution";
@@ -61,10 +62,27 @@ function ProtectedRoute({
 
 export default function App() {
   const restoreSession = useAuthStore((state) => state.restoreSession);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const subscriptionExpired = useAuthStore((state) => state.subscriptionExpired);
+  const subscriptionExpiredInfo = useAuthStore((state) => state.subscriptionExpiredInfo);
+  const clearSubscriptionExpired = useAuthStore((state) => state.clearSubscriptionExpired);
+  const logout = useAuthStore((state) => state.logout);
+
   useEffect(() => { void restoreSession(); }, [restoreSession]);
   return (
     <ThemeProvider>
       <DemoBanner />
+      <SubscriptionExpiredLockScreen
+        isOpen={isAuthenticated && subscriptionExpired}
+        message={subscriptionExpiredInfo?.message}
+        dateExpiration={subscriptionExpiredInfo?.dateExpiration}
+        pourcentageRestant={subscriptionExpiredInfo?.pourcentageRestant}
+        onRetry={() => {
+          clearSubscriptionExpired();
+          void restoreSession();
+        }}
+        onLogout={() => void logout()}
+      />
       <Routes>
         {/* Page d'accueil publique / vitrine */}
         <Route path="/" element={<HomePage />} />
