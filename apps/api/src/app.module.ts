@@ -27,11 +27,12 @@ import { ProductsModule } from './modules/products/products.module';
 import { QrModule } from './modules/qr/qr.module';
 import { InventaireModule } from './modules/inventaire/inventaire.module';
 import { AlertesModule } from './modules/alertes/alertes.module';
-import { DistributionsModule } from './modules/distributions.module';
+import { DistributionsModule } from './modules/all.module';
 
 import { TransfertsModule } from './modules/transferts/transferts.module';
 import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 import { CommandesExpeditionsModule } from './modules/commandes/commandes-expeditions.module';
+import { ExpeditionsModule } from './modules/expeditions/expeditions.module';
 
 @Module({
   imports: [
@@ -83,8 +84,9 @@ import { CommandesExpeditionsModule } from './modules/commandes/commandes-expedi
     // Module de gestion des abonnements clients 1 mois (Tâche 1.1 v2)
     AbonnementsModule,
 
-    // Module Commandes & Expéditions Dolibarr (Tâche 2.1 v2)
+    // Module Commandes & Expéditions Dolibarr (Tâches 2.1 & 2.4 v2)
     CommandesExpeditionsModule,
+    ExpeditionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

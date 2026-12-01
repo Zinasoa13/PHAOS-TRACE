@@ -14,6 +14,9 @@ import { StockModule } from './stock/stock.module';
 import { EntrepotsModule } from './entrepots/entrepots.module';
 import { RiskModule } from './risk/risk.module';
 import { AbonnementsModule } from './abonnements/abonnements.module';
+import { ExpeditionsController } from './expeditions/expeditions/expeditions.controller';
+import { ExpeditionsService } from './expeditions/expeditions/expeditions.service';
+import { ExpeditionsModule } from './expeditions/expeditions.module';
 
 @Module({
   imports: [
@@ -24,9 +27,10 @@ import { AbonnementsModule } from './abonnements/abonnements.module';
     EntrepotsModule,
     RiskModule,
     AbonnementsModule,
+    ExpeditionsModule,
   ],
-  controllers: [DistributionsController],
-  providers: [DistributionsService, RolesGuard],
+  controllers: [DistributionsController, ExpeditionsController],
+  providers: [DistributionsService, RolesGuard, ExpeditionsService],
   exports: [TypeOrmModule, DistributionsService],
 })
 export class DistributionsModule {}
