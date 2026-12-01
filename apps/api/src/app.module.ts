@@ -29,6 +29,7 @@ import { AlertesModule } from './modules/alertes/alertes.module';
 import { DistributionsModule } from './modules/distributions.module';
 
 import { TransfertsModule } from './modules/transferts/transferts.module';
+import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 
 @Module({
   imports: [
@@ -75,6 +76,9 @@ import { TransfertsModule } from './modules/transferts/transferts.module';
 
     // Module de gestion des transferts inter-entrepôts (Tâche 8.2)
     TransfertsModule,
+
+    // Module de gestion des abonnements clients 1 mois (Tâche 1.1 v2)
+    AbonnementsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

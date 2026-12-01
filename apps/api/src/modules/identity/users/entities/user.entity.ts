@@ -7,6 +7,7 @@ import {
   DeleteDateColumn,
   ManyToOne,
   OneToMany,
+  OneToOne,
   JoinColumn,
   Index,
 } from 'typeorm';
@@ -15,6 +16,7 @@ import { Role } from '../../roles/entities/role.entity';
 import { Organization } from '../../../organizations/entities/organization.entity';
 import { UserSession } from '../../sessions/entities/user-session.entity';
 import { AuditLog } from '../../../audit/entities/audit-log.entity';
+import { Abonnement } from '../../../abonnements/entities/abonnement.entity';
 
 @Entity('users')
 export class User {
@@ -76,6 +78,11 @@ export class User {
   @ManyToOne(() => Organization, (org) => org.users, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'organizationId' })
   organization?: Organization;
+
+  @OneToOne(() => Abonnement, (abonnement) => abonnement.utilisateur, {
+    nullable: true,
+  })
+  abonnement?: Abonnement;
 
   @OneToMany(() => UserSession, (session) => session.user)
   sessions!: UserSession[];

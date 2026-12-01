@@ -13,6 +13,7 @@ import { TransfertsModule } from './transferts/transferts.module';
 import { StockModule } from './stock/stock.module';
 import { EntrepotsModule } from './entrepots/entrepots.module';
 import { RiskModule } from './risk/risk.module';
+import { AbonnementsModule } from './abonnements/abonnements.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { RiskModule } from './risk/risk.module';
     StockModule,
     EntrepotsModule,
     RiskModule,
+    AbonnementsModule,
   ],
   controllers: [DistributionsController],
   providers: [DistributionsService, RolesGuard],
