@@ -13,25 +13,29 @@ import { AgentType } from '../../../../common/enums';
 export class CreateUserDto {
   @IsString()
   @IsNotEmpty({ message: "Le nom d'utilisateur est obligatoire." })
-  @Length(3, 50, { message: "Le nom d'utilisateur doit contenir entre 3 et 50 caractères." })
-  username: string;
+  @Length(3, 50, {
+    message: "Le nom d'utilisateur doit contenir entre 3 et 50 caractères.",
+  })
+  username!: string;
 
   @IsEmail({}, { message: 'Adresse email invalide.' })
   @IsNotEmpty({ message: "L'adresse email est obligatoire." })
-  email: string;
+  email!: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Le mot de passe est obligatoire.' })
-  @MinLength(8, { message: 'Le mot de passe doit comporter au moins 8 caractères.' })
-  password: string;
+  @MinLength(8, {
+    message: 'Le mot de passe doit comporter au moins 8 caractères.',
+  })
+  password!: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Le prénom est obligatoire.' })
-  firstName: string;
+  firstName!: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Le nom de famille est obligatoire.' })
-  lastName: string;
+  lastName!: string;
 
   @IsString()
   @IsOptional()
@@ -55,13 +59,17 @@ export class CreateUserDto {
 
   @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
   @IsNotEmpty({ message: 'Le rôle est obligatoire.' })
-  roleId: string;
+  roleId!: string;
 
-  @IsUUID(4, { message: "L'identifiant de l'organisation doit être un UUID valide." })
+  @IsUUID(4, {
+    message: "L'identifiant de l'organisation doit être un UUID valide.",
+  })
   @IsOptional()
   organizationId?: string;
 
-  @IsEnum(AgentType, { message: "Type d'agent invalide (INTERNAL, RESELLER, DISTRIBUTOR)." })
+  @IsEnum(AgentType, {
+    message: "Type d'agent invalide (INTERNAL, RESELLER, DISTRIBUTOR).",
+  })
   @IsOptional()
   agentType?: AgentType;
 }

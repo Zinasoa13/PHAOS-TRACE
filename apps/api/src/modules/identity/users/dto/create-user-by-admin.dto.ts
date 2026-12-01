@@ -18,28 +18,30 @@ export class CreateUserByAdminDto {
   /** Nom d'utilisateur unique (identifiant de connexion) */
   @IsString()
   @IsNotEmpty({ message: "Le nom d'utilisateur est obligatoire." })
-  @Length(3, 50, { message: "Le nom d'utilisateur doit contenir entre 3 et 50 caractères." })
-  username: string;
+  @Length(3, 50, {
+    message: "Le nom d'utilisateur doit contenir entre 3 et 50 caractères.",
+  })
+  username!: string;
 
   /** Adresse email principale de l'utilisateur */
   @IsEmail({}, { message: 'Adresse email invalide.' })
   @IsNotEmpty({ message: "L'adresse email est obligatoire." })
-  email: string;
+  email!: string;
 
   /** Prénom de l'utilisateur */
   @IsString()
   @IsNotEmpty({ message: 'Le prénom est obligatoire.' })
-  firstName: string;
+  firstName!: string;
 
   /** Nom de famille de l'utilisateur */
   @IsString()
   @IsNotEmpty({ message: 'Le nom de famille est obligatoire.' })
-  lastName: string;
+  lastName!: string;
 
   /** UUID du rôle attribué (obligatoire) */
   @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
   @IsNotEmpty({ message: 'Le rôle est obligatoire.' })
-  roleId: string;
+  roleId!: string;
 
   /** Numéro de téléphone (optionnel) */
   @IsString()
@@ -57,12 +59,16 @@ export class CreateUserByAdminDto {
   subRole?: string;
 
   /** UUID de l'organisation de rattachement (optionnel) */
-  @IsUUID(4, { message: "L'identifiant de l'organisation doit être un UUID valide." })
+  @IsUUID(4, {
+    message: "L'identifiant de l'organisation doit être un UUID valide.",
+  })
   @IsOptional()
   organizationId?: string;
 
   /** Type d'agent terrain (optionnel, requis si rôle FIELD_AGENT) */
-  @IsEnum(AgentType, { message: "Type d'agent invalide (INTERNAL, RESELLER, DISTRIBUTOR)." })
+  @IsEnum(AgentType, {
+    message: "Type d'agent invalide (INTERNAL, RESELLER, DISTRIBUTOR).",
+  })
   @IsOptional()
   agentType?: AgentType;
 

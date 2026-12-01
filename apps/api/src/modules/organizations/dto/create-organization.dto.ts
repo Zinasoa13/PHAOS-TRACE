@@ -19,15 +19,15 @@ import {
 export class CreateOrganizationDto {
   @IsString()
   @IsNotEmpty({ message: "Le nom de l'organisation est obligatoire." })
-  name: string;
+  name!: string;
 
   @IsString()
   @IsNotEmpty({ message: "Le code de l'organisation est obligatoire." })
-  code: string;
+  code!: string;
 
   @IsEnum(OrganizationType, { message: "Type d'organisation invalide." })
   @IsNotEmpty({ message: "Le type d'organisation est obligatoire." })
-  type: OrganizationType;
+  type!: OrganizationType;
 
   @IsEmail({}, { message: 'Adresse email invalide.' })
   @IsOptional()
