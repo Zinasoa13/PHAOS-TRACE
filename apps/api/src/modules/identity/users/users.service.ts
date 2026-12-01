@@ -6,7 +6,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, FindOptionsRelations, FindOptionsWhere } from 'typeorm';
+import { DataSource, Repository, FindOptionsRelations, FindOptionsWhere } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { CreateUserByAdminDto } from './dto/create-user-by-admin.dto';
@@ -19,6 +20,8 @@ import { PasswordHashService } from '../../../infrastructure/security/password-h
 import { PasswordGeneratorService } from '../../../infrastructure/security/password-generator.service';
 import { TiersDolibarrService } from '../../dolibarr/application/tiers-dolibarr.service';
 import { AuditService } from '../../audit/audit.service';
+import { AbonnementsService } from '../../abonnements/abonnements/abonnements.service';
+import { Abonnement } from '../../abonnements/entities/abonnement.entity';
 import { RoleName, OrganizationType, AgentType, AuditAction } from '../../../common/enums';
 import { Organization } from '../../organizations/entities/organization.entity';
 
@@ -36,7 +39,74 @@ export class UsersService {
     private readonly passwordGeneratorService: PasswordGeneratorService,
     private readonly tiersDolibarrService: TiersDolibarrService,
     private readonly auditService: AuditService,
+    private readonly dataSource: DataSource,
+    private readonly abonnementsService: AbonnementsService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  /**
+   * Persiste un utilisateur et, si son rôle est éligible (COMPANY_MANAGER, DONOR, MINISTRY),
+   * active automatiquement son abonnement initial d'un mois dans une transaction atomique.
+   * Si l'activation de l'abonnement échoue, la création de l'utilisateur est annulée (rollback).
+   */
+  private async persisterUtilisateurAvecAbonnement(params: {
+    userData: Partial<User>;
+    roleName: RoleName | string;
+    authorId?: string;
+    auditDetails: Record<string, unknown>;
+  }): Promise<User> {
+    const { savedUser, abonnementCree } = await this.dataSource.transaction(
+      async (manager) => {
+        const userRepo = manager.getRepository(User);
+        const entiteUtilisateur = userRepo.create(params.userData);
+        const saved = await userRepo.save(entiteUtilisateur);
+
+        let abonnement: Abonnement | undefined;
+        if (this.abonnementsService.estRoleEligible(params.roleName)) {
+          const dateCreationCompte = saved.createdAt ?? new Date();
+          abonnement = await this.abonnementsService.activerAbonnementInitial(
+            saved.id,
+            {
+              dateDebut: dateCreationCompte,
+              manager,
+            },
+          );
+        }
+
+        return { savedUser: saved, abonnementCree: abonnement };
+      },
+    );
+
+    // Journal d'audit création utilisateur (sans mot de passe en clair)
+    await this.auditService.log({
+      userId: params.authorId,
+      action: AuditAction.USER_CREATE,
+      entity: 'User',
+      entityId: savedUser.id,
+      organizationId: savedUser.organizationId,
+      details: {
+        ...params.auditDetails,
+        abonnementId: abonnementCree?.id,
+      },
+    });
+
+    // Émission de l'événement interne uniquement après commit transactionnel réussi
+    if (abonnementCree) {
+      this.eventEmitter.emit('user.client.created', {
+        utilisateurId: savedUser.id,
+        abonnementId: abonnementCree.id,
+        role: params.roleName,
+        organizationId: savedUser.organizationId,
+        authorId: params.authorId,
+        dateDebut: abonnementCree.date_debut,
+        dateExpiration: abonnementCree.date_expiration,
+        pourcentageRestant: abonnementCree.pourcentage_restant,
+        statut: abonnementCree.statut,
+      });
+    }
+
+    return this.findById(savedUser.id);
+  }
 
   /**
    * Crée un compte utilisateur à l'initiative du Superadmin.
@@ -103,44 +173,35 @@ export class UsersService {
     // 6. Hachage bcrypt ($2b$12$...)
     const passwordHash = await this.passwordHashService.hacherMotDePasse(motDePasseTemporaire);
 
-    // 7. Création de l'utilisateur
-    const user = this.userRepository.create({
-      username: dto.username,
-      email: dto.email,
-      passwordHash,
-      firstName: dto.firstName,
-      lastName: dto.lastName,
-      phoneNumber: dto.phoneNumber,
-      address: dto.address,
-      roleId: dto.roleId,
-      organizationId: dto.organizationId || undefined,
-      agentType: dto.agentType,
-      subRole: dto.subRole,
-      dolibarrTiersId: dolibarrTiersId || undefined,
-      isActive: true,
-      isSuspended: false,
-    });
-
-    const savedUser = await this.userRepository.save(user);
-
-    // 8. Journal d'audit (sans le mot de passe en clair)
-    await this.auditService.log({
-      userId: authorId,
-      action: AuditAction.USER_CREATE,
-      entity: 'User',
-      entityId: savedUser.id,
-      organizationId: savedUser.organizationId,
-      details: {
-        username: savedUser.username,
-        email: savedUser.email,
+    // 7. Création atomique de l'utilisateur + activation abonnement 1 mois si rôle éligible
+    const utilisateur = await this.persisterUtilisateurAvecAbonnement({
+      userData: {
+        username: dto.username,
+        email: dto.email,
+        passwordHash,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        phoneNumber: dto.phoneNumber,
+        address: dto.address,
+        roleId: dto.roleId,
+        organizationId: dto.organizationId || undefined,
+        agentType: dto.agentType,
+        subRole: dto.subRole,
+        dolibarrTiersId: dolibarrTiersId || undefined,
+        isActive: true,
+        isSuspended: false,
+      },
+      roleName: role.name,
+      authorId,
+      auditDetails: {
+        username: dto.username,
+        email: dto.email,
         roleName: role.name,
-        agentType: savedUser.agentType,
-        dolibarrTiersId: savedUser.dolibarrTiersId,
+        agentType: dto.agentType,
+        dolibarrTiersId: dolibarrTiersId || undefined,
         createdBySuperAdmin: true,
       },
     });
-
-    const utilisateur = await this.findById(savedUser.id);
 
     // Le mot de passe temporaire est retourné une seule fois — JAMAIS journalisé
     return { utilisateur, motDePasseTemporaire };
@@ -262,41 +323,32 @@ export class UsersService {
     // 4. Hachage du mot de passe avec Argon2id
     const passwordHash = await this.passwordHasher.hash(dto.password);
 
-    // 5. Création de l'utilisateur
-    const user = this.userRepository.create({
-      username: dto.username,
-      email: dto.email,
-      passwordHash,
-      firstName: dto.firstName,
-      lastName: dto.lastName,
-      phoneNumber: dto.phoneNumber,
-      roleId: dto.roleId,
-      organizationId: dto.organizationId || undefined,
-      agentType: dto.agentType,
-      subRole: dto.subRole || dto.sous_role,
-      dolibarrTiersId: dto.dolibarrTiersId || dto.dolibarr_tiers_id,
-      isActive: true,
-      isSuspended: false,
-    });
-
-    const savedUser = await this.userRepository.save(user);
-
-    // 6. Journalisation d'audit
-    await this.auditService.log({
-      userId: authorId,
-      action: AuditAction.USER_CREATE,
-      entity: 'User',
-      entityId: savedUser.id,
-      organizationId: savedUser.organizationId,
-      details: {
-        username: savedUser.username,
-        email: savedUser.email,
+    // 5. Création atomique de l'utilisateur + activation abonnement 1 mois si rôle éligible
+    return this.persisterUtilisateurAvecAbonnement({
+      userData: {
+        username: dto.username,
+        email: dto.email,
+        passwordHash,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        phoneNumber: dto.phoneNumber,
+        roleId: dto.roleId,
+        organizationId: dto.organizationId || undefined,
+        agentType: dto.agentType,
+        subRole: dto.subRole || dto.sous_role,
+        dolibarrTiersId: dto.dolibarrTiersId || dto.dolibarr_tiers_id,
+        isActive: true,
+        isSuspended: false,
+      },
+      roleName: role.name,
+      authorId,
+      auditDetails: {
+        username: dto.username,
+        email: dto.email,
         roleName: role.name,
-        agentType: savedUser.agentType,
+        agentType: dto.agentType,
       },
     });
-
-    return this.findById(savedUser.id);
   }
 
   private validateRoleAndOrganizationCoherence(
@@ -414,6 +466,7 @@ export class UsersService {
         },
       },
       organization: true,
+      abonnement: true,
     };
     const user = await this.userRepository.findOne({ where, relations });
     if (!user) {

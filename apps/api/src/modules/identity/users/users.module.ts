@@ -1,18 +1,22 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { User } from './entities/user.entity';
 import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
 import { RolesModule } from '../roles/roles.module';
 import { OrganizationsModule } from '../../organizations/organizations.module';
 import { DolibarrModule } from '../../dolibarr/dolibarr.module';
+import { AbonnementsModule } from '../../abonnements/abonnements.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([User]),
+    EventEmitterModule,
     RolesModule,
     OrganizationsModule,
     DolibarrModule,
+    AbonnementsModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

@@ -1,3 +1,5 @@
+import { RoleName } from '../../../common/enums';
+
 /**
  * Statuts possibles d'un abonnement client dans SYSTEME PHAOS (cycle de 30 jours).
  */
@@ -5,6 +7,23 @@ export enum StatutAbonnement {
   ACTIF = 'actif',
   EXPIRE = 'expire',
   SUSPENDU = 'suspendu',
+}
+
+/**
+ * Rôles soumis au système d'abonnement client d'un mois (Tâche 1.2).
+ * Exclut notamment SUPERADMIN, STOCK_MANAGER et FIELD_AGENT (acteur indépendant).
+ */
+export const ROLES_ELIGIBLES_ABONNEMENT: readonly RoleName[] = [
+  RoleName.COMPANY_MANAGER,
+  RoleName.DONOR,
+  RoleName.MINISTRY,
+];
+
+/**
+ * Vérifie si un rôle donné déclenche l'activation automatique d'un abonnement client.
+ */
+export function estRoleEligibleAbonnement(roleName: RoleName | string): boolean {
+  return ROLES_ELIGIBLES_ABONNEMENT.includes(roleName as RoleName);
 }
 
 /** Durée standard d'un cycle d'abonnement client (1 mois = 30 jours). */

@@ -138,5 +138,38 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       const res = await service.findActifByUtilisateurId('user-1');
       expect(res).toBeNull();
     });
+
+    it('activerAbonnementInitial initialise le cycle de 30 jours via EntityManager transactionnel', async () => {
+      const dateDebut = new Date('2026-10-01T12:00:00.000Z');
+      const txRepo = {
+        findOne: jest.fn().mockResolvedValue(null),
+        create: jest.fn((data) => Object.assign(new Abonnement(), data)),
+        save: jest.fn(async (entity) => Object.assign(entity, { id: 'abo-tx-1' })),
+      };
+      const manager = {
+        getRepository: jest.fn().mockReturnValue(txRepo),
+      };
+
+      const res = await service.activerAbonnementInitial('user-client-1', {
+        dateDebut,
+        manager: manager as any,
+      });
+
+      expect(manager.getRepository).toHaveBeenCalledWith(Abonnement);
+      expect(res.id).toBe('abo-tx-1');
+      expect(res.statut).toBe(StatutAbonnement.ACTIF);
+      expect(res.date_debut.getTime()).toBe(dateDebut.getTime());
+      expect(res.date_expiration.getTime() - res.date_debut.getTime()).toBe(30 * MS_PAR_JOUR);
+      expect(res.pourcentage_restant).toBe(100);
+    });
+
+    it('estRoleEligible n’autorise que COMPANY_MANAGER, DONOR et MINISTRY', () => {
+      expect(service.estRoleEligible('COMPANY_MANAGER')).toBe(true);
+      expect(service.estRoleEligible('DONOR')).toBe(true);
+      expect(service.estRoleEligible('MINISTRY')).toBe(true);
+      expect(service.estRoleEligible('SUPER_ADMIN')).toBe(false);
+      expect(service.estRoleEligible('FIELD_AGENT')).toBe(false);
+      expect(service.estRoleEligible('STOCK_MANAGER')).toBe(false);
+    });
   });
 });
