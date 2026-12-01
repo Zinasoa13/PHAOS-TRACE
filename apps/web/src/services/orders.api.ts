@@ -4,6 +4,19 @@ import type { OrderSummaryDetails } from '../components/orders/OrderSummaryCard'
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
+export interface StockEntrepotResume {
+  entrepotId: string;
+  entrepotNom: string;
+  unitesEnTransit: number;
+  unitesEnStock: number;
+  unitesReservees: number;
+}
+
+export interface ResumeStockTransit {
+  totalUnitesEnTransit: number;
+  parEntrepot: StockEntrepotResume[];
+}
+
 export interface SynchroniserCommandePayload {
   reference_dolibarr: string;
   bon_commande_ref?: string;
@@ -112,5 +125,22 @@ export const ordersApi = {
     a.click();
     a.remove();
     window.URL.revokeObjectURL(url);
+  },
+
+  /**
+   * Récupère les compteurs d'unités en transit par entrepôt source (GET /api/v1/entrepots/transit).
+   */
+  async getTransitMetrics(): Promise<ResumeStockTransit> {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/entrepots/transit`, {
+      method: 'GET',
+      headers: getHeaders(),
+    });
+
+    if (!res.ok) {
+      throw await readApiError(res);
+    }
+
+    const body = await res.json();
+    return (body?.data ?? body) as ResumeStockTransit;
   },
 };

@@ -10,27 +10,19 @@ import {
   DolibarrCreateProduitPayload,
 } from '../dto/fiche-produit-dolibarr.dto/fiche-produit-dolibarr.dto';
 
-/**
- * Résultat retourné après l'envoi d'une fiche produit vers Dolibarr.
- */
 export interface ResultatEnvoiDolibarr {
-  /** Identifiant numérique retourné par l'API Dolibarr (converti en string) */
   id_dolibarr: string;
-  /** Référence du produit telle qu'enregistrée dans Dolibarr */
   ref: string;
 }
 
-/**
- * DolibarrService — Tâche 3.3
- *
- * Orchestre la synchronisation des fiches descriptives produits PHAOS
- * vers l'ERP Dolibarr via son API REST.
- *
- * CONTRAINTES STRICTES :
- * - Le QR code (url_image, code brut, signature HMAC, hash) est EXCLU de tous les payloads.
- * - Les erreurs réseau sont loguées et remontées sans faire planter le flux d'import.
- * - L'identifiant Dolibarr retourné (id_dolibarr) doit être persisté sur Produit.
- */
+export interface ResultatPassageExpeditionDolibarr {
+  commandeId: string;
+  dolibarrRef: string;
+  statutCommandeDolibarr: 2;
+  statutStockDolibarr: 'transit';
+  synchronise: boolean;
+}
+
 @Injectable()
 export class DolibarrService {
   private readonly logger = new Logger(DolibarrService.name);
@@ -40,19 +32,6 @@ export class DolibarrService {
     private readonly configService: ConfigService,
   ) {}
 
-  // ---------------------------------------------------------------------------
-  // API publique
-  // ---------------------------------------------------------------------------
-
-  /**
-   * Envoie la fiche descriptive d'un produit vers Dolibarr.
-   *
-   * - Construit le payload depuis l'entité Produit (sans QR code).
-   * - Appelle POST /products de l'API Dolibarr.
-   * - Retourne l'identifiant Dolibarr créé.
-   *
-   * @throws Error si l'API Dolibarr répond avec un statut d'erreur non récupérable.
-   */
   async envoyerFicheProduit(
     produit: Produit,
   ): Promise<ResultatEnvoiDolibarr> {
@@ -106,11 +85,6 @@ export class DolibarrService {
     }
   }
 
-  /**
-   * Envoie plusieurs fiches produits en séquence (sans parallélisme pour limiter
-   * la pression sur l'API Dolibarr). Chaque erreur individuelle est capturée et
-   * remontée dans le tableau des rejets sans interrompre le lot.
-   */
   async envoyerBatchFichesProduits(
     produits: Produit[],
   ): Promise<{
@@ -139,14 +113,99 @@ export class DolibarrService {
     return { succes, echecs };
   }
 
-  // ---------------------------------------------------------------------------
-  // Méthodes privées
-  // ---------------------------------------------------------------------------
-
   /**
-   * Construit le DTO interne (FicheProduitDolibarrDto) depuis l'entité Produit.
-   * QR code EXCLU.
+   * Tâche 2.5 — Passe une commande Dolibarr au code statut 2 (Expédition en cours)
+   * et bascule les produits/unités concernés sous le statut transit côté Dolibarr.
    */
+  async passerCommandeEnExpedition(
+    commandeId: string,
+    dolibarrRef: string,
+    options?: {
+      unitesEnTransit?: number;
+      referencesProduits?: string[];
+    },
+  ): Promise<ResultatPassageExpeditionDolibarr> {
+    const baseUrl = this.obtenirBaseUrl();
+    const apiKey = this.obtenirApiKey();
+    const encodedRef = encodeURIComponent(dolibarrRef.trim());
+    const orderUrl = `${baseUrl}/api/index.php/orders/${encodedRef}`;
+
+    this.logger.log(
+      `[Dolibarr] Passage commande en expédition (statut=2) : commandeId="${commandeId}", ref="${dolibarrRef}"`,
+    );
+
+    try {
+      await firstValueFrom(
+        this.httpService.put(
+          orderUrl,
+          {
+            statut: 2,
+            fk_statut: 2,
+            array_options: {
+              statut_phaos: 'en_cours_expedition',
+              unites_en_transit: options?.unitesEnTransit ?? 0,
+            },
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              DOLAPIKEY: apiKey,
+            },
+            timeout: 15_000,
+          },
+        ),
+      );
+
+      // Basculer les produits/unités concernés sous le statut transit côté Dolibarr
+      const refsProduits = options?.referencesProduits ?? [];
+      for (const refProduit of refsProduits) {
+        const prodUrl = `${baseUrl}/api/index.php/products/ref/${encodeURIComponent(refProduit)}`;
+        await firstValueFrom(
+          this.httpService.put(
+            prodUrl,
+            {
+              array_options: {
+                statut_stock_phaos: 'transit',
+                commande_expedition_ref: dolibarrRef,
+              },
+            },
+            {
+              headers: {
+                'Content-Type': 'application/json',
+                DOLAPIKEY: apiKey,
+              },
+              timeout: 15_000,
+            },
+          ),
+        );
+      }
+
+      this.logger.log(
+        `[Dolibarr] Commande "${dolibarrRef}" passée au statut 2 (expédition en cours) et ${refsProduits.length} produit(s) marqués en transit.`,
+      );
+
+      return {
+        commandeId,
+        dolibarrRef,
+        statutCommandeDolibarr: 2,
+        statutStockDolibarr: 'transit',
+        synchronise: true,
+      };
+    } catch (err) {
+      const axiosErr = err as AxiosError;
+      const statut = axiosErr.response?.status;
+      const corps = axiosErr.response?.data;
+
+      this.logger.error(
+        `[Dolibarr] Échec passerCommandeEnExpedition ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${JSON.stringify(corps ?? axiosErr.message)}`,
+      );
+
+      throw new Error(
+        `Dolibarr : impossible de passer la commande "${dolibarrRef}" au statut 2 / transit (${statut ?? 'réseau'}).`,
+      );
+    }
+  }
+
   private construireFicheDto(produit: Produit): FicheProduitDolibarrDto {
     const dto = new FicheProduitDolibarrDto();
 
@@ -164,10 +223,6 @@ export class DolibarrService {
     return dto;
   }
 
-  /**
-   * Construit le payload Dolibarr à partir du DTO.
-   * QR code EXCLU de tous les champs.
-   */
   private construirePayload(
     dto: FicheProduitDolibarrDto,
   ): DolibarrCreateProduitPayload {

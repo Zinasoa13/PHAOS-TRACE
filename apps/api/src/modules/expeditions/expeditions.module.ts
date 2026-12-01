@@ -8,6 +8,7 @@ import { Commande } from '../commandes/entities/commande.entity';
 import { CommandeProduit } from '../commandes/entities/commande-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
+import { DolibarrModule } from '../dolibarr/dolibarr.module';
 import { ExpeditionsController } from './expeditions/expeditions.controller';
 import { ExpeditionsService } from './expeditions/expeditions.service';
 
@@ -22,6 +23,7 @@ import { ExpeditionsService } from './expeditions/expeditions.service';
     ]),
     MulterModule.register({ storage: memoryStorage() }),
     EventEmitterModule,
+    DolibarrModule,
   ],
   controllers: [ExpeditionsController],
   providers: [ExpeditionsService],

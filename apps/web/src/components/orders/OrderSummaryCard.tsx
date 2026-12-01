@@ -6,6 +6,7 @@ import {
   QrCode,
   ShieldCheck,
   Loader2,
+  Truck,
 } from 'lucide-react';
 import type { DolibarrValidatedOrder } from './DolibarrOrderSelector';
 
@@ -14,6 +15,8 @@ export interface ReservedProductItem {
   numeroSerie: string;
   modele: string;
   quantiteReservee: number;
+  unitesEnTransit?: number;
+  entrepotSourceNom?: string | null;
   statutStock: string;
   codeQr?: string | null;
   statutQr?: string | null;
@@ -24,6 +27,7 @@ export interface OrderSummaryDetails extends DolibarrValidatedOrder {
   codeStatutPhaos?: 1 | 2 | 3;
   priseEnChargeConfirmee?: boolean;
   bonCommandeUrl?: string | null;
+  unitesEnTransit?: number;
   produitsReserves: ReservedProductItem[];
 }
 
@@ -64,6 +68,13 @@ export function OrderSummaryCard({
     );
   }
 
+  const totalUnitesTransit =
+    order.unitesEnTransit ??
+    order.produitsReserves.reduce(
+      (sum: number, item: ReservedProductItem) => sum + (item.unitesEnTransit ?? 0),
+      0,
+    );
+
   return (
     <section
       aria-label="Récapitulatif de la commande et produits réservés"
@@ -77,6 +88,10 @@ export function OrderSummaryCard({
             </span>
             <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/70 dark:text-amber-200">
               Bon de commande : {order.bonCommandeRef}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-950/70 dark:text-sky-200">
+              <Truck className="h-3.5 w-3.5" />
+              Unités en transit : {totalUnitesTransit}
             </span>
             {order.priseEnChargeConfirmee ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200">
@@ -134,7 +149,7 @@ export function OrderSummaryCard({
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs dark:bg-slate-800/60 sm:grid-cols-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs dark:bg-slate-800/60 sm:grid-cols-4">
         <div>
           <span className="text-slate-500 dark:text-slate-400">Référence Dolibarr</span>
           <p className="mt-0.5 font-mono font-semibold text-slate-900 dark:text-slate-100">
@@ -157,6 +172,12 @@ export function OrderSummaryCard({
             })}
           </p>
         </div>
+        <div>
+          <span className="text-slate-500 dark:text-slate-400">Unités en transit</span>
+          <p className="mt-0.5 font-mono text-sm font-bold text-sky-700 dark:text-sky-300">
+            {totalUnitesTransit}
+          </p>
+        </div>
       </div>
 
       <div className="mt-5">
@@ -165,7 +186,7 @@ export function OrderSummaryCard({
             Équipements, numéros de série et QR codes réservés ({order.produitsReserves.length})
           </h3>
           <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            Statut cible : réservé (reserve)
+            En transit : {totalUnitesTransit} unité(s)
           </span>
         </div>
 
@@ -187,11 +208,12 @@ export function OrderSummaryCard({
                   <th className="px-3.5 py-2.5 font-semibold">Modèle</th>
                   <th className="px-3.5 py-2.5 font-semibold">QR Code</th>
                   <th className="px-3.5 py-2.5 font-semibold">Qté</th>
+                  <th className="px-3.5 py-2.5 font-semibold">En transit</th>
                   <th className="px-3.5 py-2.5 font-semibold">État</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800/70 dark:bg-slate-900">
-                {order.produitsReserves.map((item) => (
+                {order.produitsReserves.map((item: ReservedProductItem) => (
                   <tr key={item.produitId}>
                     <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-900 dark:text-slate-100">
                       {item.numeroSerie}
@@ -211,6 +233,9 @@ export function OrderSummaryCard({
                     </td>
                     <td className="px-3.5 py-2.5 font-semibold text-slate-800 dark:text-slate-200">
                       {item.quantiteReservee}
+                    </td>
+                    <td className="px-3.5 py-2.5 font-mono font-semibold text-sky-700 dark:text-sky-300">
+                      {item.unitesEnTransit ?? 0}
                     </td>
                     <td className="px-3.5 py-2.5">
                       <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">

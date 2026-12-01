@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ClipboardCheck, RefreshCw } from 'lucide-react';
+import { ClipboardCheck, RefreshCw, Truck } from 'lucide-react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import {
   DolibarrOrderSelector,
@@ -10,7 +10,7 @@ import {
   OrderSummaryCard,
   type OrderSummaryDetails,
 } from '../components/orders/OrderSummaryCard';
-import { ordersApi } from '../services/orders.api';
+import { ordersApi, type ResumeStockTransit } from '../services/orders.api';
 
 /**
  * Tâche 2.3 — Interface Web Superadmin : Formulaire et canal Commande (/admin/commandes).
@@ -21,6 +21,7 @@ export const OrdersManagementPage: React.FC = () => {
   const [canal, setCanal] = useState<CommandeCanal>('dolibarr_validee');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [orders, setOrders] = useState<DolibarrValidatedOrder[]>([]);
+  const [transitMetrics, setTransitMetrics] = useState<ResumeStockTransit | null>(null);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [selectedDetails, setSelectedDetails] = useState<OrderSummaryDetails | null>(null);
 
@@ -37,14 +38,25 @@ export const OrdersManagementPage: React.FC = () => {
     setLoadingList(true);
     setListError(null);
     try {
-      const data = await ordersApi.getValidatedDolibarrOrders();
-      setOrders(data);
-    } catch (err: unknown) {
-      setListError(
-        err instanceof Error
-          ? err.message
-          : 'Impossible de récupérer les commandes validées Dolibarr.',
-      );
+      const [ordersResult, transitResult] = await Promise.allSettled([
+        ordersApi.getValidatedDolibarrOrders(),
+        ordersApi.getTransitMetrics(),
+      ]);
+
+      if (ordersResult.status === 'fulfilled') {
+        setOrders(ordersResult.value);
+      } else {
+        const err = ordersResult.reason;
+        setListError(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de récupérer les commandes validées Dolibarr.',
+        );
+      }
+
+      if (transitResult.status === 'fulfilled') {
+        setTransitMetrics(transitResult.value);
+      }
     } finally {
       setLoadingList(false);
     }
@@ -176,6 +188,35 @@ export const OrdersManagementPage: React.FC = () => {
             className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 print:hidden"
           >
             {successMessage}
+          </div>
+        )}
+
+        {transitMetrics && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm text-sky-900 print:hidden">
+            <div className="flex items-center gap-2.5 font-semibold">
+              <Truck className="h-4 w-4 text-sky-600" />
+              <span>
+                Unités en transit (global) :{' '}
+                <span className="font-mono text-base font-bold text-sky-700">
+                  {transitMetrics.totalUnitesEnTransit}
+                </span>
+              </span>
+            </div>
+            {transitMetrics.parEntrepot.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {transitMetrics.parEntrepot.map((entrepot) => (
+                  <span
+                    key={entrepot.entrepotId}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-white px-2.5 py-1 font-medium text-slate-700"
+                  >
+                    <span>{entrepot.entrepotNom} :</span>
+                    <span className="font-mono font-semibold text-sky-700">
+                      {entrepot.unitesEnTransit} en transit
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

@@ -27,6 +27,7 @@ export interface DolibarrOrderSummaryDto {
   devise?: string;
   statutLibelle?: string;
   nombreLignes?: number;
+  unitesEnTransit?: number;
 }
 
 export interface ReservedProductSummaryDto {
@@ -34,6 +35,7 @@ export interface ReservedProductSummaryDto {
   numeroSerie: string;
   modele: string;
   quantiteReservee: number;
+  unitesEnTransit: number;
   statutStock: string;
   codeQr?: string | null;
   statutQr?: string | null;
@@ -44,6 +46,7 @@ export interface OrderSummaryDetailsDto extends DolibarrOrderSummaryDto {
   codeStatutPhaos?: 1 | 2 | 3;
   priseEnChargeConfirmee: boolean;
   bonCommandeUrl?: string | null;
+  unitesEnTransit: number;
   produitsReserves: ReservedProductSummaryDto[];
 }
 
@@ -75,6 +78,17 @@ export class CommandesService {
     private readonly dolibarrApiClient: DolibarrApiClient,
   ) {}
 
+  private calculerUnitesEnTransit(commande: Commande): number {
+    return (commande.produitsReserves ?? []).reduce((acc, cp) => {
+      const produit = cp.produit;
+      if (!produit) return acc;
+      if (produit.statut_stock === StatutStock.EN_TRANSIT) {
+        return acc + Math.max(produit.unites_en_transit ?? 0, cp.quantite_reservee ?? 1);
+      }
+      return acc + (produit.unites_en_transit ?? 0);
+    }, 0);
+  }
+
   private mapperCommandeLocale(commande: Commande, clientNom?: string): OrderSummaryDetailsDto {
     const produitsReserves: ReservedProductSummaryDto[] = (
       commande.produitsReserves ?? []
@@ -83,10 +97,16 @@ export class CommandesService {
       numeroSerie: cp.produit?.numero_serie ?? cp.produit_id,
       modele: cp.produit?.modele ?? 'Modèle PHAOS',
       quantiteReservee: cp.quantite_reservee,
+      unitesEnTransit:
+        cp.produit?.statut_stock === StatutStock.EN_TRANSIT
+          ? Math.max(cp.produit.unites_en_transit ?? 0, cp.quantite_reservee ?? 1)
+          : cp.produit?.unites_en_transit ?? 0,
       statutStock: cp.produit?.statut_stock ?? StatutStock.RESERVE,
       codeQr: cp.codeQr?.code ?? null,
       statutQr: cp.codeQr?.statut ?? null,
     }));
+
+    const unitesEnTransit = this.calculerUnitesEnTransit(commande);
 
     return {
       id: commande.id,
@@ -97,6 +117,7 @@ export class CommandesService {
       dateCommande: commande.date_commande.toISOString(),
       statutLibelle: 'Validée Dolibarr',
       nombreLignes: produitsReserves.length,
+      unitesEnTransit,
       statutCommandePhaos: commande.statut_commande,
       codeStatutPhaos: commande.codeStatut,
       priseEnChargeConfirmee: true,
@@ -105,10 +126,6 @@ export class CommandesService {
     };
   }
 
-  /**
-   * Récupère la liste des commandes validées (statut Dolibarr = 1) depuis l'API Dolibarr,
-   * avec fusion des commandes déjà synchronisées dans SYSTEME PHAOS.
-   */
   async listerCommandesDolibarrValidees(
     search?: string,
   ): Promise<DolibarrOrderSummaryDto[]> {
@@ -148,6 +165,7 @@ export class CommandesService {
             devise: String(o.multicurrency_code ?? 'MGA'),
             statutLibelle: 'Validée Dolibarr (1)',
             nombreLignes: Array.isArray(o.lines) ? o.lines.length : undefined,
+            unitesEnTransit: 0,
           });
         }
       }
@@ -158,12 +176,26 @@ export class CommandesService {
       );
     }
 
-    // Ajouter les commandes locales déjà synchronisées absentes de la réponse Dolibarr
     const locales = await this.commandeRepository.find({
-      relations: { produitsReserves: true },
+      relations: {
+        produitsReserves: {
+          produit: true,
+        },
+      },
       order: { date_commande: 'DESC' },
       take: 100,
     });
+
+    const transitParRef = new Map<string, number>();
+    for (const loc of locales) {
+      transitParRef.set(loc.reference_dolibarr, this.calculerUnitesEnTransit(loc));
+    }
+
+    for (const item of resultats) {
+      if (transitParRef.has(item.ref)) {
+        item.unitesEnTransit = transitParRef.get(item.ref) ?? 0;
+      }
+    }
 
     const refsExistantes = new Set(resultats.map((r) => r.ref));
     for (const loc of locales) {
@@ -180,6 +212,7 @@ export class CommandesService {
               ? 'Validée PHAOS (1)'
               : loc.statut_commande,
           nombreLignes: loc.produitsReserves?.length ?? 0,
+          unitesEnTransit: this.calculerUnitesEnTransit(loc),
         });
       }
     }
@@ -196,9 +229,6 @@ export class CommandesService {
     );
   }
 
-  /**
-   * Retourne toutes les commandes locales enregistrées dans SYSTEME PHAOS.
-   */
   async listerCommandesLocales(): Promise<OrderSummaryDetailsDto[]> {
     const locales = await this.commandeRepository.find({
       relations: {
@@ -213,9 +243,6 @@ export class CommandesService {
     return locales.map((c) => this.mapperCommandeLocale(c));
   }
 
-  /**
-   * Récupère le détail complet d'une commande (locale ou Dolibarr) avec ses produits réservés.
-   */
   async obtenirDetailCommande(idOuRef: string): Promise<OrderSummaryDetailsDto> {
     const clean = idOuRef.trim();
     const isUuid =
@@ -228,6 +255,7 @@ export class CommandesService {
         ? [{ id: clean }, { reference_dolibarr: clean }]
         : [{ reference_dolibarr: clean }, { bon_commande_ref: clean }],
       relations: {
+        expeditions: true,
         produitsReserves: {
           produit: true,
           codeQr: true,
@@ -239,7 +267,6 @@ export class CommandesService {
       return this.mapperCommandeLocale(locale);
     }
 
-    // Sinon tentative de lecture depuis l'API Dolibarr
     try {
       const o = await this.dolibarrApiClient.get<Record<string, unknown>>(
         `/orders/${encodeURIComponent(clean)}`,
@@ -263,6 +290,7 @@ export class CommandesService {
           statutLibelle: 'Validée Dolibarr (1)',
           priseEnChargeConfirmee: false,
           bonCommandeUrl: null,
+          unitesEnTransit: 0,
           produitsReserves: [],
         };
       }
@@ -273,11 +301,6 @@ export class CommandesService {
     throw new NotFoundException(`Commande "${idOuRef}" introuvable.`);
   }
 
-  /**
-   * Tâche 2.3 — Confirme la prise en charge logistique d'une commande validée Dolibarr
-   * dans SYSTEME PHAOS : enregistre la commande (statut = validee [1]) et bascule
-   * les produits et QR codes associés au statut `reserve`.
-   */
   async synchroniserCommande(
     input: SynchroniserCommandeInput,
   ): Promise<OrderSummaryDetailsDto> {
@@ -318,7 +341,6 @@ export class CommandesService {
         commande = await commandeRepo.save(commande);
       }
 
-      // Résolution des produits à réserver si la commande n'en possède pas encore
       let produitsAReserver: Produit[] = [];
       if (input.produit_ids && input.produit_ids.length > 0) {
         produitsAReserver = await produitRepo.find({
@@ -331,7 +353,6 @@ export class CommandesService {
           relations: { codeQr: true },
         });
       } else if (!commande.produitsReserves || commande.produitsReserves.length === 0) {
-        // Sélection automatique des produits disponibles en stock à réserver
         produitsAReserver = await produitRepo.find({
           where: { statut_stock: StatutStock.EN_STOCK },
           relations: { codeQr: true },
@@ -384,9 +405,6 @@ export class CommandesService {
     });
   }
 
-  /**
-   * Génère un document texte/CSV téléchargeable représentant le bon de commande Dolibarr.
-   */
   async genererExportBonCommande(idOuRef: string): Promise<{
     filename: string;
     content: string;
@@ -399,11 +417,12 @@ export class CommandesService {
       `Client / Tiers : ${detail.clientNom} (${detail.clientTiersId})`,
       `Date commande : ${detail.dateCommande}`,
       `Statut PHAOS : ${detail.statutCommandePhaos ?? 'validee'}`,
+      `Unités en transit : ${detail.unitesEnTransit}`,
       ``,
-      `Numero_Serie;Modele;Code_QR;Quantite;Statut_Stock`,
+      `Numero_Serie;Modele;Code_QR;Quantite;Unites_En_Transit;Statut_Stock`,
       ...detail.produitsReserves.map(
         (p) =>
-          `${p.numeroSerie};${p.modele};${p.codeQr ?? ''};${p.quantiteReservee};${p.statutStock}`,
+          `${p.numeroSerie};${p.modele};${p.codeQr ?? ''};${p.quantiteReservee};${p.unitesEnTransit};${p.statutStock}`,
       ),
     ];
 

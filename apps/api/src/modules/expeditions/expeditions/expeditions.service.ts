@@ -25,6 +25,8 @@ import {
 import { Produit, StatutStock } from '../../products/entities/produit.entity';
 import { CodeQR } from '../../qr/entities/code-qr.entity';
 import { DepartExpeditionDto } from '../dto/depart-expedition.dto';
+import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
+import { DolibarrSyncQueue } from '../../dolibarr/infrastructure/dolibarr-sync.processor';
 
 export interface ResultatDepartExpedition {
   expedition: Expedition;
@@ -32,6 +34,8 @@ export interface ResultatDepartExpedition {
   unites_en_transit: number;
   nombre_photos: number;
   horodatage_serveur: Date;
+  dolibarr_synchronise: boolean;
+  dolibarr_en_file_attente: boolean;
 }
 
 @Injectable()
@@ -52,6 +56,8 @@ export class ExpeditionsService {
     @InjectRepository(CodeQR)
     private readonly codeQrRepository: Repository<CodeQR>,
     private readonly eventEmitter: EventEmitter2,
+    private readonly dolibarrService: DolibarrService,
+    private readonly dolibarrSyncQueue: DolibarrSyncQueue,
   ) {
     const configuredPath =
       process.env.EXPEDITION_STORAGE_PATH || 'uploads/expeditions';
@@ -72,9 +78,6 @@ export class ExpeditionsService {
     return `/uploads/expeditions/${nomFichier}`;
   }
 
-  /**
-   * Liste les commandes validées prêtes pour le début d'expédition par l'Agent terrain PHAOS.
-   */
   async listerCommandesPretesExpedition(): Promise<Commande[]> {
     return this.commandeRepository.find({
       where: { statut_commande: StatutCommande.VALIDEE },
@@ -88,15 +91,6 @@ export class ExpeditionsService {
     });
   }
 
-  /**
-   * Tâche 2.4 — Enregistre le début d'expédition d'une commande validée :
-   * - Vérifie la présence d'au moins une photo du chargement / bon d'enlèvement
-   * - Valide la commande et les produits/QR réservés
-   * - Certifie l'horodatage serveur et les coordonnées GPS de départ
-   * - Crée l'entité Expedition (etape: debut_expedition, statut: en_cours)
-   * - Passe la commande à EN_COURS_EXPEDITION (statut 2) et les produits en transit
-   * - Émet `expedition.depart.valide` pour déclencher la synchronisation Dolibarr
-   */
   async declarerDepartExpedition(
     dto: DepartExpeditionDto,
     fichiers: Express.Multer.File[],
@@ -141,7 +135,6 @@ export class ExpeditionsService {
       );
     }
 
-    // Persistance des photos sur disque avant la transaction DB
     const photosChargement: PhotoPreuveExpedition[] = [];
     for (let i = 0; i < fichiers.length; i += 1) {
       const file = fichiers[i];
@@ -160,8 +153,9 @@ export class ExpeditionsService {
     }
 
     const horodatageServeur = new Date();
+    const referencesProduits: string[] = [];
 
-    const resultat = await this.dataSource.transaction(async (manager) => {
+    const resultatTransaction = await this.dataSource.transaction(async (manager) => {
       const expeditionRepo = manager.getRepository(Expedition);
       const commandeRepo = manager.getRepository(Commande);
       const produitRepo = manager.getRepository(Produit);
@@ -187,6 +181,7 @@ export class ExpeditionsService {
 
       let totalUnitesTransit = 0;
       const produitsAMettreAJour: Produit[] = [];
+
       for (const cp of commande.produitsReserves ?? []) {
         if (cp.produit) {
           const unites = Math.max(1, cp.quantite_reservee ?? 1);
@@ -195,6 +190,10 @@ export class ExpeditionsService {
           cp.produit.statut_stock = StatutStock.EN_TRANSIT;
           produitsAMettreAJour.push(cp.produit);
           totalUnitesTransit += unites;
+
+          if (cp.produit.numero_serie) {
+            referencesProduits.push(cp.produit.numero_serie);
+          }
         }
       }
 
@@ -211,19 +210,53 @@ export class ExpeditionsService {
       };
     });
 
+    // Tâche 2.5 — Synchronisation Dolibarr (statut commande 2 + stock transit) avec file de secours
+    let dolibarrSynchronise = false;
+    let dolibarrEnFileAttente = false;
+
+    try {
+      await this.dolibarrService.passerCommandeEnExpedition(
+        commande.id,
+        commande.reference_dolibarr,
+        {
+          unitesEnTransit: resultatTransaction.unites_en_transit,
+          referencesProduits,
+        },
+      );
+      dolibarrSynchronise = true;
+    } catch (err: unknown) {
+      const messageErreur = err instanceof Error ? err.message : String(err);
+      this.dolibarrSyncQueue.enfilerPassageEnExpedition(
+        {
+          commandeId: commande.id,
+          dolibarrRef: commande.reference_dolibarr,
+          unitesEnTransit: resultatTransaction.unites_en_transit,
+          referencesProduits,
+        },
+        messageErreur,
+      );
+      dolibarrEnFileAttente = true;
+    }
+
     this.logger.log(
-      `[EXPÉDITION DÉMARRÉE] Expédition ${resultat.expedition.id} | Commande ${commande.reference_dolibarr} | Agent=${agentId ?? 'PHAOS'} | ${resultat.unites_en_transit} unité(s) en transit | GPS=(${dto.latitude_depart}, ${dto.longitude_depart})`,
+      `[EXPÉDITION DÉMARRÉE] Expédition ${resultatTransaction.expedition.id} | Commande ${commande.reference_dolibarr} | Agent=${agentId ?? 'PHAOS'} | ${resultatTransaction.unites_en_transit} unité(s) en transit | DolibarrSync=${dolibarrSynchronise} | File=${dolibarrEnFileAttente}`,
     );
 
     this.eventEmitter.emit('expedition.depart.valide', {
-      expeditionId: resultat.expedition.id,
+      expeditionId: resultatTransaction.expedition.id,
       commandeId: commande.id,
       referenceDolibarr: commande.reference_dolibarr,
-      unitesEnTransit: resultat.unites_en_transit,
+      unitesEnTransit: resultatTransaction.unites_en_transit,
       dateDepart: horodatageServeur,
       agentId,
+      dolibarrSynchronise,
+      dolibarrEnFileAttente,
     });
 
-    return resultat;
+    return {
+      ...resultatTransaction,
+      dolibarr_synchronise: dolibarrSynchronise,
+      dolibarr_en_file_attente: dolibarrEnFileAttente,
+    };
   }
 }
