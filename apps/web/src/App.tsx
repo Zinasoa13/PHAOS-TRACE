@@ -18,6 +18,7 @@ import ImportExportPage from "./pages/ImportExportPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
 import DonorMinistryDashboardPage from "./pages/DonorMinistryDashboardPage";
+import OrdersManagementPage from "./pages/OrdersManagementPage";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
@@ -96,6 +97,7 @@ export default function App() {
 
         {/* Espace Admin (réservé SUPER_ADMIN) */}
         <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
+        <Route path="/admin/commandes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><OrdersManagementPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />

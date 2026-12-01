@@ -5,9 +5,12 @@ import { CommandeProduit } from './entities/commande-produit.entity';
 import { Expedition } from '../expeditions/entities/expedition.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
+import { DolibarrModule } from '../dolibarr/dolibarr.module';
+import { CommandesController } from './commandes/commandes.controller';
+import { CommandesService } from './commandes/commandes.service';
 
 /**
- * Module de gestion des commandes validées et expéditions Dolibarr (Tâche 2.1).
+ * Module de gestion des commandes validées et expéditions Dolibarr (Tâches 2.1 & 2.3).
  */
 @Module({
   imports: [
@@ -18,7 +21,10 @@ import { CodeQR } from '../qr/entities/code-qr.entity';
       Produit,
       CodeQR,
     ]),
+    DolibarrModule,
   ],
-  exports: [TypeOrmModule],
+  controllers: [CommandesController],
+  providers: [CommandesService],
+  exports: [TypeOrmModule, CommandesService],
 })
 export class CommandesExpeditionsModule {}

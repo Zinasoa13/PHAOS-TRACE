@@ -1,4 +1,4 @@
-import { LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, TriangleAlert, ArrowLeftRight, CreditCard } from "lucide-react";
+import { LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, TriangleAlert, ArrowLeftRight, CreditCard, ClipboardCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/auth.store";
@@ -49,6 +49,7 @@ export default function Sidebar({
       <div style={{ borderTop: '1px solid var(--line)', margin: '10px 0' }} />
       {isSuperAdmin && <>
         <NavLink to="/admin/abonnements" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><CreditCard size={14} />Abonnement</NavLink>
+        <NavLink to="/admin/commandes" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ClipboardCheck size={14} />Commandes</NavLink>
         <NavLink to="/admin/users" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Users size={14} />Utilisateurs</NavLink>
         <NavLink to="/admin/imports" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Upload size={14} />Import / Export</NavLink>
         <NavLink to="/admin/qrcodes/activation" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />Activation QR</NavLink>

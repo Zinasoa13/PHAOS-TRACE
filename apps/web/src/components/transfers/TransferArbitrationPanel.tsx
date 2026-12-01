@@ -4,14 +4,10 @@ import {
   Ban,
   CheckCircle2,
   AlertOctagon,
-  FileText,
   AlertTriangle,
   Lock,
   ArrowRight,
   ShieldCheck,
-  Building2,
-  Calendar,
-  Layers,
 } from 'lucide-react';
 import type { TransfertItem } from '../../services/transfers.service';
 
