@@ -64,6 +64,12 @@ export class Expedition {
   @Column({ type: 'integer', default: 0 })
   quantite_brouillon_deduction!: number;
 
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  bon_livraison_ref?: string | null;
+
+  @Column({ type: 'text', nullable: true })
+  bon_livraison_url?: string | null;
+
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   photos_chargement!: PhotoPreuveExpedition[];
 

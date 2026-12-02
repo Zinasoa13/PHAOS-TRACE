@@ -1,14 +1,23 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { DolibarrService } from '../dolibarr/dolibarr.service';
+import { Expedition } from '../../expeditions/entities/expedition.entity';
 
-export type DolibarrSyncJobType = 'PASSER_COMMANDE_EN_EXPEDITION';
+export type DolibarrSyncJobType =
+  | 'PASSER_COMMANDE_EN_EXPEDITION'
+  | 'MARQUER_COMMANDE_DELIVREE_BL';
 
 export interface DolibarrSyncJobPayload {
   commandeId: string;
+  expeditionId?: string;
   dolibarrRef: string;
   unitesEnTransit?: number;
   referencesProduits?: string[];
+  quantiteLivree?: number;
+  referenceRecepisse?: string;
+  nomReceptionnaire?: string;
 }
 
 export interface DolibarrSyncJob {
@@ -29,7 +38,11 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
   private isProcessing = false;
 
-  constructor(private readonly dolibarrService: DolibarrService) {}
+  constructor(
+    private readonly dolibarrService: DolibarrService,
+    @InjectRepository(Expedition)
+    private readonly expeditionRepository: Repository<Expedition>,
+  ) {}
 
   onModuleInit(): void {
     this.timer = setInterval(() => {
@@ -44,9 +57,6 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * Ajoute une tâche de synchronisation Dolibarr dans la file d'attente.
-   */
   enfilerPassageEnExpedition(
     payload: DolibarrSyncJobPayload,
     erreurInitiale?: string,
@@ -64,7 +74,30 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
 
     this.jobs.push(job);
     this.logger.warn(
-      `[DolibarrSyncQueue] Job ${job.id} mis en file pour commande "${payload.dolibarrRef}"${erreurInitiale ? ` — raison : ${erreurInitiale}` : ''}`,
+      `[DolibarrSyncQueue] Job ${job.id} (EXPEDITION) mis en file pour commande "${payload.dolibarrRef}"${erreurInitiale ? ` — raison : ${erreurInitiale}` : ''}`,
+    );
+
+    return job;
+  }
+
+  enfilerLivraisonEtBonLivraison(
+    payload: DolibarrSyncJobPayload,
+    erreurInitiale?: string,
+  ): DolibarrSyncJob {
+    const job: DolibarrSyncJob = {
+      id: randomUUID(),
+      type: 'MARQUER_COMMANDE_DELIVREE_BL',
+      payload,
+      tentatives: 0,
+      maxTentatives: 10,
+      prochaineTentativeAt: Date.now() + 10_000,
+      derniereErreur: erreurInitiale,
+      creeAt: new Date(),
+    };
+
+    this.jobs.push(job);
+    this.logger.warn(
+      `[DolibarrSyncQueue] Job ${job.id} (LIVRAISON/BL) mis en file pour commande "${payload.dolibarrRef}"${erreurInitiale ? ` — raison : ${erreurInitiale}` : ''}`,
     );
 
     return job;
@@ -74,9 +107,6 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
     return [...this.jobs];
   }
 
-  /**
-   * Traite les tâches éligibles de la file d'attente.
-   */
   async traiterFileAttente(): Promise<void> {
     if (this.isProcessing || this.jobs.length === 0) {
       return;
@@ -104,10 +134,31 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
                 referencesProduits: job.payload.referencesProduits,
               },
             );
+          } else if (job.type === 'MARQUER_COMMANDE_DELIVREE_BL') {
+            const blResultat =
+              await this.dolibarrService.marquerCommandeDelivreeEtRecupererBL(
+                job.payload.commandeId,
+                job.payload.dolibarrRef,
+                {
+                  quantiteLivree: job.payload.quantiteLivree,
+                  referenceRecepisse: job.payload.referenceRecepisse,
+                  nomReceptionnaire: job.payload.nomReceptionnaire,
+                },
+              );
+
+            if (job.payload.expeditionId && blResultat.bonLivraisonRef) {
+              await this.expeditionRepository.update(
+                { id: job.payload.expeditionId },
+                {
+                  bon_livraison_ref: blResultat.bonLivraisonRef,
+                  bon_livraison_url: blResultat.bonLivraisonUrl ?? null,
+                },
+              );
+            }
           }
 
           this.logger.log(
-            `[DolibarrSyncQueue] Job ${job.id} synchronisé avec succès pour commande "${job.payload.dolibarrRef}" (tentative ${job.tentatives}).`,
+            `[DolibarrSyncQueue] Job ${job.id} (${job.type}) synchronisé avec succès pour commande "${job.payload.dolibarrRef}" (tentative ${job.tentatives}).`,
           );
           this.jobs.splice(i, 1);
         } catch (err: unknown) {

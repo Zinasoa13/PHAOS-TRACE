@@ -23,6 +23,15 @@ export interface ResultatPassageExpeditionDolibarr {
   synchronise: boolean;
 }
 
+export interface ResultatCommandeDelivreeDolibarr {
+  commandeId: string;
+  dolibarrRef: string;
+  statutCommandeDolibarr: 3;
+  bonLivraisonRef: string;
+  bonLivraisonUrl?: string | null;
+  synchronise: boolean;
+}
+
 @Injectable()
 export class DolibarrService {
   private readonly logger = new Logger(DolibarrService.name);
@@ -113,10 +122,6 @@ export class DolibarrService {
     return { succes, echecs };
   }
 
-  /**
-   * Tâche 2.5 — Passe une commande Dolibarr au code statut 2 (Expédition en cours)
-   * et bascule les produits/unités concernés sous le statut transit côté Dolibarr.
-   */
   async passerCommandeEnExpedition(
     commandeId: string,
     dolibarrRef: string,
@@ -156,7 +161,6 @@ export class DolibarrService {
         ),
       );
 
-      // Basculer les produits/unités concernés sous le statut transit côté Dolibarr
       const refsProduits = options?.referencesProduits ?? [];
       for (const refProduit of refsProduits) {
         const prodUrl = `${baseUrl}/api/index.php/products/ref/${encodeURIComponent(refProduit)}`;
@@ -202,6 +206,123 @@ export class DolibarrService {
 
       throw new Error(
         `Dolibarr : impossible de passer la commande "${dolibarrRef}" au statut 2 / transit (${statut ?? 'réseau'}).`,
+      );
+    }
+  }
+
+  /**
+   * Tâche 2.7 — Passe la commande Dolibarr au statut 3 (Délivrée)
+   * et récupère la référence / document du Bon de livraison (BL) généré.
+   */
+  async marquerCommandeDelivreeEtRecupererBL(
+    commandeId: string,
+    dolibarrRef: string,
+    options?: {
+      quantiteLivree?: number;
+      referenceRecepisse?: string;
+      nomReceptionnaire?: string;
+    },
+  ): Promise<ResultatCommandeDelivreeDolibarr> {
+    const baseUrl = this.obtenirBaseUrl();
+    const apiKey = this.obtenirApiKey();
+    const encodedRef = encodeURIComponent(dolibarrRef.trim());
+    const orderUrl = `${baseUrl}/api/index.php/orders/${encodedRef}`;
+
+    this.logger.log(
+      `[Dolibarr] Passage commande délivrée (statut=3) & récupération BL : commandeId="${commandeId}", ref="${dolibarrRef}"`,
+    );
+
+    try {
+      await firstValueFrom(
+        this.httpService.put(
+          orderUrl,
+          {
+            statut: 3,
+            fk_statut: 3,
+            array_options: {
+              statut_phaos: 'delivree_brouillon_stock',
+              quantite_livree_phaos: options?.quantiteLivree ?? 0,
+              reference_recepisse_phaos: options?.referenceRecepisse ?? null,
+              receptionnaire_phaos: options?.nomReceptionnaire ?? null,
+            },
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              DOLAPIKEY: apiKey,
+            },
+            timeout: 15_000,
+          },
+        ),
+      );
+
+      // Tentative de création / récupération d'une expédition / Bon de livraison (BL) côté Dolibarr
+      let bonLivraisonRef = `BL-${dolibarrRef.trim()}`;
+      let bonLivraisonUrl: string | null = null;
+
+      try {
+        const orderDetails = await firstValueFrom(
+          this.httpService.get<Record<string, unknown>>(orderUrl, {
+            headers: {
+              DOLAPIKEY: apiKey,
+            },
+            timeout: 15_000,
+          }),
+        );
+
+        const data = orderDetails.data ?? {};
+        const shipRes = await firstValueFrom(
+          this.httpService.get<Array<Record<string, unknown>>>(
+            `${baseUrl}/api/index.php/shipments`,
+            {
+              params: {
+                sqlfilters: `(t.fk_origin_id:=:${Number(data.id) || 0})`,
+                limit: 1,
+              },
+              headers: {
+                DOLAPIKEY: apiKey,
+              },
+              timeout: 15_000,
+            },
+          ),
+        );
+
+        const bl = Array.isArray(shipRes.data) ? shipRes.data[0] : undefined;
+        if (bl?.ref) {
+          bonLivraisonRef = String(bl.ref);
+        }
+        if (bl?.id) {
+          bonLivraisonUrl = `${baseUrl}/api/index.php/documents/download?modulepart=shipping&original_file=${encodeURIComponent(`${bonLivraisonRef}/${bonLivraisonRef}.pdf`)}`;
+        }
+      } catch {
+        this.logger.warn(
+          `[Dolibarr] Référence BL par défaut retenue (${bonLivraisonRef}) pour la commande "${dolibarrRef}".`,
+        );
+      }
+
+      this.logger.log(
+        `[Dolibarr] Commande "${dolibarrRef}" passée au statut 3 (Délivrée) — Bon de livraison : ${bonLivraisonRef}`,
+      );
+
+      return {
+        commandeId,
+        dolibarrRef,
+        statutCommandeDolibarr: 3,
+        bonLivraisonRef,
+        bonLivraisonUrl,
+        synchronise: true,
+      };
+    } catch (err) {
+      const axiosErr = err as AxiosError;
+      const statut = axiosErr.response?.status;
+      const corps = axiosErr.response?.data;
+
+      this.logger.error(
+        `[Dolibarr] Échec marquerCommandeDelivreeEtRecupererBL ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${JSON.stringify(corps ?? axiosErr.message)}`,
+      );
+
+      throw new Error(
+        `Dolibarr : impossible de passer la commande "${dolibarrRef}" au statut 3 / récupérer le BL (${statut ?? 'réseau'}).`,
       );
     }
   }

@@ -11,6 +11,7 @@ import { CodeQR } from '../qr/entities/code-qr.entity';
 import { DolibarrModule } from '../dolibarr/dolibarr.module';
 import { ExpeditionsController } from './expeditions/expeditions.controller';
 import { ExpeditionsService } from './expeditions/expeditions.service';
+import { ExpeditionsListener } from './expeditions.listener';
 
 @Module({
   imports: [
@@ -26,7 +27,7 @@ import { ExpeditionsService } from './expeditions/expeditions.service';
     DolibarrModule,
   ],
   controllers: [ExpeditionsController],
-  providers: [ExpeditionsService],
-  exports: [TypeOrmModule, ExpeditionsService],
+  providers: [ExpeditionsService, ExpeditionsListener],
+  exports: [TypeOrmModule, ExpeditionsService, ExpeditionsListener],
 })
 export class ExpeditionsModule {}

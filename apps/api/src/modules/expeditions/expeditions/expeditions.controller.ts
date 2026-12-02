@@ -95,6 +95,16 @@ export class ExpeditionsController {
     };
   }
 
+  @Get('brouillons-livraison')
+  async listerBrouillonsLivraison(@CurrentUser() user: User) {
+    this.verifierProfilAgentPhaos(user);
+    const data = await this.expeditionsService.listerBrouillonsLivraison();
+    return {
+      success: true,
+      data,
+    };
+  }
+
   @Post('depart')
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(FilesInterceptor('photos_chargement', MAX_PHOTOS, imageMulterOptions))

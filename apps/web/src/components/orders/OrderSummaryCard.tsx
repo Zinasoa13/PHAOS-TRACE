@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Loader2,
   Truck,
+  FileCheck2,
 } from 'lucide-react';
 import type { DolibarrValidatedOrder } from './DolibarrOrderSelector';
 
@@ -27,6 +28,9 @@ export interface OrderSummaryDetails extends DolibarrValidatedOrder {
   codeStatutPhaos?: 1 | 2 | 3;
   priseEnChargeConfirmee?: boolean;
   bonCommandeUrl?: string | null;
+  bonLivraisonRef?: string | null;
+  bonLivraisonUrl?: string | null;
+  quantiteBrouillonDeduction?: number;
   unitesEnTransit?: number;
   produitsReserves: ReservedProductItem[];
 }
@@ -75,6 +79,8 @@ export function OrderSummaryCard({
       0,
     );
 
+  const brouillonDeduction = order.quantiteBrouillonDeduction ?? 0;
+
   return (
     <section
       aria-label="Récapitulatif de la commande et produits réservés"
@@ -89,6 +95,12 @@ export function OrderSummaryCard({
             <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/70 dark:text-amber-200">
               Bon de commande : {order.bonCommandeRef}
             </span>
+            {order.bonLivraisonRef ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-200">
+                <FileCheck2 className="h-3.5 w-3.5" />
+                BL : {order.bonLivraisonRef}
+              </span>
+            ) : null}
             <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800 dark:bg-sky-950/70 dark:text-sky-200">
               <Truck className="h-3.5 w-3.5" />
               Unités en transit : {totalUnitesTransit}
@@ -157,19 +169,15 @@ export function OrderSummaryCard({
           </p>
         </div>
         <div>
-          <span className="text-slate-500 dark:text-slate-400">Tiers / Client ID</span>
+          <span className="text-slate-500 dark:text-slate-400">Bon de livraison (BL)</span>
           <p className="mt-0.5 font-mono font-semibold text-slate-900 dark:text-slate-100">
-            {order.clientTiersId}
+            {order.bonLivraisonRef || '—'}
           </p>
         </div>
         <div>
-          <span className="text-slate-500 dark:text-slate-400">Date commande</span>
-          <p className="mt-0.5 font-semibold text-slate-900 dark:text-slate-100">
-            {new Date(order.dateCommande).toLocaleDateString('fr-FR', {
-              day: '2-digit',
-              month: 'long',
-              year: 'numeric',
-            })}
+          <span className="text-slate-500 dark:text-slate-400">Brouillon déduction stock</span>
+          <p className="mt-0.5 font-mono font-bold text-amber-700 dark:text-amber-300">
+            {brouillonDeduction}
           </p>
         </div>
         <div>

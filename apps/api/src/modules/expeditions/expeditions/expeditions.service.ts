@@ -43,9 +43,13 @@ export interface ResultatLivraisonExpedition {
   expedition: Expedition;
   commande: Commande;
   quantite_livree: number;
+  quantite_brouillon_deduction: number;
+  bon_livraison_ref: string | null;
+  bon_livraison_url: string | null;
   nombre_photos_livraison: number;
   horodatage_serveur: Date;
   dolibarr_notifie: boolean;
+  dolibarr_en_file_attente: boolean;
 }
 
 @Injectable()
@@ -113,6 +117,16 @@ export class ExpeditionsService {
         },
       },
       order: { date_mise_a_jour: 'DESC' },
+    });
+  }
+
+  async listerBrouillonsLivraison(): Promise<Expedition[]> {
+    return this.expeditionRepository.find({
+      where: { statut: StatutExpedition.LIVRE },
+      relations: {
+        commande: true,
+      },
+      order: { date_livraison: 'DESC' },
     });
   }
 
@@ -253,6 +267,7 @@ export class ExpeditionsService {
       this.dolibarrSyncQueue.enfilerPassageEnExpedition(
         {
           commandeId: commande.id,
+          expeditionId: resultatTransaction.expedition.id,
           dolibarrRef: commande.reference_dolibarr,
           unitesEnTransit: resultatTransaction.unites_en_transit,
           referencesProduits,
@@ -285,12 +300,12 @@ export class ExpeditionsService {
   }
 
   /**
-   * Tâche 2.6 — Déclare et valide la livraison d'une commande en transit :
-   * - Contrôle la présence d'au moins une photo de déchargement / récépissé
-   * - Valide les coordonnées GPS d'arrivée et l'état de la commande/expédition
-   * - Persiste les clichés, met à jour Expedition (etape: livraison, statut: livre, GPS & dates)
-   * - Décrémente `unites_en_transit` et passe la commande au statut `delivree` [3]
-   * - Émet `expedition.livraison.valide` pour notification Dolibarr
+   * Tâches 2.6 & 2.7 — Déclare la livraison d'une commande en transit :
+   * - Enregistre `quantite_brouillon_deduction` sans décrémenter définitivement le stock
+   *   physique disponible des entrepôts avant validation Superadmin
+   * - Appelle Dolibarr pour passer la commande au statut 3 (Délivrée) et récupérer le BL
+   * - Rattache le Bon de livraison (BL) à `Expedition`
+   * - Émet `expedition.livraison.brouillon_cree` pour notifier le portail Web Superadmin
    */
   async declarerLivraisonExpedition(
     dto: LivraisonExpeditionDto,
@@ -371,6 +386,8 @@ export class ExpeditionsService {
       let totalUnitesCalculees = 0;
       const produitsAMettreAJour: Produit[] = [];
 
+      // On sort des unités de transit tout en conservant le stock physique disponible
+      // intact jusqu'à la validation du brouillon par le Superadmin.
       for (const cp of commande.produitsReserves ?? []) {
         const qte = Math.max(1, cp.quantite_reservee ?? 1);
         totalUnitesCalculees += qte;
@@ -380,9 +397,6 @@ export class ExpeditionsService {
             0,
             (cp.produit.unites_en_transit ?? 0) - qte,
           );
-          if (cp.produit.statut_stock === StatutStock.EN_TRANSIT) {
-            cp.produit.statut_stock = StatutStock.EN_STOCK;
-          }
           produitsAMettreAJour.push(cp.produit);
 
           if (cp.produit.numero_serie) {
@@ -395,7 +409,7 @@ export class ExpeditionsService {
         await produitRepo.save(produitsAMettreAJour);
       }
 
-      const quantiteLivree =
+      const quantiteConstatee =
         typeof dto.quantite_livree === 'number' && dto.quantite_livree > 0
           ? dto.quantite_livree
           : totalUnitesCalculees;
@@ -405,8 +419,8 @@ export class ExpeditionsService {
           commande_id: commande.id,
           etape: EtapeExpedition.LIVRAISON,
           statut: StatutExpedition.LIVRE,
-          quantite_livree: quantiteLivree,
-          quantite_brouillon_deduction: quantiteLivree,
+          quantite_livree: quantiteConstatee,
+          quantite_brouillon_deduction: quantiteConstatee,
           photos_chargement: [],
           photos_livraison: photosLivraison,
           latitude_arrivee: dto.latitude_arrivee,
@@ -418,8 +432,8 @@ export class ExpeditionsService {
       } else {
         expedition.etape = EtapeExpedition.LIVRAISON;
         expedition.statut = StatutExpedition.LIVRE;
-        expedition.quantite_livree = quantiteLivree;
-        expedition.quantite_brouillon_deduction = quantiteLivree;
+        expedition.quantite_livree = quantiteConstatee;
+        expedition.quantite_brouillon_deduction = quantiteConstatee;
         expedition.photos_livraison = [
           ...(expedition.photos_livraison ?? []),
           ...photosLivraison,
@@ -439,33 +453,87 @@ export class ExpeditionsService {
       return {
         expedition: expeditionSauvegardee,
         commande: commandeSauvegardee,
-        quantite_livree: quantiteLivree,
+        quantite_livree: quantiteConstatee,
+        quantite_brouillon_deduction: quantiteConstatee,
         nombre_photos_livraison: photosLivraison.length,
         horodatage_serveur: horodatageServeur,
       };
     });
 
+    // Tâche 2.7 — Notification Dolibarr (statut 3 = Délivrée + récupération BL) avec file de secours
+    let dolibarrNotifie = false;
+    let dolibarrEnFileAttente = false;
+    let bonLivraisonRef: string | null =
+      resultatTransaction.expedition.bon_livraison_ref ?? null;
+    let bonLivraisonUrl: string | null =
+      resultatTransaction.expedition.bon_livraison_url ?? null;
+
+    try {
+      const blResultat =
+        await this.dolibarrService.marquerCommandeDelivreeEtRecupererBL(
+          commande.id,
+          commande.reference_dolibarr,
+          {
+            quantiteLivree: resultatTransaction.quantite_brouillon_deduction,
+            referenceRecepisse: dto.reference_recepisse,
+            nomReceptionnaire: dto.nom_receptionnaire,
+          },
+        );
+      dolibarrNotifie = true;
+      bonLivraisonRef = blResultat.bonLivraisonRef;
+      bonLivraisonUrl = blResultat.bonLivraisonUrl ?? null;
+
+      await this.expeditionRepository.update(
+        { id: resultatTransaction.expedition.id },
+        {
+          bon_livraison_ref: bonLivraisonRef,
+          bon_livraison_url: bonLivraisonUrl,
+        },
+      );
+      resultatTransaction.expedition.bon_livraison_ref = bonLivraisonRef;
+      resultatTransaction.expedition.bon_livraison_url = bonLivraisonUrl;
+    } catch (err: unknown) {
+      const messageErreur = err instanceof Error ? err.message : String(err);
+      this.dolibarrSyncQueue.enfilerLivraisonEtBonLivraison(
+        {
+          commandeId: commande.id,
+          expeditionId: resultatTransaction.expedition.id,
+          dolibarrRef: commande.reference_dolibarr,
+          quantiteLivree: resultatTransaction.quantite_brouillon_deduction,
+          referenceRecepisse: dto.reference_recepisse,
+          nomReceptionnaire: dto.nom_receptionnaire,
+          referencesProduits,
+        },
+        messageErreur,
+      );
+      dolibarrEnFileAttente = true;
+    }
+
     this.logger.log(
-      `[LIVRAISON VALIDÉE] Expédition ${resultatTransaction.expedition.id} | Commande ${commande.reference_dolibarr} | Agent=${agentId ?? 'PHAOS'} | Qté livrée=${resultatTransaction.quantite_livree} | GPS=(${dto.latitude_arrivee}, ${dto.longitude_arrivee})`,
+      `[LIVRAISON BROUILLON CRÉÉ] Expédition ${resultatTransaction.expedition.id} | Commande ${commande.reference_dolibarr} | BL=${bonLivraisonRef ?? 'EN_ATTENTE'} | Brouillon déduction=${resultatTransaction.quantite_brouillon_deduction}`,
     );
 
-    this.eventEmitter.emit('expedition.livraison.valide', {
+    this.eventEmitter.emit('expedition.livraison.brouillon_cree', {
       expeditionId: resultatTransaction.expedition.id,
       commandeId: commande.id,
       referenceDolibarr: commande.reference_dolibarr,
+      bonCommandeRef: commande.bon_commande_ref,
+      bonLivraisonRef,
+      bonLivraisonUrl,
       quantiteLivree: resultatTransaction.quantite_livree,
-      referencesProduits,
-      latitudeArrivee: dto.latitude_arrivee,
-      longitudeArrivee: dto.longitude_arrivee,
+      quantiteBrouillonDeduction:
+        resultatTransaction.quantite_brouillon_deduction,
       dateLivraison: horodatageServeur,
-      nomReceptionnaire: dto.nom_receptionnaire,
-      referenceRecepisse: dto.reference_recepisse,
-      agentId,
+      dolibarrNotifie,
+      dolibarrEnFileAttente,
     });
 
     return {
       ...resultatTransaction,
-      dolibarr_notifie: true,
+      bon_livraison_ref: bonLivraisonRef,
+      bon_livraison_url: bonLivraisonUrl,
+      dolibarr_notifie: dolibarrNotifie,
+      dolibarr_en_file_attente: dolibarrEnFileAttente,
     };
   }
 }
