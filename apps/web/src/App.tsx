@@ -19,6 +19,7 @@ import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
 import DonorMinistryDashboardPage from "./pages/DonorMinistryDashboardPage";
 import OrdersManagementPage from "./pages/OrdersManagementPage";
+import OrdersReconciliationPage from "./pages/OrdersReconciliationPage";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
@@ -53,7 +54,6 @@ function ProtectedRoute({
     if (!isSuperAdmin) {
       const isAllowed = allowedRoles.some((r) => r.toUpperCase() === userRole);
       if (!isAllowed) {
-        // Redirection vers son espace dédié
         return <Navigate to={getRoleDefaultPath(role || undefined)} replace />;
       }
     }
@@ -86,18 +86,16 @@ export default function App() {
         onLogout={() => void logout()}
       />
       <Routes>
-        {/* Page d'accueil publique / vitrine */}
         <Route path="/" element={<HomePage />} />
-
-        {/* Page de connexion */}
         <Route path="/login" element={<LoginPage />} />
 
         <Route path="/products/search" element={<ProtectedRoute><RechercheProduitPage /></ProtectedRoute>} />
         <Route path="/products/:id" element={<ProtectedRoute><ProduitDetailPage /></ProtectedRoute>} />
 
-        {/* Espace Admin (réservé SUPER_ADMIN) */}
         <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
         <Route path="/admin/commandes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><OrdersManagementPage /></ProtectedRoute>} />
+        <Route path="/admin/commandes/rapprochement" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><OrdersReconciliationPage /></ProtectedRoute>} />
+        <Route path="/admin/expeditions/rapprochement" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><OrdersReconciliationPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
@@ -110,7 +108,6 @@ export default function App() {
           />
         ))}
 
-        {/* Espace Entreprise (COMPANY_MANAGER, RESPONSABLE_ENTREPRISE, STOCK_MANAGER) */}
         <Route
           path="/company"
           element={
@@ -142,7 +139,6 @@ export default function App() {
           }
         />
 
-        {/* Espace Institution (MINISTRY, DONOR) — Lecture seule */}
         <Route
           path="/institution"
           element={
@@ -164,7 +160,6 @@ export default function App() {
           }
         />
 
-        {/* Création d'utilisateur (Superadmin) */}
         <Route
           path="/admin/users/new"
           element={
@@ -174,7 +169,6 @@ export default function App() {
           }
         />
 
-        {/* Activation en masse et gestion des QR codes (Superadmin) */}
         <Route
           path="/admin/qrcodes/activation"
           element={
@@ -192,7 +186,6 @@ export default function App() {
           }
         />
 
-        {/* Traitement des anomalies d'inventaire (Superadmin) */}
         <Route
           path="/admin/inventory/anomalies"
           element={
@@ -218,7 +211,6 @@ export default function App() {
           }
         />
 
-        {/* Rapprochement et contrôle des transferts (Tâche 8.4 - Superadmin) */}
         <Route
           path="/admin/transfers/reconciliation"
           element={
@@ -244,7 +236,6 @@ export default function App() {
           }
         />
 
-        {/* Relecture et contrôle des imports (Superadmin) */}
         <Route
           path="/admin/imports/:id/review"
           element={
@@ -262,14 +253,11 @@ export default function App() {
           }
         />
 
-        {/* Invalid admin paths settle on the dashboard instead of rendering an
-            unknown section or adding another history entry. */}
         <Route
           path="/admin/*"
           element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>}
         />
 
-        {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </ThemeProvider>

@@ -7,7 +7,8 @@ import { Expedition } from '../../expeditions/entities/expedition.entity';
 
 export type DolibarrSyncJobType =
   | 'PASSER_COMMANDE_EN_EXPEDITION'
-  | 'MARQUER_COMMANDE_DELIVREE_BL';
+  | 'MARQUER_COMMANDE_DELIVREE_BL'
+  | 'DECREMENTER_STOCK_DEFINITIF';
 
 export interface DolibarrSyncJobPayload {
   commandeId: string;
@@ -18,6 +19,8 @@ export interface DolibarrSyncJobPayload {
   quantiteLivree?: number;
   referenceRecepisse?: string;
   nomReceptionnaire?: string;
+  bonLivraisonRef?: string | null;
+  quantiteDeduite?: number;
 }
 
 export interface DolibarrSyncJob {
@@ -103,6 +106,29 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
     return job;
   }
 
+  enfilerDecrementStockDefinitif(
+    payload: DolibarrSyncJobPayload,
+    erreurInitiale?: string,
+  ): DolibarrSyncJob {
+    const job: DolibarrSyncJob = {
+      id: randomUUID(),
+      type: 'DECREMENTER_STOCK_DEFINITIF',
+      payload,
+      tentatives: 0,
+      maxTentatives: 10,
+      prochaineTentativeAt: Date.now() + 10_000,
+      derniereErreur: erreurInitiale,
+      creeAt: new Date(),
+    };
+
+    this.jobs.push(job);
+    this.logger.warn(
+      `[DolibarrSyncQueue] Job ${job.id} (DECREMENT_STOCK) mis en file pour commande "${payload.dolibarrRef}"${erreurInitiale ? ` — raison : ${erreurInitiale}` : ''}`,
+    );
+
+    return job;
+  }
+
   listerJobsEnAttente(): DolibarrSyncJob[] {
     return [...this.jobs];
   }
@@ -155,6 +181,16 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
                 },
               );
             }
+          } else if (job.type === 'DECREMENTER_STOCK_DEFINITIF') {
+            await this.dolibarrService.decrementerStockDefinitif(
+              job.payload.commandeId,
+              job.payload.dolibarrRef,
+              {
+                bonLivraisonRef: job.payload.bonLivraisonRef,
+                quantiteDeduite: job.payload.quantiteDeduite,
+                referencesProduits: job.payload.referencesProduits,
+              },
+            );
           }
 
           this.logger.log(

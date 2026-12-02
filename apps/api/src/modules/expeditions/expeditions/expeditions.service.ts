@@ -52,6 +52,18 @@ export interface ResultatLivraisonExpedition {
   dolibarr_en_file_attente: boolean;
 }
 
+export interface ResultatValidationExpeditionNominal {
+  expeditionId: string;
+  commandeId: string;
+  statutExpedition: StatutExpedition;
+  quantiteBrouillonDeduction: 0;
+  unitesEnTransit: 0;
+  produitsMisAJour: number;
+  qrCodesMisAJour: number;
+  dolibarrStockDecremente: boolean;
+  dolibarrEnFileAttente: boolean;
+}
+
 @Injectable()
 export class ExpeditionsService {
   private readonly logger = new Logger(ExpeditionsService.name);
@@ -124,7 +136,12 @@ export class ExpeditionsService {
     return this.expeditionRepository.find({
       where: { statut: StatutExpedition.LIVRE },
       relations: {
-        commande: true,
+        commande: {
+          produitsReserves: {
+            produit: true,
+            codeQr: true,
+          },
+        },
       },
       order: { date_livraison: 'DESC' },
     });
@@ -386,8 +403,6 @@ export class ExpeditionsService {
       let totalUnitesCalculees = 0;
       const produitsAMettreAJour: Produit[] = [];
 
-      // On sort des unités de transit tout en conservant le stock physique disponible
-      // intact jusqu'à la validation du brouillon par le Superadmin.
       for (const cp of commande.produitsReserves ?? []) {
         const qte = Math.max(1, cp.quantite_reservee ?? 1);
         totalUnitesCalculees += qte;
@@ -460,7 +475,6 @@ export class ExpeditionsService {
       };
     });
 
-    // Tâche 2.7 — Notification Dolibarr (statut 3 = Délivrée + récupération BL) avec file de secours
     let dolibarrNotifie = false;
     let dolibarrEnFileAttente = false;
     let bonLivraisonRef: string | null =
@@ -534,6 +548,170 @@ export class ExpeditionsService {
       bon_livraison_url: bonLivraisonUrl,
       dolibarr_notifie: dolibarrNotifie,
       dolibarr_en_file_attente: dolibarrEnFileAttente,
+    };
+  }
+
+  /**
+   * Tâche 2.8 — Validation nominale d'une expédition / livraison par le Superadmin :
+   * - Contrôle l'égalité stricte (0 anomalie) entre quantité BL Dolibarr et brouillon PHAOS
+   * - Dans une transaction atomique : clôture l'expédition en statut `livre`, solde le brouillon
+   *   et le transit à 0, met à jour les produits et QR codes associés à `en_stock`
+   * - Déclenche l'appel API Dolibarr pour diminuer définitivement le stock
+   */
+  async validerExpeditionNominal(
+    expeditionId: string,
+    payload: {
+      quantiteBlDolibarr?: number;
+      bonLivraisonRef?: string | null;
+    },
+    superadminId?: string,
+  ): Promise<ResultatValidationExpeditionNominal> {
+    const expedition = await this.expeditionRepository.findOne({
+      where: { id: expeditionId },
+      relations: {
+        commande: {
+          produitsReserves: {
+            produit: true,
+            codeQr: true,
+          },
+        },
+      },
+    });
+
+    if (!expedition || !expedition.commande) {
+      throw new NotFoundException(
+        `Expédition introuvable avec l'identifiant "${expeditionId}".`,
+      );
+    }
+
+    const brouillon = Number(expedition.quantite_brouillon_deduction ?? 0);
+    const quantiteBl =
+      typeof payload.quantiteBlDolibarr === 'number'
+        ? payload.quantiteBlDolibarr
+        : Number(expedition.quantite_livree ?? brouillon);
+
+    if (brouillon <= 0 || quantiteBl !== brouillon) {
+      throw new BadRequestException(
+        `Validation nominale refusée : anomalie détectée entre la quantité BL Dolibarr (${quantiteBl}) et le brouillon PHAOS (${brouillon}).`,
+      );
+    }
+
+    const commande = expedition.commande;
+    const referencesProduits: string[] = [];
+
+    const txResult = await this.dataSource.transaction(async (manager) => {
+      const expRepo = manager.getRepository(Expedition);
+      const cmdRepo = manager.getRepository(Commande);
+      const prodRepo = manager.getRepository(Produit);
+      const qrRepo = manager.getRepository(CodeQR);
+
+      let produitsMisAJour = 0;
+      let qrCodesMisAJour = 0;
+
+      for (const cp of commande.produitsReserves ?? []) {
+        const qte = Math.max(1, cp.quantite_reservee ?? 1);
+
+        if (cp.produit) {
+          cp.produit.unites_en_transit = Math.max(
+            0,
+            (cp.produit.unites_en_transit ?? 0) - qte,
+          );
+          cp.produit.statut_stock = StatutStock.EN_STOCK;
+          if (commande.entrepot_destinataire_id) {
+            cp.produit.entrepot_id = commande.entrepot_destinataire_id;
+          }
+          await prodRepo.save(cp.produit);
+          produitsMisAJour += 1;
+
+          if (cp.produit.numero_serie) {
+            referencesProduits.push(cp.produit.numero_serie);
+          }
+        }
+
+        if (cp.codeQr) {
+          (cp.codeQr as unknown as Record<string, unknown>).statut = 'en_stock';
+          await qrRepo.save(cp.codeQr);
+          qrCodesMisAJour += 1;
+        }
+      }
+
+      expedition.statut = StatutExpedition.LIVRE;
+      expedition.etape = EtapeExpedition.LIVRAISON;
+      expedition.quantite_brouillon_deduction = 0;
+      if (payload.bonLivraisonRef) {
+        expedition.bon_livraison_ref = payload.bonLivraisonRef;
+      }
+      await expRepo.save(expedition);
+
+      commande.statut_commande = StatutCommande.DELIVREE;
+      await cmdRepo.save(commande);
+
+      return {
+        produitsMisAJour,
+        qrCodesMisAJour,
+      };
+    });
+
+    let dolibarrStockDecremente = false;
+    let dolibarrEnFileAttente = false;
+
+    try {
+      await this.dolibarrService.decrementerStockDefinitif(
+        commande.id,
+        commande.reference_dolibarr,
+        {
+          bonLivraisonRef:
+            payload.bonLivraisonRef ?? expedition.bon_livraison_ref ?? null,
+          quantiteDeduite: quantiteBl,
+          referencesProduits,
+        },
+      );
+      dolibarrStockDecremente = true;
+    } catch (err: unknown) {
+      const messageErreur = err instanceof Error ? err.message : String(err);
+      this.dolibarrSyncQueue.enfilerDecrementStockDefinitif(
+        {
+          commandeId: commande.id,
+          expeditionId: expedition.id,
+          dolibarrRef: commande.reference_dolibarr,
+          bonLivraisonRef:
+            payload.bonLivraisonRef ?? expedition.bon_livraison_ref ?? null,
+          quantiteDeduite: quantiteBl,
+          referencesProduits,
+        },
+        messageErreur,
+      );
+      dolibarrEnFileAttente = true;
+    }
+
+    this.logger.log(
+      `[EXPÉDITION VALIDÉE NOMINALEMENT] Expédition ${expedition.id} | Commande ${commande.reference_dolibarr} | Superadmin=${superadminId ?? 'N/A'} | Qté validée=${quantiteBl} | Brouillon=0 | Transit=0`,
+    );
+
+    this.eventEmitter.emit('expedition.livraison.validee', {
+      expeditionId: expedition.id,
+      commandeId: commande.id,
+      referenceDolibarr: commande.reference_dolibarr,
+      bonLivraisonRef: expedition.bon_livraison_ref ?? null,
+      quantiteValidee: quantiteBl,
+      quantiteBrouillonDeduction: 0,
+      unitesEnTransit: 0,
+      dolibarrStockDecremente,
+      dolibarrEnFileAttente,
+      valideePar: superadminId,
+      dateValidation: new Date(),
+    });
+
+    return {
+      expeditionId: expedition.id,
+      commandeId: commande.id,
+      statutExpedition: StatutExpedition.LIVRE,
+      quantiteBrouillonDeduction: 0,
+      unitesEnTransit: 0,
+      produitsMisAJour: txResult.produitsMisAJour,
+      qrCodesMisAJour: txResult.qrCodesMisAJour,
+      dolibarrStockDecremente,
+      dolibarrEnFileAttente,
     };
   }
 }

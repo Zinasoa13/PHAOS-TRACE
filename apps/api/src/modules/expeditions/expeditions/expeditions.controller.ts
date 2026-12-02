@@ -6,6 +6,8 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   UploadedFiles,
   UseGuards,
@@ -47,10 +49,6 @@ const imageMulterOptions = {
   },
 };
 
-/**
- * Contrôleur REST des expéditions et livraisons de commandes (Tâches 2.4 & 2.6).
- * Restreint à l'Agent terrain sous profil d'intervention PHAOS (et Superadmin).
- */
 @Controller('api/v1/expeditions')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
@@ -144,6 +142,37 @@ export class ExpeditionsController {
       success: true,
       message:
         'Livraison validée, preuves enregistrées et notification Dolibarr déclenchée.',
+      data,
+    };
+  }
+
+  /**
+   * Tâche 2.8 — Validation nominale d'une expédition / livraison par le Superadmin :
+   * contrôle l'égalité stricte (0 anomalie), clôture en statut `livre`, solde le brouillon
+   * et le transit à 0, met à jour produits/QR codes en `en_stock` et déclenche le décrément
+   * définitif du stock dans Dolibarr.
+   */
+  @Post(':id/valider')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async validerExpedition(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    body: {
+      quantiteBlDolibarr?: number;
+      bonLivraisonRef?: string | null;
+    },
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.expeditionsService.validerExpeditionNominal(
+      id,
+      body ?? {},
+      user.id,
+    );
+    return {
+      success: true,
+      message:
+        'Rapprochement validé (0 anomalie) : expédition clôturée en statut livré, brouillon et transit soldés et stock Dolibarr décrémenté.',
       data,
     };
   }

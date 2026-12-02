@@ -44,6 +44,10 @@ export class Commande {
   client_tiers_id!: string;
 
   @Index()
+  @Column({ type: 'uuid', nullable: true })
+  entrepot_destinataire_id?: string | null;
+
+  @Index()
   @Column({ type: 'timestamptz' })
   date_commande!: Date;
 

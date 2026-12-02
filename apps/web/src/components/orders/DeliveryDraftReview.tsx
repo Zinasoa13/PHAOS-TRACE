@@ -1,4 +1,5 @@
-import { FileCheck2, Clock, ShieldAlert, ExternalLink } from 'lucide-react';
+import { FileCheck2, Clock, ShieldAlert, ExternalLink, ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 export interface DeliveryDraftItem {
   expeditionId: string;
@@ -31,15 +32,27 @@ export function DeliveryDraftReview({
         aria-label="Revue du brouillon de livraison et de déduction de stock"
         className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
       >
-        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          <Clock className="h-4 w-4 text-slate-400" />
-          <span>
-            Aucun brouillon de livraison en attente de revue pour cette commande.
-          </span>
+        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-slate-400" />
+            <span>
+              Aucun brouillon de livraison en attente de revue pour cette commande.
+            </span>
+          </div>
+          <Link
+            to="/admin/commandes/rapprochement"
+            className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+          >
+            Rapprochement BL
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
       </section>
     );
   }
+
+  const estSolde =
+    draft.statutBrouillon === 'valide' || draft.quantiteBrouillonDeduction === 0;
 
   return (
     <section
@@ -51,7 +64,9 @@ export function DeliveryDraftReview({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-900/70 dark:text-amber-200">
               <FileCheck2 className="h-3.5 w-3.5" />
-              Brouillon de stock (attente revue Superadmin)
+              {estSolde
+                ? 'Brouillon soldé — Expédition livrée'
+                : 'Brouillon de stock (attente revue Superadmin)'}
             </span>
             {notificationRecue ? (
               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200">
@@ -86,22 +101,32 @@ export function DeliveryDraftReview({
           </p>
         </div>
 
-        {onValidateDraftStock ? (
-          <button
-            type="button"
-            disabled={validating}
-            onClick={() => onValidateDraftStock(draft)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-800 disabled:opacity-50"
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={`/admin/commandes/rapprochement?expeditionId=${encodeURIComponent(draft.expeditionId)}`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-700/40 bg-white px-3 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-slate-800"
           >
-            <ShieldAlert className="h-3.5 w-3.5" />
-            {validating ? 'Validation…' : 'Valider la déduction de stock'}
-          </button>
-        ) : null}
+            Ouvrir rapprochement BL
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+
+          {onValidateDraftStock && !estSolde ? (
+            <button
+              type="button"
+              disabled={validating}
+              onClick={() => onValidateDraftStock(draft)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-700 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-amber-800 disabled:opacity-50"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              {validating ? 'Validation…' : 'Valider la déduction de stock'}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <p className="mt-3 text-[11px] text-amber-900/80 dark:text-amber-200/80">
         Aucun décrément définitif du stock physique disponible des entrepôts n'est appliqué
-        tant que vous n'avez pas validé ce brouillon.
+        tant que le rapprochement BL vs brouillon n'a pas été validé par le Superadmin.
       </p>
     </section>
   );

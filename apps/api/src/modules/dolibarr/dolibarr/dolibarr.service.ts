@@ -32,6 +32,14 @@ export interface ResultatCommandeDelivreeDolibarr {
   synchronise: boolean;
 }
 
+export interface ResultatDecrementStockDolibarr {
+  commandeId: string;
+  dolibarrRef: string;
+  bonLivraisonRef?: string | null;
+  quantiteDeduite: number;
+  synchronise: boolean;
+}
+
 @Injectable()
 export class DolibarrService {
   private readonly logger = new Logger(DolibarrService.name);
@@ -210,10 +218,6 @@ export class DolibarrService {
     }
   }
 
-  /**
-   * Tâche 2.7 — Passe la commande Dolibarr au statut 3 (Délivrée)
-   * et récupère la référence / document du Bon de livraison (BL) généré.
-   */
   async marquerCommandeDelivreeEtRecupererBL(
     commandeId: string,
     dolibarrRef: string,
@@ -256,7 +260,6 @@ export class DolibarrService {
         ),
       );
 
-      // Tentative de création / récupération d'une expédition / Bon de livraison (BL) côté Dolibarr
       let bonLivraisonRef = `BL-${dolibarrRef.trim()}`;
       let bonLivraisonUrl: string | null = null;
 
@@ -323,6 +326,98 @@ export class DolibarrService {
 
       throw new Error(
         `Dolibarr : impossible de passer la commande "${dolibarrRef}" au statut 3 / récupérer le BL (${statut ?? 'réseau'}).`,
+      );
+    }
+  }
+
+  /**
+   * Tâche 2.8 — Déclenche la diminution définitive du stock dans Dolibarr
+   * après validation nominale (0 anomalie) du rapprochement BL vs brouillon.
+   */
+  async decrementerStockDefinitif(
+    commandeId: string,
+    dolibarrRef: string,
+    options?: {
+      bonLivraisonRef?: string | null;
+      quantiteDeduite?: number;
+      referencesProduits?: string[];
+    },
+  ): Promise<ResultatDecrementStockDolibarr> {
+    const baseUrl = this.obtenirBaseUrl();
+    const apiKey = this.obtenirApiKey();
+    const encodedRef = encodeURIComponent(dolibarrRef.trim());
+    const orderUrl = `${baseUrl}/api/index.php/orders/${encodedRef}`;
+    const quantiteDeduite = options?.quantiteDeduite ?? 0;
+
+    this.logger.log(
+      `[Dolibarr] Décrément définitif stock : commandeId="${commandeId}", ref="${dolibarrRef}", bl="${options?.bonLivraisonRef ?? 'N/A'}", qte=${quantiteDeduite}`,
+    );
+
+    try {
+      await firstValueFrom(
+        this.httpService.put(
+          orderUrl,
+          {
+            statut: 3,
+            fk_statut: 3,
+            array_options: {
+              statut_phaos: 'livre_stock_valide',
+              bon_livraison_valide_phaos: options?.bonLivraisonRef ?? null,
+              quantite_deduite_phaos: quantiteDeduite,
+            },
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              DOLAPIKEY: apiKey,
+            },
+            timeout: 15_000,
+          },
+        ),
+      );
+
+      const refsProduits = options?.referencesProduits ?? [];
+      for (const refProduit of refsProduits) {
+        const prodUrl = `${baseUrl}/api/index.php/products/ref/${encodeURIComponent(refProduit)}`;
+        await firstValueFrom(
+          this.httpService.put(
+            prodUrl,
+            {
+              array_options: {
+                statut_stock_phaos: 'en_stock',
+                quantite_en_transit_phaos: 0,
+                bl_valide_phaos: options?.bonLivraisonRef ?? null,
+              },
+            },
+            {
+              headers: {
+                'Content-Type': 'application/json',
+                DOLAPIKEY: apiKey,
+              },
+              timeout: 15_000,
+            },
+          ),
+        );
+      }
+
+      return {
+        commandeId,
+        dolibarrRef,
+        bonLivraisonRef: options?.bonLivraisonRef ?? null,
+        quantiteDeduite,
+        synchronise: true,
+      };
+    } catch (err) {
+      const axiosErr = err as AxiosError;
+      const statut = axiosErr.response?.status;
+      const corps = axiosErr.response?.data;
+
+      this.logger.error(
+        `[Dolibarr] Échec decrementerStockDefinitif ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${JSON.stringify(corps ?? axiosErr.message)}`,
+      );
+
+      throw new Error(
+        `Dolibarr : impossible d'appliquer le décrément définitif de stock pour "${dolibarrRef}" (${statut ?? 'réseau'}).`,
       );
     }
   }
