@@ -1,0 +1,2 @@
+pourquoi après import de l'excell à propos des ménages, "[PHAOS][FOYER AMELIORE]COMMUNE_ ANKILIZATO.xlsx
+* les données ne sont même pas extraits et ne sont même pas affichés au front dans la section ménages?

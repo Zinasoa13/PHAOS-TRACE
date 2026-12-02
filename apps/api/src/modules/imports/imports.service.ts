@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { LotImport, StatutLotImport } from './entities/lot-import.entity';
 import { Produit } from '../products/entities/produit.entity';
@@ -16,7 +16,10 @@ import {
 import { ExcelParserService } from './excel-parser.service';
 import { ResultatParseDto } from './dto/resultat-parse.dto';
 import { UpdateImportRowDto } from './dto/update-import-row.dto';
-import { ResultatImportMenageDto } from './dto/import-excel-menage.dto';
+import {
+  MenageParseDto,
+  ResultatImportMenageDto,
+} from './dto/import-excel-menage.dto';
 import {
   SerialLotGeneratorService,
   ProduitEnrichi,
@@ -28,6 +31,19 @@ import {
   ResultatControleLigne,
 } from './controle-conformite.service';
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
+
+/**
+ * Tronque une valeur texte à la longueur maximale d'une colonne PostgreSQL
+ * afin qu'une cellule Excel anormalement longue ne fasse pas échouer l'import.
+ */
+function tronquer(
+  valeur: string | null | undefined,
+  longueur: number,
+): string | null {
+  if (valeur === null || valeur === undefined) return null;
+  const texte = String(valeur);
+  return texte.length > longueur ? texte.slice(0, longueur) : texte;
+}
 
 @Injectable()
 export class ImportsService {
@@ -536,9 +552,15 @@ export class ImportsService {
   }
 
   /**
-   * Tâche 1.3 — Importe un fichier Excel/CSV de ménages (Nom, Entreprise, Téléphone,
-   * Village, Région, Ménage, Achat validée / non-validée) au sein d'une transaction TypeORM,
-   * avec dédoublonnage sur (menage, village, region, entreprise).
+   * Tâche 1.4 — Importe un fichier Excel/CSV de ménages malagasy
+   * (Faritra, Distrika, Kaominina, Fokontany, N°, Numéro de série,
+   * Anarana sy Fanampin'ny Loham-pianakaviana, Lahy/Vavy ou L/V, Asa fanao,
+   * Laharan'ny karapanondro, Laharana telefaonina, Adiresy mazava,
+   * Isan'ny ao an-trano, Lehibe, Ankizy, Sonia) au sein d'une transaction
+   * TypeORM atomique.
+   *
+   * Dédoublonnage : numéro de série s'il existe, sinon triplet
+   * (ménage, fokontany, faritra) / (ménage, village, région).
    */
   async importerFichierMenages(
     nomFichier: string,
@@ -559,37 +581,39 @@ export class ImportsService {
       let achatsNonValides = 0;
 
       for (const ligne of parse.menages) {
-        const existant = await beneficiaireRepo.findOne({
-          where: {
+        const criteres: FindOptionsWhere<Beneficiaire>[] = [];
+        if (ligne.numero_serie) {
+          criteres.push({ numero_serie: ligne.numero_serie });
+        }
+        if (ligne.menage) {
+          criteres.push({
             menage: ligne.menage,
-            village: ligne.village,
-            region: ligne.region,
-            entreprise: ligne.entreprise,
-          },
-        });
+            fokontany: ligne.fokontany ?? undefined,
+          });
+          criteres.push({
+            menage: ligne.menage,
+            village: ligne.village ?? undefined,
+            region: ligne.region ?? undefined,
+          });
+        }
+
+        const existant = criteres.length
+          ? await beneficiaireRepo.findOne({
+              where: criteres,
+              order: { date_creation: 'ASC' },
+            })
+          : null;
 
         if (existant) {
-          existant.nom_chef_menage = ligne.nom;
-          existant.nom = ligne.nom;
-          existant.telephone = ligne.telephone ?? existant.telephone ?? null;
-          existant.achat_validee = ligne.achat_validee;
-          existant.statut_achat = ligne.statut_achat;
-          existant.lot_import_id = lotImport.id;
+          this.appliquerChampsMenage(existant, ligne, lotImport.id);
           await beneficiaireRepo.save(existant);
           menagesLiesOuMisAJour += 1;
         } else {
-          const nouveau = beneficiaireRepo.create({
-            nom_chef_menage: ligne.nom,
-            nom: ligne.nom,
-            entreprise: ligne.entreprise,
-            telephone: ligne.telephone ?? null,
-            village: ligne.village,
-            region: ligne.region,
-            menage: ligne.menage,
-            achat_validee: ligne.achat_validee,
-            statut_achat: ligne.statut_achat,
-            lot_import_id: lotImport.id,
-          });
+          const nouveau = this.appliquerChampsMenage(
+            beneficiaireRepo.create(),
+            ligne,
+            lotImport.id,
+          );
           await beneficiaireRepo.save(nouveau);
           menagesCrees += 1;
         }
@@ -605,7 +629,10 @@ export class ImportsService {
         { id: lotImport.id },
         {
           nombre_lignes: parse.total_lignes,
-          statut: StatutLotImport.VALIDE,
+          statut:
+            parse.menages.length > 0
+              ? StatutLotImport.VALIDE
+              : StatutLotImport.REJETE,
         },
       );
 
@@ -618,10 +645,13 @@ export class ImportsService {
     });
 
     this.logger.log(
-      `[IMPORT MÉNAGES] Lot=${lotImport.id} | Valides=${parse.lignes_valides} | Erreurs=${parse.lignes_invalides} | Créés=${stats.menagesCrees} | Liés/MAJ=${stats.menagesLiesOuMisAJour}`,
+      `[IMPORT MÉNAGES] Lot=${lotImport.id} | Feuilles=${parse.feuilles?.length ?? 0} | ` +
+        `Valides=${parse.lignes_valides} | Erreurs=${parse.lignes_invalides} | ` +
+        `Créés=${stats.menagesCrees} | Liés/MAJ=${stats.menagesLiesOuMisAJour}`,
     );
 
     return {
+      type_import: 'menages',
       import_id: lotImport.id,
       nom_fichier: lotImport.nom_fichier,
       empreinte_sha256: empreinte,
@@ -633,14 +663,138 @@ export class ImportsService {
       menages_lies_ou_mis_a_jour: stats.menagesLiesOuMisAJour,
       achats_valides: stats.achatsValides,
       achats_non_valides: stats.achatsNonValides,
+      feuilles_detectees: (parse.feuilles ?? []).map((feuille) => feuille.nom),
+      colonnes_detectees: parse.colonnes_detectees ?? [],
       menages: parse.menages,
       erreurs: parse.erreurs,
     };
+  }
+
+  /**
+   * Mappe une ligne de ménage normalisée (colonnes malagasy + libellés
+   * français) vers l'entité Beneficiaire persistée.
+   */
+  private appliquerChampsMenage(
+    cible: Beneficiaire,
+    ligne: MenageParseDto,
+    lotImportId: string,
+  ): Beneficiaire {
+    // Champs malagasy (noms de colonnes PostgreSQL conservés en malagasy)
+    cible.numero_ordre = tronquer(ligne.numero_ordre, 50);
+    cible.numero_serie = tronquer(ligne.numero_serie, 100);
+    cible.faritra = tronquer(ligne.faritra, 150);
+    cible.distrika = tronquer(ligne.distrika, 150);
+    cible.kaominina = tronquer(ligne.kaominina, 150);
+    cible.fokontany = tronquer(ligne.fokontany, 150);
+    cible.anarana_sy_fanampiny_loham_pianakaviana = tronquer(
+      ligne.anarana_sy_fanampiny_loham_pianakaviana ?? ligne.nom_chef_menage,
+      255,
+    );
+    cible.lahy_vavy = tronquer(ligne.lahy_vavy, 30);
+    cible.asa_fanao = tronquer(ligne.asa_fanao, 150);
+    cible.laharana_telefaonina = tronquer(ligne.laharana_telefaonina, 50);
+    cible.laharan_ny_karapanondro = tronquer(
+      ligne.laharan_ny_karapanondro,
+      50,
+    );
+    cible.adiresy_mazava = ligne.adiresy_mazava ?? null;
+    cible.isan_ny_ao_an_trano = ligne.isan_ny_ao_an_trano ?? null;
+    cible.lehibe = ligne.lehibe ?? null;
+    cible.ankizy = ligne.ankizy ?? null;
+    cible.sonia = ligne.sonia ?? null;
+
+    // Champs français historiques / de compatibilité (section Ménages)
+    cible.nom_chef_menage = tronquer(
+      ligne.nom_chef_menage || ligne.nom,
+      150,
+    ) as string;
+    cible.nom = tronquer(ligne.nom, 150);
+    cible.entreprise = tronquer(ligne.entreprise || 'PHAOS', 120) ?? 'PHAOS';
+    cible.telephone = tronquer(
+      ligne.telephone ?? ligne.laharana_telefaonina,
+      50,
+    );
+    cible.village = tronquer(ligne.village ?? ligne.fokontany, 150);
+    cible.region = tronquer(ligne.region ?? ligne.faritra, 150);
+    cible.district = tronquer(ligne.district ?? ligne.distrika, 150);
+    cible.commune = tronquer(ligne.commune ?? ligne.kaominina, 150);
+    cible.menage = tronquer(ligne.menage, 150);
+    cible.sexe = tronquer(ligne.sexe ?? ligne.lahy_vavy, 30);
+    cible.situation_professionnelle = tronquer(
+      ligne.situation_professionnelle ?? ligne.asa_fanao,
+      150,
+    );
+    cible.cin = tronquer(ligne.cin ?? ligne.laharan_ny_karapanondro, 50);
+    cible.adresse = ligne.adresse ?? ligne.adiresy_mazava ?? null;
+    cible.nombre_personnes =
+      ligne.nombre_personnes ?? ligne.isan_ny_ao_an_trano ?? null;
+    cible.nombre_adultes = ligne.nombre_adultes ?? ligne.lehibe ?? null;
+    cible.nombre_enfants = ligne.nombre_enfants ?? ligne.ankizy ?? null;
+    cible.achat_validee = ligne.achat_validee;
+    cible.statut_achat = ligne.statut_achat;
+    cible.lot_import_id = lotImportId;
+
+    return cible;
   }
 
   async listerMenages(): Promise<Beneficiaire[]> {
     return this.beneficiaireRepository.find({
       order: { date_creation: 'DESC' },
     });
+  }
+
+  /**
+   * Supprime un import Excel (Ménages ou Produits) et les entités rattachées à ce lot
+   * dans une transaction atomique.
+   */
+  async supprimerImport(importId: string): Promise<{
+    import_id: string;
+    nom_fichier: string;
+    type_import: 'produits' | 'menages';
+    menages_supprimes: number;
+    produits_supprimes: number;
+  }> {
+    const lotImport = await this.lotImportRepository.findOne({
+      where: { id: importId },
+    });
+    if (!lotImport) {
+      throw new NotFoundException(`Import "${importId}" introuvable.`);
+    }
+
+    const resultat = await this.dataSource.transaction(async (manager) => {
+      const beneficiaireRepo = manager.getRepository(Beneficiaire);
+      const produitRepo = manager.getRepository(Produit);
+      const lotRepo = manager.getRepository(LotImport);
+
+      const delMenages = await beneficiaireRepo.delete({
+        lot_import_id: importId,
+      });
+      const delProduits = await produitRepo.delete({
+        lot_import_id: importId,
+      });
+      await lotRepo.delete({ id: importId });
+
+      const menagesSupprimes = delMenages.affected ?? 0;
+      const produitsSupprimes = delProduits.affected ?? 0;
+
+      return {
+        menagesSupprimes,
+        produitsSupprimes,
+        typeImport:
+          menagesSupprimes > 0 ? ('menages' as const) : ('produits' as const),
+      };
+    });
+
+    this.logger.log(
+      `[SUPPRESSION IMPORT] Lot=${importId} (${lotImport.nom_fichier}) | Ménages supprimés=${resultat.menagesSupprimes} | Produits supprimés=${resultat.produitsSupprimes}`,
+    );
+
+    return {
+      import_id: importId,
+      nom_fichier: lotImport.nom_fichier,
+      type_import: resultat.typeImport,
+      menages_supprimes: resultat.menagesSupprimes,
+      produits_supprimes: resultat.produitsSupprimes,
+    };
   }
 }

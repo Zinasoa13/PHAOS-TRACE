@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import QrCodesTab from '../components/importexport/QrCodesTab';
 import {
+  deleteImportFile,
   fetchImportHistory,
   uploadImportFile,
   uploadMenagesImportFile,
@@ -17,6 +18,7 @@ export default function ImportExportPage() {
   const [file, setFile] = useState<File | null>(null);
   const [codeEntreprise, setCodeEntreprise] = useState('PHAOS');
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [resultSummary, setResultSummary] = useState<Awaited<ReturnType<typeof uploadImportFile>> | null>(null);
@@ -53,13 +55,40 @@ export default function ImportExportPage() {
     finally { setBusy(false); }
   };
 
+  const handleDeleteImport = async (item: ImportHistoryItem) => {
+    const label = item.type_import === 'menages' ? 'ménages' : 'produits';
+    if (
+      !window.confirm(
+        `Supprimer l'import "${item.nom_fichier}" (${label}) et toutes les données associées ?`,
+      )
+    ) {
+      return;
+    }
+    setDeletingId(item.id);
+    setError('');
+    setMessage('');
+    try {
+      const deleted = await deleteImportFile(item.id);
+      if (resultSummary?.import_id === item.id) setResultSummary(null);
+      if (menagesSummary?.import_id === item.id) setMenagesSummary(null);
+      setMessage(
+        `Import "${deleted.nom_fichier}" supprimé (${deleted.menages_supprimes} ménage(s), ${deleted.produits_supprimes} produit(s)).`,
+      );
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Échec de la suppression');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return <WorkspaceLayout tag="· COOKTRACE — Import / Export">
     <h1>Import / Export</h1><p className="sub">Importez un fichier Excel ou CSV, vérifiez son empreinte puis relisez les lignes et leur conformité.</p>
     {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}{message && <p role="status" style={{ color: '#15803d', overflowWrap: 'anywhere' }}>{message}</p>}
     <section className="card import-upload-card" style={{ padding: 20, marginBottom: 20 }}><h2>Nouvel import</h2>
       <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
         <label><input type="radio" name="importMode" checked={importMode === 'produits'} onChange={() => setImportMode('produits')} /> Produits</label>
-        <label><input type="radio" name="importMode" checked={importMode === 'menages'} onChange={() => setImportMode('menages')} /> Ménages (Nom, Entreprise, Téléphone, Village, Région, Ménage, Achat)</label>
+        <label><input type="radio" name="importMode" checked={importMode === 'menages'} onChange={() => setImportMode('menages')} /> Ménages (Faritra, Distrika, Kaominina, Fokontany, N°, Numéro de série, Anarana, Lahy/Vavy, Asa fanao, CIN, Téléphone, Adiresy, Lehibe, Ankizy, Sonia)</label>
       </div>
       <label>Fichier (.xlsx, .xls, .csv) <input type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
       {importMode === 'produits' && (
@@ -69,27 +98,57 @@ export default function ImportExportPage() {
     </section>
     {menagesSummary && (
       <section className="card" style={{ padding: 20, marginBottom: 20 }} aria-label="Bilan import ménages">
-        <h2>Bilan d'importation des ménages</h2>
+        <h2>Bilan d&apos;importation des ménages</h2>
+        <p style={{ marginTop: 0 }}>
+          Feuille(s) détectée(s) : <strong>{menagesSummary.feuilles_detectees?.join(', ') || 'aucune'}</strong>
+          {menagesSummary.colonnes_detectees?.length ? (
+            <> — Colonnes reconnues : {menagesSummary.colonnes_detectees.join(', ')}</>
+          ) : null}
+        </p>
         <div className="import-summary" style={{ marginBottom: 14 }}>
           <article className="card"><span>Lignes traitées</span><strong>{menagesSummary.total_lignes}</strong></article>
           <article className="card"><span>Ménages créés</span><strong className="metric-green">{menagesSummary.menages_crees}</strong></article>
-          <article className="card"><span>Ménages liés / MAJ</span><strong>{menagesSummary.menages_lies_ou_mis_a_jour}</strong></article>
+          <article className="card"><span>Ménages liés / mis à jour</span><strong>{menagesSummary.menages_lies_ou_mis_a_jour}</strong></article>
           <article className="card"><span>Achats validés</span><strong className="metric-green">{menagesSummary.achats_valides}</strong></article>
           <article className="card"><span>Achats non validés</span><strong className="metric-amber">{menagesSummary.achats_non_valides}</strong></article>
-          <article className="card"><span>Erreurs</span><strong className="metric-red">{menagesSummary.lignes_invalides}</strong></article>
+          <article className="card"><span>Lignes en erreur</span><strong className="metric-red">{menagesSummary.lignes_invalides}</strong></article>
         </div>
         {menagesSummary.menages.length > 0 && (
           <div style={{ overflowX: 'auto', marginBottom: 12 }}>
             <table>
               <thead>
-                <tr><th>Ligne</th><th>Nom</th><th>Entreprise</th><th>Téléphone</th><th>Village</th><th>Région</th><th>Ménage</th><th>Achat</th></tr>
+                <tr>
+                  <th>Ligne</th><th>Feuille</th><th>N°</th><th>N° de série</th>
+                  <th>Nom et prénoms du chef de ménage</th><th>Sexe</th>
+                  <th>Région (Faritra)</th><th>District (Distrika)</th><th>Commune (Kaominina)</th>
+                  <th>Fokontany</th><th>Profession (Asa fanao)</th><th>CIN</th>
+                  <th>Téléphone</th><th>Adresse détaillée</th>
+                  <th>Personnes</th><th>Adultes (Lehibe)</th><th>Enfants (Ankizy)</th>
+                  <th>Sonia</th><th>Achat</th>
+                </tr>
               </thead>
               <tbody>
                 {menagesSummary.menages.map((m) => (
                   <tr key={`${m.ligne}-${m.menage}`}>
-                    <td>{m.ligne}</td><td>{m.nom}</td><td>{m.entreprise}</td><td>{m.telephone ?? '-'}</td>
-                    <td>{m.village}</td><td>{m.region}</td><td>{m.menage}</td>
-                    <td>{m.achat_validee ? 'validée' : 'non-validée'}</td>
+                    <td>{m.ligne}</td>
+                    <td>{m.feuille ?? '-'}</td>
+                    <td>{m.numero_ordre ?? '-'}</td>
+                    <td className="mono">{m.numero_serie ?? '-'}</td>
+                    <td>{m.nom_chef_menage || m.nom}</td>
+                    <td>{m.sexe ?? m.lahy_vavy ?? '-'}</td>
+                    <td>{m.region ?? m.faritra ?? '-'}</td>
+                    <td>{m.district ?? m.distrika ?? '-'}</td>
+                    <td>{m.commune ?? m.kaominina ?? '-'}</td>
+                    <td>{m.village ?? m.fokontany ?? '-'}</td>
+                    <td>{m.situation_professionnelle ?? m.asa_fanao ?? '-'}</td>
+                    <td className="mono">{m.cin ?? m.laharan_ny_karapanondro ?? '-'}</td>
+                    <td className="mono">{m.telephone ?? m.laharana_telefaonina ?? '-'}</td>
+                    <td>{m.adresse ?? m.adiresy_mazava ?? '-'}</td>
+                    <td>{m.nombre_personnes ?? m.isan_ny_ao_an_trano ?? '-'}</td>
+                    <td>{m.nombre_adultes ?? m.lehibe ?? '-'}</td>
+                    <td>{m.nombre_enfants ?? m.ankizy ?? '-'}</td>
+                    <td>{m.observations ?? m.sonia ?? '-'}</td>
+                    <td>{m.statut_achat_libelle ?? (m.achat_validee ? 'validée' : 'non validée')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -133,11 +192,29 @@ export default function ImportExportPage() {
             <td>{item.statut}</td>
             <td>{new Date(item.date_creation).toLocaleString()}</td>
             <td>
-              {estMenages ? (
-                <Link to={`/admin/menages?lot=${item.id}`}>Voir les ménages</Link>
-              ) : (
-                <Link to={`/admin/imports/${item.id}/review`}>Ouvrir l’aperçu</Link>
-              )}
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                {estMenages ? (
+                  <Link to={`/admin/menages?lot=${item.id}`}>Voir les ménages</Link>
+                ) : (
+                  <Link to={`/admin/imports/${item.id}/review`}>Ouvrir l’aperçu</Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteImport(item)}
+                  disabled={deletingId === item.id}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: '#dc2626',
+                    cursor: deletingId === item.id ? 'not-allowed' : 'pointer',
+                    fontWeight: 600,
+                    fontSize: 'inherit',
+                  }}
+                >
+                  {deletingId === item.id ? 'Suppression…' : 'Supprimer'}
+                </button>
+              </div>
             </td>
           </tr>
         );

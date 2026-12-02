@@ -1,16 +1,70 @@
 import { StatutAchatMenage } from '../../beneficiaires/entities/beneficiaire.entity';
 import { ErreurParseDto } from './erreur-parse.dto';
 
+/**
+ * Ligne de ménage normalisée à partir d'un fichier Excel malagasy
+ * ([PHAOS][FOYER AMELIORE]...).
+ *
+ * Les champs malagasy sont conservés tels quels pour la persistance PostgreSQL,
+ * tandis que les champs français (`nom_chef_menage`, `region`, `district`, ...)
+ * sont destinés à la restitution API et à l'affichage Web.
+ */
 export class MenageParseDto {
+  /** Numéro de ligne global (toutes feuilles confondues, hors en-têtes). */
   ligne!: number;
+
+  /** Nom de la feuille Excel d'origine. */
+  feuille?: string;
+
+  // --- Champs malagasy (persistés en base) ---
+  numero_ordre?: string;
+  numero_serie?: string;
+  faritra?: string;
+  distrika?: string;
+  kaominina?: string;
+  fokontany?: string;
+  anarana_sy_fanampiny_loham_pianakaviana?: string;
+  lahy_vavy?: string;
+  asa_fanao?: string;
+  laharan_ny_karapanondro?: string;
+  laharana_telefaonina?: string;
+  adiresy_mazava?: string;
+  isan_ny_ao_an_trano?: number | null;
+  lehibe?: number | null;
+  ankizy?: number | null;
+  sonia?: string;
+
+  // --- Restitution structurée en français (API / Web) ---
   nom!: string;
+  nom_chef_menage!: string;
   entreprise!: string;
   telephone?: string;
-  village!: string;
-  region!: string;
-  menage!: string;
+  village?: string;
+  commune?: string;
+  district?: string;
+  region?: string;
+  menage?: string;
+  sexe?: string;
+  situation_professionnelle?: string;
+  cin?: string;
+  adresse?: string;
+  nombre_personnes?: number | null;
+  nombre_adultes?: number | null;
+  nombre_enfants?: number | null;
+  observations?: string;
   achat_validee!: boolean;
   statut_achat!: StatutAchatMenage;
+  statut_achat_libelle!: string;
+}
+
+/** Détail du traitement d'une feuille Excel. */
+export class FeuilleParseMenagesDto {
+  nom!: string;
+  ligne_entete!: number;
+  colonnes_detectees!: string[];
+  total_lignes!: number;
+  lignes_valides!: number;
+  lignes_invalides!: number;
 }
 
 export class ResultatParseMenagesDto {
@@ -19,9 +73,12 @@ export class ResultatParseMenagesDto {
   lignes_invalides!: number;
   menages!: MenageParseDto[];
   erreurs!: ErreurParseDto[];
+  feuilles?: FeuilleParseMenagesDto[];
+  colonnes_detectees?: string[];
 }
 
 export interface ResultatImportMenageDto {
+  type_import: 'menages';
   import_id: string;
   nom_fichier: string;
   empreinte_sha256: string;
@@ -33,8 +90,15 @@ export interface ResultatImportMenageDto {
   menages_lies_ou_mis_a_jour: number;
   achats_valides: number;
   achats_non_valides: number;
+  feuilles_detectees: string[];
+  colonnes_detectees: string[];
   menages: MenageParseDto[];
   erreurs: ErreurParseDto[];
+}
+
+/** Libellé français du statut d'achat. */
+export function libelleStatutAchat(statut: StatutAchatMenage): string {
+  return statut === StatutAchatMenage.VALIDEE ? 'validée' : 'non validée';
 }
 
 /**

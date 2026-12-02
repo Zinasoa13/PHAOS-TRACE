@@ -56,6 +56,19 @@ export default function MenagesSection() {
         m.menage,
         m.cin,
         m.source_energie,
+        m.numero_ordre,
+        m.numero_serie,
+        m.faritra,
+        m.distrika,
+        m.kaominina,
+        m.fokontany,
+        m.anarana_sy_fanampiny_loham_pianakaviana,
+        m.lahy_vavy,
+        m.asa_fanao,
+        m.laharan_ny_karapanondro,
+        m.laharana_telefaonina,
+        m.adiresy_mazava,
+        m.sonia,
       ]
         .filter(Boolean)
         .some((val) => String(val).toLowerCase().includes(q)),
@@ -69,7 +82,7 @@ export default function MenagesSection() {
     <>
       <PageHeader
         title="Ménages importés"
-        subtitle={`${menages.length} ménage(s) enregistré(s) via import Excel`}
+        subtitle={`${menages.length} ménage(s) enregistré(s) en base`}
       />
 
       <div
@@ -86,7 +99,7 @@ export default function MenagesSection() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Rechercher par nom, ménage, village, région, entreprise, téléphone..."
+          placeholder="Rechercher par nom, n° de série, fokontany, commune, région, CIN, téléphone..."
           style={{
             flex: "1 1 280px",
             maxWidth: 460,
@@ -128,20 +141,30 @@ export default function MenagesSection() {
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <KpiCard label="Total ménages" value={menages.length} />
         <KpiCard tone="green" label="Achats validés" value={totalValides} />
-        <KpiCard tone="amber" label="Achats non validés" value={totalNonValides} />
+        <KpiCard tone="orange" label="Achats non validés" value={totalNonValides} />
       </div>
 
       <div className="card" style={{ overflowX: "auto" }}>
         <table>
           <thead>
             <tr>
-              <th>Nom / Chef de ménage</th>
-              <th>Entreprise</th>
+              <th>N°</th>
+              <th>N° de série</th>
+              <th>Nom et prénoms du chef de ménage</th>
+              <th>Sexe</th>
+              <th>Région (Faritra)</th>
+              <th>District (Distrika)</th>
+              <th>Commune (Kaominina)</th>
+              <th>Fokontany</th>
+              <th>Profession (Asa fanao)</th>
+              <th>CIN</th>
               <th>Téléphone</th>
-              <th>Village / Commune</th>
-              <th>Région / District</th>
-              <th>Ménage</th>
-              <th>Source d&apos;énergie</th>
+              <th>Adresse détaillée</th>
+              <th>Personnes</th>
+              <th>Adultes (Lehibe)</th>
+              <th>Enfants (Ankizy)</th>
+              <th>Sonia</th>
+              <th>Entreprise</th>
               <th>Achat</th>
               <th>Date d&apos;import</th>
             </tr>
@@ -149,22 +172,37 @@ export default function MenagesSection() {
           <tbody>
             {filtered.map((m) => (
               <tr key={m.id}>
-                <td>{m.nom_chef_menage || m.nom || "-"}</td>
-                <td>{m.entreprise || "-"}</td>
-                <td className="mono">{m.telephone || "-"}</td>
-                <td>{m.village || m.commune || "-"}</td>
-                <td>{m.region || m.district || "-"}</td>
-                <td className="mono">{m.menage || "-"}</td>
+                <td>{m.numero_ordre ?? "-"}</td>
+                <td className="mono">{m.numero_serie ?? m.menage ?? "-"}</td>
                 <td>
-                  {m.source_energie
-                    ? m.source_energie_precision
-                      ? `${m.source_energie} (${m.source_energie_precision})`
-                      : m.source_energie
-                    : "-"}
+                  {m.anarana_sy_fanampiny_loham_pianakaviana ||
+                    m.nom_chef_menage ||
+                    m.nom ||
+                    "-"}
                 </td>
+                <td>{m.lahy_vavy ?? m.sexe ?? "-"}</td>
+                <td>{m.faritra ?? m.region ?? "-"}</td>
+                <td>{m.distrika ?? m.district ?? "-"}</td>
+                <td>{m.kaominina ?? m.commune ?? "-"}</td>
+                <td>{m.fokontany ?? m.village ?? "-"}</td>
+                <td>{m.asa_fanao ?? m.situation_professionnelle ?? "-"}</td>
+                <td className="mono">
+                  {m.laharan_ny_karapanondro ?? m.cin ?? "-"}
+                </td>
+                <td className="mono">
+                  {m.laharana_telefaonina ?? m.telephone ?? "-"}
+                </td>
+                <td>{m.adiresy_mazava ?? m.adresse ?? "-"}</td>
+                <td>
+                  {m.isan_ny_ao_an_trano ?? m.nombre_personnes ?? "-"}
+                </td>
+                <td>{m.lehibe ?? m.nombre_adultes ?? "-"}</td>
+                <td>{m.ankizy ?? m.nombre_enfants ?? "-"}</td>
+                <td>{m.sonia ?? "-"}</td>
+                <td>{m.entreprise || "-"}</td>
                 <td>
                   <Badge tone={m.achat_validee ? "green" : "amber"}>
-                    {m.achat_validee ? "validée" : "non-validée"}
+                    {m.achat_validee ? "validée" : "non validée"}
                   </Badge>
                 </td>
                 <td>{new Date(m.date_creation).toLocaleDateString("fr-FR")}</td>
@@ -172,7 +210,7 @@ export default function MenagesSection() {
             ))}
             {!filtered.length && (
               <tr>
-                <td colSpan={9} className="empty-cell">
+                <td colSpan={19} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
                     : "Aucun ménage importé via Excel."}

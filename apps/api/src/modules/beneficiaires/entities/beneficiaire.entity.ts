@@ -22,6 +22,12 @@ export enum SourceEnergieMenage {
 }
 
 @Entity('beneficiaires')
+@Index('IDX_beneficiaires_localisation', [
+  'faritra',
+  'distrika',
+  'kaominina',
+  'fokontany',
+])
 export class Beneficiaire {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -102,6 +108,87 @@ export class Beneficiaire {
   @Index()
   @Column({ type: 'varchar', length: 150, nullable: true })
   menage?: string | null;
+
+  // --- Colonnes malagasy issues des fichiers Excel FOYER AMELIORE (Tâche 1.3) ---
+  // Les noms de propriétés et de colonnes PostgreSQL sont conservés en malagasy ;
+  // la restitution API et l'affichage Web sont traduits en français.
+
+  /** Faritra (région). */
+  @Index('IDX_beneficiaires_faritra')
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  faritra?: string | null;
+
+  /** Distrika (district). */
+  @Index('IDX_beneficiaires_distrika')
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  distrika?: string | null;
+
+  /** Kaominina (commune). */
+  @Index('IDX_beneficiaires_kaominina')
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  kaominina?: string | null;
+
+  /** Fokontany (village / quartier). */
+  @Index('IDX_beneficiaires_fokontany')
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  fokontany?: string | null;
+
+  /** N° (numéro d'ordre de la ligne dans le fichier). */
+  @Index('IDX_beneficiaires_numero_ordre')
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  numero_ordre?: string | null;
+
+  /** Numéro de série du ménage / foyer. */
+  @Index('UQ_beneficiaires_numero_serie', {
+    unique: true,
+    where: '"numero_serie" IS NOT NULL',
+  })
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  numero_serie?: string | null;
+
+  /** Anarana sy Fanampin'ny Loham-pianakaviana (nom et prénoms du chef de ménage). */
+  @Index('IDX_beneficiaires_anarana')
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  anarana_sy_fanampiny_loham_pianakaviana?: string | null;
+
+  /** Lahy / Vavy (sexe : L/V). */
+  @Column({ type: 'varchar', length: 30, nullable: true })
+  lahy_vavy?: string | null;
+
+  /** Asa fanao (profession / activité). */
+  @Index('IDX_beneficiaires_asa_fanao')
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  asa_fanao?: string | null;
+
+  /** Laharan'ny karapanondro (CIN). */
+  @Index('IDX_beneficiaires_cin_malagasy')
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  laharan_ny_karapanondro?: string | null;
+
+  /** Laharana telefaonina (numéro de téléphone). */
+  @Index('IDX_beneficiaires_telephone_malagasy')
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  laharana_telefaonina?: string | null;
+
+  /** Adiresy mazava (adresse détaillée). */
+  @Column({ type: 'text', nullable: true })
+  adiresy_mazava?: string | null;
+
+  /** Isan'ny ao an-trano (nombre de personnes dans le ménage). */
+  @Column({ type: 'integer', nullable: true })
+  isan_ny_ao_an_trano?: number | null;
+
+  /** Lehibe (nombre d'adultes). */
+  @Column({ type: 'integer', nullable: true })
+  lehibe?: number | null;
+
+  /** Ankizy (nombre d'enfants). */
+  @Column({ type: 'integer', nullable: true })
+  ankizy?: number | null;
+
+  /** Sonia (observations / commentaires du fichier). */
+  @Column({ type: 'text', nullable: true })
+  sonia?: string | null;
 
   @Column({ type: 'boolean', default: false })
   achat_validee!: boolean;

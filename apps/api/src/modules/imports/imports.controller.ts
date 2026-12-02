@@ -2,8 +2,10 @@ import {
   Controller,
   Post,
   Patch,
+  Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Body,
   UseInterceptors,
   UploadedFile,
@@ -149,8 +151,11 @@ export class ImportsController {
 
   /**
    * POST /api/v1/imports/excel-menages
-   * Tâche 1.3 — Importe un fichier Excel/CSV de ménages (Nom, Entreprise, Téléphone,
-   * Village, Région, Ménage, Achat validée / non-validée).
+   * Tâche 1.4 — Importe un fichier Excel/CSV de ménages malagasy
+   * (Faritra, Distrika, Kaominina, Fokontany, N°, Numéro de série,
+   * Anarana sy Fanampin'ny Loham-pianakaviana, Lahy/Vavy, Asa fanao,
+   * Laharan'ny karapanondro, Laharana telefaonina, Adiresy mazava,
+   * Isan'ny ao an-trano, Lehibe, Ankizy, Sonia).
    */
   @Post('excel-menages')
   @Roles(RoleName.SUPER_ADMIN)
@@ -191,11 +196,18 @@ export class ImportsController {
       file.buffer,
     );
 
+    const feuilles = data.feuilles_detectees.length
+      ? data.feuilles_detectees.join(', ')
+      : 'aucune feuille reconnue';
+
     return {
       success: true,
       message: data.est_doublon
-        ? `Fichier déjà importé (doublon détecté), ménages synchronisés sans duplication (${data.lignes_valides} ligne(s)).`
-        : `Import ménages terminé : ${data.menages_crees} créé(s), ${data.menages_lies_ou_mis_a_jour} lié(s)/mis à jour.`,
+        ? `Fichier déjà importé (doublon détecté) : ${data.lignes_valides} ménage(s) relu(s) sans duplication ` +
+          `(feuille(s) : ${feuilles}).`
+        : `Import ménages terminé : ${data.menages_crees} ménage(s) créé(s), ` +
+          `${data.menages_lies_ou_mis_a_jour} mis à jour, ` +
+          `${data.lignes_invalides} ligne(s) en erreur — feuille(s) : ${feuilles}.`,
       data,
     };
   }
@@ -210,6 +222,22 @@ export class ImportsController {
   @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
   async listerMenages() {
     return { success: true, data: await this.importsService.listerMenages() };
+  }
+
+  /**
+   * DELETE /api/v1/imports/:id
+   * Supprime un import Excel (ménages ou produits) et les lignes associées.
+   */
+  @Delete(':id')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async supprimerImport(@Param('id', ParseUUIDPipe) id: string) {
+    const data = await this.importsService.supprimerImport(id);
+    return {
+      success: true,
+      message: `Import "${data.nom_fichier}" supprimé avec succès.`,
+      data,
+    };
   }
 
   /**

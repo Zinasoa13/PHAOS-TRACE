@@ -337,14 +337,45 @@ export function clearLocalImportState(importId: string): void {
 
 export interface MenageImportItem {
   ligne: number;
+  feuille?: string;
+  // Champs malagasy d'origine
+  numero_ordre?: string;
+  numero_serie?: string;
+  faritra?: string;
+  distrika?: string;
+  kaominina?: string;
+  fokontany?: string;
+  anarana_sy_fanampiny_loham_pianakaviana?: string;
+  lahy_vavy?: string;
+  asa_fanao?: string;
+  laharan_ny_karapanondro?: string;
+  laharana_telefaonina?: string;
+  adiresy_mazava?: string;
+  isan_ny_ao_an_trano?: number | null;
+  lehibe?: number | null;
+  ankizy?: number | null;
+  sonia?: string;
+  // Restitution française
   nom: string;
+  nom_chef_menage: string;
   entreprise: string;
   telephone?: string;
-  village: string;
-  region: string;
+  village?: string;
+  commune?: string;
+  district?: string;
+  region?: string;
   menage: string;
+  sexe?: string;
+  situation_professionnelle?: string;
+  cin?: string;
+  adresse?: string;
+  nombre_personnes?: number | null;
+  nombre_adultes?: number | null;
+  nombre_enfants?: number | null;
+  observations?: string;
   achat_validee: boolean;
   statut_achat: 'validee' | 'non_validee';
+  statut_achat_libelle?: string;
 }
 
 export interface MenageImportErrorItem {
@@ -352,7 +383,17 @@ export interface MenageImportErrorItem {
   erreurs: string[];
 }
 
+export interface FeuilleMenagesImport {
+  nom: string;
+  ligne_entete: number;
+  colonnes_detectees: string[];
+  total_lignes: number;
+  lignes_valides: number;
+  lignes_invalides: number;
+}
+
 export interface ImportMenagesResult {
+  type_import: 'menages';
   import_id: string;
   nom_fichier: string;
   empreinte_sha256: string;
@@ -364,6 +405,8 @@ export interface ImportMenagesResult {
   menages_lies_ou_mis_a_jour: number;
   achats_valides: number;
   achats_non_valides: number;
+  feuilles_detectees: string[];
+  colonnes_detectees: string[];
   menages: MenageImportItem[];
   erreurs: MenageImportErrorItem[];
 }
@@ -409,6 +452,23 @@ export interface PersistedMenageItem {
   adresse?: string | null;
   source_energie?: string | null;
   source_energie_precision?: string | null;
+  // Colonnes malagasy persistées (Tâche 1.3)
+  numero_ordre?: string | null;
+  numero_serie?: string | null;
+  faritra?: string | null;
+  distrika?: string | null;
+  kaominina?: string | null;
+  fokontany?: string | null;
+  anarana_sy_fanampiny_loham_pianakaviana?: string | null;
+  lahy_vavy?: string | null;
+  asa_fanao?: string | null;
+  laharan_ny_karapanondro?: string | null;
+  laharana_telefaonina?: string | null;
+  adiresy_mazava?: string | null;
+  isan_ny_ao_an_trano?: number | null;
+  lehibe?: number | null;
+  ankizy?: number | null;
+  sonia?: string | null;
   achat_validee: boolean;
   statut_achat: 'validee' | 'non_validee';
   lot_import_id?: string | null;
@@ -429,4 +489,33 @@ export async function fetchImportedMenages(): Promise<PersistedMenageItem[]> {
     );
   }
   return Array.isArray(json.data) ? (json.data as PersistedMenageItem[]) : [];
+}
+
+export interface DeleteImportResult {
+  import_id: string;
+  nom_fichier: string;
+  type_import: 'produits' | 'menages';
+  menages_supprimes: number;
+  produits_supprimes: number;
+}
+
+export async function deleteImportFile(
+  importId: string,
+): Promise<DeleteImportResult> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/imports/${encodeURIComponent(importId)}`,
+    {
+      method: 'DELETE',
+      headers: { 'x-channel': 'WEB' },
+    },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      Array.isArray(json.message)
+        ? json.message.join(', ')
+        : json.message || `Erreur HTTP ${res.status}`,
+    );
+  }
+  return json.data as DeleteImportResult;
 }
