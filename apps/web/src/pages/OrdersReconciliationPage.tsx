@@ -13,6 +13,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ordersApi,
+  type DeclareDiscrepancyResponse,
   type ReconciliationItem,
 } from '../services/orders.api';
 
@@ -209,14 +210,14 @@ export default function OrdersReconciliationPage() {
     setFeedback(null);
 
     try {
-      const res = await ordersApi.declarerAnomalieLivraison(
+      const res = (await ordersApi.declarerAnomalieLivraison(
         selectedItem.expeditionId,
         {
           motif: motifAnomalie.trim(),
           quantite_constatee: quantiteBlEffective,
           commentaire: commentaireAnomalie.trim() || undefined,
         },
-      );
+      )) as DeclareDiscrepancyResponse;
 
       const alerteInfo = res.data?.alerte;
       setMotifAnomalie('');
@@ -444,7 +445,6 @@ export default function OrdersReconciliationPage() {
                   </table>
                 </div>
 
-                {/* Bloc déclaration d'anomalie d'écart de stock */}
                 {!zeroAnomalie ? (
                   <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50/60 p-4 dark:border-rose-900/60 dark:bg-rose-950/20">
                     <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-rose-800 dark:text-rose-300">

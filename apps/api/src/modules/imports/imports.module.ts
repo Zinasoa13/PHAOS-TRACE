@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { LotImport } from './entities/lot-import.entity';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
+import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
 import { ImportsController } from './imports.controller';
 import { ImportsService } from './imports.service';
 import { ExcelParserService } from './excel-parser.service';
@@ -12,7 +13,7 @@ import { DolibarrModule } from '../dolibarr/dolibarr.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([LotImport, LotProduit, Produit]),
+    TypeOrmModule.forFeature([LotImport, LotProduit, Produit, Beneficiaire]),
     DolibarrModule,
   ],
   controllers: [ImportsController],

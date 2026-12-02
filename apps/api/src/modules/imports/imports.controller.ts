@@ -147,10 +147,69 @@ export class ImportsController {
     return response;
   }
 
+  /**
+   * POST /api/v1/imports/excel-menages
+   * Tâche 1.3 — Importe un fichier Excel/CSV de ménages (Nom, Entreprise, Téléphone,
+   * Village, Région, Ménage, Achat validée / non-validée).
+   */
+  @Post('excel-menages')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_FILE_SIZE_BYTES },
+      fileFilter: (_req, file, callback) => {
+        const ext =
+          '.' + (file.originalname.split('.').pop() ?? '').toLowerCase();
+        const mimeOk = ALLOWED_MIMETYPES.includes(file.mimetype);
+        const extOk = ALLOWED_EXTENSIONS.includes(ext);
+
+        if (!mimeOk || !extOk) {
+          return callback(
+            new UnsupportedMediaTypeException(
+              `Format de fichier non autorisé. Extensions acceptées : ${ALLOWED_EXTENSIONS.join(', ')}.`,
+            ),
+            false,
+          );
+        }
+        callback(null, true);
+      },
+    }),
+  )
+  async importerFichierExcelMenages(
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<Record<string, unknown>> {
+    if (!file) {
+      throw new BadRequestException(
+        'Aucun fichier fourni. Veuillez joindre un fichier Excel (.xlsx, .xls) ou CSV (.csv).',
+      );
+    }
+
+    const data = await this.importsService.importerFichierMenages(
+      file.originalname,
+      file.buffer,
+    );
+
+    return {
+      success: true,
+      message: data.est_doublon
+        ? `Fichier déjà importé (doublon détecté), ménages synchronisés sans duplication (${data.lignes_valides} ligne(s)).`
+        : `Import ménages terminé : ${data.menages_crees} créé(s), ${data.menages_lies_ou_mis_a_jour} lié(s)/mis à jour.`,
+      data,
+    };
+  }
+
   @Get()
   @Roles(RoleName.SUPER_ADMIN)
   async listerImports() {
     return { success: true, data: await this.importsService.listerImports() };
+  }
+
+  @Get('menages')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  async listerMenages() {
+    return { success: true, data: await this.importsService.listerMenages() };
   }
 
   /**

@@ -1,200 +1,114 @@
 import {
-  BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
   Param,
-  ParseUUIDPipe,
   Post,
-  UploadedFiles,
+  Query,
+  Res,
   UseGuards,
-  UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
+import type { Response } from 'express';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
-import { CurrentUser } from '../../../common/decorators/current-user.decorator';
-import { AgentType, RoleName } from '../../../common/enums';
-import { User } from '../../identity/users/entities/user.entity';
-import { DepartExpeditionDto } from '../../expeditions/dto/depart-expedition.dto';
-import { LivraisonExpeditionDto } from '../../expeditions/dto/livraison-expedition.dto';
-import { CreateOrderDiscrepancyDto } from '../../expeditions/dto/create-order-discrepancy.dto';
-import { ExpeditionsService } from '../../expeditions/expeditions/expeditions.service';
+import { RoleName } from '../../../common/enums';
+import {
+  CommandesService,
+  type SynchroniserCommandeInput,
+} from './commandes.service';
 
-const MAX_PHOTOS = 10;
-const MAX_SIZE_BYTES = 10 * 1024 * 1024;
-
-const imageMulterOptions = {
-  storage: memoryStorage(),
-  limits: { fileSize: MAX_SIZE_BYTES, files: MAX_PHOTOS },
-  fileFilter: (
-    _req: unknown,
-    file: Express.Multer.File,
-    cb: (error: Error | null, acceptFile: boolean) => void,
-  ) => {
-    if (file.mimetype?.startsWith('image/')) {
-      cb(null, true);
-    } else {
-      cb(
-        new BadRequestException(
-          'Seules les images (JPEG, PNG, WEBP) sont acceptées.',
-        ),
-        false,
-      );
-    }
-  },
-};
-
-@Controller('api/v1/expeditions')
+@Controller('api/v1/commandes')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
-export class ExpeditionsController {
-  constructor(private readonly expeditionsService: ExpeditionsService) {}
+@Roles(RoleName.SUPER_ADMIN)
+export class CommandesController {
+  constructor(private readonly commandesService: CommandesService) {}
 
-  private verifierProfilAgentPhaos(user: User): void {
-    const roleName =
-      typeof user.role === 'string' ? user.role : user.role?.name ?? '';
-    if (roleName === RoleName.SUPER_ADMIN) {
-      return;
-    }
-
-    const subRole = (user.subRole || user.sous_role || '').trim().toUpperCase();
-    const estPhaos =
-      subRole === 'PHAOS' || user.agentType === AgentType.INTERNAL;
-
-    if (!estPhaos) {
-      throw new ForbiddenException(
-        "Accès refusé : seul l'Agent terrain sous profil d'intervention PHAOS peut gérer les expéditions et livraisons de commandes.",
-      );
-    }
-  }
-
-  @Get('commandes-pretes')
-  async listerCommandesPretes(@CurrentUser() user: User) {
-    this.verifierProfilAgentPhaos(user);
-    const data = await this.expeditionsService.listerCommandesPretesExpedition();
+  @Get('dolibarr')
+  async listerCommandesDolibarr(@Query('search') search?: string) {
+    const data = await this.commandesService.listerCommandesDolibarrValidees(
+      search,
+    );
     return {
       success: true,
       data,
     };
   }
 
-  @Get('commandes-en-transit')
-  async listerCommandesEnTransit(@CurrentUser() user: User) {
-    this.verifierProfilAgentPhaos(user);
-    const data = await this.expeditionsService.listerCommandesEnTransit();
+  @Get('dolibarr/validees')
+  async listerCommandesDolibarrValidees(
+    @Query('q') q?: string,
+    @Query('search') search?: string,
+  ) {
+    const data = await this.commandesService.listerCommandesDolibarrValidees(
+      q ?? search,
+    );
     return {
       success: true,
       data,
     };
   }
 
-  @Get('brouillons-livraison')
-  async listerBrouillonsLivraison(@CurrentUser() user: User) {
-    this.verifierProfilAgentPhaos(user);
-    const data = await this.expeditionsService.listerBrouillonsLivraison();
+  @Get()
+  async listerCommandesLocales() {
+    const data = await this.commandesService.listerCommandesLocales();
     return {
       success: true,
       data,
     };
   }
 
-  @Post('depart')
+  @Get('dolibarr/:idOuRef/apercu')
+  async obtenirApercuDolibarr(@Param('idOuRef') idOuRef: string) {
+    const data = await this.commandesService.obtenirDetailCommande(idOuRef);
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Get(':idOuRef')
+  async obtenirDetailCommande(@Param('idOuRef') idOuRef: string) {
+    const data = await this.commandesService.obtenirDetailCommande(idOuRef);
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Post('synchroniser')
   @HttpCode(HttpStatus.CREATED)
-  @UseInterceptors(FilesInterceptor('photos_chargement', MAX_PHOTOS, imageMulterOptions))
-  async declarerDepart(
-    @Body() dto: DepartExpeditionDto,
-    @UploadedFiles() fichiers: Express.Multer.File[],
-    @CurrentUser() user: User,
-  ) {
-    this.verifierProfilAgentPhaos(user);
-    const data = await this.expeditionsService.declarerDepartExpedition(
-      dto,
-      fichiers ?? [],
-      user.id,
-    );
+  async synchroniserCommande(@Body() body: SynchroniserCommandeInput) {
+    const data = await this.commandesService.synchroniserCommande(body);
     return {
       success: true,
-      message: "Début d'expédition validé et unités basculées en transit.",
       data,
     };
   }
 
-  @Post('livraison')
-  @HttpCode(HttpStatus.CREATED)
-  @UseInterceptors(FilesInterceptor('photos_livraison', MAX_PHOTOS, imageMulterOptions))
-  async declarerLivraison(
-    @Body() dto: LivraisonExpeditionDto,
-    @UploadedFiles() fichiers: Express.Multer.File[],
-    @CurrentUser() user: User,
+  @Get(':idOuRef/bon-commande')
+  async exporterBonCommande(
+    @Param('idOuRef') idOuRef: string,
+    @Res() res: Response,
   ) {
-    this.verifierProfilAgentPhaos(user);
-    const data = await this.expeditionsService.declarerLivraisonExpedition(
-      dto,
-      fichiers ?? [],
-      user.id,
-    );
-    return {
-      success: true,
-      message:
-        'Livraison validée, preuves enregistrées et notification Dolibarr déclenchée.',
-      data,
-    };
+    const { filename, content } =
+      await this.commandesService.genererExportBonCommande(idOuRef);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(content);
   }
 
-  @Post(':id/valider')
-  @Roles(RoleName.SUPER_ADMIN)
-  @HttpCode(HttpStatus.OK)
-  async validerExpedition(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body()
-    body: {
-      quantiteBlDolibarr?: number;
-      bonLivraisonRef?: string | null;
-    },
-    @CurrentUser() user: User,
+  @Get(':idOuRef/bon-commande/export')
+  async exporterBonCommandeAlias(
+    @Param('idOuRef') idOuRef: string,
+    @Res() res: Response,
   ) {
-    const data = await this.expeditionsService.validerExpeditionNominal(
-      id,
-      body ?? {},
-      user.id,
-    );
-    return {
-      success: true,
-      message:
-        'Rapprochement validé (0 anomalie) : expédition clôturée en statut livré, brouillon et transit soldés et stock Dolibarr décrémenté.',
-      data,
-    };
-  }
-
-  /**
-   * Tâche 2.9 — Déclaration d'une anomalie d'écart de livraison par le Superadmin :
-   * contrôle automatique d'écart (manquant vs excédentaire), score de risque,
-   * alerte ECART_LIVRAISON_COMMANDE (gravité grave, couleur rouge) et notification Superadmin.
-   */
-  @Post(':id/anomalie')
-  @Roles(RoleName.SUPER_ADMIN)
-  @HttpCode(HttpStatus.CREATED)
-  async declarerAnomalie(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: CreateOrderDiscrepancyDto,
-    @CurrentUser() user: User,
-  ) {
-    const data = await this.expeditionsService.declarerAnomalieLivraison(
-      id,
-      dto,
-      user.id,
-    );
-    return {
-      success: true,
-      message:
-        'Anomalie d’écart de livraison enregistrée, contrôle de risque exécuté et alerte ECART_LIVRAISON_COMMANDE émise.',
-      data,
-    };
+    const { filename, content } =
+      await this.commandesService.genererExportBonCommande(idOuRef);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(content);
   }
 }

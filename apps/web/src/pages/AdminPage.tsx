@@ -5,6 +5,7 @@ import WorkspaceLayout from "../components/layout/WorkspaceLayout";
 import DashboardSection from "../sections/DashboardSection";
 import EntreprisesSection from "../sections/EntreprisesSection";
 import FichesTechniquesSection from "../sections/FichesTechniquesSection";
+import MenagesSection from "../sections/MenagesSection";
 import VerificationSection from "../sections/VerificationSection";
 import AlertesSection from "../sections/AlertesSection";
 import CarteSection from "../sections/CarteSection";
@@ -34,6 +35,7 @@ export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }
     "dashboard",
     "entreprises",
     "fiches",
+    "menages",
     "verif",
     "alertes",
     "carte",
@@ -62,6 +64,7 @@ export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }
     ),
     entreprises: <EntreprisesSection />,
     fiches: <FichesTechniquesSection />,
+    menages: <MenagesSection />,
     verif: <VerificationSection />,
     alertes: <AlertesSection />,
     carte: isCompanySpace ? <PointsDeVenteMap /> : <CarteSection />,

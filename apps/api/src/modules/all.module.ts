@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { Distribution } from './distributions/entities/distribution.entity/distribution.entity';
@@ -14,13 +14,18 @@ import { StockModule } from './stock/stock.module';
 import { EntrepotsModule } from './entrepots/entrepots.module';
 import { RiskModule } from './risk/risk.module';
 import { AbonnementsModule } from './abonnements/abonnements.module';
-import { ExpeditionsController } from './expeditions/expeditions/expeditions.controller';
-import { ExpeditionsService } from './expeditions/expeditions/expeditions.service';
 import { ExpeditionsModule } from './expeditions/expeditions.module';
+import { DolibarrModule } from './dolibarr/dolibarr.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Distribution, Produit, CodeQR, PiecePreuve, Entrepot]),
+    TypeOrmModule.forFeature([
+      Distribution,
+      Produit,
+      CodeQR,
+      PiecePreuve,
+      Entrepot,
+    ]),
     EventEmitterModule,
     TransfertsModule,
     StockModule,
@@ -28,9 +33,10 @@ import { ExpeditionsModule } from './expeditions/expeditions.module';
     RiskModule,
     AbonnementsModule,
     ExpeditionsModule,
+    forwardRef(() => DolibarrModule),
   ],
-  controllers: [DistributionsController, ExpeditionsController],
-  providers: [DistributionsService, RolesGuard, ExpeditionsService],
+  controllers: [DistributionsController],
+  providers: [DistributionsService, RolesGuard],
   exports: [TypeOrmModule, DistributionsService],
 })
 export class DistributionsModule {}

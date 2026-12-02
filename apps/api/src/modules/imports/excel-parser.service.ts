@@ -4,6 +4,11 @@ import { Readable } from 'stream';
 import { ProduitParseDto } from './dto/produit-parse.dto';
 import { ErreurParseDto } from './dto/erreur-parse.dto';
 import { ResultatParseDto } from './dto/resultat-parse.dto';
+import {
+  MenageParseDto,
+  ResultatParseMenagesDto,
+  normaliserStatutAchatExcel,
+} from './dto/import-excel-menage.dto';
 
 // ---------------------------------------------------------------------------
 // Mapping tolérant : alias de colonnes → nom de champ interne
@@ -161,6 +166,48 @@ const CHAMPS_OBLIGATOIRES: (keyof ProduitParseDto)[] = [
   'categorie',
 ];
 
+const MENAGE_COLUMN_ALIASES: Record<string, string> = {
+  nom: 'nom',
+  name: 'nom',
+  beneficiaire: 'nom',
+  nom_beneficiaire: 'nom',
+  chef_menage: 'nom',
+
+  entreprise: 'entreprise',
+  company: 'entreprise',
+  organisation: 'entreprise',
+  organization: 'entreprise',
+  code_entreprise: 'entreprise',
+
+  telephone: 'telephone',
+  tel: 'telephone',
+  phone: 'telephone',
+  numero_telephone: 'telephone',
+  contact: 'telephone',
+
+  village: 'village',
+  localite: 'village',
+  fokontany: 'village',
+  commune: 'village',
+
+  region: 'region',
+  province: 'region',
+  zone: 'region',
+
+  menage: 'menage',
+  foyer: 'menage',
+  code_menage: 'menage',
+  reference_menage: 'menage',
+  household: 'menage',
+
+  achat: 'achat',
+  statut_achat: 'achat',
+  achat_valide: 'achat',
+  achat_validee: 'achat',
+  validation_achat: 'achat',
+  purchase: 'achat',
+};
+
 /** Champs numériques flottants à convertir */
 const CHAMPS_NUMERIQUES: (keyof ProduitParseDto)[] = [
   'masse',
@@ -181,6 +228,26 @@ export class ExcelParserService {
   // Méthodes publiques
   // ---------------------------------------------------------------------------
 
+  private async chargerPremiereFeuille(
+    buffer: Buffer,
+  ): Promise<ExcelJS.Worksheet | null> {
+    const workbook = new ExcelJS.Workbook();
+    const isCSV = this.detecterCSV(buffer);
+
+    if (isCSV) {
+      const bufferStream = this.bufferToStream(buffer);
+      await workbook.csv.read(bufferStream);
+    } else {
+      const ab = buffer.buffer.slice(
+        buffer.byteOffset,
+        buffer.byteOffset + buffer.byteLength,
+      ) as ArrayBuffer;
+      await workbook.xlsx.load(ab);
+    }
+
+    return workbook.worksheets[0] ?? null;
+  }
+
   /**
    * Point d'entrée principal.
    * Charge le buffer via ExcelJS, normalise les colonnes de la première feuille
@@ -189,25 +256,7 @@ export class ExcelParserService {
    * @param buffer Buffer binaire du fichier Excel ou CSV.
    */
   async mapperColonnes(buffer: Buffer): Promise<ResultatParseDto> {
-    const workbook = new ExcelJS.Workbook();
-
-    // Détecte le type de fichier selon la signature du buffer (magic bytes)
-    const isCSV = this.detecterCSV(buffer);
-
-    if (isCSV) {
-      // ExcelJS lit les CSV via un Readable stream
-      const bufferStream = this.bufferToStream(buffer);
-      await workbook.csv.read(bufferStream);
-    } else {
-      // xlsx.load attend un ArrayBuffer — on convertit le Buffer Node
-      const ab = buffer.buffer.slice(
-        buffer.byteOffset,
-        buffer.byteOffset + buffer.byteLength,
-      ) as ArrayBuffer;
-      await workbook.xlsx.load(ab);
-    }
-
-    const feuille = workbook.worksheets[0];
+    const feuille = await this.chargerPremiereFeuille(buffer);
     if (!feuille) {
       this.logger.warn('Le classeur ne contient aucune feuille de calcul.');
       return this.viderResultat();
@@ -301,6 +350,7 @@ export class ExcelParserService {
    */
   private extraireMapColonnes(
     feuille: ExcelJS.Worksheet,
+    aliases: Record<string, string> = COLUMN_ALIASES,
   ): Record<number, string> {
     const map: Record<number, string> = {};
     const headerRow = feuille.getRow(1);
@@ -310,7 +360,7 @@ export class ExcelParserService {
       if (!texte) return;
 
       const normalise = this.normaliserNomColonne(texte);
-      const champ = this.resoudreChamp(normalise);
+      const champ = aliases[normalise] ?? null;
 
       if (champ) {
         map[colIndex] = champ;
@@ -325,6 +375,92 @@ export class ExcelParserService {
     });
 
     return map;
+  }
+
+  /**
+   * Tâche 1.3 — Parse et normalise les 7 colonnes Excel dédiées aux ménages :
+   * Nom, Entreprise, Téléphone, Village, Région, Ménage, Achat (validée / non -validée).
+   */
+  async mapperColonnesMenages(buffer: Buffer): Promise<ResultatParseMenagesDto> {
+    const feuille = await this.chargerPremiereFeuille(buffer);
+    if (!feuille) {
+      return {
+        total_lignes: 0,
+        lignes_valides: 0,
+        lignes_invalides: 0,
+        menages: [],
+        erreurs: [],
+      };
+    }
+
+    const mapColonnes = this.extraireMapColonnes(feuille, MENAGE_COLUMN_ALIASES);
+    if (Object.keys(mapColonnes).length === 0) {
+      return {
+        total_lignes: 0,
+        lignes_valides: 0,
+        lignes_invalides: 0,
+        menages: [],
+        erreurs: [],
+      };
+    }
+
+    const menages: MenageParseDto[] = [];
+    const erreurs: ErreurParseDto[] = [];
+
+    feuille.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (rowNumber === 1) return;
+
+      const brutes = this.extraireDonneesBrutes(row, mapColonnes);
+      const ligne = rowNumber - 1;
+      const champsEnErreur: string[] = [];
+
+      const nom = String(brutes.nom ?? '').trim();
+      const entreprise = String(brutes.entreprise ?? '').trim();
+      const telephone = String(brutes.telephone ?? '').trim() || undefined;
+      const village = String(brutes.village ?? '').trim();
+      const region = String(brutes.region ?? '').trim();
+      const menage = String(brutes.menage ?? '').trim();
+      const achatNormalise = normaliserStatutAchatExcel(brutes.achat);
+
+      if (!nom) champsEnErreur.push('nom');
+      if (!entreprise) champsEnErreur.push('entreprise');
+      if (!village) champsEnErreur.push('village');
+      if (!region) champsEnErreur.push('region');
+      if (!menage) champsEnErreur.push('menage');
+      if (!achatNormalise) champsEnErreur.push('achat');
+
+      if (champsEnErreur.length > 0 || !achatNormalise) {
+        erreurs.push({
+          numero_ligne: ligne,
+          donnees_brutes: brutes,
+          erreurs: champsEnErreur.map(
+            (champ) =>
+              `Champ "${champ}" manquant ou invalide (ligne ${ligne}).`,
+          ),
+        });
+        return;
+      }
+
+      menages.push({
+        ligne,
+        nom,
+        entreprise,
+        telephone,
+        village,
+        region,
+        menage,
+        achat_validee: achatNormalise.achat_validee,
+        statut_achat: achatNormalise.statut_achat,
+      });
+    });
+
+    return {
+      total_lignes: menages.length + erreurs.length,
+      lignes_valides: menages.length,
+      lignes_invalides: erreurs.length,
+      menages,
+      erreurs,
+    };
   }
 
   /**

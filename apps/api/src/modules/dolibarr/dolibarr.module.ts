@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { DolibarrApiClient } from './infrastructure/dolibarr-api.client';
 import { TiersDolibarrService } from './application/tiers-dolibarr.service';
@@ -10,6 +11,7 @@ import { DOLIBARR_GATEWAY } from './domain/dolibarr-gateway.interface';
 import { dolibarrConfig } from '../../config/configuration';
 import { DolibarrService } from './dolibarr/dolibarr.service';
 import { DolibarrSyncQueue } from './infrastructure/dolibarr-sync.processor';
+import { Expedition } from '../expeditions/entities/expedition.entity';
 
 /**
  * Module Dolibarr
@@ -20,6 +22,7 @@ import { DolibarrSyncQueue } from './infrastructure/dolibarr-sync.processor';
  * - TiersDolibarrService : service de synchronisation des tiers
  * - DolibarrController : contrôleur REST d'exposition de synchronisation des tiers
  * - TestApiController : contrôleur de test pour vérifier la connexion
+ * - DolibarrSyncQueue : file de resynchronisation avec accès au repository Expedition
  */
 @Module({
   imports: [
@@ -28,6 +31,7 @@ import { DolibarrSyncQueue } from './infrastructure/dolibarr-sync.processor';
       maxRedirects: 3,
     }),
     ConfigModule.forFeature(dolibarrConfig),
+    TypeOrmModule.forFeature([Expedition]),
   ],
   controllers: [DolibarrController, TestApiController],
   providers: [

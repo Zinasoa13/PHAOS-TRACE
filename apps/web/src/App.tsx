@@ -26,7 +26,7 @@ import type { SectionId } from "./components/layout/Sidebar";
 export type Space = "home" | "company" | "admin" | "institution";
 
 const ADMIN_SECTIONS: SectionId[] = [
-  "dashboard", "entreprises", "fiches", "verif", "alertes", "carte", "rapports", "demo",
+  "dashboard", "entreprises", "fiches", "menages", "verif", "alertes", "carte", "rapports", "demo",
 ];
 
 function ProtectedRoute({

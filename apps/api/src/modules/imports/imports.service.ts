@@ -5,13 +5,18 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { LotImport, StatutLotImport } from './entities/lot-import.entity';
 import { Produit } from '../products/entities/produit.entity';
+import {
+  Beneficiaire,
+  StatutAchatMenage,
+} from '../beneficiaires/entities/beneficiaire.entity';
 import { ExcelParserService } from './excel-parser.service';
 import { ResultatParseDto } from './dto/resultat-parse.dto';
 import { UpdateImportRowDto } from './dto/update-import-row.dto';
+import { ResultatImportMenageDto } from './dto/import-excel-menage.dto';
 import {
   SerialLotGeneratorService,
   ProduitEnrichi,
@@ -45,6 +50,9 @@ export class ImportsService {
     private readonly lotImportRepository: Repository<LotImport>,
     @InjectRepository(Produit)
     private readonly produitRepository: Repository<Produit>,
+    @InjectRepository(Beneficiaire)
+    private readonly beneficiaireRepository: Repository<Beneficiaire>,
+    private readonly dataSource: DataSource,
     private readonly excelParserService: ExcelParserService,
     private readonly serialLotGeneratorService: SerialLotGeneratorService,
     private readonly controleConformiteService: ControleConformiteService,
@@ -73,8 +81,26 @@ export class ImportsService {
     });
   }
 
-  async listerImports(): Promise<LotImport[]> {
-    return this.lotImportRepository.find({ order: { date_creation: 'DESC' } });
+  async listerImports(): Promise<
+    Array<LotImport & { type_import: 'produits' | 'menages' }>
+  > {
+    const [lots, menageLots] = await Promise.all([
+      this.lotImportRepository.find({ order: { date_creation: 'DESC' } }),
+      this.beneficiaireRepository
+        .createQueryBuilder('b')
+        .select('DISTINCT b.lot_import_id', 'lot_import_id')
+        .where('b.lot_import_id IS NOT NULL')
+        .getRawMany<{ lot_import_id: string }>(),
+    ]);
+
+    const menageLotIds = new Set(menageLots.map((r) => r.lot_import_id));
+    return lots.map((lot) =>
+      Object.assign(lot, {
+        type_import: (menageLotIds.has(lot.id) ? 'menages' : 'produits') as
+          | 'produits'
+          | 'menages',
+      }),
+    );
   }
 
   /**
@@ -507,5 +533,114 @@ export class ImportsService {
       succes,
       echecs: resultat.echecs,
     };
+  }
+
+  /**
+   * Tâche 1.3 — Importe un fichier Excel/CSV de ménages (Nom, Entreprise, Téléphone,
+   * Village, Région, Ménage, Achat validée / non-validée) au sein d'une transaction TypeORM,
+   * avec dédoublonnage sur (menage, village, region, entreprise).
+   */
+  async importerFichierMenages(
+    nomFichier: string,
+    buffer: Buffer,
+  ): Promise<ResultatImportMenageDto> {
+    const { lotImport, empreinte, estDoublon } =
+      await this.traiterFichierImport(nomFichier, buffer);
+
+    const parse = await this.excelParserService.mapperColonnesMenages(buffer);
+
+    const stats = await this.dataSource.transaction(async (manager) => {
+      const lotRepo = manager.getRepository(LotImport);
+      const beneficiaireRepo = manager.getRepository(Beneficiaire);
+
+      let menagesCrees = 0;
+      let menagesLiesOuMisAJour = 0;
+      let achatsValides = 0;
+      let achatsNonValides = 0;
+
+      for (const ligne of parse.menages) {
+        const existant = await beneficiaireRepo.findOne({
+          where: {
+            menage: ligne.menage,
+            village: ligne.village,
+            region: ligne.region,
+            entreprise: ligne.entreprise,
+          },
+        });
+
+        if (existant) {
+          existant.nom_chef_menage = ligne.nom;
+          existant.nom = ligne.nom;
+          existant.telephone = ligne.telephone ?? existant.telephone ?? null;
+          existant.achat_validee = ligne.achat_validee;
+          existant.statut_achat = ligne.statut_achat;
+          existant.lot_import_id = lotImport.id;
+          await beneficiaireRepo.save(existant);
+          menagesLiesOuMisAJour += 1;
+        } else {
+          const nouveau = beneficiaireRepo.create({
+            nom_chef_menage: ligne.nom,
+            nom: ligne.nom,
+            entreprise: ligne.entreprise,
+            telephone: ligne.telephone ?? null,
+            village: ligne.village,
+            region: ligne.region,
+            menage: ligne.menage,
+            achat_validee: ligne.achat_validee,
+            statut_achat: ligne.statut_achat,
+            lot_import_id: lotImport.id,
+          });
+          await beneficiaireRepo.save(nouveau);
+          menagesCrees += 1;
+        }
+
+        if (ligne.statut_achat === StatutAchatMenage.VALIDEE) {
+          achatsValides += 1;
+        } else {
+          achatsNonValides += 1;
+        }
+      }
+
+      await lotRepo.update(
+        { id: lotImport.id },
+        {
+          nombre_lignes: parse.total_lignes,
+          statut: StatutLotImport.VALIDE,
+        },
+      );
+
+      return {
+        menagesCrees,
+        menagesLiesOuMisAJour,
+        achatsValides,
+        achatsNonValides,
+      };
+    });
+
+    this.logger.log(
+      `[IMPORT MÉNAGES] Lot=${lotImport.id} | Valides=${parse.lignes_valides} | Erreurs=${parse.lignes_invalides} | Créés=${stats.menagesCrees} | Liés/MAJ=${stats.menagesLiesOuMisAJour}`,
+    );
+
+    return {
+      import_id: lotImport.id,
+      nom_fichier: lotImport.nom_fichier,
+      empreinte_sha256: empreinte,
+      est_doublon: estDoublon,
+      total_lignes: parse.total_lignes,
+      lignes_valides: parse.lignes_valides,
+      lignes_invalides: parse.lignes_invalides,
+      menages_crees: stats.menagesCrees,
+      menages_lies_ou_mis_a_jour: stats.menagesLiesOuMisAJour,
+      achats_valides: stats.achatsValides,
+      achats_non_valides: stats.achatsNonValides,
+      menages: parse.menages,
+      erreurs: parse.erreurs,
+    };
+  }
+
+  async listerMenages(): Promise<Beneficiaire[]> {
+    return this.beneficiaireRepository.find({
+      order: { date_creation: 'DESC' },
+    });
   }
 }
