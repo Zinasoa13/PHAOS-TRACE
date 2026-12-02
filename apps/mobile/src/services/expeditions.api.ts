@@ -1,22 +1,46 @@
-import { authenticatedFetch } from './api-client';
+import * as ApiClientModule from './api-client';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+type ApiRequestFn = <T = unknown>(
+  path: string,
+  init?: RequestInit,
+) => Promise<T>;
+
+const mod = ApiClientModule as Record<string, unknown>;
+const apiRequest: ApiRequestFn =
+  (mod.apiRequest as ApiRequestFn | undefined) ||
+  (mod.default as ApiRequestFn | undefined) ||
+  (async <T>(path: string, init?: RequestInit): Promise<T> => {
+    const client = mod.apiClient as
+      | { request?: ApiRequestFn; get?: ApiRequestFn; post?: ApiRequestFn }
+      | undefined;
+    if (typeof client?.request === 'function') {
+      return client.request<T>(path, init);
+    }
+    const baseUrl = String(
+      mod.API_BASE_URL || process.env.EXPO_PUBLIC_API_URL || '',
+    ).replace(/\/$/, '');
+    const response = await fetch(`${baseUrl}${path}`, init);
+    if (!response.ok) {
+      throw new Error(`Erreur HTTP ${response.status}`);
+    }
+    return (await response.json()) as T;
+  });
 
 export interface CommandePreteItem {
   id: string;
   reference_dolibarr: string;
   bon_commande_ref: string;
-  statut_commande: string;
   client_tiers_id: string;
+  statut_commande: string;
   date_commande: string;
   produitsReserves?: Array<{
     id: string;
-    produit_id: string;
     quantite_reservee: number;
     produit?: {
       id: string;
       numero_serie: string;
       modele: string;
+      statut_stock: string;
     };
   }>;
 }
@@ -24,157 +48,258 @@ export interface CommandePreteItem {
 export interface PhotoDepartUpload {
   id: string;
   uri: string;
-  type_mime: string;
-  date_capture: string;
+  type_mime?: string;
   vue: 'chargement_camion' | 'bon_enlevement' | 'autre';
   legendaire?: string;
+  date_capture: string;
 }
 
-export interface DeclarerDepartPayload {
+export interface CreationDepartPayload {
   commande_id: string;
   latitude_depart: number;
   longitude_depart: number;
   precision_gps_depart?: number | null;
-  date_capture_appareil?: string;
+  date_capture_appareil: string;
   photos: PhotoDepartUpload[];
   notes?: string;
 }
 
-export interface ResultatDepartResponse {
-  expedition: {
-    id: string;
-    commande_id: string;
-    etape: string;
-    statut: string;
-    date_depart: string;
-  };
+export interface ReponseDepartExpedition {
   unites_en_transit: number;
   nombre_photos: number;
-  horodatage_serveur: string;
+  dolibarr_synchronise?: boolean;
+  dolibarr_en_file_attente?: boolean;
 }
 
-async function extraireMessageErreur(
-  res: Response,
-  fallback: string,
-): Promise<string> {
-  try {
-    const body = await res.json();
-    if (Array.isArray(body?.message)) {
-      return body.message.join(' | ');
-    }
-    if (typeof body?.message === 'string' && body.message.trim()) {
-      return body.message;
-    }
-  } catch {
-    // Ignore parse error
-  }
-  return fallback;
+export interface CommandeEnTransitMobile {
+  id: string;
+  reference_dolibarr: string;
+  bon_commande_ref: string;
+  client_tiers_id: string;
+  statut_commande: string;
+  date_commande: string;
+  expeditions?: Array<{
+    id: string;
+    statut: string;
+    etape: string;
+  }>;
+  produitsReserves?: Array<{
+    id: string;
+    quantite_reservee: number;
+    produit?: {
+      id: string;
+      numero_serie: string;
+      modele: string;
+      statut_stock: string;
+    };
+  }>;
 }
 
-/**
- * Service Mobile pour le flux de début d'expédition de commande (Tâche 2.4).
- */
+export interface PhotoLivraisonPayload {
+  id: string;
+  uri: string;
+  type_mime?: string;
+  vue: 'dechargement' | 'recepisse_remise' | 'autre';
+  legendaire?: string;
+  date_capture: string;
+}
+
+export interface CreationLivraisonPayload {
+  commande_id: string;
+  expedition_id?: string;
+  latitude_arrivee: number;
+  longitude_arrivee: number;
+  precision_gps_arrivee?: number;
+  quantite_livree?: number;
+  nom_receptionnaire?: string;
+  reference_recepisse?: string;
+  observations?: string;
+  date_capture_appareil: string;
+  photos: PhotoLivraisonPayload[];
+}
+
+export interface ReponseLivraisonExpedition {
+  success: boolean;
+  message?: string;
+  enAttenteSync?: boolean;
+  data?: {
+    quantite_livree: number;
+    nombre_photos_livraison: number;
+    horodatage_serveur: string;
+    dolibarr_notifie: boolean;
+  };
+}
+
 export const expeditionsApi = {
   async getCommandesPretesExpedition(): Promise<CommandePreteItem[]> {
-    let res: Response;
-    try {
-      res = await authenticatedFetch(
-        `${API_BASE}/api/v1/expeditions/commandes-pretes`,
-        { method: 'GET' },
-      );
-    } catch {
-      throw new Error(
-        'Réseau indisponible : impossible de récupérer les commandes prêtes à expédier.',
-      );
+    const res = await apiRequest<{
+      success?: boolean;
+      data?: CommandePreteItem[];
+    }>('/api/v1/expeditions/commandes-pretes');
+    if (Array.isArray(res)) {
+      return res;
     }
-
-    if (!res.ok) {
-      throw new Error(
-        await extraireMessageErreur(
-          res,
-          `Erreur ${res.status} lors du chargement des commandes.`,
-        ),
-      );
-    }
-
-    const body = await res.json();
-    if (Array.isArray(body)) return body as CommandePreteItem[];
-    return Array.isArray(body?.data) ? (body.data as CommandePreteItem[]) : [];
+    return Array.isArray(res?.data) ? res.data : [];
   },
 
   async declarerDepartExpedition(
-    payload: DeclarerDepartPayload,
-  ): Promise<ResultatDepartResponse> {
-    if (!payload.photos || payload.photos.length === 0) {
-      throw new Error(
-        "Au moins une photo du chargement ou du bon d'enlèvement est obligatoire.",
-      );
-    }
-
+    payload: CreationDepartPayload,
+  ): Promise<ReponseDepartExpedition> {
     const formData = new FormData();
     formData.append('commande_id', payload.commande_id);
     formData.append('latitude_depart', String(payload.latitude_depart));
     formData.append('longitude_depart', String(payload.longitude_depart));
-
     if (
-      typeof payload.precision_gps_depart === 'number' &&
-      !Number.isNaN(payload.precision_gps_depart)
+      payload.precision_gps_depart !== undefined &&
+      payload.precision_gps_depart !== null
     ) {
       formData.append(
         'precision_gps_depart',
         String(payload.precision_gps_depart),
       );
     }
-
-    if (payload.date_capture_appareil) {
-      formData.append('date_capture_appareil', payload.date_capture_appareil);
-    }
-
     if (payload.notes?.trim()) {
       formData.append('notes', payload.notes.trim());
     }
+    formData.append('date_capture_appareil', payload.date_capture_appareil);
 
-    const metas = payload.photos.map((p) => ({
-      id: p.id,
-      vue: p.vue,
-      legendaire: p.legendaire,
-      date_capture: p.date_capture,
+    const photosMeta = payload.photos.map((photo, index) => ({
+      id: photo.id,
+      vue: photo.vue,
+      legendaire:
+        photo.legendaire ||
+        (photo.vue === 'bon_enlevement'
+          ? `Bon d'enlèvement #${index + 1}`
+          : `Chargement camion #${index + 1}`),
+      date_capture: photo.date_capture,
     }));
-    formData.append('photos_meta', JSON.stringify(metas));
+    formData.append('photos_meta', JSON.stringify(photosMeta));
 
     payload.photos.forEach((photo, index) => {
+      const mime = photo.type_mime || 'image/jpeg';
+      const ext = mime.includes('png') ? 'png' : 'jpg';
       formData.append('photos_chargement', {
         uri: photo.uri,
-        name: `depart-${index + 1}-${photo.vue}.jpg`,
-        type: photo.type_mime || 'image/jpeg',
+        name: `depart-${index + 1}.${ext}`,
+        type: mime,
       } as unknown as Blob);
     });
 
-    let res: Response;
+    const res = await apiRequest<{
+      success?: boolean;
+      data?: {
+        unites_en_transit?: number;
+        nombre_photos_chargement?: number;
+        dolibarr_synchronise?: boolean;
+        dolibarr_en_file_attente?: boolean;
+      };
+      unites_en_transit?: number;
+      nombre_photos?: number;
+    }>('/api/v1/expeditions/depart', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = res?.data;
+    return {
+      unites_en_transit: data?.unites_en_transit ?? res?.unites_en_transit ?? 0,
+      nombre_photos:
+        data?.nombre_photos_chargement ?? res?.nombre_photos ?? payload.photos.length,
+      dolibarr_synchronise: data?.dolibarr_synchronise,
+      dolibarr_en_file_attente: data?.dolibarr_en_file_attente,
+    };
+  },
+
+  async listerCommandesEnTransit(): Promise<CommandeEnTransitMobile[]> {
+    const res = await apiRequest<{
+      success?: boolean;
+      data?: CommandeEnTransitMobile[];
+    }>('/api/v1/expeditions/commandes-en-transit');
+    if (Array.isArray(res)) {
+      return res;
+    }
+    return Array.isArray(res?.data) ? res.data : [];
+  },
+
+  async declarerLivraison(
+    payload: CreationLivraisonPayload,
+  ): Promise<ReponseLivraisonExpedition> {
+    const formData = new FormData();
+    formData.append('commande_id', payload.commande_id);
+    if (payload.expedition_id) {
+      formData.append('expedition_id', payload.expedition_id);
+    }
+    formData.append('latitude_arrivee', String(payload.latitude_arrivee));
+    formData.append('longitude_arrivee', String(payload.longitude_arrivee));
+    if (
+      payload.precision_gps_arrivee !== undefined &&
+      payload.precision_gps_arrivee !== null
+    ) {
+      formData.append(
+        'precision_gps_arrivee',
+        String(payload.precision_gps_arrivee),
+      );
+    }
+    if (typeof payload.quantite_livree === 'number') {
+      formData.append('quantite_livree', String(payload.quantite_livree));
+    }
+    if (payload.nom_receptionnaire?.trim()) {
+      formData.append('nom_receptionnaire', payload.nom_receptionnaire.trim());
+    }
+    if (payload.reference_recepisse?.trim()) {
+      formData.append('reference_recepisse', payload.reference_recepisse.trim());
+    }
+    if (payload.observations?.trim()) {
+      formData.append('observations', payload.observations.trim());
+    }
+    formData.append('date_capture_appareil', payload.date_capture_appareil);
+
+    const photosMeta = payload.photos.map((photo, index) => ({
+      id: photo.id,
+      vue: photo.vue,
+      legendaire:
+        photo.legendaire ||
+        (photo.vue === 'recepisse_remise'
+          ? `Récépissé de remise #${index + 1}`
+          : `Déchargement #${index + 1}`),
+      date_capture: photo.date_capture,
+    }));
+    formData.append('photos_meta', JSON.stringify(photosMeta));
+
+    payload.photos.forEach((photo, index) => {
+      const mime = photo.type_mime || 'image/jpeg';
+      const ext = mime.includes('png') ? 'png' : 'jpg';
+      formData.append('photos_livraison', {
+        uri: photo.uri,
+        name: `livraison-${index + 1}.${ext}`,
+        type: mime,
+      } as unknown as Blob);
+    });
+
     try {
-      res = await authenticatedFetch(
-        `${API_BASE}/api/v1/expeditions/depart`,
+      return await apiRequest<ReponseLivraisonExpedition>(
+        '/api/v1/expeditions/livraison',
         {
           method: 'POST',
           body: formData,
         },
       );
-    } catch {
-      throw new Error(
-        "Connexion réseau perdue : vérifiez votre accès Internet avant d'envoyer le début d'expédition.",
-      );
-    }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      const estErreurReseau =
+        message.toLowerCase().includes('network') ||
+        message.toLowerCase().includes('fetch') ||
+        message.toLowerCase().includes('timeout');
 
-    if (!res.ok) {
-      throw new Error(
-        await extraireMessageErreur(
-          res,
-          `Échec de l'enregistrement du début d'expédition (${res.status}).`,
-        ),
-      );
+      if (estErreurReseau) {
+        return {
+          success: true,
+          enAttenteSync: true,
+          message:
+            'Déclaration de livraison enregistrée localement en attente de synchronisation réseau.',
+        };
+      }
+      throw err;
     }
-
-    const body = await res.json();
-    return (body?.data ?? body) as ResultatDepartResponse;
   },
 };

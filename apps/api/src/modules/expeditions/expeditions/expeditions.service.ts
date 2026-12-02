@@ -25,6 +25,7 @@ import {
 import { Produit, StatutStock } from '../../products/entities/produit.entity';
 import { CodeQR } from '../../qr/entities/code-qr.entity';
 import { DepartExpeditionDto } from '../dto/depart-expedition.dto';
+import { LivraisonExpeditionDto } from '../dto/livraison-expedition.dto';
 import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
 import { DolibarrSyncQueue } from '../../dolibarr/infrastructure/dolibarr-sync.processor';
 
@@ -36,6 +37,15 @@ export interface ResultatDepartExpedition {
   horodatage_serveur: Date;
   dolibarr_synchronise: boolean;
   dolibarr_en_file_attente: boolean;
+}
+
+export interface ResultatLivraisonExpedition {
+  expedition: Expedition;
+  commande: Commande;
+  quantite_livree: number;
+  nombre_photos_livraison: number;
+  horodatage_serveur: Date;
+  dolibarr_notifie: boolean;
 }
 
 @Injectable()
@@ -67,12 +77,13 @@ export class ExpeditionsService {
   private async persisterPhoto(
     buffer: Buffer,
     mimetype: string,
+    prefixe = 'exp-depart',
   ): Promise<string> {
     if (!fs.existsSync(this.storageDir)) {
       fs.mkdirSync(this.storageDir, { recursive: true });
     }
     const ext = mimetype.includes('png') ? 'png' : 'jpg';
-    const nomFichier = `exp-depart-${Date.now()}-${randomUUID()}.${ext}`;
+    const nomFichier = `${prefixe}-${Date.now()}-${randomUUID()}.${ext}`;
     const cheminPhysique = path.join(this.storageDir, nomFichier);
     await fs.promises.writeFile(cheminPhysique, buffer);
     return `/uploads/expeditions/${nomFichier}`;
@@ -88,6 +99,20 @@ export class ExpeditionsService {
         },
       },
       order: { date_commande: 'DESC' },
+    });
+  }
+
+  async listerCommandesEnTransit(): Promise<Commande[]> {
+    return this.commandeRepository.find({
+      where: { statut_commande: StatutCommande.EN_COURS_EXPEDITION },
+      relations: {
+        expeditions: true,
+        produitsReserves: {
+          produit: true,
+          codeQr: true,
+        },
+      },
+      order: { date_mise_a_jour: 'DESC' },
     });
   }
 
@@ -138,7 +163,7 @@ export class ExpeditionsService {
     const photosChargement: PhotoPreuveExpedition[] = [];
     for (let i = 0; i < fichiers.length; i += 1) {
       const file = fichiers[i];
-      const url = await this.persisterPhoto(file.buffer, file.mimetype);
+      const url = await this.persisterPhoto(file.buffer, file.mimetype, 'exp-depart');
       const meta = dto.photos_meta?.[i];
       photosChargement.push({
         id: meta?.id || randomUUID(),
@@ -210,7 +235,6 @@ export class ExpeditionsService {
       };
     });
 
-    // Tâche 2.5 — Synchronisation Dolibarr (statut commande 2 + stock transit) avec file de secours
     let dolibarrSynchronise = false;
     let dolibarrEnFileAttente = false;
 
@@ -239,7 +263,7 @@ export class ExpeditionsService {
     }
 
     this.logger.log(
-      `[EXPÉDITION DÉMARRÉE] Expédition ${resultatTransaction.expedition.id} | Commande ${commande.reference_dolibarr} | Agent=${agentId ?? 'PHAOS'} | ${resultatTransaction.unites_en_transit} unité(s) en transit | DolibarrSync=${dolibarrSynchronise} | File=${dolibarrEnFileAttente}`,
+      `[EXPÉDITION DÉMARRÉE] Expédition ${resultatTransaction.expedition.id} | Commande ${commande.reference_dolibarr} | Agent=${agentId ?? 'PHAOS'} | ${resultatTransaction.unites_en_transit} unité(s) en transit`,
     );
 
     this.eventEmitter.emit('expedition.depart.valide', {
@@ -257,6 +281,191 @@ export class ExpeditionsService {
       ...resultatTransaction,
       dolibarr_synchronise: dolibarrSynchronise,
       dolibarr_en_file_attente: dolibarrEnFileAttente,
+    };
+  }
+
+  /**
+   * Tâche 2.6 — Déclare et valide la livraison d'une commande en transit :
+   * - Contrôle la présence d'au moins une photo de déchargement / récépissé
+   * - Valide les coordonnées GPS d'arrivée et l'état de la commande/expédition
+   * - Persiste les clichés, met à jour Expedition (etape: livraison, statut: livre, GPS & dates)
+   * - Décrémente `unites_en_transit` et passe la commande au statut `delivree` [3]
+   * - Émet `expedition.livraison.valide` pour notification Dolibarr
+   */
+  async declarerLivraisonExpedition(
+    dto: LivraisonExpeditionDto,
+    fichiers: Express.Multer.File[],
+    agentId?: string,
+  ): Promise<ResultatLivraisonExpedition> {
+    if (!fichiers || fichiers.length === 0) {
+      throw new BadRequestException(
+        'Au moins une photo de déchargement ou du récépissé de remise est obligatoire.',
+      );
+    }
+
+    if (
+      typeof dto.latitude_arrivee !== 'number' ||
+      typeof dto.longitude_arrivee !== 'number' ||
+      Number.isNaN(dto.latitude_arrivee) ||
+      Number.isNaN(dto.longitude_arrivee)
+    ) {
+      throw new BadRequestException(
+        "Les coordonnées GPS d'arrivée (latitude, longitude) sont obligatoires.",
+      );
+    }
+
+    const commande = await this.commandeRepository.findOne({
+      where: { id: dto.commande_id },
+      relations: {
+        expeditions: true,
+        produitsReserves: {
+          produit: true,
+          codeQr: true,
+        },
+      },
+    });
+
+    if (!commande) {
+      throw new NotFoundException(
+        `Commande introuvable avec l'identifiant "${dto.commande_id}".`,
+      );
+    }
+
+    if (commande.statut_commande !== StatutCommande.EN_COURS_EXPEDITION) {
+      throw new BadRequestException(
+        `La livraison ne peut pas être déclarée : statut actuel de la commande « ${commande.statut_commande} » (attendu : en_cours_expedition).`,
+      );
+    }
+
+    const photosLivraison: PhotoPreuveExpedition[] = [];
+    for (let i = 0; i < fichiers.length; i += 1) {
+      const file = fichiers[i];
+      const url = await this.persisterPhoto(file.buffer, file.mimetype, 'exp-livraison');
+      const meta = dto.photos_meta?.[i];
+      photosLivraison.push({
+        id: meta?.id || randomUUID(),
+        url,
+        type_mime: file.mimetype || 'image/jpeg',
+        date_capture: meta?.date_capture || new Date().toISOString(),
+        legendaire:
+          meta?.legendaire ||
+          meta?.vue ||
+          `Livraison / Récépissé #${i + 1}`,
+      });
+    }
+
+    const horodatageServeur = new Date();
+    const referencesProduits: string[] = [];
+
+    const resultatTransaction = await this.dataSource.transaction(async (manager) => {
+      const expeditionRepo = manager.getRepository(Expedition);
+      const commandeRepo = manager.getRepository(Commande);
+      const produitRepo = manager.getRepository(Produit);
+
+      let expedition = dto.expedition_id
+        ? await expeditionRepo.findOne({ where: { id: dto.expedition_id } })
+        : (commande.expeditions ?? []).find(
+            (e) => e.statut === StatutExpedition.EN_COURS,
+          ) ?? null;
+
+      let totalUnitesCalculees = 0;
+      const produitsAMettreAJour: Produit[] = [];
+
+      for (const cp of commande.produitsReserves ?? []) {
+        const qte = Math.max(1, cp.quantite_reservee ?? 1);
+        totalUnitesCalculees += qte;
+
+        if (cp.produit) {
+          cp.produit.unites_en_transit = Math.max(
+            0,
+            (cp.produit.unites_en_transit ?? 0) - qte,
+          );
+          if (cp.produit.statut_stock === StatutStock.EN_TRANSIT) {
+            cp.produit.statut_stock = StatutStock.EN_STOCK;
+          }
+          produitsAMettreAJour.push(cp.produit);
+
+          if (cp.produit.numero_serie) {
+            referencesProduits.push(cp.produit.numero_serie);
+          }
+        }
+      }
+
+      if (produitsAMettreAJour.length > 0) {
+        await produitRepo.save(produitsAMettreAJour);
+      }
+
+      const quantiteLivree =
+        typeof dto.quantite_livree === 'number' && dto.quantite_livree > 0
+          ? dto.quantite_livree
+          : totalUnitesCalculees;
+
+      if (!expedition) {
+        expedition = expeditionRepo.create({
+          commande_id: commande.id,
+          etape: EtapeExpedition.LIVRAISON,
+          statut: StatutExpedition.LIVRE,
+          quantite_livree: quantiteLivree,
+          quantite_brouillon_deduction: quantiteLivree,
+          photos_chargement: [],
+          photos_livraison: photosLivraison,
+          latitude_arrivee: dto.latitude_arrivee,
+          longitude_arrivee: dto.longitude_arrivee,
+          precision_gps_arrivee: dto.precision_gps_arrivee,
+          date_arrivee: horodatageServeur,
+          date_livraison: horodatageServeur,
+        });
+      } else {
+        expedition.etape = EtapeExpedition.LIVRAISON;
+        expedition.statut = StatutExpedition.LIVRE;
+        expedition.quantite_livree = quantiteLivree;
+        expedition.quantite_brouillon_deduction = quantiteLivree;
+        expedition.photos_livraison = [
+          ...(expedition.photos_livraison ?? []),
+          ...photosLivraison,
+        ];
+        expedition.latitude_arrivee = dto.latitude_arrivee;
+        expedition.longitude_arrivee = dto.longitude_arrivee;
+        expedition.precision_gps_arrivee = dto.precision_gps_arrivee;
+        expedition.date_arrivee = horodatageServeur;
+        expedition.date_livraison = horodatageServeur;
+      }
+
+      const expeditionSauvegardee = await expeditionRepo.save(expedition);
+
+      commande.statut_commande = StatutCommande.DELIVREE;
+      const commandeSauvegardee = await commandeRepo.save(commande);
+
+      return {
+        expedition: expeditionSauvegardee,
+        commande: commandeSauvegardee,
+        quantite_livree: quantiteLivree,
+        nombre_photos_livraison: photosLivraison.length,
+        horodatage_serveur: horodatageServeur,
+      };
+    });
+
+    this.logger.log(
+      `[LIVRAISON VALIDÉE] Expédition ${resultatTransaction.expedition.id} | Commande ${commande.reference_dolibarr} | Agent=${agentId ?? 'PHAOS'} | Qté livrée=${resultatTransaction.quantite_livree} | GPS=(${dto.latitude_arrivee}, ${dto.longitude_arrivee})`,
+    );
+
+    this.eventEmitter.emit('expedition.livraison.valide', {
+      expeditionId: resultatTransaction.expedition.id,
+      commandeId: commande.id,
+      referenceDolibarr: commande.reference_dolibarr,
+      quantiteLivree: resultatTransaction.quantite_livree,
+      referencesProduits,
+      latitudeArrivee: dto.latitude_arrivee,
+      longitudeArrivee: dto.longitude_arrivee,
+      dateLivraison: horodatageServeur,
+      nomReceptionnaire: dto.nom_receptionnaire,
+      referenceRecepisse: dto.reference_recepisse,
+      agentId,
+    });
+
+    return {
+      ...resultatTransaction,
+      dolibarr_notifie: true,
     };
   }
 }

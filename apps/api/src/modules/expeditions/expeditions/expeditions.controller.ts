@@ -20,13 +20,35 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { AgentType, RoleName } from '../../../common/enums';
 import { User } from '../../identity/users/entities/user.entity';
 import { DepartExpeditionDto } from '../dto/depart-expedition.dto';
+import { LivraisonExpeditionDto } from '../dto/livraison-expedition.dto';
 import { ExpeditionsService } from './expeditions.service';
 
 const MAX_PHOTOS = 10;
 const MAX_SIZE_BYTES = 10 * 1024 * 1024;
 
+const imageMulterOptions = {
+  storage: memoryStorage(),
+  limits: { fileSize: MAX_SIZE_BYTES, files: MAX_PHOTOS },
+  fileFilter: (
+    _req: unknown,
+    file: Express.Multer.File,
+    cb: (error: Error | null, acceptFile: boolean) => void,
+  ) => {
+    if (file.mimetype?.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(
+        new BadRequestException(
+          'Seules les images (JPEG, PNG, WEBP) sont acceptées.',
+        ),
+        false,
+      );
+    }
+  },
+};
+
 /**
- * Contrôleur REST des expéditions de commandes (Tâche 2.4).
+ * Contrôleur REST des expéditions et livraisons de commandes (Tâches 2.4 & 2.6).
  * Restreint à l'Agent terrain sous profil d'intervention PHAOS (et Superadmin).
  */
 @Controller('api/v1/expeditions')
@@ -48,15 +70,11 @@ export class ExpeditionsController {
 
     if (!estPhaos) {
       throw new ForbiddenException(
-        "Accès refusé : seul l'Agent terrain sous profil d'intervention PHAOS peut initier une expédition de commande.",
+        "Accès refusé : seul l'Agent terrain sous profil d'intervention PHAOS peut gérer les expéditions et livraisons de commandes.",
       );
     }
   }
 
-  /**
-   * GET /api/v1/expeditions/commandes-pretes
-   * Liste les commandes validées prêtes au départ.
-   */
   @Get('commandes-pretes')
   async listerCommandesPretes(@CurrentUser() user: User) {
     this.verifierProfilAgentPhaos(user);
@@ -67,30 +85,19 @@ export class ExpeditionsController {
     };
   }
 
-  /**
-   * POST /api/v1/expeditions/depart
-   * Déclare le début d'expédition avec photos obligatoires et GPS certifié.
-   */
+  @Get('commandes-en-transit')
+  async listerCommandesEnTransit(@CurrentUser() user: User) {
+    this.verifierProfilAgentPhaos(user);
+    const data = await this.expeditionsService.listerCommandesEnTransit();
+    return {
+      success: true,
+      data,
+    };
+  }
+
   @Post('depart')
   @HttpCode(HttpStatus.CREATED)
-  @UseInterceptors(
-    FilesInterceptor('photos_chargement', MAX_PHOTOS, {
-      storage: memoryStorage(),
-      limits: { fileSize: MAX_SIZE_BYTES, files: MAX_PHOTOS },
-      fileFilter: (_req, file, cb) => {
-        if (file.mimetype?.startsWith('image/')) {
-          cb(null, true);
-        } else {
-          cb(
-            new BadRequestException(
-              'Seules les images (JPEG, PNG, WEBP) sont acceptées.',
-            ),
-            false,
-          );
-        }
-      },
-    }),
-  )
+  @UseInterceptors(FilesInterceptor('photos_chargement', MAX_PHOTOS, imageMulterOptions))
   async declarerDepart(
     @Body() dto: DepartExpeditionDto,
     @UploadedFiles() fichiers: Express.Multer.File[],
@@ -105,6 +112,28 @@ export class ExpeditionsController {
     return {
       success: true,
       message: "Début d'expédition validé et unités basculées en transit.",
+      data,
+    };
+  }
+
+  @Post('livraison')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FilesInterceptor('photos_livraison', MAX_PHOTOS, imageMulterOptions))
+  async declarerLivraison(
+    @Body() dto: LivraisonExpeditionDto,
+    @UploadedFiles() fichiers: Express.Multer.File[],
+    @CurrentUser() user: User,
+  ) {
+    this.verifierProfilAgentPhaos(user);
+    const data = await this.expeditionsService.declarerLivraisonExpedition(
+      dto,
+      fichiers ?? [],
+      user.id,
+    );
+    return {
+      success: true,
+      message:
+        'Livraison validée, preuves enregistrées et notification Dolibarr déclenchée.',
       data,
     };
   }

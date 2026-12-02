@@ -22,7 +22,7 @@ import { ExpeditionsService } from './expeditions/expeditions.service';
       CodeQR,
     ]),
     MulterModule.register({ storage: memoryStorage() }),
-    EventEmitterModule,
+    EventEmitterModule.forRoot(),
     DolibarrModule,
   ],
   controllers: [ExpeditionsController],
