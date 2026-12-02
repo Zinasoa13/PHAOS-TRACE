@@ -1,105 +1,199 @@
 import {
+  BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
-  Query,
-  Res,
+  UploadedFiles,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
-import { RoleName } from '../../../common/enums';
-import {
-  CommandesService,
-  type SynchroniserCommandeInput,
-} from './commandes.service';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { AgentType, RoleName } from '../../../common/enums';
+import { User } from '../../identity/users/entities/user.entity';
+import { DepartExpeditionDto } from '../../expeditions/dto/depart-expedition.dto';
+import { LivraisonExpeditionDto } from '../../expeditions/dto/livraison-expedition.dto';
+import { CreateOrderDiscrepancyDto } from '../../expeditions/dto/create-order-discrepancy.dto';
+import { ExpeditionsService } from '../../expeditions/expeditions/expeditions.service';
 
-/**
- * Contrôleur REST de gestion du canal Commande (Tâche 2.3).
- * Réservé au Superadmin.
- */
-@Controller('api/v1/commandes')
+const MAX_PHOTOS = 10;
+const MAX_SIZE_BYTES = 10 * 1024 * 1024;
+
+const imageMulterOptions = {
+  storage: memoryStorage(),
+  limits: { fileSize: MAX_SIZE_BYTES, files: MAX_PHOTOS },
+  fileFilter: (
+    _req: unknown,
+    file: Express.Multer.File,
+    cb: (error: Error | null, acceptFile: boolean) => void,
+  ) => {
+    if (file.mimetype?.startsWith('image/')) {
+      cb(null, true);
+    } else {
+      cb(
+        new BadRequestException(
+          'Seules les images (JPEG, PNG, WEBP) sont acceptées.',
+        ),
+        false,
+      );
+    }
+  },
+};
+
+@Controller('api/v1/expeditions')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(RoleName.SUPER_ADMIN)
-export class CommandesController {
-  constructor(private readonly commandesService: CommandesService) {}
+@Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+export class ExpeditionsController {
+  constructor(private readonly expeditionsService: ExpeditionsService) {}
 
-  /**
-   * GET /api/v1/commandes/dolibarr
-   * Liste les commandes validées issues de Dolibarr (statut 1) avec recherche.
-   */
-  @Get('dolibarr')
-  async listerCommandesDolibarr(@Query('search') search?: string) {
-    const data =
-      await this.commandesService.listerCommandesDolibarrValidees(search);
+  private verifierProfilAgentPhaos(user: User): void {
+    const roleName =
+      typeof user.role === 'string' ? user.role : user.role?.name ?? '';
+    if (roleName === RoleName.SUPER_ADMIN) {
+      return;
+    }
+
+    const subRole = (user.subRole || user.sous_role || '').trim().toUpperCase();
+    const estPhaos =
+      subRole === 'PHAOS' || user.agentType === AgentType.INTERNAL;
+
+    if (!estPhaos) {
+      throw new ForbiddenException(
+        "Accès refusé : seul l'Agent terrain sous profil d'intervention PHAOS peut gérer les expéditions et livraisons de commandes.",
+      );
+    }
+  }
+
+  @Get('commandes-pretes')
+  async listerCommandesPretes(@CurrentUser() user: User) {
+    this.verifierProfilAgentPhaos(user);
+    const data = await this.expeditionsService.listerCommandesPretesExpedition();
     return {
       success: true,
       data,
     };
   }
 
-  /**
-   * GET /api/v1/commandes
-   * Liste les commandes synchronisées dans SYSTEME PHAOS.
-   */
-  @Get()
-  async listerCommandes() {
-    const data = await this.commandesService.listerCommandesLocales();
+  @Get('commandes-en-transit')
+  async listerCommandesEnTransit(@CurrentUser() user: User) {
+    this.verifierProfilAgentPhaos(user);
+    const data = await this.expeditionsService.listerCommandesEnTransit();
     return {
       success: true,
       data,
     };
   }
 
-  /**
-   * GET /api/v1/commandes/:id/bon-commande
-   * Exporte le bon de commande Dolibarr au format téléchargeable.
-   */
-  @Get(':id/bon-commande')
-  async exporterBonCommande(
-    @Param('id') id: string,
-    @Res() res: Response,
+  @Get('brouillons-livraison')
+  async listerBrouillonsLivraison(@CurrentUser() user: User) {
+    this.verifierProfilAgentPhaos(user);
+    const data = await this.expeditionsService.listerBrouillonsLivraison();
+    return {
+      success: true,
+      data,
+    };
+  }
+
+  @Post('depart')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FilesInterceptor('photos_chargement', MAX_PHOTOS, imageMulterOptions))
+  async declarerDepart(
+    @Body() dto: DepartExpeditionDto,
+    @UploadedFiles() fichiers: Express.Multer.File[],
+    @CurrentUser() user: User,
   ) {
-    const { filename, content } =
-      await this.commandesService.genererExportBonCommande(id);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${filename}"`,
+    this.verifierProfilAgentPhaos(user);
+    const data = await this.expeditionsService.declarerDepartExpedition(
+      dto,
+      fichiers ?? [],
+      user.id,
     );
-    res.send(content);
-  }
-
-  /**
-   * GET /api/v1/commandes/:id
-   * Détail d'une commande et de ses équipements réservés.
-   */
-  @Get(':id')
-  async obtenirDetail(@Param('id') id: string) {
-    const data = await this.commandesService.obtenirDetailCommande(id);
     return {
       success: true,
+      message: "Début d'expédition validé et unités basculées en transit.",
+      data,
+    };
+  }
+
+  @Post('livraison')
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FilesInterceptor('photos_livraison', MAX_PHOTOS, imageMulterOptions))
+  async declarerLivraison(
+    @Body() dto: LivraisonExpeditionDto,
+    @UploadedFiles() fichiers: Express.Multer.File[],
+    @CurrentUser() user: User,
+  ) {
+    this.verifierProfilAgentPhaos(user);
+    const data = await this.expeditionsService.declarerLivraisonExpedition(
+      dto,
+      fichiers ?? [],
+      user.id,
+    );
+    return {
+      success: true,
+      message:
+        'Livraison validée, preuves enregistrées et notification Dolibarr déclenchée.',
+      data,
+    };
+  }
+
+  @Post(':id/valider')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async validerExpedition(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    body: {
+      quantiteBlDolibarr?: number;
+      bonLivraisonRef?: string | null;
+    },
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.expeditionsService.validerExpeditionNominal(
+      id,
+      body ?? {},
+      user.id,
+    );
+    return {
+      success: true,
+      message:
+        'Rapprochement validé (0 anomalie) : expédition clôturée en statut livré, brouillon et transit soldés et stock Dolibarr décrémenté.',
       data,
     };
   }
 
   /**
-   * POST /api/v1/commandes/synchroniser
-   * Confirme la prise en charge logistique dans PHAOS TRACE et réserve les produits/QR codes.
+   * Tâche 2.9 — Déclaration d'une anomalie d'écart de livraison par le Superadmin :
+   * contrôle automatique d'écart (manquant vs excédentaire), score de risque,
+   * alerte ECART_LIVRAISON_COMMANDE (gravité grave, couleur rouge) et notification Superadmin.
    */
-  @Post('synchroniser')
-  @HttpCode(HttpStatus.OK)
-  async synchroniser(@Body() body: SynchroniserCommandeInput) {
-    const data = await this.commandesService.synchroniserCommande(body);
+  @Post(':id/anomalie')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async declarerAnomalie(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateOrderDiscrepancyDto,
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.expeditionsService.declarerAnomalieLivraison(
+      id,
+      dto,
+      user.id,
+    );
     return {
       success: true,
-      message: 'Commande synchronisée et produits réservés avec succès.',
+      message:
+        'Anomalie d’écart de livraison enregistrée, contrôle de risque exécuté et alerte ECART_LIVRAISON_COMMANDE émise.',
       data,
     };
   }

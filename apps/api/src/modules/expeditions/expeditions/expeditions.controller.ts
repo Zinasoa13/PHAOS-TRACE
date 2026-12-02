@@ -23,6 +23,7 @@ import { AgentType, RoleName } from '../../../common/enums';
 import { User } from '../../identity/users/entities/user.entity';
 import { DepartExpeditionDto } from '../dto/depart-expedition.dto';
 import { LivraisonExpeditionDto } from '../dto/livraison-expedition.dto';
+import { CreateOrderDiscrepancyDto } from '../dto/create-order-discrepancy.dto';
 import { ExpeditionsService } from './expeditions.service';
 
 const MAX_PHOTOS = 10;
@@ -173,6 +174,32 @@ export class ExpeditionsController {
       success: true,
       message:
         'Rapprochement validé (0 anomalie) : expédition clôturée en statut livré, brouillon et transit soldés et stock Dolibarr décrémenté.',
+      data,
+    };
+  }
+
+  /**
+   * Tâche 2.9 — Déclaration d'une anomalie d'écart de livraison par le Superadmin :
+   * calcule l'écart (manquant vs excédentaire), le score de risque, persiste l'alerte
+   * ECART_LIVRAISON_COMMANDE (gravité grave, couleur rouge) et gèle tout mouvement de stock.
+   */
+  @Post(':id/anomalie')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async declarerAnomalie(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateOrderDiscrepancyDto,
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.expeditionsService.declarerAnomalieLivraison(
+      id,
+      dto,
+      user.id,
+    );
+    return {
+      success: true,
+      message:
+        "Anomalie ECART_LIVRAISON_COMMANDE enregistrée et transmise en priorité au centre d'alertes Superadmin.",
       data,
     };
   }

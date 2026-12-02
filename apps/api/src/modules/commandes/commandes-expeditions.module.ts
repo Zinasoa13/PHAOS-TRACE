@@ -6,7 +6,7 @@ import { Expedition } from '../expeditions/entities/expedition.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
 import { DolibarrModule } from '../dolibarr/dolibarr.module';
-import { CommandesController } from './commandes/commandes.controller';
+import { ExpeditionsController } from './commandes/commandes.controller';
 import { CommandesService } from './commandes/commandes.service';
 
 /**
@@ -23,7 +23,7 @@ import { CommandesService } from './commandes/commandes.service';
     ]),
     DolibarrModule,
   ],
-  controllers: [CommandesController],
+  controllers: [ExpeditionsController],
   providers: [CommandesService],
   exports: [TypeOrmModule, CommandesService],
 })

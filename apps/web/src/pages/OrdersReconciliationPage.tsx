@@ -8,6 +8,7 @@ import {
   RefreshCw,
   ShieldCheck,
   ArrowLeft,
+  Siren,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -69,8 +70,11 @@ export default function OrdersReconciliationPage() {
   const [quantitesBlSaisies, setQuantitesBlSaisies] = useState<
     Record<string, number>
   >({});
+  const [motifAnomalie, setMotifAnomalie] = useState('');
+  const [commentaireAnomalie, setCommentaireAnomalie] = useState('');
   const [loading, setLoading] = useState(false);
   const [validating, setValidating] = useState(false);
+  const [declaringDiscrepancy, setDeclaringDiscrepancy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -141,6 +145,11 @@ export default function OrdersReconciliationPage() {
     quantiteBrouillonEffective > 0 &&
     ecartQuantite === 0;
 
+  const peutDeclarerAnomalie =
+    Boolean(selectedItem) &&
+    !zeroAnomalie &&
+    motifAnomalie.trim().length > 0;
+
   async function handleValiderNominal() {
     if (!selectedItem || !zeroAnomalie || validating) return;
     setValidating(true);
@@ -186,6 +195,52 @@ export default function OrdersReconciliationPage() {
     }
   }
 
+  async function handleDeclarerAnomalie() {
+    if (!selectedItem || declaringDiscrepancy) return;
+    if (!motifAnomalie.trim()) {
+      setFeedback({
+        type: 'error',
+        text: 'Veuillez renseigner un motif obligatoire pour déclarer l’anomalie d’écart de stock.',
+      });
+      return;
+    }
+
+    setDeclaringDiscrepancy(true);
+    setFeedback(null);
+
+    try {
+      const res = await ordersApi.declarerAnomalieLivraison(
+        selectedItem.expeditionId,
+        {
+          motif: motifAnomalie.trim(),
+          quantite_constatee: quantiteBlEffective,
+          commentaire: commentaireAnomalie.trim() || undefined,
+        },
+      );
+
+      const alerteInfo = res.data?.alerte;
+      setMotifAnomalie('');
+      setCommentaireAnomalie('');
+
+      setFeedback({
+        type: 'success',
+        text:
+          res.message ||
+          `Anomalie ECART_LIVRAISON_COMMANDE enregistrée (gravité grave, couleur rouge${alerteInfo ? `, risque ${alerteInfo.score_risque}/100` : ''}). Aucun mouvement de stock automatique n’a été appliqué.`,
+      });
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        text: getErrorMessage(
+          err,
+          'Erreur lors de la déclaration de l’anomalie de livraison.',
+        ),
+      });
+    } finally {
+      setDeclaringDiscrepancy(false);
+    }
+  }
+
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -202,7 +257,7 @@ export default function OrdersReconciliationPage() {
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Vérifiez la cohérence stricte (0 anomalie) entre le Bon de livraison Dolibarr et le
-            brouillon PHAOS avant de valider la diminution définitive du stock.
+            brouillon PHAOS, ou déclarez une anomalie d'écart de stock.
           </p>
         </div>
 
@@ -388,6 +443,77 @@ export default function OrdersReconciliationPage() {
                     </tbody>
                   </table>
                 </div>
+
+                {/* Bloc déclaration d'anomalie d'écart de stock */}
+                {!zeroAnomalie ? (
+                  <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50/60 p-4 dark:border-rose-900/60 dark:bg-rose-950/20">
+                    <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-rose-800 dark:text-rose-300">
+                      <Siren className="h-4 w-4" />
+                      Déclarer une anomalie d'écart de livraison
+                    </div>
+                    <p className="mt-1 text-xs text-rose-900/80 dark:text-rose-200/80">
+                      Quantité constatée :{' '}
+                      <strong className="font-mono">{quantiteBlEffective}</strong> • Brouillon
+                      PHAOS :{' '}
+                      <strong className="font-mono">{quantiteBrouillonEffective}</strong> • Écart :{' '}
+                      <strong className="font-mono">
+                        {ecartQuantite > 0 ? `+${ecartQuantite}` : ecartQuantite}
+                      </strong>
+                      . Aucun mouvement de stock automatique n'est appliqué tant que le litige
+                      n'est pas instruit.
+                    </p>
+
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="motif-anomalie-input"
+                          className="block text-xs font-bold text-slate-800 dark:text-slate-200"
+                        >
+                          Motif obligatoire *
+                        </label>
+                        <input
+                          id="motif-anomalie-input"
+                          type="text"
+                          value={motifAnomalie}
+                          onChange={(e) => setMotifAnomalie(e.target.value)}
+                          placeholder="Ex. Manquant de 2 unités au déchargement"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="commentaire-anomalie-input"
+                          className="block text-xs font-bold text-slate-800 dark:text-slate-200"
+                        >
+                          Commentaire (optionnel)
+                        </label>
+                        <input
+                          id="commentaire-anomalie-input"
+                          type="text"
+                          value={commentaireAnomalie}
+                          onChange={(e) => setCommentaireAnomalie(e.target.value)}
+                          placeholder="Précisions complémentaires sur le BL ou le terrain..."
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={!peutDeclarerAnomalie || declaringDiscrepancy}
+                        onClick={() => void handleDeclarerAnomalie()}
+                        className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Siren className="h-3.5 w-3.5" />
+                        {declaringDiscrepancy
+                          ? 'Déclaration en cours…'
+                          : 'Déclarer l’anomalie'}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-800/60">

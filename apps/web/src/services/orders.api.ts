@@ -42,6 +42,32 @@ export interface ValidateReconciliationResponse {
   };
 }
 
+export interface CreateOrderDiscrepancyPayload {
+  motif: string;
+  quantite_constatee: number;
+  commentaire?: string;
+}
+
+export interface DeclareDiscrepancyResponse {
+  success: boolean;
+  message?: string;
+  data?: {
+    expeditionId: string;
+    commandeId: string;
+    stock_physique_modifie: boolean;
+    alerte: {
+      id: string;
+      type: 'ECART_LIVRAISON_COMMANDE';
+      gravite: 'grave';
+      couleur: 'rouge';
+      nature_ecart: 'manquant' | 'excedentaire' | 'conforme';
+      ecart_signe: number;
+      score_risque: number;
+      niveau_severite: 'CRITIQUE' | 'ELEVE' | 'MOYEN';
+    };
+  };
+}
+
 function getApiBaseUrl(): string {
   const envUrl =
     (import.meta as unknown as { env?: Record<string, string> }).env
@@ -221,6 +247,19 @@ export const ordersApi = {
     );
   },
 
+  async declarerAnomalieLivraison(
+    expeditionId: string,
+    payload: CreateOrderDiscrepancyPayload,
+  ): Promise<DeclareDiscrepancyResponse> {
+    return httpJson<DeclareDiscrepancyResponse>(
+      `/api/v1/expeditions/${encodeURIComponent(expeditionId)}/anomalie`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
   draftToReconciliation(draft: DeliveryDraftItem): ReconciliationItem {
     return {
       expeditionId: draft.expeditionId,
@@ -236,4 +275,72 @@ export const ordersApi = {
       dateLivraison: draft.dateLivraison ?? null,
     };
   },
+
+  async listerAlertes(): Promise<AlerteSystemeItem[]> {
+    const res = await httpJson<
+      { data?: AlerteSystemeItem[] } | AlerteSystemeItem[]
+    >('/api/v1/alertes');
+    if (Array.isArray(res)) return res;
+    return Array.isArray(res?.data) ? res.data : [];
+  },
+
+  async traiterAlerte(id: string): Promise<AlerteSystemeItem> {
+    const res = await httpJson<
+      { data?: AlerteSystemeItem } | AlerteSystemeItem
+    >(`/api/v1/alertes/${encodeURIComponent(id)}/traiter`, {
+      method: 'PATCH',
+    });
+    return (res && typeof res === 'object' && 'data' in res && res.data
+      ? res.data
+      : res) as AlerteSystemeItem;
+  },
 };
+
+export interface AlerteSystemeItem {
+  id: string;
+  type_anomalie: string;
+  gravite: 'faible' | 'moyenne' | 'grave';
+  couleur: 'vert' | 'orange' | 'rouge';
+  statut: 'ouverte' | 'en_cours' | 'resolue';
+  description: string;
+  ecart_quantite?: number | null;
+  date_detection: string;
+  date_resolution?: string | null;
+  metadata?: {
+    expedition_id?: string;
+    commande_id?: string;
+    reference_dolibarr?: string;
+    bon_commande_ref?: string;
+    bon_livraison_ref?: string | null;
+    motif?: string;
+    commentaire?: string;
+    quantite_reference_brouillon?: number;
+    quantite_constatee?: number;
+    ecart_absolu?: number;
+    ecart_signe?: number;
+    nature_ecart?: 'manquant' | 'excedentaire' | 'conforme';
+    score_risque?: number;
+    niveau_severite?: string;
+    details_unites?: Array<{
+      produit_id?: string;
+      numero_serie?: string;
+      modele?: string;
+      quantite_reservee?: number;
+      code_qr?: string | null;
+    }>;
+    pieces_justificatives?: {
+      gps_depart?: {
+        latitude?: number | null;
+        longitude?: number | null;
+        precision?: number | null;
+      };
+      gps_arrivee?: {
+        latitude?: number | null;
+        longitude?: number | null;
+        precision?: number | null;
+      };
+      photos_chargement?: Array<{ url?: string; uri?: string; legendaire?: string }>;
+      photos_livraison?: Array<{ url?: string; uri?: string; legendaire?: string }>;
+    };
+  } | null;
+}

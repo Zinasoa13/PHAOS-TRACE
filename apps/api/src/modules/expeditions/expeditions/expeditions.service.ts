@@ -28,6 +28,7 @@ import { DepartExpeditionDto } from '../dto/depart-expedition.dto';
 import { LivraisonExpeditionDto } from '../dto/livraison-expedition.dto';
 import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
 import { DolibarrSyncQueue } from '../../dolibarr/infrastructure/dolibarr-sync.processor';
+import { CreateOrderDiscrepancyDto } from '../dto/create-order-discrepancy.dto';
 
 export interface ResultatDepartExpedition {
   expedition: Expedition;
@@ -64,10 +65,66 @@ export interface ResultatValidationExpeditionNominal {
   dolibarrEnFileAttente: boolean;
 }
 
+export interface AlerteEcartLivraisonCommande {
+  id: string;
+  type: 'ECART_LIVRAISON_COMMANDE';
+  gravite: 'grave';
+  couleur: 'rouge';
+  statut_instruction: 'en_attente_instruction';
+  expedition_id: string;
+  commande_id: string;
+  reference_dolibarr: string;
+  bon_commande_ref: string;
+  bon_livraison_ref: string | null;
+  motif: string;
+  commentaire?: string;
+  quantite_reference_brouillon: number;
+  quantite_constatee: number;
+  ecart_absolu: number;
+  ecart_signe: number;
+  nature_ecart: 'manquant' | 'excedentaire' | 'conforme';
+  score_risque: number;
+  niveau_severite: 'CRITIQUE' | 'ELEVE' | 'MOYEN';
+  details_unites: Array<{
+    produit_id?: string;
+    numero_serie?: string;
+    modele?: string;
+    quantite_reservee: number;
+    code_qr?: string | null;
+  }>;
+  pieces_justificatives: {
+    gps_depart?: {
+      latitude?: number | null;
+      longitude?: number | null;
+      precision?: number | null;
+      date_depart?: Date | null;
+    };
+    gps_arrivee?: {
+      latitude?: number | null;
+      longitude?: number | null;
+      precision?: number | null;
+      date_arrivee?: Date | null;
+    };
+    photos_chargement: PhotoPreuveExpedition[];
+    photos_livraison: PhotoPreuveExpedition[];
+  };
+  declare_par?: string;
+  date_creation: Date;
+}
+
+export interface ResultatDeclarationAnomalieLivraison {
+  expeditionId: string;
+  commandeId: string;
+  alerte: AlerteEcartLivraisonCommande;
+  stock_physique_modifie: false;
+  horodatage_serveur: Date;
+}
+
 @Injectable()
 export class ExpeditionsService {
   private readonly logger = new Logger(ExpeditionsService.name);
   private readonly storageDir: string;
+  private readonly alertesEcartLivraison: AlerteEcartLivraisonCommande[] = [];
 
   constructor(
     private readonly dataSource: DataSource,
@@ -145,6 +202,10 @@ export class ExpeditionsService {
       },
       order: { date_livraison: 'DESC' },
     });
+  }
+
+  listerAlertesEcartLivraison(): AlerteEcartLivraisonCommande[] {
+    return [...this.alertesEcartLivraison];
   }
 
   async declarerDepartExpedition(
@@ -316,14 +377,6 @@ export class ExpeditionsService {
     };
   }
 
-  /**
-   * Tâches 2.6 & 2.7 — Déclare la livraison d'une commande en transit :
-   * - Enregistre `quantite_brouillon_deduction` sans décrémenter définitivement le stock
-   *   physique disponible des entrepôts avant validation Superadmin
-   * - Appelle Dolibarr pour passer la commande au statut 3 (Délivrée) et récupérer le BL
-   * - Rattache le Bon de livraison (BL) à `Expedition`
-   * - Émet `expedition.livraison.brouillon_cree` pour notifier le portail Web Superadmin
-   */
   async declarerLivraisonExpedition(
     dto: LivraisonExpeditionDto,
     fichiers: Express.Multer.File[],
@@ -551,13 +604,6 @@ export class ExpeditionsService {
     };
   }
 
-  /**
-   * Tâche 2.8 — Validation nominale d'une expédition / livraison par le Superadmin :
-   * - Contrôle l'égalité stricte (0 anomalie) entre quantité BL Dolibarr et brouillon PHAOS
-   * - Dans une transaction atomique : clôture l'expédition en statut `livre`, solde le brouillon
-   *   et le transit à 0, met à jour les produits et QR codes associés à `en_stock`
-   * - Déclenche l'appel API Dolibarr pour diminuer définitivement le stock
-   */
   async validerExpeditionNominal(
     expeditionId: string,
     payload: {
@@ -712,6 +758,146 @@ export class ExpeditionsService {
       qrCodesMisAJour: txResult.qrCodesMisAJour,
       dolibarrStockDecremente,
       dolibarrEnFileAttente,
+    };
+  }
+
+  /**
+   * Tâche 2.9 — Déclaration d'une anomalie d'écart de livraison par le Superadmin :
+   * - Calcule l'écart (manquant vs excédentaire) entre quantité constatée et référence brouillon/BL
+   * - Évalue le niveau de sévérité et le score de risque
+   * - N'applique aucun mouvement de stock automatique tant que le litige n'est pas instruit
+   * - Persiste l'alerte `ECART_LIVRAISON_COMMANDE` (gravité grave, couleur rouge) et notifie le Superadmin
+   */
+  async declarerAnomalieLivraison(
+    expeditionId: string,
+    dto: CreateOrderDiscrepancyDto,
+    superadminId?: string,
+  ): Promise<ResultatDeclarationAnomalieLivraison> {
+    const expedition = await this.expeditionRepository.findOne({
+      where: { id: expeditionId },
+      relations: {
+        commande: {
+          produitsReserves: {
+            produit: true,
+            codeQr: true,
+          },
+        },
+      },
+    });
+
+    if (!expedition || !expedition.commande) {
+      throw new NotFoundException(
+        `Expédition introuvable avec l'identifiant "${expeditionId}".`,
+      );
+    }
+
+    const referenceQuantite = Number(
+      expedition.quantite_brouillon_deduction ||
+        expedition.quantite_livree ||
+        0,
+    );
+    const quantiteConstatee = Number(dto.quantite_constatee ?? 0);
+    const ecartSigne = quantiteConstatee - referenceQuantite;
+    const ecartAbsolu = Math.abs(ecartSigne);
+
+    const natureEcart: 'manquant' | 'excedentaire' | 'conforme' =
+      ecartSigne < 0
+        ? 'manquant'
+        : ecartSigne > 0
+          ? 'excedentaire'
+          : 'conforme';
+
+    const ratioEcart =
+      referenceQuantite > 0 ? ecartAbsolu / referenceQuantite : 1;
+    const scoreRisque = Math.min(
+      100,
+      Math.max(25, Math.round(40 + ratioEcart * 50 + Math.min(10, ecartAbsolu * 2))),
+    );
+    const niveauSeverite: 'CRITIQUE' | 'ELEVE' | 'MOYEN' =
+      scoreRisque >= 75 || natureEcart === 'manquant'
+        ? 'CRITIQUE'
+        : scoreRisque >= 50
+          ? 'ELEVE'
+          : 'MOYEN';
+
+    const horodatageServeur = new Date();
+    const detailsUnites = (expedition.commande.produitsReserves ?? []).map(
+      (cp) => ({
+        produit_id: cp.produit?.id,
+        numero_serie: cp.produit?.numero_serie,
+        modele: cp.produit?.modele,
+        quantite_reservee: cp.quantite_reservee ?? 1,
+        code_qr: cp.codeQr
+          ? ((cp.codeQr as unknown as Record<string, unknown>).code as
+              | string
+              | undefined) ?? null
+          : null,
+      }),
+    );
+
+    const alerte: AlerteEcartLivraisonCommande = {
+      id: randomUUID(),
+      type: 'ECART_LIVRAISON_COMMANDE',
+      gravite: 'grave',
+      couleur: 'rouge',
+      statut_instruction: 'en_attente_instruction',
+      expedition_id: expedition.id,
+      commande_id: expedition.commande.id,
+      reference_dolibarr: expedition.commande.reference_dolibarr,
+      bon_commande_ref: expedition.commande.bon_commande_ref,
+      bon_livraison_ref: expedition.bon_livraison_ref ?? null,
+      motif: dto.motif.trim(),
+      commentaire: dto.commentaire?.trim() || undefined,
+      quantite_reference_brouillon: referenceQuantite,
+      quantite_constatee: quantiteConstatee,
+      ecart_absolu: ecartAbsolu,
+      ecart_signe: ecartSigne,
+      nature_ecart: natureEcart,
+      score_risque: scoreRisque,
+      niveau_severite: niveauSeverite,
+      details_unites: detailsUnites,
+      pieces_justificatives: {
+        gps_depart: {
+          latitude: expedition.latitude_depart ?? null,
+          longitude: expedition.longitude_depart ?? null,
+          precision: expedition.precision_gps_depart ?? null,
+          date_depart: expedition.date_depart ?? null,
+        },
+        gps_arrivee: {
+          latitude: expedition.latitude_arrivee ?? null,
+          longitude: expedition.longitude_arrivee ?? null,
+          precision: expedition.precision_gps_arrivee ?? null,
+          date_arrivee: expedition.date_arrivee ?? null,
+        },
+        photos_chargement: expedition.photos_chargement ?? [],
+        photos_livraison: expedition.photos_livraison ?? [],
+      },
+      declare_par: superadminId,
+      date_creation: horodatageServeur,
+    };
+
+    // Aucun mouvement de stock automatique n'est appliqué tant que le litige n'est pas instruit.
+    expedition.motif_blocage = `[ECART_LIVRAISON_COMMANDE | ${natureEcart.toUpperCase()} | Risque ${scoreRisque}/100] ${dto.motif.trim()}`;
+    await this.expeditionRepository.save(expedition);
+
+    this.alertesEcartLivraison.unshift(alerte);
+    if (this.alertesEcartLivraison.length > 200) {
+      this.alertesEcartLivraison.length = 200;
+    }
+
+    this.logger.warn(
+      `[ALERTE ECART_LIVRAISON_COMMANDE] Expédition ${expedition.id} | Commande ${expedition.commande.reference_dolibarr} | Nature=${natureEcart} | Écart=${ecartSigne} | Risque=${scoreRisque}/100 | Gravité=grave (rouge)`,
+    );
+
+    this.eventEmitter.emit('alerte.ecart_livraison.creee', alerte);
+    this.eventEmitter.emit('expedition.anomalie.declaree', alerte);
+
+    return {
+      expeditionId: expedition.id,
+      commandeId: expedition.commande.id,
+      alerte,
+      stock_physique_modifie: false,
+      horodatage_serveur: horodatageServeur,
     };
   }
 }
