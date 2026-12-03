@@ -36,6 +36,28 @@ export class UsersController {
     };
   }
 
+  /**
+   * POST /api/v1/users/institutions/generate-passwords
+   * Tâche 2.2C — Génère les mots de passe en masse pour les comptes Ministère / Bailleur
+   * et déclenche l'envoi des identifiants par e-mail via MailService.
+   */
+  @Post('institutions/generate-passwords')
+  @Roles(RoleName.SUPER_ADMIN)
+  async generateInstitutionalPasswordsBulk(
+    @Body() body: { type?: 'ALL' | 'BAILLEUR' | 'MINISTERE'; userIds?: string[] },
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.usersService.genererMotsDePasseInstitutionnelsEnMasse(
+      body,
+      user.id,
+    );
+    return {
+      success: true,
+      message: `${data.succes_generation} mot(s) de passe généré(s) (${data.succes_envoi_email} e-mail(s) envoyé(s), ${data.echecs_envoi_email} échec(s)).`,
+      data,
+    };
+  }
+
   @Get()
   async findAll(@Query('organizationId') organizationId: string, @CurrentUser() user: User) {
     if (user.role.name === RoleName.SUPER_ADMIN) {

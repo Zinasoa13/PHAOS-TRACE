@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import {
@@ -7,6 +7,10 @@ import {
   type ClientInstitutionnelItem,
   type TypeClientInstitutionnel,
 } from '../services/imports.api';
+import {
+  generateInstitutionalPasswordsBulk,
+  type BulkInstitutionalPasswordResult,
+} from '../services/users.service';
 
 type FiltreType = 'ALL' | TypeClientInstitutionnel;
 
@@ -15,31 +19,47 @@ export default function BailleursMinisteresPage() {
   const [clients, setClients] = useState<ClientInstitutionnelItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [bulkReport, setBulkReport] = useState<BulkInstitutionalPasswordResult | null>(null);
 
-  useEffect(() => {
-    let actif = true;
+  const chargerClients = useCallback(async () => {
     setLoading(true);
     setError('');
-    fetchClientsInstitutionnels(filtre)
-      .then((data) => {
-        if (actif) setClients(data);
-      })
-      .catch((e: unknown) => {
-        if (actif) {
-          setError(
-            e instanceof Error
-              ? e.message
-              : 'Impossible de charger les bailleurs et ministères.',
-          );
-        }
-      })
-      .finally(() => {
-        if (actif) setLoading(false);
-      });
-    return () => {
-      actif = false;
-    };
+    try {
+      const data = await fetchClientsInstitutionnels(filtre);
+      setClients(data);
+    } catch (e: unknown) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Impossible de charger les bailleurs et ministères.',
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [filtre]);
+
+  useEffect(() => {
+    void chargerClients();
+  }, [chargerClients]);
+
+  const handleGenererMotsDePasseEnMasse = async () => {
+    setGenerating(true);
+    setError('');
+    try {
+      const rapport = await generateInstitutionalPasswordsBulk(filtre);
+      setBulkReport(rapport);
+      await chargerClients();
+    } catch (e: unknown) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Échec de la génération des mots de passe en masse.',
+      );
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   return (
     <WorkspaceLayout tag="· COOKTRACE — Bailleurs / Ministères">
@@ -76,7 +96,15 @@ export default function BailleursMinisteresPage() {
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={generating || loading || clients.length === 0}
+            onClick={() => void handleGenererMotsDePasseEnMasse()}
+          >
+            {generating ? 'Génération & envoi en cours…' : 'Générer mot de passe en masse'}
+          </button>
           <button
             type="button"
             className="btn"
@@ -89,6 +117,45 @@ export default function BailleursMinisteresPage() {
           </Link>
         </div>
       </div>
+
+      {bulkReport && (
+        <section className="card" style={{ padding: 16, marginBottom: 16, overflowX: 'auto' }} aria-label="Rapport de génération des mots de passe">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <h2 style={{ margin: 0, fontSize: 16 }}>Rapport d&apos;envoi des accès</h2>
+            <span className="sub">
+              {bulkReport.succes_generation} généré(s) · {bulkReport.succes_envoi_email} e-mail(s) envoyé(s) · {bulkReport.echecs_envoi_email} échec(s)
+            </span>
+          </div>
+          {bulkReport.resultats.length > 0 && (
+            <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  <th>Organisation</th>
+                  <th>Type</th>
+                  <th>Email</th>
+                  <th>Identifiant</th>
+                  <th>Mot de passe généré</th>
+                  <th>Statut e-mail</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bulkReport.resultats.map((r) => (
+                  <tr key={r.user_id}>
+                    <td>{r.nom_organisation}</td>
+                    <td>{r.type}</td>
+                    <td>{r.email}</td>
+                    <td><code>{r.username}</code></td>
+                    <td><code>{r.mot_de_passe_genere}</code></td>
+                    <td style={{ color: r.email_envoye ? '#15803d' : '#dc2626' }}>
+                      {r.email_envoye ? 'Envoyé' : `Échec (${r.erreur_email || 'SMTP'})`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
 
       {error && (
         <div role="alert" className="card" style={{ padding: 14, color: '#dc2626', marginBottom: 16 }}>

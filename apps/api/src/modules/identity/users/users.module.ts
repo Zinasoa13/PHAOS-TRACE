@@ -9,6 +9,7 @@ import { OrganizationsModule } from '../../organizations/organizations.module';
 import { ProjetsModule } from '../../projets/projets.module';
 import { DolibarrModule } from '../../dolibarr/dolibarr.module';
 import { AbonnementsModule } from '../../abonnements/abonnements.module';
+import { MailModule } from '../../mail/mail.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { AbonnementsModule } from '../../abonnements/abonnements.module';
     ProjetsModule,
     DolibarrModule,
     AbonnementsModule,
+    MailModule,
   ],
   controllers: [UsersController],
   providers: [UsersService],

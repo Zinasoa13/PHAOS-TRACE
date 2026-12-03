@@ -4,9 +4,10 @@ import {
   NotFoundException,
   BadRequestException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository, FindOptionsRelations, FindOptionsWhere } from 'typeorm';
+import { DataSource, Repository, FindOptionsRelations, FindOptionsWhere, In } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -23,6 +24,7 @@ import { TiersDolibarrService } from '../../dolibarr/application/tiers-dolibarr.
 import { AuditService } from '../../audit/audit.service';
 import { AbonnementsService } from '../../abonnements/abonnements/abonnements.service';
 import { Abonnement } from '../../abonnements/entities/abonnement.entity';
+import { MailService } from '../../mail/mail.service';
 import {
   RoleName,
   OrganizationType,
@@ -50,6 +52,8 @@ export class UsersService {
     private readonly dataSource: DataSource,
     private readonly abonnementsService: AbonnementsService,
     private readonly eventEmitter: EventEmitter2,
+    @Optional()
+    private readonly mailService?: MailService,
   ) {}
 
   /**
@@ -786,5 +790,142 @@ export class UsersService {
       organizationId: user.organizationId,
       details: { username: user.username, email: user.email },
     });
+  }
+
+  /**
+   * Tâche 2.2C — Génère un nouveau mot de passe temporaire pour chaque compte
+   * Ministère / Bailleur, persiste le hash en base (sans altérer dolibarrTiersId),
+   * active l'utilisateur et l'abonnement si nécessaire, puis déclenche l'envoi
+   * d'e-mail via MailService sans interrompre le lot en cas d'échec unitaire.
+   */
+  async genererMotsDePasseInstitutionnelsEnMasse(
+    options?: { type?: 'ALL' | 'BAILLEUR' | 'MINISTERE'; userIds?: string[] },
+    authorId?: string,
+  ) {
+    const rolesCibles: RoleName[] =
+      options?.type === 'BAILLEUR'
+        ? [RoleName.DONOR]
+        : options?.type === 'MINISTERE'
+          ? [RoleName.MINISTRY]
+          : [RoleName.MINISTRY, RoleName.DONOR];
+
+    const qb = this.userRepository
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.role', 'role')
+      .leftJoinAndSelect('user.organization', 'organization')
+      .leftJoinAndSelect('user.abonnement', 'abonnement')
+      .where('role.name IN (:...roles)', { roles: rolesCibles });
+
+    if (options?.userIds && options.userIds.length > 0) {
+      qb.andWhere('user.id IN (:...userIds)', { userIds: options.userIds });
+    }
+
+    const utilisateurs = await qb.orderBy('user.createdAt', 'DESC').getMany();
+
+    const resultats: {
+      user_id: string;
+      organization_id: string | null;
+      nom_organisation: string;
+      type: 'BAILLEUR' | 'MINISTERE';
+      email: string;
+      username: string;
+      mot_de_passe_genere: string;
+      dolibarr_tiers_id: string | null;
+      email_envoye: boolean;
+      erreur_email?: string;
+    }[] = [];
+
+    let succesEnvoiEmail = 0;
+    let echecsEnvoiEmail = 0;
+
+    for (const user of utilisateurs) {
+      const motDePasseClair = this.passwordGeneratorService.generate();
+      const motDePasseHash = await this.passwordHasher.hash(motDePasseClair);
+
+      // Mise à jour ciblée : ne touche jamais à dolibarrTiersId
+      await this.userRepository.update(user.id, {
+        passwordHash: motDePasseHash,
+        isActive: true,
+      });
+
+      if (!user.abonnement && this.abonnementsService.estRoleEligible(user.role.name)) {
+        try {
+          await this.abonnementsService.activerAbonnementInitial(user.id, {
+            dateDebut: new Date(),
+          });
+        } catch (err) {
+          this.logger.warn(
+            `Activation abonnement ignorée pour ${user.email} : ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+
+      const estBailleur = user.role?.name === RoleName.DONOR;
+      const roleLabel = estBailleur ? 'Bailleur' : 'Ministère';
+      const nomOrganisation = user.organization?.name || `${user.firstName} ${user.lastName}`.trim();
+      const dolibarrTiersId = user.dolibarrTiersId || user.organization?.dolibarrTiersId || null;
+
+      let emailEnvoye = false;
+      let erreurEmail: string | undefined;
+
+      if (!this.mailService) {
+        erreurEmail = 'Service mail non disponible.';
+        echecsEnvoiEmail++;
+      } else {
+        try {
+          await this.mailService.sendInstitutionalCredentials({
+            name: `${user.firstName} ${user.lastName}`.trim() || nomOrganisation,
+            email: user.email,
+            username: user.username,
+            password: motDePasseClair,
+            roleLabel,
+            organisationNom: nomOrganisation,
+            dolibarrTiersId,
+          });
+          emailEnvoye = true;
+          succesEnvoiEmail++;
+        } catch (err) {
+          erreurEmail = err instanceof Error ? err.message : 'Échec d’envoi SMTP';
+          echecsEnvoiEmail++;
+          this.logger.warn(
+            `[Génération masse] Échec e-mail pour ${user.email} : ${erreurEmail}`,
+          );
+        }
+      }
+
+      await this.auditService.log({
+        userId: authorId,
+        action: AuditAction.PASSWORD_CHANGE,
+        entity: 'User',
+        entityId: user.id,
+        organizationId: user.organizationId,
+        details: {
+          bulkGeneration: true,
+          emailEnvoye,
+          ...(erreurEmail ? { erreurEmail } : {}),
+        },
+      });
+
+      resultats.push({
+        user_id: user.id,
+        organization_id: user.organizationId ?? null,
+        nom_organisation: nomOrganisation,
+        type: estBailleur ? 'BAILLEUR' : 'MINISTERE',
+        email: user.email,
+        username: user.username,
+        mot_de_passe_genere: motDePasseClair,
+        dolibarr_tiers_id: dolibarrTiersId,
+        email_envoye: emailEnvoye,
+        ...(erreurEmail ? { erreur_email: erreurEmail } : {}),
+      });
+    }
+
+    return {
+      total: utilisateurs.length,
+      succes_generation: resultats.length,
+      succes_envoi_email: succesEnvoiEmail,
+      echecs_envoi_email: echecsEnvoiEmail,
+      resultats,
+    };
   }
 }

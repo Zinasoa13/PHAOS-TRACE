@@ -21,17 +21,16 @@ import {
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
-  private readonly transporter: Transporter;
+  private readonly transporter: Transporter | null;
   private readonly from: string;
 
   constructor(private readonly configService: ConfigService) {
-    const host = this.configService.getOrThrow<string>('MAIL_HOST');
+    const host = this.configService.get<string>('MAIL_HOST');
     const port = Number(
       this.configService.get<string>('MAIL_PORT', '587'),
     );
-    const user = this.configService.getOrThrow<string>('MAIL_USER');
-    const password =
-      this.configService.getOrThrow<string>('MAIL_PASSWORD');
+    const user = this.configService.get<string>('MAIL_USER');
+    const password = this.configService.get<string>('MAIL_PASSWORD');
 
     const fromName = this.configService.get<string>(
       'MAIL_FROM_NAME',
@@ -39,25 +38,35 @@ export class MailService {
     );
 
     const fromEmail =
-      this.configService.getOrThrow<string>('MAIL_FROM_EMAIL');
+      this.configService.get<string>('MAIL_FROM_EMAIL', 'noreply@phaos.mg');
 
     this.from = `"${fromName}" <${fromEmail}>`;
 
-    this.transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: {
-        user,
-        pass: password,
-      },
-    });
+    if (host && user && password) {
+      this.transporter = nodemailer.createTransport({
+        host,
+        port,
+        secure: port === 465,
+        auth: {
+          user,
+          pass: password,
+        },
+      });
+    } else {
+      this.transporter = null;
+      this.logger.warn(
+        'Configuration SMTP (MAIL_HOST/MAIL_USER/MAIL_PASSWORD) absente : envoi d’e-mails désactivé.',
+      );
+    }
   }
 
   /**
    * Vérifie la connexion au serveur SMTP Brevo.
    */
   async verifyConnection(): Promise<boolean> {
+    if (!this.transporter) {
+      return false;
+    }
     try {
       await this.transporter.verify();
 
@@ -107,6 +116,55 @@ export class MailService {
   }
 
   /**
+   * Envoie les accès générés (identifiant + mot de passe) à un compte Ministère / Bailleur.
+   */
+  async sendInstitutionalCredentials(data: {
+    name: string;
+    email: string;
+    username: string;
+    password: string;
+    roleLabel: string;
+    organisationNom: string;
+    dolibarrTiersId?: string | null;
+  }): Promise<void> {
+    const escapeHtml = (val: string) =>
+      val.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+
+    const subject = `PHAOS TRACE — Vos accès ${data.roleLabel} (${data.organisationNom})`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b;">
+        <h2 style="color: #174c70;">Bienvenue sur PHAOS TRACE</h2>
+        <p>Bonjour <strong>${escapeHtml(data.name)}</strong>,</p>
+        <p>Vos identifiants d'accès pour <strong>${escapeHtml(data.organisationNom)}</strong> (${escapeHtml(data.roleLabel)}) ont été générés :</p>
+        <ul>
+          <li><strong>Email :</strong> ${escapeHtml(data.email)}</li>
+          <li><strong>Nom d'utilisateur :</strong> ${escapeHtml(data.username)}</li>
+          <li><strong>Mot de passe temporaire :</strong> <code>${escapeHtml(data.password)}</code></li>
+          ${data.dolibarrTiersId ? `<li><strong>Référence Dolibarr :</strong> ${escapeHtml(data.dolibarrTiersId)}</li>` : ''}
+        </ul>
+        <p>Veuillez modifier votre mot de passe lors de votre première connexion.</p>
+      </div>
+    `;
+    const text = [
+      `Bonjour ${data.name},`,
+      `Vos identifiants PHAOS TRACE pour ${data.organisationNom} (${data.roleLabel}) :`,
+      `- Email : ${data.email}`,
+      `- Nom d'utilisateur : ${data.username}`,
+      `- Mot de passe temporaire : ${data.password}`,
+      data.dolibarrTiersId ? `- Référence Dolibarr : ${data.dolibarrTiersId}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    await this.sendMail({
+      to: data.email,
+      subject,
+      html,
+      text,
+    });
+  }
+
+  /**
    * Méthode privée centralisée pour tous les envois.
    */
   private async sendMail(options: {
@@ -115,6 +173,11 @@ export class MailService {
     html: string;
     text: string;
   }): Promise<void> {
+    if (!this.transporter) {
+      throw new InternalServerErrorException(
+        'Configuration SMTP absente (MAIL_HOST / MAIL_USER / MAIL_PASSWORD).',
+      );
+    }
     try {
       const result = await this.transporter.sendMail({
         from: this.from,

@@ -268,7 +268,7 @@ export default function UsersPage() {
     <p className="sub">Le mot de passe temporaire sera affiché une seule fois après la création.</p>
     {formError && <div role="alert" className="section-error">{formError}</div>}
     <form onSubmit={submit} className="form-grid">
-      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.roleId} onChange={e => maj('roleId', e.target.value)}><option value="">Choisir un rôle</option>{roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.roleId} onChange={e => maj('roleId', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.name !== 'MINISTRY' && role.name !== 'DONOR').map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
       {!form.roleId && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
       {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} />}
       {form.roleId && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}

@@ -319,7 +319,9 @@ export default function CreateUserPage() {
             onChange={(e) => updateForm("roleId", e.target.value)}
           >
             <option value="">— Sélectionner un rôle —</option>
-            {roles.map((r) => (
+            {roles
+              .filter((r) => r.name !== "MINISTRY" && r.name !== "DONOR")
+              .map((r) => (
               <option key={r.id} value={r.id}>
                 {ROLES_LABEL[r.name] ?? r.name}
               </option>

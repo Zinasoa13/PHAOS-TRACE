@@ -180,3 +180,40 @@ export async function validerCompteInstitutionnel(
 
   if (!res.ok) throw await readApiError(res);
 }
+
+export interface BulkPasswordAccountResult {
+  user_id: string;
+  organization_id: string | null;
+  nom_organisation: string;
+  type: 'BAILLEUR' | 'MINISTERE';
+  email: string;
+  username: string;
+  mot_de_passe_genere: string;
+  dolibarr_tiers_id: string | null;
+  email_envoye: boolean;
+  erreur_email?: string;
+}
+
+export interface BulkInstitutionalPasswordResult {
+  total: number;
+  succes_generation: number;
+  succes_envoi_email: number;
+  echecs_envoi_email: number;
+  resultats: BulkPasswordAccountResult[];
+}
+
+export async function generateInstitutionalPasswordsBulk(
+  type: 'ALL' | 'BAILLEUR' | 'MINISTERE' = 'ALL',
+): Promise<BulkInstitutionalPasswordResult> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/users/institutions/generate-passwords`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ type }),
+    },
+  );
+  if (!res.ok) throw await readApiError(res);
+  const body = (await res.json()) as { data: BulkInstitutionalPasswordResult };
+  return body.data;
+}
