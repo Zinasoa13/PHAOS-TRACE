@@ -30,6 +30,15 @@ export class ProjetsController {
     };
   }
 
+  /** Liste les ministères et bailleurs (nom + ID) pour le formulaire projet. */
+  @Get('institutions')
+  async listerInstitutions() {
+    return {
+      success: true,
+      data: await this.projetsService.listerInstitutions(),
+    };
+  }
+
   @Get()
   async lister() {
     return {

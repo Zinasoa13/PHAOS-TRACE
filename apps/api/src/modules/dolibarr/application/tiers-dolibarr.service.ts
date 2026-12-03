@@ -290,6 +290,9 @@ export class TiersDolibarrService implements IDolibarrGateway {
     if (projetIds.length > 0) {
       options.options_phaos_projet_id = projetIds.join(',');
     }
+    if (dto.regions && dto.regions.length > 0) {
+      options.options_phaos_regions = dto.regions.join(', ');
+    }
     if (dto.distributionId) {
       options.options_phaos_distribution_id = dto.distributionId;
     }
@@ -301,6 +304,9 @@ export class TiersDolibarrService implements IDolibarrGateway {
         : projetIds.length > 0
           ? `Projet(s) : ${projetIds.join(', ')}`
           : '',
+      dto.regions && dto.regions.length > 0
+        ? `Régions : ${dto.regions.join(', ')}`
+        : '',
       dto.distributionId ? `Distribution : ${dto.distributionId}` : '',
     ]
       .filter(Boolean)

@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Query,
   Body,
+  Res,
   UseInterceptors,
   UploadedFile,
   UseGuards,
@@ -18,6 +19,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -305,6 +307,29 @@ export class ImportsController {
       success: true,
       data: clients,
     };
+  }
+
+  /**
+   * GET /api/v1/imports/clients-institutionnels/export
+   * Exporte le tableau Excel consolidé des Bailleurs / Ministères (nom_projet, description, régions).
+   */
+  @Get('clients-institutionnels/export')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.MINISTRY, RoleName.DONOR)
+  async exporterClientsInstitutionnels(
+    @Res() res: Response,
+    @Query('type') type?: 'ALL' | 'BAILLEUR' | 'MINISTERE',
+  ) {
+    const buffer =
+      await this.importsService.exporterClientsInstitutionnelsExcel(type);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="bailleurs-ministeres.xlsx"',
+    );
+    res.send(buffer);
   }
 
   /**

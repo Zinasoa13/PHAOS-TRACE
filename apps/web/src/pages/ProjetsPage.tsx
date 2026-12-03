@@ -5,10 +5,12 @@ import { REGIONS_MADAGASCAR, type RegionMadagascar } from '../constants/regions-
 import { distributionsApi, type DistributionItem } from '../services/distributions.api';
 import {
   creerProjet,
+  listerInstitutions,
   listerProjets,
   listerRegions,
   modifierProjet,
   supprimerProjet,
+  type InstitutionOption,
   type Projet,
   type ProjetPayload,
 } from '../services/projets.api';
@@ -39,6 +41,7 @@ const libelleDistribution = (distribution: DistributionItem): string => {
 export default function ProjetsPage() {
   const [projets, setProjets] = useState<Projet[]>([]);
   const [distributions, setDistributions] = useState<DistributionItem[]>([]);
+  const [institutions, setInstitutions] = useState<InstitutionOption[]>([]);
   const [regions, setRegions] = useState<RegionMadagascar[]>([...REGIONS_MADAGASCAR]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -53,13 +56,15 @@ export default function ProjetsPage() {
     setLoading(true);
     setError('');
     try {
-      const [projetsChargees, distributionsChargees, regionsChargees] = await Promise.all([
+      const [projetsChargees, distributionsChargees, regionsChargees, institutionsChargees] = await Promise.all([
         listerProjets(),
         distributionsApi.lister().catch(() => [] as DistributionItem[]),
         listerRegions().catch(() => [] as RegionMadagascar[]),
+        listerInstitutions().catch(() => [] as InstitutionOption[]),
       ]);
       setProjets(projetsChargees);
       setDistributions(distributionsChargees);
+      setInstitutions(institutionsChargees);
       if (regionsChargees.length > 0) {
         setRegions(regionsChargees);
       }
@@ -339,45 +344,55 @@ export default function ProjetsPage() {
             </div>
 
             <label className="field">
-              Identifiant ministère
-              <input
+              Ministère rattaché
+              <select
                 style={inputStyle}
                 value={form.ministere_id ?? ''}
-                onChange={(e) => maj('ministere_id', e.target.value)}
-                placeholder="UUID du ministère (optionnel)"
-              />
+                onChange={(e) => {
+                  const id = e.target.value;
+                  const inst = institutions.find((i) => i.id === id);
+                  setForm((precedent) => ({
+                    ...precedent,
+                    ministere_id: id,
+                    nom_ministere: inst ? inst.name : '',
+                  }));
+                }}
+              >
+                <option value="">— Aucun ministère —</option>
+                {institutions
+                  .filter((i) => i.type === 'MINISTRY')
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} ({m.id})
+                    </option>
+                  ))}
+              </select>
             </label>
 
             <label className="field">
-              Nom du ministère
-              <input
-                style={inputStyle}
-                maxLength={150}
-                value={form.nom_ministere ?? ''}
-                onChange={(e) => maj('nom_ministere', e.target.value)}
-                placeholder="Ex. Ministère de l’Agriculture"
-              />
-            </label>
-
-            <label className="field">
-              Identifiant bailleur
-              <input
+              Bailleur rattaché
+              <select
                 style={inputStyle}
                 value={form.bailleur_id ?? ''}
-                onChange={(e) => maj('bailleur_id', e.target.value)}
-                placeholder="UUID du bailleur (optionnel)"
-              />
-            </label>
-
-            <label className="field">
-              Nom du bailleur
-              <input
-                style={inputStyle}
-                maxLength={150}
-                value={form.nom_bailleur ?? ''}
-                onChange={(e) => maj('nom_bailleur', e.target.value)}
-                placeholder="Ex. Banque mondiale"
-              />
+                onChange={(e) => {
+                  const id = e.target.value;
+                  const inst = institutions.find((i) => i.id === id);
+                  setForm((precedent) => ({
+                    ...precedent,
+                    bailleur_id: id,
+                    nom_bailleur: inst ? inst.name : '',
+                  }));
+                }}
+              >
+                <option value="">— Aucun bailleur —</option>
+                {institutions
+                  .filter((i) => i.type === 'DONOR')
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.id})
+                    </option>
+                  ))}
+              </select>
             </label>
 
             <label className="field">

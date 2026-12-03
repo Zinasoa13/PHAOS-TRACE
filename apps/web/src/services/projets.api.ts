@@ -7,6 +7,14 @@ export interface RegionMadagascar {
   chefLieu: string;
 }
 
+export interface InstitutionOption {
+  id: string;
+  name: string;
+  type: 'MINISTRY' | 'DONOR';
+  code: string;
+  dolibarrTiersId: string | null;
+}
+
 export interface Projet {
   id: string;
   titre: string;
@@ -69,6 +77,13 @@ export async function listerRegions(): Promise<RegionMadagascar[]> {
     headers: getAuthHeaders(),
   });
   return (await lireData<RegionMadagascar[]>(res)) ?? [];
+}
+
+export async function listerInstitutions(): Promise<InstitutionOption[]> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/projets/institutions`, {
+    headers: getAuthHeaders(),
+  });
+  return (await lireData<InstitutionOption[]>(res)) ?? [];
 }
 
 export async function creerProjet(payload: ProjetPayload): Promise<Projet> {

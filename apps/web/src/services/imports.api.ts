@@ -564,7 +564,9 @@ export interface ClientInstitutionnelItem {
   contact: string | null;
   adresse: string | null;
   email: string | null;
+  projet_ids?: string[];
   nom_projet: string | null;
+  descriptions_projets?: string | null;
   regions: string[];
   est_actif: boolean;
   statut_abonnement: string | null;
@@ -637,4 +639,25 @@ export async function fetchClientsInstitutionnels(
     );
   }
   return Array.isArray(json.data) ? (json.data as ClientInstitutionnelItem[]) : [];
+}
+
+export async function exportClientsInstitutionnelsExcel(
+  type: 'ALL' | TypeClientInstitutionnel = 'ALL',
+): Promise<void> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/imports/clients-institutionnels/export?type=${encodeURIComponent(type)}`,
+    { headers: { 'x-channel': 'WEB' } },
+  );
+  if (!res.ok) {
+    throw new Error(`Export Excel impossible (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'bailleurs-ministeres.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }

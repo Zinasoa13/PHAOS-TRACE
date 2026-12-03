@@ -49,6 +49,21 @@ export class ProjetsService {
     return REGIONS_MADAGASCAR;
   }
 
+  /** Liste tous les ministères et bailleurs en base (nom + ID) pour les listes déroulantes. */
+  async listerInstitutions() {
+    const orgs = await this.organizationsRepository.find({
+      where: { type: In([OrganizationType.MINISTRY, OrganizationType.DONOR]) },
+      order: { name: 'ASC' },
+    });
+    return orgs.map((org) => ({
+      id: org.id,
+      name: org.name,
+      type: org.type,
+      code: org.code,
+      dolibarrTiersId: org.dolibarrTiersId ?? null,
+    }));
+  }
+
   async lister(): Promise<Projet[]> {
     return this.projetsRepository.find({
       relations: RELATIONS,
@@ -312,29 +327,66 @@ export class ProjetsService {
   private async synchroniserTiersDolibarr(projet: Projet): Promise<void> {
     const taches: Array<Promise<unknown>> = [];
 
-    if (projet.nom_ministere) {
+    const synchroniserInstitution = async (
+      typeTiers: 'ministere' | 'bailleur',
+      orgId: string | null,
+      nomFallback: string | null,
+    ) => {
+      const orgType =
+        typeTiers === 'ministere'
+          ? OrganizationType.MINISTRY
+          : OrganizationType.DONOR;
+      const org = orgId
+        ? await this.organizationsRepository.findOne({ where: { id: orgId } })
+        : null;
+      const nom = org?.name || nomFallback;
+      if (!nom) return;
+
+      const projetsLies = orgId
+        ? await this.listerParOrganisation(orgId, orgType)
+        : [projet];
+      const projetIds = projetsLies.map((p) => p.id);
+      const titres = projetsLies.map((p) => p.titre).filter(Boolean);
+      const regions = [
+        ...new Set(projetsLies.flatMap((p) => p.regions ?? [])),
+      ].sort((a, b) => a.localeCompare(b, 'fr'));
+
+      const tiers = await this.tiersDolibarr.recupererOuLierTiersProjet({
+        typeTiers,
+        nom,
+        identifiantPhaos: orgId ?? undefined,
+        identifiantDolibarr: org?.dolibarrTiersId ?? undefined,
+        projetId: projet.id,
+        projetIds,
+        titreProjet: titres.join(', ') || projet.titre,
+        regions,
+        distributionId: projet.distribution_id ?? undefined,
+      });
+
+      if (org && tiers?.id && !org.dolibarrTiersId) {
+        await this.organizationsRepository.update(org.id, {
+          dolibarrTiersId: String(tiers.id),
+        });
+      }
+    };
+
+    if (projet.ministere_id || projet.nom_ministere) {
       taches.push(
-        this.tiersDolibarr.recupererOuLierTiersProjet({
-          typeTiers: 'ministere',
-          nom: projet.nom_ministere,
-          identifiantPhaos: projet.ministere_id ?? undefined,
-          projetId: projet.id,
-          titreProjet: projet.titre,
-          distributionId: projet.distribution_id ?? undefined,
-        }),
+        synchroniserInstitution(
+          'ministere',
+          projet.ministere_id,
+          projet.nom_ministere,
+        ),
       );
     }
 
-    if (projet.nom_bailleur) {
+    if (projet.bailleur_id || projet.nom_bailleur) {
       taches.push(
-        this.tiersDolibarr.recupererOuLierTiersProjet({
-          typeTiers: 'bailleur',
-          nom: projet.nom_bailleur,
-          identifiantPhaos: projet.bailleur_id ?? undefined,
-          projetId: projet.id,
-          titreProjet: projet.titre,
-          distributionId: projet.distribution_id ?? undefined,
-        }),
+        synchroniserInstitution(
+          'bailleur',
+          projet.bailleur_id,
+          projet.nom_bailleur,
+        ),
       );
     }
 

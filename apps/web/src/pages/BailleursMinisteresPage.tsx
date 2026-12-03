@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import {
+  exportClientsInstitutionnelsExcel,
   fetchClientsInstitutionnels,
   type ClientInstitutionnelItem,
   type TypeClientInstitutionnel,
@@ -75,9 +76,18 @@ export default function BailleursMinisteresPage() {
           ))}
         </div>
 
-        <Link className="btn ghost" to="/admin/imports">
-          Importer des clients (Bailleur / Ministère)
-        </Link>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void exportClientsInstitutionnelsExcel(filtre).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Export impossible'))}
+          >
+            Exporter Excel
+          </button>
+          <Link className="btn ghost" to="/admin/imports">
+            Importer des clients (Bailleur / Ministère)
+          </Link>
+        </div>
       </div>
 
       {error && (
@@ -102,6 +112,7 @@ export default function BailleursMinisteresPage() {
                 <th>Adresse</th>
                 <th>Email</th>
                 <th>nom_projet</th>
+                <th>Description</th>
                 <th>Régions concernées</th>
               </tr>
             </thead>
@@ -117,6 +128,7 @@ export default function BailleursMinisteresPage() {
                   <td>{client.adresse || '—'}</td>
                   <td>{client.email || '—'}</td>
                   <td>{client.nom_projet || '—'}</td>
+                  <td>{client.descriptions_projets || '—'}</td>
                   <td>{client.regions.length > 0 ? client.regions.join(', ') : '—'}</td>
                 </tr>
               ))}

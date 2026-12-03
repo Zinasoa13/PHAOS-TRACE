@@ -1378,9 +1378,17 @@ export class ImportsService {
         projetsLies.length > 0
           ? projetsLies.map((p) => p.titre).join(', ')
           : null;
+      const descriptionsProjets =
+        projetsLies.length > 0
+          ? projetsLies
+              .map((p) => p.description?.trim())
+              .filter(Boolean)
+              .join(' | ') || null
+          : null;
+      const projetIds = projetsLies.map((p) => p.id);
       const regions = Array.from(
         new Set(projetsLies.flatMap((p) => p.regions ?? [])),
-      );
+      ).sort((a, b) => a.localeCompare(b, 'fr'));
 
       const utilisateurPrincipal = org.users?.[0];
       const nomResponsable =
@@ -1401,7 +1409,9 @@ export class ImportsService {
         contact: org.contactResponsable || org.phone || utilisateurPrincipal?.phoneNumber || null,
         adresse: org.address || utilisateurPrincipal?.address || null,
         email: org.email || utilisateurPrincipal?.email || null,
+        projet_ids: projetIds,
         nom_projet: nomProjet,
+        descriptions_projets: descriptionsProjets,
         regions,
         est_actif: org.isActive && (utilisateurPrincipal?.isActive ?? true),
         statut_abonnement: utilisateurPrincipal?.abonnement?.statut ?? null,
@@ -1409,5 +1419,50 @@ export class ImportsService {
           utilisateurPrincipal?.abonnement?.date_expiration ?? null,
       };
     });
+  }
+
+  /**
+   * Génère le tableau Excel consolidé des Bailleurs et Ministères avec
+   * leurs projets (nom_projet, description) et régions concernées.
+   */
+  async exporterClientsInstitutionnelsExcel(
+    typeFiltre?: 'ALL' | 'BAILLEUR' | 'MINISTERE',
+  ): Promise<Buffer> {
+    const clients = await this.listerClientsInstitutionnels(typeFiltre);
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Bailleurs et Ministères');
+
+    sheet.columns = [
+      { header: 'id_ministère', key: 'id_ministere', width: 22 },
+      { header: 'Type', key: 'type', width: 14 },
+      { header: 'Organisation', key: 'nom', width: 28 },
+      { header: 'Nom responsable', key: 'nom_responsable', width: 24 },
+      { header: 'Contact', key: 'contact', width: 18 },
+      { header: 'Adresse', key: 'adresse', width: 28 },
+      { header: 'Email', key: 'email', width: 28 },
+      { header: 'nom_projet', key: 'nom_projet', width: 32 },
+      { header: 'description', key: 'descriptions_projets', width: 38 },
+      { header: 'Régions concernées', key: 'regions', width: 32 },
+      { header: 'Statut abonnement', key: 'statut_abonnement', width: 18 },
+    ];
+
+    for (const client of clients) {
+      sheet.addRow({
+        id_ministere: client.id_ministere,
+        type: client.type === 'BAILLEUR' ? 'Bailleur' : 'Ministère',
+        nom: client.nom,
+        nom_responsable: client.nom_responsable,
+        contact: client.contact ?? '',
+        adresse: client.adresse ?? '',
+        email: client.email ?? '',
+        nom_projet: client.nom_projet ?? '',
+        descriptions_projets: client.descriptions_projets ?? '',
+        regions: client.regions.join(', '),
+        statut_abonnement: client.statut_abonnement ?? '',
+      });
+    }
+
+    const arrayBuffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(arrayBuffer);
   }
 }

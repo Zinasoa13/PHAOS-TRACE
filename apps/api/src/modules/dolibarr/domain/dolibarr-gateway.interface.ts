@@ -106,6 +106,8 @@ export interface LienTiersProjetDto {
   projetIds?: string[];
   /** Titre du projet, repris dans la note publique Dolibarr */
   titreProjet?: string;
+  /** Régions couvertes par les projets portés par l'institution */
+  regions?: string[];
   /** Identifiant de la distribution concernée */
   distributionId?: string;
 }
