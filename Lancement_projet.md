@@ -7,6 +7,8 @@ Set up browse so you can use my Chrome: run irm https://opencode.ai/browse/insta
 
 docker exec -it phaos_postgres psql -U phaos_admin -d phaos_trace_db
 
+pnpm --filter mobile start
+
 pnpm --filter api run typeorm migration:generate src/database/migrations/CreateTransfertAndTransitColumns -d src/database/data-source.ts
 pnpm --filter api run typeorm migration:show -d src/database/data-source.ts
 pnpm --filter api run typeorm migration:run -d src/database/data-source.ts

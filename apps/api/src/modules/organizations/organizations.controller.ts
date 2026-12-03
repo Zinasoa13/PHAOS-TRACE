@@ -12,6 +12,7 @@ import {
 import { OrganizationsService } from './organizations.service';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpdateOrganizationDto } from './dto/update-organization.dto';
+import { ValiderCompteInstitutionnelDto } from './dto/valider-compte-institutionnel.dto';
 import { RequireActiveSubscription } from '../../common/decorators/require-active-subscription.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -83,6 +84,29 @@ export class OrganizationsController {
     return {
       success: true,
       message: 'Organisation mise à jour avec succès.',
+      data: org,
+    };
+  }
+
+  /**
+   * PUT /api/v1/organizations/:id/validation
+   * Décision finale du Superadmin sur un compte Ministère ou Bailleur.
+   */
+  @Put(':id/validation')
+  @Roles(RoleName.SUPER_ADMIN)
+  async validerCompteInstitutionnel(
+    @Param('id') id: string,
+    @Body() dto: ValiderCompteInstitutionnelDto,
+    @CurrentUser() user: User,
+  ) {
+    const org = await this.orgService.validerCompteInstitutionnel(
+      id,
+      dto,
+      user.id,
+    );
+    return {
+      success: true,
+      message: 'Statut de validation du compte institutionnel mis à jour.',
       data: org,
     };
   }

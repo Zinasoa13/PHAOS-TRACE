@@ -6,9 +6,10 @@ import {
   type CreateUserPayload,
   type AgentType,
 } from "../services/users.service";
-import { listEnterprises, type OrganisationDto } from "../services/entreprises.service";
+import { listOrganizations, type OrganisationDto } from "../services/entreprises.service";
 import MotDePasseModal from "../components/modals/MotDePasseModal";
 import WorkspaceLayout from "../components/layout/WorkspaceLayout";
+import ProjetsInstitutionSelector from "../components/institutions/ProjetsInstitutionSelector";
 
 type RoleOption = { id: string; name: string };
 
@@ -46,6 +47,7 @@ export default function CreateUserPage() {
     phoneNumber: "",
     subRole: "",
     organizationId: "",
+    projet_ids: [],
     agentType: undefined,
     nomTiers: "",
     dolibarrTiersId: "",
@@ -72,12 +74,34 @@ export default function CreateUserPage() {
   // Charger les rôles au montage
   useEffect(() => {
     listRoles().then(setRoles).catch(() => setRoles([]));
-    listEnterprises().then(result => setOrganizations(result.data)).catch(() => setOrganizations([]));
+    listOrganizations().then(result => setOrganizations(result.data)).catch(() => setOrganizations([]));
   }, []);
 
   const roleName = roles.find(r => r.id === form.roleId)?.name ?? "";
   const orgObligatoire = ["COMPANY_MANAGER", "STOCK_MANAGER", "MINISTRY", "DONOR"].includes(roleName);
+  const estInstitution = roleName === "MINISTRY" || roleName === "DONOR";
+  const typeOrganisationAttendu =
+    roleName === "COMPANY_MANAGER" ? "COMPANY"
+      : roleName === "STOCK_MANAGER" ? "PHAOS"
+        : roleName === "MINISTRY" ? "MINISTRY"
+          : roleName === "DONOR" ? "DONOR"
+            : undefined;
+  const organisationsDisponibles = typeOrganisationAttendu
+    ? organizations.filter((o) => o.type === typeOrganisationAttendu)
+    : organizations;
   const entrepriseChoisie = organizations.find(o => o.id === form.organizationId);
+
+  // Pré-remplit les projets déjà portés par l'organisation sélectionnée afin
+  // de ne pas les détacher involontairement à la création du compte.
+  useEffect(() => {
+    if (!estInstitution) return;
+    const organisation = organizations.find((o) => o.id === form.organizationId);
+    setForm((prev) => ({
+      ...prev,
+      projet_ids: organisation?.projet_ids ?? [],
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estInstitution, form.organizationId, organizations]);
 
   const updateForm = (key: keyof CreateUserPayload, value: string | undefined) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -120,6 +144,7 @@ export default function CreateUserPage() {
       setForm({
         username: "", email: "", firstName: "", lastName: "",
         roleId: "", phoneNumber: "", subRole: "", organizationId: "",
+        projet_ids: [],
         agentType: undefined, nomTiers: "", dolibarrTiersId: "", typeClient: "client",
         adresse: "", codePostal: "", ville: "", emailTiers: "", phoneTiers: "",
       });
@@ -314,7 +339,7 @@ export default function CreateUserPage() {
               onChange={(e) => updateForm("organizationId", e.target.value)}
             >
               <option value="">— Aucune —</option>
-              {organizations.map((o) => (
+              {organisationsDisponibles.map((o) => (
                 <option key={o.id} value={o.id}>{o.name} — {o.id}</option>
               ))}
             </select>
@@ -343,6 +368,19 @@ export default function CreateUserPage() {
             </div>
           )}
         </div>
+
+        {/* ── Projets & régions (comptes institutionnels) ── */}
+        {estInstitution && (
+          <div style={{ marginBottom: 20 }}>
+            <ProjetsInstitutionSelector
+              institution={roleName === "MINISTRY" ? "MINISTRY" : "DONOR"}
+              selection={form.projet_ids ?? []}
+              onChange={(projetIds) =>
+                setForm((prev) => ({ ...prev, projet_ids: projetIds }))
+              }
+            />
+          </div>
+        )}
 
         {/* ── Synchronisation Dolibarr ── */}
         <div

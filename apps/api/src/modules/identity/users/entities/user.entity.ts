@@ -11,7 +11,10 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { AgentType } from '../../../../common/enums';
+import {
+  AgentType,
+  StatutValidationCompte,
+} from '../../../../common/enums';
 import { Role } from '../../roles/entities/role.entity';
 import { Organization } from '../../../organizations/entities/organization.entity';
 import { UserSession } from '../../sessions/entities/user-session.entity';
@@ -101,6 +104,16 @@ export class User {
 
   @DeleteDateColumn({ type: 'timestamptz', nullable: true })
   deletedAt?: Date;
+
+  // ─── Champs calculés (non persistés) pour les comptes institutionnels ──
+  /** Projets portés par l'organisation du compte Ministère/Bailleur. */
+  projet_ids?: string[];
+
+  /** Union des régions des projets sélectionnés. */
+  regions?: string[];
+
+  /** Statut de validation Superadmin du compte institutionnel. */
+  statut_validation?: StatutValidationCompte;
 
   // Accesseurs français (compatibilité diagramme de classe et Tâche 1.1)
   get nom(): string {

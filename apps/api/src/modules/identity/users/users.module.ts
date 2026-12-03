@@ -6,6 +6,7 @@ import { UsersService } from './users.service';
 import { UsersController } from './users.controller';
 import { RolesModule } from '../roles/roles.module';
 import { OrganizationsModule } from '../../organizations/organizations.module';
+import { ProjetsModule } from '../../projets/projets.module';
 import { DolibarrModule } from '../../dolibarr/dolibarr.module';
 import { AbonnementsModule } from '../../abonnements/abonnements.module';
 
@@ -15,6 +16,7 @@ import { AbonnementsModule } from '../../abonnements/abonnements.module';
     EventEmitterModule,
     RolesModule,
     OrganizationsModule,
+    ProjetsModule,
     DolibarrModule,
     AbonnementsModule,
   ],

@@ -5,6 +5,7 @@ import {
   TiersDolibarr,
   DOLIBARR_GATEWAY,
   SynchroniserEntrepriseDto,
+  LienTiersProjetDto,
 } from '../domain/dolibarr-gateway.interface';
 import { DolibarrApiClient } from '../infrastructure/dolibarr-api.client';
 
@@ -28,6 +29,7 @@ const TYPE_CLIENT_MAP: Record<string, { client: number; fournisseur: number }> =
   client_fournisseur: { client: 1, fournisseur: 1 },
   entreprise: { client: 1, fournisseur: 0 },
   bailleur: { client: 0, fournisseur: 0 },
+  ministere: { client: 1, fournisseur: 0 },
 };
 
 /**
@@ -252,5 +254,96 @@ export class TiersDolibarrService implements IDolibarrGateway {
       dto.typeClient ?? 'entreprise',
       details,
     );
+  }
+
+  /**
+   * Récupère ou crée le tiers Dolibarr d'un ministère/bailleur, puis conserve
+   * la liaison avec le projet et la distribution dans les champs personnalisés.
+   *
+   * La méthode privilégie :
+   * 1. l'identifiant Dolibarr fourni ;
+   * 2. un tiers existant portant exactement le même nom ;
+   * 3. la création d'un nouveau tiers.
+   */
+  async recupererOuLierTiersProjet(
+    dto: LienTiersProjetDto,
+  ): Promise<TiersDolibarr> {
+    const nom = dto.nom.trim();
+    if (!nom) {
+      throw new Error(
+        'Le nom du ministère ou du bailleur est obligatoire pour la liaison Dolibarr.',
+      );
+    }
+
+    const options: Record<string, string | number> = {
+      options_phaos_entite: dto.typeTiers,
+    };
+    const projetIds =
+      dto.projetIds && dto.projetIds.length > 0
+        ? dto.projetIds
+        : dto.projetId
+          ? [dto.projetId]
+          : [];
+    if (dto.identifiantPhaos) {
+      options.options_phaos_entite_id = dto.identifiantPhaos;
+    }
+    if (projetIds.length > 0) {
+      options.options_phaos_projet_id = projetIds.join(',');
+    }
+    if (dto.distributionId) {
+      options.options_phaos_distribution_id = dto.distributionId;
+    }
+
+    const notePublique = [
+      `PHAOS — ${dto.typeTiers === 'ministere' ? 'Ministère' : 'Bailleur'} : ${nom}`,
+      dto.titreProjet
+        ? `Projet : ${dto.titreProjet}`
+        : projetIds.length > 0
+          ? `Projet(s) : ${projetIds.join(', ')}`
+          : '',
+      dto.distributionId ? `Distribution : ${dto.distributionId}` : '',
+    ]
+      .filter(Boolean)
+      .join(' — ');
+
+    let tiers: TiersDolibarr | undefined;
+
+    if (dto.identifiantDolibarr) {
+      try {
+        tiers = await this.getTiers(dto.identifiantDolibarr);
+      } catch (error: unknown) {
+        this.logger.warn(
+          `Tiers Dolibarr id=${dto.identifiantDolibarr} introuvable (${messageErreur(error)}) — recherche par nom.`,
+        );
+      }
+    }
+
+    if (!tiers) {
+      const tiersExistants = await this.rechercherTiers(nom);
+      tiers = tiersExistants.find(
+        (candidat) =>
+          candidat.name?.toLowerCase().trim() === nom.toLowerCase(),
+      );
+    }
+
+    if (tiers) {
+      await this.modifierTiers(tiers.id, {
+        array_options: options,
+        note_public: notePublique,
+      });
+      this.logger.log(
+        `Tiers ${dto.typeTiers} « ${nom} » lié au(x) projet(s) ${projetIds.join(', ') || '—'} (id=${tiers.id})`,
+      );
+      return tiers;
+    }
+
+    const idTiers = await this.synchroniserTiers(nom, dto.typeTiers, {
+      array_options: options,
+      note_public: notePublique,
+    });
+    this.logger.log(
+      `Tiers ${dto.typeTiers} « ${nom} » créé et lié au(x) projet(s) ${projetIds.join(', ') || '—'} (id=${idTiers})`,
+    );
+    return this.getTiers(idTiers);
   }
 }

@@ -15,6 +15,7 @@ import { CreateEnterpriseWithManagerDto } from '../auth/dto/create-enterprise-wi
 import { UpdateUserDto } from './dto/update-user.dto';
 import { RolesService } from '../roles/roles.service';
 import { OrganizationsService } from '../../organizations/organizations.service';
+import { ProjetsService } from '../../projets/projets.service';
 import { PasswordHasherService } from '../../../infrastructure/security/password-hasher.service';
 import { PasswordHashService } from '../../../infrastructure/security/password-hash.service';
 import { PasswordGeneratorService } from '../../../infrastructure/security/password-generator.service';
@@ -22,7 +23,13 @@ import { TiersDolibarrService } from '../../dolibarr/application/tiers-dolibarr.
 import { AuditService } from '../../audit/audit.service';
 import { AbonnementsService } from '../../abonnements/abonnements/abonnements.service';
 import { Abonnement } from '../../abonnements/entities/abonnement.entity';
-import { RoleName, OrganizationType, AgentType, AuditAction } from '../../../common/enums';
+import {
+  RoleName,
+  OrganizationType,
+  AgentType,
+  AuditAction,
+  StatutValidationCompte,
+} from '../../../common/enums';
 import { Organization } from '../../organizations/entities/organization.entity';
 
 @Injectable()
@@ -38,6 +45,7 @@ export class UsersService {
     private readonly passwordHashService: PasswordHashService,
     private readonly passwordGeneratorService: PasswordGeneratorService,
     private readonly tiersDolibarrService: TiersDolibarrService,
+    private readonly projetsService: ProjetsService,
     private readonly auditService: AuditService,
     private readonly dataSource: DataSource,
     private readonly abonnementsService: AbonnementsService,
@@ -141,28 +149,65 @@ export class UsersService {
     }
     this.validateRoleAndOrganizationCoherence(role.name, organization, dto.agentType);
 
-    // 4. Synchronisation Dolibarr (si nom du tiers fourni)
+    // 4. Synchronisation Dolibarr (non bloquante).
+    // Pour un Ministère/Bailleur, la liaison institutionnelle est privilégiée et
+    // le nom de l'organisation sert de raison sociale par défaut.
+    const estInstitution =
+      role.name === RoleName.MINISTRY || role.name === RoleName.DONOR;
+    const nomTiers =
+      dto.nomTiers?.trim() ||
+      (estInstitution ? organization?.name?.trim() : undefined);
+
     let dolibarrTiersId: string | undefined = dto.dolibarrTiersId;
-    if (dto.nomTiers) {
+    if (nomTiers) {
       try {
-        const idTiers = await this.tiersDolibarrService.synchroniserTiers(
-          dto.nomTiers,
-          dto.typeClient ?? 'client',
-          {
-            email: dto.emailTiers,
-            phone: dto.phoneTiers,
-            address: dto.adresse,
-            zip: dto.codePostal,
-            town: dto.ville,
-          },
+        if (estInstitution) {
+          const tiers = await this.tiersDolibarrService.recupererOuLierTiersProjet({
+            typeTiers:
+              role.name === RoleName.MINISTRY ? 'ministere' : 'bailleur',
+            nom: nomTiers,
+            identifiantPhaos: organization?.id,
+            projetIds: dto.projet_ids,
+          });
+          dolibarrTiersId = String(tiers.id);
+        } else {
+          const idTiers = await this.tiersDolibarrService.synchroniserTiers(
+            nomTiers,
+            dto.typeClient ?? 'client',
+            {
+              email: dto.emailTiers,
+              phone: dto.phoneTiers,
+              address: dto.adresse,
+              zip: dto.codePostal,
+              town: dto.ville,
+            },
+          );
+          dolibarrTiersId = String(idTiers);
+        }
+        this.logger.log(
+          `Tiers Dolibarr ${dolibarrTiersId} lié à l'utilisateur ${dto.username}`,
         );
-        dolibarrTiersId = String(idTiers);
-        this.logger.log(`Tiers Dolibarr créé avec l'ID ${dolibarrTiersId} pour l'utilisateur ${dto.username}`);
+
+        // Conserve la liaison Dolibarr sur l'organisation institutionnelle.
+        if (estInstitution && organization && dolibarrTiersId) {
+          try {
+            await this.organizationsService.enregistrerTiersDolibarr(
+              organization.id,
+              dolibarrTiersId,
+            );
+            organization.dolibarrTiersId = dolibarrTiersId;
+          } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.logger.warn(
+              `ID tiers Dolibarr non enregistré sur l'organisation ${organization.id} : ${message}`,
+            );
+          }
+        }
       } catch (err: unknown) {
         // La synchronisation Dolibarr est non-bloquante : on avertit mais on ne lève pas
         const message = err instanceof Error ? err.message : String(err);
         this.logger.warn(
-          `Synchronisation Dolibarr échouée pour "${dto.nomTiers}" — le compte sera créé sans ID tiers. Erreur : ${message}`,
+          `Synchronisation Dolibarr échouée pour "${nomTiers}" — le compte sera créé sans ID tiers. Erreur : ${message}`,
         );
       }
     }
@@ -203,8 +248,25 @@ export class UsersService {
       },
     });
 
+    // 8. Rattachement des projets au compte Ministère/Bailleur.
+    if (estInstitution && organization && dto.projet_ids !== undefined) {
+      const typeOrganisation =
+        role.name === RoleName.MINISTRY
+          ? OrganizationType.MINISTRY
+          : OrganizationType.DONOR;
+      await this.projetsService.lierProjetsAOrganisation(
+        organization.id,
+        typeOrganisation,
+        dto.projet_ids,
+        organization.name,
+      );
+    }
+
     // Le mot de passe temporaire est retourné une seule fois — JAMAIS journalisé
-    return { utilisateur, motDePasseTemporaire };
+    return {
+      utilisateur: await this.findById(utilisateur.id),
+      motDePasseTemporaire,
+    };
   }
 
   /**
@@ -448,13 +510,21 @@ export class UsersService {
     const qb = this.userRepository.createQueryBuilder('user')
       .leftJoinAndSelect('user.role', 'role')
       .leftJoinAndSelect('user.organization', 'organization')
+      .leftJoinAndSelect('organization.ministryProfile', 'ministryProfile')
+      .leftJoinAndSelect('organization.donorProfile', 'donorProfile')
       .orderBy('user.createdAt', 'DESC');
 
     if (organizationId) {
       qb.where('user.organizationId = :organizationId', { organizationId });
     }
 
-    return qb.getMany();
+    const utilisateurs = await qb.getMany();
+    await Promise.all(
+      utilisateurs.map((utilisateur) =>
+        this.enrichirCompteInstitutionnel(utilisateur),
+      ),
+    );
+    return utilisateurs;
   }
 
   async findById(id: string): Promise<User> {
@@ -465,13 +535,73 @@ export class UsersService {
           permission: true,
         },
       },
-      organization: true,
+      organization: {
+        ministryProfile: true,
+        donorProfile: true,
+      },
       abonnement: true,
     };
     const user = await this.userRepository.findOne({ where, relations });
     if (!user) {
       throw new NotFoundException(`Utilisateur avec l'ID "${id}" introuvable.`);
     }
+    return this.enrichirCompteInstitutionnel(user);
+  }
+
+  /**
+   * Complète un compte Ministère/Bailleur avec les projets qu'il porte,
+   * l'union des régions correspondantes et son statut de validation.
+   *
+   * Aucun champ n'est persisté sur `users` : la relation est déduite des
+   * colonnes `projets.ministere_id` / `projets.bailleur_id` et le statut est
+   * lu dans le `metadata` du profil de l'organisation.
+   */
+  private async enrichirCompteInstitutionnel(user: User): Promise<User> {
+    const roleName = user.role?.name;
+    if (
+      !roleName ||
+      (roleName !== RoleName.MINISTRY && roleName !== RoleName.DONOR)
+    ) {
+      return user;
+    }
+    if (!user.organizationId) {
+      user.projet_ids = [];
+      user.regions = [];
+      user.statut_validation = StatutValidationCompte.EN_ATTENTE;
+      return user;
+    }
+
+    const typeOrganisation =
+      roleName === RoleName.MINISTRY
+        ? OrganizationType.MINISTRY
+        : OrganizationType.DONOR;
+
+    try {
+      const projets = await this.projetsService.listerParOrganisation(
+        user.organizationId,
+        typeOrganisation,
+      );
+      user.projet_ids = projets.map((projet) => projet.id);
+      user.regions = [
+        ...new Set(projets.flatMap((projet) => projet.regions ?? [])),
+      ].sort((a, b) => a.localeCompare(b, 'fr'));
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Projets du compte ${user.id} indisponibles : ${message}`,
+      );
+      user.projet_ids = user.projet_ids ?? [];
+      user.regions = user.regions ?? [];
+    }
+
+    const metadata =
+      (typeOrganisation === OrganizationType.MINISTRY
+        ? user.organization?.ministryProfile?.metadata
+        : user.organization?.donorProfile?.metadata) ?? {};
+    user.statut_validation =
+      (metadata.statutValidation as StatutValidationCompte) ??
+      StatutValidationCompte.EN_ATTENTE;
+
     return user;
   }
 
@@ -585,6 +715,25 @@ export class UsersService {
     }
 
     await this.userRepository.save(user);
+
+    // Mise à jour de la liste des projets portés par un compte institutionnel.
+    if (
+      dto.projet_ids !== undefined &&
+      user.organizationId &&
+      (roleName === RoleName.MINISTRY || roleName === RoleName.DONOR)
+    ) {
+      const organisation = await this.organizationsService.findById(
+        user.organizationId,
+      );
+      await this.projetsService.lierProjetsAOrganisation(
+        organisation.id,
+        roleName === RoleName.MINISTRY
+          ? OrganizationType.MINISTRY
+          : OrganizationType.DONOR,
+        dto.projet_ids,
+        organisation.name,
+      );
+    }
 
     await this.auditService.log({
       userId: authorId,

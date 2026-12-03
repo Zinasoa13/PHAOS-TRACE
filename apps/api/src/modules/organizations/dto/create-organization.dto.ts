@@ -1,9 +1,11 @@
 import {
+  IsArray,
   IsEnum,
   IsBoolean,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   IsEmail,
   ValidateIf,
   ValidateNested,
@@ -67,6 +69,15 @@ export class CreateOrganizationDto {
   @IsString()
   @IsOptional()
   typeClient?: string;
+
+  /**
+   * Projets portés par un compte Ministère/Bailleur.
+   * La relation est persistée sur `projets.ministere_id` / `projets.bailleur_id`.
+   */
+  @IsArray()
+  @IsUUID('all', { each: true })
+  @IsOptional()
+  projet_ids?: string[];
 
   /**
    * Demande la synchronisation vers Dolibarr lors de la création.

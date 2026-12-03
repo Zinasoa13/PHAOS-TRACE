@@ -1,8 +1,10 @@
 import {
+  IsArray,
   IsBoolean,
   IsEmail,
   IsOptional,
   IsString,
+  IsUUID,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -52,6 +54,15 @@ export class UpdateOrganizationDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+
+  /**
+   * Liste exacte des projets portés par un compte Ministère/Bailleur.
+   * Les projets non listés sont détachés de l'organisation.
+   */
+  @IsArray()
+  @IsUUID('all', { each: true })
+  @IsOptional()
+  projet_ids?: string[];
 
   @ValidateNested()
   @Type(() => CreateCompanyProfileDto)

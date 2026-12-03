@@ -24,6 +24,15 @@ export interface OrganisationDto {
   contactResponsable?: string;
   dolibarrTiersId?: string;
   createdAt?: string;
+  /** Projets portés (comptes MINISTRY/DONOR). */
+  projet_ids?: string[];
+  /** Union des régions des projets portés. */
+  regions?: string[];
+  /** Statut de validation Superadmin (comptes MINISTRY/DONOR). */
+  statut_validation?: 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
+  valide_par?: string | null;
+  date_validation?: string | null;
+  motif_rejet?: string | null;
 }
 
 export interface ResponsableEntreprisePayload {
@@ -97,13 +106,21 @@ export async function createEnterprise(
   return res.json() as Promise<CreateEnterpriseResponse>;
 }
 
-/** Liste des entreprises (organisations de type COMPANY). */
-export async function listEnterprises(): Promise<ListOrganizationsResponse> {
-  const res = await authenticatedFetch(`${API_BASE}/api/v1/organizations?type=COMPANY`, {
+/** Liste des organisations, optionnellement filtrées par type. */
+export async function listOrganizations(
+  type?: 'COMPANY' | 'MINISTRY' | 'DONOR' | 'PHAOS' | 'RESELLER' | 'DISTRIBUTOR',
+): Promise<ListOrganizationsResponse> {
+  const query = type ? `?type=${encodeURIComponent(type)}` : '';
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/organizations${query}`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });
 
   if (!res.ok) throw await readApiError(res);
   return res.json() as Promise<ListOrganizationsResponse>;
+}
+
+/** Liste des entreprises (organisations de type COMPANY). */
+export async function listEnterprises(): Promise<ListOrganizationsResponse> {
+  return listOrganizations('COMPANY');
 }

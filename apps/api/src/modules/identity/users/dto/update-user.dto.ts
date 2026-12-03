@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsBoolean,
   IsEmail,
   IsEnum,
@@ -48,6 +49,12 @@ export class UpdateUserDto {
   @IsUUID(4, { message: "L'identifiant de l'organisation doit être un UUID valide." })
   @IsOptional()
   organizationId?: string;
+
+  /** Projets portés par un compte Ministère/Bailleur (liste exacte). */
+  @IsArray()
+  @IsUUID('all', { each: true, message: 'Chaque projet doit être un UUID valide.' })
+  @IsOptional()
+  projet_ids?: string[];
 
   @IsEnum(AgentType, { message: "Type d'agent invalide." })
   @IsOptional()

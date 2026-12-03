@@ -35,6 +35,18 @@ export enum OrganizationType {
   DISTRIBUTOR = 'DISTRIBUTOR',
 }
 
+/**
+ * Circuit de validation des comptes institutionnels (Ministère / Bailleur).
+ *
+ * Le statut est porté par le profil de l'organisation (champ jsonb `metadata`)
+ * afin de ne pas nécessiter de migration de schéma.
+ */
+export enum StatutValidationCompte {
+  EN_ATTENTE = 'EN_ATTENTE',
+  VALIDE = 'VALIDE',
+  REJETE = 'REJETE',
+}
+
 export enum SubscriptionStatus {
   ACTIVE = 'ACTIVE',
   EXPIRED = 'EXPIRED',

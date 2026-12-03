@@ -84,6 +84,32 @@ export interface SynchroniserEntrepriseDto {
   ville?: string;
 }
 
+/** Type de tiers PHAOS impliqué dans un projet (ministère ou bailleur). */
+export type TypeTiersProjet = 'ministere' | 'bailleur';
+
+/**
+ * Paramètres de récupération/création d'un tiers Dolibarr rattaché à un
+ * projet PHAOS et à sa distribution.
+ */
+export interface LienTiersProjetDto {
+  /** Rôle du tiers dans le projet */
+  typeTiers: TypeTiersProjet;
+  /** Nom du ministère ou du bailleur */
+  nom: string;
+  /** Identifiant PHAOS du ministère / bailleur (organization) */
+  identifiantPhaos?: string;
+  /** Identifiant Dolibarr connu, si le tiers a déjà été synchronisé */
+  identifiantDolibarr?: string;
+  /** Identifiant du projet PHAOS à associer */
+  projetId?: string;
+  /** Identifiants de tous les projets portés par l'institution */
+  projetIds?: string[];
+  /** Titre du projet, repris dans la note publique Dolibarr */
+  titreProjet?: string;
+  /** Identifiant de la distribution concernée */
+  distributionId?: string;
+}
+
 /** Représentation simplifiée d'un tiers Dolibarr retourné par l'API */
 export interface TiersDolibarr {
   /** Identifiant interne Dolibarr */
@@ -170,6 +196,13 @@ export interface IDolibarrGateway {
    * @returns L'identifiant Dolibarr (`dolibarr_tiers_id`)
    */
   synchroniserEntreprise(dto: SynchroniserEntrepriseDto): Promise<string>;
+
+  /**
+   * Récupère (ou crée) le tiers Dolibarr d'un ministère/bailleur puis le lie
+   * au projet et à la distribution via les champs personnalisés Dolibarr.
+   * @returns Le tiers Dolibarr lié au projet
+   */
+  recupererOuLierTiersProjet(dto: LienTiersProjetDto): Promise<TiersDolibarr>;
 }
 
 /** Token d'injection pour le gateway Dolibarr */

@@ -68,7 +68,14 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
     const passwordHasher = { hash: jest.fn().mockResolvedValue('hash') };
     const passwordHashService = { hacherMotDePasse: jest.fn().mockResolvedValue('$2b$12$hash') };
     const passwordGeneratorService = { genererMotDePasse: jest.fn().mockReturnValue('TempPass!123456') };
-    const tiersDolibarrService = { synchroniserTiers: jest.fn() };
+    const tiersDolibarrService = {
+      synchroniserTiers: jest.fn(),
+      recupererOuLierTiersProjet: jest.fn(),
+    };
+    const projetsService = {
+      listerParOrganisation: jest.fn().mockResolvedValue([]),
+      lierProjetsAOrganisation: jest.fn().mockResolvedValue([]),
+    };
     const auditService = { log: jest.fn().mockResolvedValue(undefined) };
 
     const abonnementsService = {
@@ -99,6 +106,7 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
       passwordHashService as any,
       passwordGeneratorService as any,
       tiersDolibarrService as any,
+      projetsService as any,
       auditService as any,
       dataSource as any,
       abonnementsService as any,

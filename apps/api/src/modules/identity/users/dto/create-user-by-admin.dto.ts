@@ -1,4 +1,5 @@
 import {
+  IsArray,
   IsEmail,
   IsEnum,
   IsNotEmpty,
@@ -64,6 +65,15 @@ export class CreateUserByAdminDto {
   })
   @IsOptional()
   organizationId?: string;
+
+  /**
+   * Projets portés par un compte Ministère/Bailleur.
+   * Pour les autres rôles, ce champ est ignoré.
+   */
+  @IsArray()
+  @IsUUID('all', { each: true, message: 'Chaque projet doit être un UUID valide.' })
+  @IsOptional()
+  projet_ids?: string[];
 
   /** Type d'agent terrain (optionnel, requis si rôle FIELD_AGENT) */
   @IsEnum(AgentType, {

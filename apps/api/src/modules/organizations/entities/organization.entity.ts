@@ -9,7 +9,10 @@ import {
   OneToOne,
   Index,
 } from 'typeorm';
-import { OrganizationType } from '../../../common/enums';
+import {
+  OrganizationType,
+  StatutValidationCompte,
+} from '../../../common/enums';
 import { CompanyProfile } from './company-profile.entity';
 import { MinistryProfile } from './ministry-profile.entity';
 import { DonorProfile } from './donor-profile.entity';
@@ -77,6 +80,29 @@ export class Organization {
 
   @OneToOne(() => DonorProfile, (profile) => profile.organization, { cascade: true })
   donorProfile?: DonorProfile;
+
+  // ─── Champs calculés (non persistés) exposés par l'API ────────────────
+  // La relation compte institutionnel ↔ projets est portée par les colonnes
+  // `projets.ministere_id` / `projets.bailleur_id` : aucun schéma supplémentaire
+  // n'est nécessaire.
+
+  /** Identifiants des projets portés par ce ministère ou ce bailleur. */
+  projet_ids?: string[];
+
+  /** Union des régions couvertes par les projets portés. */
+  regions?: string[];
+
+  /** Statut de validation Superadmin, stocké dans le profil (jsonb metadata). */
+  statut_validation?: StatutValidationCompte;
+
+  /** Superadmin ayant validé ou rejeté le compte. */
+  valide_par?: string | null;
+
+  /** Date ISO de la dernière décision de validation. */
+  date_validation?: string | null;
+
+  /** Motif renseigné en cas de rejet. */
+  motif_rejet?: string | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;

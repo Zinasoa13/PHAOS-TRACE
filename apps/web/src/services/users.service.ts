@@ -18,6 +18,8 @@ function getAuthHeaders(): HeadersInit {
 
 export type AgentType = 'INTERNAL' | 'RESELLER' | 'DISTRIBUTOR';
 
+export type StatutValidationCompte = 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
+
 export interface CreateUserPayload {
   username: string;
   email: string;
@@ -28,6 +30,8 @@ export interface CreateUserPayload {
   address?: string;
   subRole?: string;
   organizationId?: string;
+  /** Projets portés par un compte Ministère/Bailleur. */
+  projet_ids?: string[];
   agentType?: AgentType;
   dolibarrTiersId?: string;
   // Synchronisation Dolibarr
@@ -53,8 +57,21 @@ export interface UtilisateurDto {
   subRole?: string;
   createdAt?: string;
   dolibarrTiersId?: string;
+  /** Projets portés (comptes Ministère/Bailleur). */
+  projet_ids?: string[];
+  /** Union des régions des projets portés. */
+  regions?: string[];
+  /** Statut de validation Superadmin du compte institutionnel. */
+  statut_validation?: StatutValidationCompte;
   role?: { id: string; name: string };
-  organization?: { id: string; name: string };
+  organization?: {
+    id: string;
+    name: string;
+    type?: string;
+    projet_ids?: string[];
+    regions?: string[];
+    statut_validation?: StatutValidationCompte;
+  };
 }
 
 export interface CreateUserResponse {
@@ -135,4 +152,25 @@ export async function listRoles(): Promise<{ id: string; name: string }[]> {
   if (!res.ok) return [];
   const body = await res.json();
   return body.data ?? [];
+}
+
+/**
+ * Décision finale du Superadmin sur un compte Ministère/Bailleur.
+ * Le statut est conservé côté API dans le profil de l'organisation.
+ */
+export async function validerCompteInstitutionnel(
+  organizationId: string,
+  statut: StatutValidationCompte,
+  motif?: string,
+): Promise<void> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/organizations/${encodeURIComponent(organizationId)}/validation`,
+    {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(nettoyerPayload({ statut, motif })),
+    },
+  );
+
+  if (!res.ok) throw await readApiError(res);
 }

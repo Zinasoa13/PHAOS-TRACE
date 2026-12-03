@@ -1,0 +1,103 @@
+import { authenticatedFetch, readApiError } from './api-client';
+
+const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+
+export interface RegionMadagascar {
+  nom: string;
+  chefLieu: string;
+}
+
+export interface Projet {
+  id: string;
+  titre: string;
+  description: string | null;
+  regions: string[];
+  ministere_id: string | null;
+  nom_ministere: string | null;
+  bailleur_id: string | null;
+  nom_bailleur: string | null;
+  distribution_id: string | null;
+  date_distribution_prevue: string | null;
+  date_creation: string;
+  date_mise_a_jour: string;
+  distribution?: {
+    id: string;
+    nom_projet?: string;
+    beneficiaire?: string;
+    region?: string;
+  } | null;
+  ministere?: { id: string; name: string } | null;
+  bailleur?: { id: string; name: string } | null;
+}
+
+export interface ProjetPayload {
+  titre: string;
+  description?: string;
+  regions: string[];
+  ministere_id?: string;
+  nom_ministere?: string;
+  bailleur_id?: string;
+  nom_bailleur?: string;
+  distribution_id: string;
+  date_distribution_prevue?: string;
+}
+
+function getAuthHeaders(): HeadersInit {
+  return {
+    'Content-Type': 'application/json',
+    'x-channel': 'WEB',
+  };
+}
+
+async function lireData<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    throw await readApiError(res);
+  }
+  const body = (await res.json().catch(() => ({}))) as { data?: T };
+  return body.data as T;
+}
+
+export async function listerProjets(): Promise<Projet[]> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/projets`, {
+    headers: getAuthHeaders(),
+  });
+  return (await lireData<Projet[]>(res)) ?? [];
+}
+
+export async function listerRegions(): Promise<RegionMadagascar[]> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/projets/regions`, {
+    headers: getAuthHeaders(),
+  });
+  return (await lireData<RegionMadagascar[]>(res)) ?? [];
+}
+
+export async function creerProjet(payload: ProjetPayload): Promise<Projet> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/projets`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  return lireData<Projet>(res);
+}
+
+export async function modifierProjet(
+  id: string,
+  payload: Partial<ProjetPayload>,
+): Promise<Projet> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/projets/${id}`, {
+    method: 'PUT',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  return lireData<Projet>(res);
+}
+
+export async function supprimerProjet(id: string): Promise<void> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/projets/${id}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+  });
+  if (!res.ok) {
+    throw await readApiError(res);
+  }
+}

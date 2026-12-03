@@ -17,6 +17,7 @@ import { SecurityModule } from './infrastructure/security/security.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { RolesModule } from './modules/identity/roles/roles.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { ProjetsModule } from './modules/projets/projets.module';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module';
 import { SessionsModule } from './modules/identity/sessions/sessions.module';
 import { UsersModule } from './modules/identity/users/users.module';
@@ -59,6 +60,7 @@ import { ExpeditionsModule } from './modules/expeditions/expeditions.module';
     // Modules métier d'identité, organisations et abonnements
     RolesModule,
     OrganizationsModule,
+    ProjetsModule,
     SubscriptionsModule,
     SessionsModule,
     UsersModule,

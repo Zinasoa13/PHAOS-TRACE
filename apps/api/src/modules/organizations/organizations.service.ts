@@ -1,7 +1,9 @@
 import {
   Injectable,
+  Logger,
   ConflictException,
   NotFoundException,
+  BadRequestException,
   BadGatewayException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -16,12 +18,20 @@ import { MinistryProfile } from './entities/ministry-profile.entity';
 import { DonorProfile } from './entities/donor-profile.entity';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpdateOrganizationDto } from './dto/update-organization.dto';
-import { OrganizationType, AuditAction } from '../../common/enums';
+import { ValiderCompteInstitutionnelDto } from './dto/valider-compte-institutionnel.dto';
+import {
+  OrganizationType,
+  AuditAction,
+  StatutValidationCompte,
+} from '../../common/enums';
 import { AuditService } from '../audit/audit.service';
 import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
+import { ProjetsService } from '../projets/projets.service';
 
 @Injectable()
 export class OrganizationsService {
+  private readonly logger = new Logger(OrganizationsService.name);
+
   constructor(
     @InjectRepository(Organization)
     private readonly orgRepository: Repository<Organization>,
@@ -33,6 +43,7 @@ export class OrganizationsService {
     private readonly donorProfileRepository: Repository<DonorProfile>,
     private readonly auditService: AuditService,
     private readonly tiersDolibarrService: TiersDolibarrService,
+    private readonly projetsService: ProjetsService,
   ) {}
 
   /** Relations chargées systématiquement lors d'une lecture d'organisation. */
@@ -61,8 +72,16 @@ export class OrganizationsService {
       );
     }
 
+    const estInstitution =
+      dto.type === OrganizationType.MINISTRY ||
+      dto.type === OrganizationType.DONOR;
+
     // Synchronisation Dolibarr (/thirdparties) avant l'écriture en base afin de
-    // persister directement l'identifiant du tiers sur l'entreprise.
+    // persister directement l'identifiant du tiers sur l'organisation.
+    //
+    // Pour un Ministère ou un Bailleur, l'indisponibilité de Dolibarr ne doit
+    // jamais empêcher la création du compte : la synchronisation est alors
+    // rejouable et sera rattachée lors de la validation Superadmin.
     let dolibarrTiersId = dto.dolibarrTiersId;
     if (dto.synchroniserDolibarr === true && !dolibarrTiersId) {
       try {
@@ -74,12 +93,23 @@ export class OrganizationsService {
           responsableNom: dto.responsableNom,
           contactResponsable: dto.contactResponsable,
           email: dto.email,
-          typeClient: dto.typeClient,
+          typeClient:
+            dto.typeClient ??
+            (dto.type === OrganizationType.MINISTRY
+              ? 'ministere'
+              : dto.type === OrganizationType.DONOR
+                ? 'bailleur'
+                : undefined),
         });
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
-        throw new BadGatewayException(
-          `Synchronisation Dolibarr impossible pour l'entreprise « ${dto.name} » : ${message}`,
+        if (!estInstitution) {
+          throw new BadGatewayException(
+            `Synchronisation Dolibarr impossible pour l'entreprise « ${dto.name} » : ${message}`,
+          );
+        }
+        this.logger.warn(
+          `Synchronisation Dolibarr ignorée pour l'institution « ${dto.name} » : ${message}`,
         );
       }
     }
@@ -121,6 +151,21 @@ export class OrganizationsService {
       await this.donorProfileRepository.save(profile);
     }
 
+    // Rattachement des projets au compte Ministère/Bailleur. La relation est
+    // portée par les colonnes `projets.ministere_id` / `projets.bailleur_id`.
+    if (
+      (dto.type === OrganizationType.MINISTRY ||
+        dto.type === OrganizationType.DONOR) &&
+      dto.projet_ids !== undefined
+    ) {
+      await this.projetsService.lierProjetsAOrganisation(
+        savedOrg.id,
+        dto.type,
+        dto.projet_ids,
+        savedOrg.name,
+      );
+    }
+
     await this.auditService.log({
       userId: authorId,
       action: AuditAction.ORGANIZATION_CREATE,
@@ -150,7 +195,11 @@ export class OrganizationsService {
       qb.where('org.type = :type', { type });
     }
 
-    return qb.getMany();
+    const organisations = await qb.getMany();
+    await Promise.all(
+      organisations.map((org) => this.enrichirCompteInstitutionnel(org)),
+    );
+    return organisations;
   }
 
   async findById(id: string): Promise<Organization> {
@@ -162,6 +211,57 @@ export class OrganizationsService {
     if (!org) {
       throw new NotFoundException(`Organisation avec l'identifiant "${id}" introuvable.`);
     }
+    return this.enrichirCompteInstitutionnel(org);
+  }
+
+  /**
+   * Complète un compte Ministère/Bailleur avec :
+   * - les projets qu'il porte (`projet_ids`) ;
+   * - l'union de leurs régions (`regions`) ;
+   * - son statut de validation Superadmin (stocké dans `metadata`).
+   *
+   * Ces champs sont calculés : aucune colonne supplémentaire n'est nécessaire.
+   */
+  private async enrichirCompteInstitutionnel(
+    org: Organization,
+  ): Promise<Organization> {
+    if (
+      org.type !== OrganizationType.MINISTRY &&
+      org.type !== OrganizationType.DONOR
+    ) {
+      return org;
+    }
+
+    try {
+      const projets = await this.projetsService.listerParOrganisation(
+        org.id,
+        org.type,
+      );
+      org.projet_ids = projets.map((projet) => projet.id);
+      org.regions = [
+        ...new Set(projets.flatMap((projet) => projet.regions ?? [])),
+      ].sort((a, b) => a.localeCompare(b, 'fr'));
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Projets du compte institutionnel ${org.id} indisponibles : ${message}`,
+      );
+      org.projet_ids = org.projet_ids ?? [];
+      org.regions = org.regions ?? [];
+    }
+
+    const metadata =
+      (org.type === OrganizationType.MINISTRY
+        ? org.ministryProfile?.metadata
+        : org.donorProfile?.metadata) ?? {};
+
+    org.statut_validation =
+      (metadata.statutValidation as StatutValidationCompte) ??
+      StatutValidationCompte.EN_ATTENTE;
+    org.valide_par = (metadata.validePar as string) ?? null;
+    org.date_validation = (metadata.dateValidation as string) ?? null;
+    org.motif_rejet = (metadata.motifRejet as string) ?? null;
+
     return org;
   }
 
@@ -240,6 +340,19 @@ export class OrganizationsService {
       await this.donorProfileRepository.save(profile);
     }
 
+    if (
+      (org.type === OrganizationType.MINISTRY ||
+        org.type === OrganizationType.DONOR) &&
+      dto.projet_ids !== undefined
+    ) {
+      await this.projetsService.lierProjetsAOrganisation(
+        org.id,
+        org.type,
+        dto.projet_ids,
+        org.name,
+      );
+    }
+
     await this.auditService.log({
       userId: authorId,
       action: AuditAction.ORGANIZATION_UPDATE,
@@ -247,6 +360,92 @@ export class OrganizationsService {
       entityId: org.id,
       organizationId: org.id,
       details: dto,
+    });
+
+    return this.findById(id);
+  }
+
+  /**
+   * Persiste l'identifiant du tiers Dolibarr sur l'organisation sans réécrire
+   * l'ensemble de ses champs (utilisé après une synchronisation non bloquante).
+   */
+  async enregistrerTiersDolibarr(id: string, tiersId: string): Promise<void> {
+    await this.orgRepository.update(id, { dolibarrTiersId: tiersId });
+  }
+
+  /**
+   * Décision finale du Superadmin sur un compte Ministère ou Bailleur.
+   *
+   * Le statut (EN_ATTENTE / VALIDE / REJETE) est conservé dans le champ jsonb
+   * `metadata` du profil : aucune migration de schéma n'est nécessaire.
+   */
+  async validerCompteInstitutionnel(
+    id: string,
+    dto: ValiderCompteInstitutionnelDto,
+    authorId?: string,
+  ): Promise<Organization> {
+    const org = await this.findById(id);
+    if (
+      org.type !== OrganizationType.MINISTRY &&
+      org.type !== OrganizationType.DONOR
+    ) {
+      throw new BadRequestException(
+        'Seuls les comptes Ministère et Bailleur sont soumis à validation Superadmin.',
+      );
+    }
+
+    const metadata = {
+      ...(org.type === OrganizationType.MINISTRY
+        ? org.ministryProfile?.metadata
+        : org.donorProfile?.metadata),
+      statutValidation: dto.statut,
+      validePar: authorId ?? null,
+      dateValidation: new Date().toISOString(),
+      motifRejet:
+        dto.statut === StatutValidationCompte.REJETE
+          ? dto.motif?.trim() || null
+          : null,
+    };
+
+    if (org.type === OrganizationType.MINISTRY) {
+      let profile = await this.ministryProfileRepository.findOne({
+        where: { organizationId: id },
+      });
+      if (!profile) {
+        profile = this.ministryProfileRepository.create({
+          organizationId: id,
+        });
+      }
+      profile.metadata = metadata;
+      await this.ministryProfileRepository.save(profile);
+    } else {
+      let profile = await this.donorProfileRepository.findOne({
+        where: { organizationId: id },
+      });
+      if (!profile) {
+        profile = this.donorProfileRepository.create({ organizationId: id });
+      }
+      profile.metadata = metadata;
+      await this.donorProfileRepository.save(profile);
+    }
+
+    const estValide = dto.statut === StatutValidationCompte.VALIDE;
+    if (org.isActive !== estValide) {
+      org.isActive = estValide;
+      await this.orgRepository.save(org);
+    }
+
+    await this.auditService.log({
+      userId: authorId,
+      action: AuditAction.ORGANIZATION_UPDATE,
+      entity: 'Organization',
+      entityId: org.id,
+      organizationId: org.id,
+      details: {
+        statutValidation: dto.statut,
+        motif: dto.motif,
+        typeCompte: org.type,
+      },
     });
 
     return this.findById(id);
