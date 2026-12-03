@@ -1,37 +1,36 @@
-/**
- * Définition et mappage des routes de navigation selon les rôles utilisateurs.
- */
-
 export const RoleRoutes = {
-  FIELD_AGENT: '/(tabs)',
-  DISTRIBUTOR: '/DistributeurScreen',
-  COMPANY_MANAGER: '/ResponsableEntrepriseLookupScreen',
-  SUPER_ADMIN: '/(tabs)',
-  LOGIN: '/LoginScreen',
+  LOGIN: 'Login',
+  FIELD_AGENT_CHANNEL: 'CanalTerrain', // choix entre Distribution et Transfert
+  DISTRIBUTOR: 'Distributeur',
+  COMPANY_MANAGER: 'ResponsableEntrepriseLookup',
+  STOCK_MANAGER: 'Inventaire',
+  SUPER_ADMIN: 'Inventaire',
 } as const;
 
-/**
- * Retourne la route d'accueil initiale selon le rôle attribué à l'utilisateur.
- * Un agent terrain est dirigé vers l'espace d'opérations terrain /(tabs).
- */
 export function getRoleInitialRoute(roleName?: string): string {
   if (!roleName) return RoleRoutes.LOGIN;
-  const upper = roleName.toUpperCase();
 
-  switch (upper) {
-    case 'FIELD_AGENT':
-    case 'AGENT_TERRAIN':
-      return RoleRoutes.FIELD_AGENT;
-
+  switch (roleName.toUpperCase()) {
     case 'COMPANY_MANAGER':
     case 'RESPONSABLE_ENTREPRISE':
       return RoleRoutes.COMPANY_MANAGER;
+
+    case 'FIELD_AGENT':
+    case 'AGENT_TERRAIN':
+    case 'DISTRIBUTOR':
+    case 'DISTRIBUTEUR':
+      return RoleRoutes.FIELD_AGENT_CHANNEL;
+
+    case 'RESPONSABLE_STOCK':
+    case 'RESPONSABLE_PRODUIT_STOCK':
+    case 'INVENTAIRE':
+      return RoleRoutes.STOCK_MANAGER;
 
     case 'SUPER_ADMIN':
     case 'SUPERADMIN':
       return RoleRoutes.SUPER_ADMIN;
 
     default:
-      return RoleRoutes.FIELD_AGENT;
+      return RoleRoutes.LOGIN;
   }
 }

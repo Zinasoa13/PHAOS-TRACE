@@ -39,6 +39,7 @@ import {
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
 import { AbonnementsService } from '../abonnements/abonnements/abonnements.service';
+import { Abonnement } from '../abonnements/entities/abonnement.entity';
 import { RolesService } from '../identity/roles/roles.service';
 import { PasswordHasherService } from '../../infrastructure/security/password-hasher.service';
 import { PasswordGeneratorService } from '../../infrastructure/security/password-generator.service';
@@ -46,6 +47,12 @@ import { Organization } from '../organizations/entities/organization.entity';
 import { MinistryProfile } from '../organizations/entities/ministry-profile.entity';
 import { DonorProfile } from '../organizations/entities/donor-profile.entity';
 import { User } from '../identity/users/entities/user.entity';
+import { UserSession } from '../identity/sessions/entities/user-session.entity';
+import { AuditLog } from '../audit/entities/audit-log.entity';
+import { CodeQR } from '../qr/entities/code-qr.entity';
+import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
+import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { LotProduit } from '../products/entities/lot-produit.entity';
 import { OrganizationType, RoleName, StatutValidationCompte } from '../../common/enums';
 
 /**
@@ -1435,7 +1442,7 @@ export class ImportsService {
     sheet.columns = [
       { header: 'id_ministère', key: 'id_ministere', width: 22 },
       { header: 'Type', key: 'type', width: 14 },
-      { header: 'Organisation', key: 'nom', width: 28 },
+      { header: 'nom', key: 'nom', width: 28 },
       { header: 'Nom responsable', key: 'nom_responsable', width: 24 },
       { header: 'Contact', key: 'contact', width: 18 },
       { header: 'Adresse', key: 'adresse', width: 28 },
@@ -1464,5 +1471,181 @@ export class ImportsService {
 
     const arrayBuffer = await workbook.xlsx.writeBuffer();
     return Buffer.from(arrayBuffer);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tâche 2.5 — Purge transactionnelle des données importées par catégorie
+  // ---------------------------------------------------------------------------
+
+  async purgerDonneesImportees(
+    categorie: 'BAILLEURS_MINISTERES' | 'MENAGES' | 'PRODUITS',
+    lotImportId?: string,
+  ): Promise<{
+    categorie: string;
+    elements_supprimes: number;
+    lots_supprimes: number;
+  }> {
+    return this.dataSource.transaction(async (manager) => {
+      const lotRepo = manager.getRepository(LotImport);
+
+      if (categorie === 'MENAGES') {
+        const beneficiaireRepo = manager.getRepository(Beneficiaire);
+        const cibles = lotImportId
+          ? await beneficiaireRepo.find({ where: { lot_import_id: lotImportId } })
+          : await beneficiaireRepo.find();
+        const lotIds = [...new Set(cibles.map((b) => b.lot_import_id).filter(Boolean))] as string[];
+
+        const del = lotImportId
+          ? await beneficiaireRepo.delete({ lot_import_id: lotImportId })
+          : await beneficiaireRepo.createQueryBuilder().delete().execute();
+
+        let lotsSupprimes = 0;
+        if (lotImportId) {
+          const restants = await manager.getRepository(Produit).count({ where: { lot_import_id: lotImportId } });
+          if (restants === 0) {
+            const resLot = await lotRepo.delete({ id: lotImportId });
+            lotsSupprimes += resLot.affected ?? 0;
+          }
+        } else if (lotIds.length > 0) {
+          for (const idLot of lotIds) {
+            const restants = await manager.getRepository(Produit).count({ where: { lot_import_id: idLot } });
+            if (restants === 0) {
+              const resLot = await lotRepo.delete({ id: idLot });
+              lotsSupprimes += resLot.affected ?? 0;
+            }
+          }
+        }
+
+        return {
+          categorie,
+          elements_supprimes: del.affected ?? 0,
+          lots_supprimes: lotsSupprimes,
+        };
+      }
+
+      if (categorie === 'BAILLEURS_MINISTERES') {
+        const orgRepo = manager.getRepository(Organization);
+        const userRepo = manager.getRepository(User);
+        const projetRepo = manager.getRepository(Projet);
+
+        const orgs = await orgRepo.find({
+          where: { type: In([OrganizationType.MINISTRY, OrganizationType.DONOR]) },
+        });
+        const orgIds = orgs.map((o) => o.id);
+
+        if (orgIds.length > 0) {
+          await projetRepo
+            .createQueryBuilder()
+            .update(Projet)
+            .set({ ministere_id: null, nom_ministere: null })
+            .where('ministere_id IN (:...ids)', { ids: orgIds })
+            .execute();
+
+          await projetRepo
+            .createQueryBuilder()
+            .update(Projet)
+            .set({ bailleur_id: null, nom_bailleur: null })
+            .where('bailleur_id IN (:...ids)', { ids: orgIds })
+            .execute();
+        }
+
+        const users = await userRepo
+          .createQueryBuilder('user')
+          .leftJoin('user.role', 'role')
+          .where('role.name IN (:...roles)', { roles: [RoleName.MINISTRY, RoleName.DONOR] })
+          .orWhere(orgIds.length > 0 ? 'user.organizationId IN (:...orgIds)' : '1 = 0', { orgIds })
+          .getMany();
+        const userIds = users.map((u) => u.id);
+
+        if (userIds.length > 0) {
+          await manager.getRepository(Abonnement).delete({ utilisateur_id: In(userIds) });
+          await manager.getRepository(UserSession).delete({ userId: In(userIds) });
+          await manager
+            .getRepository(AuditLog)
+            .createQueryBuilder()
+            .update(AuditLog)
+            .set({ userId: () => 'NULL' })
+            .where('userId IN (:...userIds)', { userIds })
+            .execute();
+          await userRepo.delete({ id: In(userIds) });
+        }
+
+        if (orgIds.length > 0) {
+          await manager.getRepository(MinistryProfile).delete({ organizationId: In(orgIds) });
+          await manager.getRepository(DonorProfile).delete({ organizationId: In(orgIds) });
+          await orgRepo.delete({ id: In(orgIds) });
+        }
+
+        return {
+          categorie,
+          elements_supprimes: orgIds.length,
+          lots_supprimes: 0,
+        };
+      }
+
+      // PRODUITS
+      const produitRepo = manager.getRepository(Produit);
+      const qrRepo = manager.getRepository(CodeQR);
+      const distRepo = manager.getRepository(Distribution);
+      const preuveRepo = manager.getRepository(PiecePreuve);
+      const alerteRepo = manager.getRepository(AlerteAnomalie);
+      const lotProduitRepo = manager.getRepository(LotProduit);
+
+      const produits = lotImportId
+        ? await produitRepo.find({ where: { lot_import_id: lotImportId } })
+        : await produitRepo.find();
+      const produitIds = produits.map((p) => p.id);
+      const lotImportIds = [...new Set(produits.map((p) => p.lot_import_id).filter(Boolean))] as string[];
+      const lotProduitIds = [...new Set(produits.map((p) => p.lot_produit_id).filter(Boolean))] as string[];
+
+      if (produitIds.length > 0) {
+        const dists = await distRepo.find({ where: { produit_id: In(produitIds) } });
+        const distIds = dists.map((d) => d.id);
+        if (distIds.length > 0) {
+          await preuveRepo.delete({ distribution_id: In(distIds) });
+          await distRepo.delete({ id: In(distIds) });
+        }
+
+        const qrs = await qrRepo.find({ where: { produit_id: In(produitIds) } });
+        const qrIds = qrs.map((q) => q.id);
+
+        await produitRepo
+          .createQueryBuilder()
+          .update(Produit)
+          .set({ code_qr_id: () => 'NULL' })
+          .where('id IN (:...produitIds)', { produitIds })
+          .execute();
+
+        if (qrIds.length > 0) {
+          await alerteRepo.delete({ code_qr_id: In(qrIds) });
+          await qrRepo.delete({ id: In(qrIds) });
+        }
+
+        await produitRepo.delete({ id: In(produitIds) });
+      }
+
+      for (const lpId of lotProduitIds) {
+        const restants = await produitRepo.count({ where: { lot_produit_id: lpId } });
+        if (restants === 0) {
+          await lotProduitRepo.delete({ id: lpId });
+        }
+      }
+
+      let lotsSupprimes = 0;
+      for (const liId of lotImportIds) {
+        const restantsProd = await produitRepo.count({ where: { lot_import_id: liId } });
+        const restantsMen = await manager.getRepository(Beneficiaire).count({ where: { lot_import_id: liId } });
+        if (restantsProd === 0 && restantsMen === 0) {
+          const resLot = await lotRepo.delete({ id: liId });
+          lotsSupprimes += resLot.affected ?? 0;
+        }
+      }
+
+      return {
+        categorie,
+        elements_supprimes: produitIds.length,
+        lots_supprimes: lotsSupprimes,
+      };
+    });
   }
 }

@@ -661,3 +661,42 @@ export async function exportClientsInstitutionnelsExcel(
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export type CategoriePurgeImport = 'BAILLEURS_MINISTERES' | 'MENAGES' | 'PRODUITS';
+
+export interface PurgeImportResult {
+  categorie: CategoriePurgeImport;
+  elements_supprimes: number;
+  lots_supprimes: number;
+}
+
+export async function purgeImportedData(
+  categorie: CategoriePurgeImport,
+  lotId?: string,
+): Promise<PurgeImportResult> {
+  const qs = lotId ? `?lotId=${encodeURIComponent(lotId)}` : '';
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/imports/purge/${encodeURIComponent(categorie)}${qs}`,
+    {
+      method: 'DELETE',
+      headers: { 'x-channel': 'WEB' },
+    },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      Array.isArray(json.message)
+        ? json.message.join(', ')
+        : json.message || `Erreur HTTP ${res.status}`,
+    );
+  }
+  return json.data as PurgeImportResult;
+}
+
+export async function deleteImportedMenages(lotId?: string): Promise<PurgeImportResult> {
+  return purgeImportedData('MENAGES', lotId);
+}
+
+export async function deleteImportedClientsInstitutionnels(): Promise<PurgeImportResult> {
+  return purgeImportedData('BAILLEURS_MINISTERES');
+}

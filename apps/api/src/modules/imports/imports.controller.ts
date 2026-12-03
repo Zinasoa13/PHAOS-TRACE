@@ -333,6 +333,63 @@ export class ImportsController {
   }
 
   /**
+   * DELETE /api/v1/imports/purge/:categorie
+   * Tâche 2.5 — Purge transactionnelle des données importées (BAILLEURS_MINISTERES | MENAGES | PRODUITS).
+   */
+  @Delete('purge/:categorie')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async purgerDonneesImportees(
+    @Param('categorie') categorie: 'BAILLEURS_MINISTERES' | 'MENAGES' | 'PRODUITS',
+    @Query('lotId') lotId?: string,
+  ) {
+    const valides = new Set(['BAILLEURS_MINISTERES', 'MENAGES', 'PRODUITS']);
+    if (!valides.has(categorie)) {
+      throw new BadRequestException(
+        'Catégorie de purge invalide (BAILLEURS_MINISTERES, MENAGES ou PRODUITS).',
+      );
+    }
+    const data = await this.importsService.purgerDonneesImportees(categorie, lotId);
+    return {
+      success: true,
+      message: `${data.elements_supprimes} élément(s) supprimé(s) (${data.categorie}).`,
+      data,
+    };
+  }
+
+  /**
+   * DELETE /api/v1/imports/menages
+   * Purge transactionnelle des ménages importés.
+   */
+  @Delete('menages')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async supprimerMenagesImportes(@Query('lotId') lotId?: string) {
+    const data = await this.importsService.purgerDonneesImportees('MENAGES', lotId);
+    return {
+      success: true,
+      message: `${data.elements_supprimes} ménage(s) supprimé(s).`,
+      data,
+    };
+  }
+
+  /**
+   * DELETE /api/v1/imports/clients-institutionnels
+   * Purge transactionnelle des comptes Bailleur / Ministère importés.
+   */
+  @Delete('clients-institutionnels')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async supprimerClientsInstitutionnelsImportes() {
+    const data = await this.importsService.purgerDonneesImportees('BAILLEURS_MINISTERES');
+    return {
+      success: true,
+      message: `${data.elements_supprimes} entité(s) Bailleur / Ministère supprimée(s).`,
+      data,
+    };
+  }
+
+  /**
    * DELETE /api/v1/imports/:id
    * Supprime un import Excel (ménages ou produits) et les lignes associées.
    */

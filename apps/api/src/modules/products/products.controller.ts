@@ -1,4 +1,6 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Query, UseGuards } from '@nestjs/common';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { RoleName } from '../../common/enums';
 import { ProductsService } from './products.service';
 import { ProductHistoryService } from './product-history.service';
 import { CartographieQueryDto } from './dto/cartographie-query.dto';
@@ -13,6 +15,18 @@ export class ProductsController {
     private readonly productsService: ProductsService,
     private readonly productHistoryService: ProductHistoryService,
   ) {}
+
+  @Delete('imports')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async supprimerProduitsImportes(@Query('lotId') lotId?: string) {
+    const data = await this.productsService.supprimerProduitsImportes(lotId);
+    return {
+      success: true,
+      message: `${data.produits_supprimes} produit(s) importé(s) supprimé(s).`,
+      data,
+    };
+  }
 
   @Get('search')
   rechercher(@Query('q') query: string, @CurrentUser() user: User) {

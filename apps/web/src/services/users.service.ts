@@ -217,3 +217,21 @@ export async function generateInstitutionalPasswordsBulk(
   const body = (await res.json()) as { data: BulkInstitutionalPasswordResult };
   return body.data;
 }
+
+export async function deleteImportedInstitutionalUsers(): Promise<{
+  organisations_supprimees: number;
+  utilisateurs_supprimes: number;
+}> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/users/institutions/imported`,
+    {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    },
+  );
+  if (!res.ok) throw await readApiError(res);
+  const body = (await res.json()) as {
+    data: { organisations_supprimees: number; utilisateurs_supprimes: number };
+  };
+  return body.data;
+}

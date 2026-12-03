@@ -135,4 +135,20 @@ export const produitsApi = {
     const query = params.toString();
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/map${query ? `?${query}` : ''}`);
   },
+  async supprimerProduitsImportes(lotId?: string): Promise<{
+    produits_supprimes: number;
+    lots_supprimes: number;
+  }> {
+    const qs = lotId ? `?lotId=${encodeURIComponent(lotId)}` : '';
+    const response = await authenticatedFetch(`${API_BASE}/api/v1/products/imports${qs}`, {
+      method: 'DELETE',
+      headers: { 'x-channel': 'WEB' },
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
+      throw new Error(message || `Erreur serveur (${response.status})`);
+    }
+    return body.data ?? body;
+  },
 };

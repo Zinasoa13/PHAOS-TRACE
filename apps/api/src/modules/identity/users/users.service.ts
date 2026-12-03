@@ -33,6 +33,11 @@ import {
   StatutValidationCompte,
 } from '../../../common/enums';
 import { Organization } from '../../organizations/entities/organization.entity';
+import { MinistryProfile } from '../../organizations/entities/ministry-profile.entity';
+import { DonorProfile } from '../../organizations/entities/donor-profile.entity';
+import { UserSession } from '../sessions/entities/user-session.entity';
+import { AuditLog } from '../../audit/entities/audit-log.entity';
+import { Projet } from '../../projets/entities/projet.entity';
 
 @Injectable()
 export class UsersService {
@@ -927,5 +932,72 @@ export class UsersService {
       echecs_envoi_email: echecsEnvoiEmail,
       resultats,
     };
+  }
+
+  /**
+   * Tâche 2.5 — Supprime les comptes et organisations Bailleur / Ministère importés
+   * (avec abonnements, sessions et détachement des projets) dans une transaction TypeORM.
+   */
+  async supprimerComptesInstitutionnelsImportes(): Promise<{
+    organisations_supprimees: number;
+    utilisateurs_supprimes: number;
+  }> {
+    return this.dataSource.transaction(async (manager) => {
+      const orgRepo = manager.getRepository(Organization);
+      const userRepo = manager.getRepository(User);
+      const projetRepo = manager.getRepository(Projet);
+
+      const orgs = await orgRepo.find({
+        where: { type: In([OrganizationType.MINISTRY, OrganizationType.DONOR]) },
+      });
+      const orgIds = orgs.map((o) => o.id);
+
+      if (orgIds.length > 0) {
+        await projetRepo
+          .createQueryBuilder()
+          .update(Projet)
+          .set({ ministere_id: null, nom_ministere: null })
+          .where('ministere_id IN (:...ids)', { ids: orgIds })
+          .execute();
+        await projetRepo
+          .createQueryBuilder()
+          .update(Projet)
+          .set({ bailleur_id: null, nom_bailleur: null })
+          .where('bailleur_id IN (:...ids)', { ids: orgIds })
+          .execute();
+      }
+
+      const users = await userRepo
+        .createQueryBuilder('user')
+        .leftJoin('user.role', 'role')
+        .where('role.name IN (:...roles)', { roles: [RoleName.MINISTRY, RoleName.DONOR] })
+        .orWhere(orgIds.length > 0 ? 'user.organizationId IN (:...orgIds)' : '1 = 0', { orgIds })
+        .getMany();
+      const userIds = users.map((u) => u.id);
+
+      if (userIds.length > 0) {
+        await manager.getRepository(Abonnement).delete({ utilisateur_id: In(userIds) });
+        await manager.getRepository(UserSession).delete({ userId: In(userIds) });
+        await manager
+          .getRepository(AuditLog)
+          .createQueryBuilder()
+          .update(AuditLog)
+          .set({ userId: () => 'NULL' })
+          .where('userId IN (:...userIds)', { userIds })
+          .execute();
+        await userRepo.delete({ id: In(userIds) });
+      }
+
+      if (orgIds.length > 0) {
+        await manager.getRepository(MinistryProfile).delete({ organizationId: In(orgIds) });
+        await manager.getRepository(DonorProfile).delete({ organizationId: In(orgIds) });
+        await orgRepo.delete({ id: In(orgIds) });
+      }
+
+      return {
+        organisations_supprimees: orgIds.length,
+        utilisateurs_supprimes: userIds.length,
+      };
+    });
   }
 }

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/products/ProductHistoryTimeline';
 import CarteTrajetProduit from '../components/products/CarteTrajetProduit';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import Modal from '../components/ui/Modal';
 
 type Onglet = 'specifications' | 'historique' | 'carte' | 'documents';
 const ONGLETS: Array<{ id: Onglet; titre: string }> = [
@@ -15,12 +16,15 @@ const ONGLETS: Array<{ id: Onglet; titre: string }> = [
 
 export default function ProduitDetailPage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const [produit, setProduit] = useState<ProduitDetails | null>(null);
   const [erreur, setErreur] = useState('');
   const [historique, setHistorique] = useState<ProductHistoryEvent[]>([]);
   const [historiqueEnCours, setHistoriqueEnCours] = useState(true);
   const [erreurHistorique, setErreurHistorique] = useState('');
   const [onglet, setOnglet] = useState<Onglet>('specifications');
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [purging, setPurging] = useState(false);
 
   useEffect(() => {
     let actif = true;
@@ -64,7 +68,47 @@ export default function ProduitDetailPage() {
 
   return <WorkspaceLayout tag="· COOKTRACE — Fiche produit">
   <div className="product-detail-page">
-    <Link to="/products/search" className="btn">← Retour à la recherche</Link>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+      <Link to="/products/search" className="btn">← Retour à la recherche</Link>
+      <button
+        type="button"
+        className="btn"
+        style={{ color: '#dc2626', borderColor: '#fecaca' }}
+        onClick={() => setConfirmOpen(true)}
+      >
+        Supprimer les données
+      </button>
+    </div>
+    {confirmOpen && (
+      <Modal title="Confirmer la suppression des données produits" onClose={() => !purging && setConfirmOpen(false)}>
+        <p style={{ marginTop: 0 }}>
+          Voulez-vous vraiment supprimer les produits importés (et leurs QR codes / distributions associés) en base de données ?
+        </p>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+          <button type="button" className="btn" disabled={purging} onClick={() => setConfirmOpen(false)}>
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            style={{ background: '#dc2626', borderColor: '#dc2626' }}
+            disabled={purging}
+            onClick={() => {
+              setPurging(true);
+              void produitsApi.supprimerProduitsImportes(produit.lotImport?.id)
+                .then(() => navigate('/products/search'))
+                .catch((e: unknown) => {
+                  setErreur(e instanceof Error ? e.message : 'Suppression impossible.');
+                  setConfirmOpen(false);
+                })
+                .finally(() => setPurging(false));
+            }}
+          >
+            {purging ? 'Suppression…' : 'Confirmer la suppression'}
+          </button>
+        </div>
+      </Modal>
+    )}
     <div className="product-detail-heading"><div><h1 className="mb-2 mt-4 text-2xl font-semibold">Fiche produit · {produit.numero_serie}</h1><p className="mb-5 text-slate-600">{produit.modele}</p></div>
       <div className="product-statuses"><span className="status-pill blue">Stock : {produit.statut_stock || 'inconnu'}</span><span className={`status-pill ${produit.codeQr?.statut === 'active' ? 'green' : produit.codeQr?.statut === 'bloque' ? 'red' : 'blue'}`}>QR : {produit.codeQr?.statut || 'non attribué'}</span><span className={`status-pill ${produit.statut_conformite === 'conforme' || produit.statut_conformite === 'valide' ? 'green' : produit.statut_conformite?.includes('majeur') ? 'red' : 'amber'}`}>Conformité : {produit.statut_conformite || 'inconnue'}</span></div>
     </div>

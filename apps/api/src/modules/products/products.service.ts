@@ -4,10 +4,18 @@ import {
   Logger,
   NotFoundException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Brackets, DataSource, In, Repository } from 'typeorm';
 import { Produit } from './entities/produit.entity';
+import { LotProduit } from './entities/lot-produit.entity';
+import { LotImport } from '../imports/entities/lot-import.entity';
+import { CodeQR } from '../qr/entities/code-qr.entity';
+import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
+import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
+import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
 import { DolibarrApiClient, FicheProduitDolibarr } from '../dolibarr/infrastructure/dolibarr-api.client';
 import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
 import { CartographieQueryDto } from './dto/cartographie-query.dto';
@@ -58,6 +66,8 @@ export class ProductsService {
     @InjectRepository(ControleInventaire)
     private readonly controleRepository: Repository<ControleInventaire>,
     private readonly dolibarrApiClient: DolibarrApiClient,
+    @Optional()
+    private readonly dataSource?: DataSource,
   ) {}
 
   private readonly cacheDolibarr = new Map<string, EntreeCacheDolibarr>();
@@ -406,5 +416,82 @@ export class ProductsService {
       source_donnees: ficheDolibarr ? 'dolibarr' : 'local_fallback',
       ...(messageInformation ? { message_information: messageInformation } : {}),
     };
+  }
+
+  /**
+   * Tâche 2.5 — Supprime les produits importés et leurs dépendances (QR codes,
+   * alertes, distributions, preuves, lots) dans une transaction TypeORM atomique.
+   */
+  async supprimerProduitsImportes(lotImportId?: string): Promise<{
+    produits_supprimes: number;
+    lots_supprimes: number;
+  }> {
+    const ds = this.dataSource ?? this.produitsRepository.manager.connection;
+    return ds.transaction(async (manager) => {
+      const produitRepo = manager.getRepository(Produit);
+      const qrRepo = manager.getRepository(CodeQR);
+      const distRepo = manager.getRepository(Distribution);
+      const preuveRepo = manager.getRepository(PiecePreuve);
+      const alerteRepo = manager.getRepository(AlerteAnomalie);
+      const lotProduitRepo = manager.getRepository(LotProduit);
+      const lotImportRepo = manager.getRepository(LotImport);
+
+      const produits = lotImportId
+        ? await produitRepo.find({ where: { lot_import_id: lotImportId } })
+        : await produitRepo.find();
+      const produitIds = produits.map((p) => p.id);
+      const lotImportIds = [...new Set(produits.map((p) => p.lot_import_id).filter(Boolean))] as string[];
+      const lotProduitIds = [...new Set(produits.map((p) => p.lot_produit_id).filter(Boolean))] as string[];
+
+      if (produitIds.length > 0) {
+        const dists = await distRepo.find({ where: { produit_id: In(produitIds) } });
+        const distIds = dists.map((d) => d.id);
+        if (distIds.length > 0) {
+          await preuveRepo.delete({ distribution_id: In(distIds) });
+          await distRepo.delete({ id: In(distIds) });
+        }
+
+        const qrs = await qrRepo.find({ where: { produit_id: In(produitIds) } });
+        const qrIds = qrs.map((q) => q.id);
+
+        await produitRepo
+          .createQueryBuilder()
+          .update(Produit)
+          .set({ code_qr_id: () => 'NULL' })
+          .where('id IN (:...produitIds)', { produitIds })
+          .execute();
+
+        if (qrIds.length > 0) {
+          await alerteRepo.delete({ code_qr_id: In(qrIds) });
+          await qrRepo.delete({ id: In(qrIds) });
+        }
+
+        await produitRepo.delete({ id: In(produitIds) });
+      }
+
+      for (const lpId of lotProduitIds) {
+        const restants = await produitRepo.count({ where: { lot_produit_id: lpId } });
+        if (restants === 0) {
+          await lotProduitRepo.delete({ id: lpId });
+        }
+      }
+
+      let lotsSupprimes = 0;
+      for (const liId of lotImportIds) {
+        const restantsProd = await produitRepo.count({ where: { lot_import_id: liId } });
+        const restantsMen = await manager.getRepository(Beneficiaire).count({ where: { lot_import_id: liId } });
+        if (restantsProd === 0 && restantsMen === 0) {
+          const resLot = await lotImportRepo.delete({ id: liId });
+          lotsSupprimes += resLot.affected ?? 0;
+        }
+      }
+
+      this.cacheDolibarr.clear();
+
+      return {
+        produits_supprimes: produitIds.length,
+        lots_supprimes: lotsSupprimes,
+      };
+    });
   }
 }

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import Modal from '../components/ui/Modal';
 import {
+  deleteImportedClientsInstitutionnels,
   exportClientsInstitutionnelsExcel,
   fetchClientsInstitutionnels,
   type ClientInstitutionnelItem,
@@ -20,6 +22,9 @@ export default function BailleursMinisteresPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [purging, setPurging] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
   const [bulkReport, setBulkReport] = useState<BulkInstitutionalPasswordResult | null>(null);
 
   const chargerClients = useCallback(async () => {
@@ -58,6 +63,27 @@ export default function BailleursMinisteresPage() {
       );
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const handleSupprimerDonnees = async () => {
+    setPurging(true);
+    setError('');
+    setStatusMessage('');
+    try {
+      const res = await deleteImportedClientsInstitutionnels();
+      setConfirmDeleteOpen(false);
+      setBulkReport(null);
+      setStatusMessage(`${res.elements_supprimes} entité(s) Bailleur / Ministère supprimée(s) en base.`);
+      await chargerClients();
+    } catch (e: unknown) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Impossible de supprimer les données Bailleurs / Ministères.',
+      );
+    } finally {
+      setPurging(false);
     }
   };
 
@@ -112,11 +138,48 @@ export default function BailleursMinisteresPage() {
           >
             Exporter Excel
           </button>
+          <button
+            type="button"
+            className="btn"
+            style={{ color: '#dc2626', borderColor: '#fecaca' }}
+            disabled={purging || loading || clients.length === 0}
+            onClick={() => setConfirmDeleteOpen(true)}
+          >
+            Supprimer les données
+          </button>
           <Link className="btn ghost" to="/admin/imports">
             Importer des clients (Bailleur / Ministère)
           </Link>
         </div>
       </div>
+
+      {statusMessage && (
+        <div role="status" className="card" style={{ padding: 12, color: '#15803d', marginBottom: 16 }}>
+          {statusMessage}
+        </div>
+      )}
+
+      {confirmDeleteOpen && (
+        <Modal title="Confirmer la suppression des données" onClose={() => !purging && setConfirmDeleteOpen(false)}>
+          <p style={{ marginTop: 0 }}>
+            Voulez-vous vraiment supprimer toutes les données Bailleurs / Ministères importées (comptes, organisations et abonnements associés) ?
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <button type="button" className="btn" disabled={purging} onClick={() => setConfirmDeleteOpen(false)}>
+              Annuler
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              style={{ background: '#dc2626', borderColor: '#dc2626' }}
+              disabled={purging}
+              onClick={() => void handleSupprimerDonnees()}
+            >
+              {purging ? 'Suppression…' : 'Confirmer la suppression'}
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {bulkReport && (
         <section className="card" style={{ padding: 16, marginBottom: 16, overflowX: 'auto' }} aria-label="Rapport de génération des mots de passe">
@@ -174,6 +237,7 @@ export default function BailleursMinisteresPage() {
               <tr>
                 <th>id_ministère / Dolibarr</th>
                 <th>Type</th>
+                <th>nom</th>
                 <th>Nom responsable</th>
                 <th>Contact</th>
                 <th>Adresse</th>
@@ -190,6 +254,7 @@ export default function BailleursMinisteresPage() {
                     <code>{client.id_ministere}</code>
                   </td>
                   <td>{client.type === 'BAILLEUR' ? 'Bailleur' : 'Ministère'}</td>
+                  <td>{client.nom}</td>
                   <td>{client.nom_responsable}</td>
                   <td>{client.contact || '—'}</td>
                   <td>{client.adresse || '—'}</td>

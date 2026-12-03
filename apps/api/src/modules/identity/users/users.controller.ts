@@ -120,6 +120,17 @@ export class UsersController {
     };
   }
 
+  @Delete('institutions/imported')
+  @Roles(RoleName.SUPER_ADMIN)
+  async deleteImportedInstitutionalAccounts() {
+    const data = await this.usersService.supprimerComptesInstitutionnelsImportes();
+    return {
+      success: true,
+      message: `${data.organisations_supprimees} entité(s) Bailleur / Ministère supprimée(s).`,
+      data,
+    };
+  }
+
   @Delete(':id')
   @Roles(RoleName.SUPER_ADMIN)
   async delete(@Param('id') id: string, @CurrentUser() user: User) {

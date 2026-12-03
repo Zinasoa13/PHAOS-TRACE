@@ -3,7 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import PageHeader from "../components/ui/PageHeader";
 import KpiCard from "../components/ui/KpiCard";
 import Badge from "../components/ui/Badge";
+import Modal from "../components/ui/Modal";
 import {
+  deleteImportedMenages,
   fetchImportedMenages,
   type PersistedMenageItem,
 } from "../services/imports.api";
@@ -14,6 +16,9 @@ export default function MenagesSection() {
   const [menages, setMenages] = useState<PersistedMenageItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [purging, setPurging] = useState(false);
   const [search, setSearch] = useState("");
 
   const chargerMenages = useCallback(async () => {
@@ -36,6 +41,26 @@ export default function MenagesSection() {
   useEffect(() => {
     void chargerMenages();
   }, [chargerMenages]);
+
+  const handlePurgerMenages = async () => {
+    setPurging(true);
+    setError("");
+    setStatusMessage("");
+    try {
+      const res = await deleteImportedMenages(lotFilter || undefined);
+      setConfirmOpen(false);
+      setStatusMessage(`${res.elements_supprimes} ménage(s) importé(s) supprimé(s) en base.`);
+      await chargerMenages();
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Impossible de supprimer les données ménages.",
+      );
+    } finally {
+      setPurging(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const base = lotFilter
@@ -132,11 +157,48 @@ export default function MenagesSection() {
           >
             {loading ? "Actualisation…" : "Actualiser"}
           </button>
+          <button
+            type="button"
+            className="btn"
+            style={{ color: "#dc2626", borderColor: "#fecaca" }}
+            disabled={loading || purging || menages.length === 0}
+            onClick={() => setConfirmOpen(true)}
+          >
+            Supprimer les données
+          </button>
           <Link to="/admin/imports" className="btn primary">
             Importer un fichier Excel
           </Link>
         </div>
       </div>
+
+      {statusMessage && (
+        <p role="status" style={{ color: "#15803d", marginBottom: "1rem" }}>
+          {statusMessage}
+        </p>
+      )}
+
+      {confirmOpen && (
+        <Modal title="Confirmer la suppression des données" onClose={() => !purging && setConfirmOpen(false)}>
+          <p style={{ marginTop: 0 }}>
+            Voulez-vous vraiment supprimer {lotFilter ? "les ménages du lot sélectionné" : "toutes les données ménages importées"} en base de données ?
+          </p>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+            <button type="button" className="btn" disabled={purging} onClick={() => setConfirmOpen(false)}>
+              Annuler
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              style={{ background: "#dc2626", borderColor: "#dc2626" }}
+              disabled={purging}
+              onClick={() => void handlePurgerMenages()}
+            >
+              {purging ? "Suppression…" : "Confirmer la suppression"}
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {error && (
         <p role="alert" style={{ color: "#dc2626", marginBottom: "1rem" }}>
