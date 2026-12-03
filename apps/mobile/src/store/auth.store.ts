@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { authStorage } from '../services/auth.storage';
 import { logoutApi, refreshMobileSession } from '../services/auth.api';
-import { getRoleInitialRoute, RoleRoutes } from '../navigation/roleRoutes';
+import { loginMobile } from '../services/auth.service';
+import { RoleRoutes } from '../navigation/roleRoutes';
 
-// Adresse de l'API (configurable via variable d'environnement ou fallback local)
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 let logoutEnCours: Promise<void> | null = null;
 
@@ -68,63 +68,13 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
   login: async (identifier: string, password: string) => {
     set({ isLoading: true, error: null });
 
-    const isEmail = identifier.includes('@');
-    const payload = {
-      username: identifier.trim(),
-      email: isEmail ? identifier.trim() : undefined,
-      password,
-    };
-
     try {
-      const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-channel': 'MOBILE',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        if (response.status === 401) {
-          throw new Error(data.message || 'Identifiants incorrects ou compte inactif.');
-        }
-        if (response.status === 403) {
-          throw new Error(data.message || "Accès refusé : votre profil n'est pas autorisé sur l'application mobile.");
-        }
-        if (response.status === 400) {
-          const msg = Array.isArray(data.message) ? data.message.join(' | ') : data.message;
-          throw new Error(msg || 'Veuillez vérifier les informations saisies.');
-        }
-        throw new Error(data.message || `Erreur serveur (${response.status}).`);
-      }
-
-      const accessToken = data.access_token || data.accessToken || data.data?.accessToken;
-      const refreshToken = data.refresh_token || data.refreshToken || data.data?.refreshToken;
-      const user = data.user || data.profil || data.data?.user;
-
-      if (typeof accessToken !== 'string' || typeof refreshToken !== 'string' || !user) {
-        throw new Error('Réponse invalide du serveur.');
-      }
-
-      // Persistance sécurisée via Expo SecureStore
-      try {
-        await authStorage.setAccessToken(accessToken);
-        if (refreshToken) await authStorage.setRefreshToken(refreshToken);
-        await authStorage.setUser(user);
-      } catch (storageError) {
-        await authStorage.clearAuth();
-        throw storageError;
-      }
-
-      const roleName = user.role?.name || null;
+      const result = await loginMobile(identifier, password);
 
       set({
-        user,
-        role: roleName,
-        token: accessToken,
+        user: result.user,
+        role: result.roleName,
+        token: result.accessToken,
         isAuthenticated: true,
         isLoading: false,
         error: null,
@@ -132,7 +82,7 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
         subscriptionBlockedMessage: null,
       });
 
-      return getRoleInitialRoute(roleName || undefined);
+      return result.initialRoute;
     } catch (err: any) {
       const message = err.message || 'Impossible de se connecter.';
       set({ isLoading: false, error: message });

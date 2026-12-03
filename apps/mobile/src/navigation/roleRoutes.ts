@@ -4,7 +4,8 @@
 
 export const RoleRoutes = {
   FIELD_AGENT: '/(tabs)',
-  COMPANY_MANAGER: '/(tabs)',
+  DISTRIBUTOR: '/DistributeurScreen',
+  COMPANY_MANAGER: '/ResponsableEntrepriseLookupScreen',
   SUPER_ADMIN: '/(tabs)',
   LOGIN: '/LoginScreen',
 } as const;

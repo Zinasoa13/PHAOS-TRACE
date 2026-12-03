@@ -183,12 +183,25 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     try {
       const resultat = await distributionsApi.creer(donnees);
       if (resultat.enAttenteSync) {
-        Alert.alert('Distribution enregistrée hors ligne', 'Les données et photos sont conservées sur cet appareil. Elles seront envoyées automatiquement au retour du réseau.');
+        Alert.alert(
+          'Distribution enregistrée hors ligne',
+          'Les données et photos sont conservées sur cet appareil. Elles seront envoyées automatiquement au retour du réseau.',
+        );
       } else {
-        Alert.alert('Distribution enregistrée', `La distribution de ${produit.numero_serie} a été transmise.`);
+        Alert.alert(
+          'Distribution enregistrée',
+          `La distribution de ${produit.numero_serie} a été transmise. Le statut du produit et du QR code est maintenant « distribué ».`,
+        );
       }
+      setProduit(null);
+      setNom('');
+      setPrenom('');
+      setPieceIdentite('');
+      setPrix('');
+      setPaiementAcquitte(false);
+      setPhotos([]);
       if (navigation?.goBack) navigation.goBack();
-      else router.back();
+      else if (router.canGoBack?.()) router.back();
     } catch (e) {
       setErreur((e as Error).message || 'Impossible d’enregistrer la distribution.');
     } finally {

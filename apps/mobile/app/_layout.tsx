@@ -118,6 +118,8 @@ function RootLayoutNav() {
     <ThemeProvider value={theme}>
       <Stack>
         <Stack.Screen name="LoginScreen" options={{ headerShown: false }} />
+        <Stack.Screen name="DistributeurScreen" options={{ headerShown: false }} />
+        <Stack.Screen name="ResponsableEntrepriseLookupScreen" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="products" options={{ headerShown: false }} />
         <Stack.Screen name="distributions" options={{ title: 'Nouvelle distribution' }} />

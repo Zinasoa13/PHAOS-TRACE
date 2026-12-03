@@ -1,10 +1,18 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
 import { firstValueFrom } from 'rxjs';
 import { AxiosError } from 'axios';
+import { Repository } from 'typeorm';
 
 import { Produit } from '../../products/entities/produit.entity';
+import { verifierAccesProduit } from '../../products/product-access';
+import { User } from '../../identity/users/entities/user.entity';
+import {
+  DolibarrApiClient,
+  FicheProduitDolibarr,
+} from '../infrastructure/dolibarr-api.client';
 import {
   FicheProduitDolibarrDto,
   DolibarrCreateProduitPayload,
@@ -47,7 +55,113 @@ export class DolibarrService {
   constructor(
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
+    @Optional()
+    @InjectRepository(Produit)
+    private readonly produitsRepository?: Repository<Produit>,
+    @Optional()
+    private readonly dolibarrApiClient?: DolibarrApiClient,
   ) {}
+
+  /**
+   * Récupère la fiche produit Dolibarr à partir d'un QR code (URL, code texte ou UUID)
+   * ou d'un numéro de série, avec contrôle d'accès par organisation.
+   */
+  async recupererFicheProduitParCodeOuSerie(
+    codeOuSerie: string,
+    user?: User,
+  ): Promise<{
+    produit: Produit | null;
+    dolibarr: FicheProduitDolibarr | null;
+    source_donnees: 'dolibarr' | 'local_fallback';
+    dolibarr_indisponible: boolean;
+    message_information?: string;
+  }> {
+    const valeur = codeOuSerie?.trim();
+    if (!valeur) {
+      throw new BadRequestException('Fournissez un QR code ou un numéro de série.');
+    }
+
+    let identifiant = valeur;
+    try {
+      const url = new URL(valeur);
+      const segments = url.pathname.split('/').filter(Boolean);
+      const dernierSegment = segments[segments.length - 1];
+      if (dernierSegment) identifiant = decodeURIComponent(dernierSegment);
+    } catch {
+      // Saisie directe (numéro de série ou code QR brut)
+    }
+
+    let produit: Produit | null = null;
+    if (this.produitsRepository) {
+      const estUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(valeur);
+      const qb = this.produitsRepository
+        .createQueryBuilder('produit')
+        .leftJoinAndSelect('produit.codeQr', 'codeQr')
+        .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
+        .where('LOWER(produit.numero_serie) = LOWER(:identifiant)', { identifiant })
+        .orWhere('codeQr.code = :code', { code: valeur });
+      if (estUuid) {
+        qb.orWhere('codeQr.id = :id', { id: valeur }).orWhere('produit.id = :id', { id: valeur });
+      }
+      produit = await qb.getOne();
+
+      if (produit && user) {
+        verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
+      }
+    }
+
+    const idDolibarr = produit?.id_produit_dolibarr?.trim();
+    const refDolibarr = produit?.numero_serie?.trim() || identifiant;
+
+    try {
+      let fiche: FicheProduitDolibarr;
+      if (this.dolibarrApiClient) {
+        fiche = idDolibarr
+          ? await this.dolibarrApiClient.recupererFicheProduit(idDolibarr)
+          : await this.dolibarrApiClient.get<FicheProduitDolibarr>(
+              `/products/ref/${encodeURIComponent(refDolibarr)}`,
+            );
+      } else {
+        const baseUrl = this.obtenirBaseUrl();
+        const apiKey = this.obtenirApiKey();
+        const endpoint = idDolibarr
+          ? `${baseUrl}/api/index.php/products/${encodeURIComponent(idDolibarr)}`
+          : `${baseUrl}/api/index.php/products/ref/${encodeURIComponent(refDolibarr)}`;
+        const reponse = await firstValueFrom(
+          this.httpService.get<FicheProduitDolibarr>(endpoint, {
+            headers: { DOLAPIKEY: apiKey, Accept: 'application/json' },
+            timeout: 10_000,
+          }),
+        );
+        fiche = reponse.data;
+      }
+
+      return {
+        produit,
+        dolibarr: fiche,
+        source_donnees: 'dolibarr',
+        dolibarr_indisponible: false,
+      };
+    } catch (error) {
+      const statut = (error as AxiosError)?.response?.status;
+      if (!produit && statut === 404) {
+        throw new NotFoundException('Produit introuvable dans Dolibarr et dans le registre local.');
+      }
+      if (!produit) {
+        throw new NotFoundException('Produit introuvable.');
+      }
+      this.logger.warn(
+        `[Dolibarr] Fiche indisponible pour "${refDolibarr}" : ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return {
+        produit,
+        dolibarr: null,
+        source_donnees: 'local_fallback',
+        dolibarr_indisponible: true,
+        message_information: 'Dolibarr est momentanément indisponible. Les informations locales sont affichées.',
+      };
+    }
+  }
 
   async envoyerFicheProduit(
     produit: Produit,

@@ -20,14 +20,19 @@ export class ChannelService {
   }
 
   /** Default channel matrix per role (as defined in the specification). */
-  isChannelAllowedForRole(role: RoleName, channel: UserChannel): boolean {
-    switch (role) {
+  isChannelAllowedForRole(role: RoleName | string, channel: UserChannel): boolean {
+    const normalized = String(role || '').trim().toUpperCase();
+    switch (normalized) {
       case RoleName.FIELD_AGENT:
+      case 'AGENT_TERRAIN':
         return channel === UserChannel.MOBILE;
       case RoleName.COMPANY_MANAGER:
+      case 'RESPONSABLE_ENTREPRISE':
         return channel === UserChannel.WEB || channel === UserChannel.MOBILE;
       case RoleName.SUPER_ADMIN:
+      case 'SUPERADMIN':
       case RoleName.STOCK_MANAGER:
+      case 'RESPONSABLE_STOCK':
       case RoleName.MINISTRY:
       case RoleName.DONOR:
         return channel === UserChannel.WEB;

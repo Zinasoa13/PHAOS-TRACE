@@ -12,6 +12,8 @@ import { dolibarrConfig } from '../../config/configuration';
 import { DolibarrService } from './dolibarr/dolibarr.service';
 import { DolibarrSyncQueue } from './infrastructure/dolibarr-sync.processor';
 import { Expedition } from '../expeditions/entities/expedition.entity';
+import { Produit } from '../products/entities/produit.entity';
+import { CodeQR } from '../qr/entities/code-qr.entity';
 
 /**
  * Module Dolibarr
@@ -31,7 +33,7 @@ import { Expedition } from '../expeditions/entities/expedition.entity';
       maxRedirects: 3,
     }),
     ConfigModule.forFeature(dolibarrConfig),
-    TypeOrmModule.forFeature([Expedition]),
+    TypeOrmModule.forFeature([Expedition, Produit, CodeQR]),
   ],
   controllers: [DolibarrController, TestApiController],
   providers: [

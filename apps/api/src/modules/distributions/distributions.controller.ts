@@ -65,7 +65,6 @@ export class DistributionsController {
   @HttpCode(HttpStatus.CREATED)
   @Roles(
     RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
     RoleName.STOCK_MANAGER,
     RoleName.FIELD_AGENT,
   )

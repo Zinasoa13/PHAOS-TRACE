@@ -7,10 +7,17 @@ import {
   HttpException,
   HttpStatus,
   Query,
+  Optional,
 } from '@nestjs/common';
 import { IsNotEmpty, IsString, IsOptional, IsObject } from 'class-validator';
 import { TiersDolibarrService } from '../application/tiers-dolibarr.service';
 import { CreateTiersDto } from '../domain/dolibarr-gateway.interface';
+import { DolibarrService } from '../dolibarr/dolibarr.service';
+import { Roles } from '../../../common/decorators/roles.decorator';
+import { RoleName } from '../../../common/enums';
+import { RequireActiveSubscription } from '../../../common/decorators/require-active-subscription.decorator';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { User } from '../../identity/users/entities/user.entity';
 
 export class SynchroniserTiersDto {
   @IsString()
@@ -28,9 +35,44 @@ export class SynchroniserTiersDto {
 
 @Controller('api/v1/dolibarr')
 export class DolibarrController {
-  constructor(private readonly tiersDolibarrService: TiersDolibarrService) {}
+  constructor(
+    private readonly tiersDolibarrService: TiersDolibarrService,
+    @Optional() private readonly dolibarrService?: DolibarrService,
+  ) {}
+
+  @Get('products/lookup')
+  @RequireActiveSubscription()
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
+  async consulterFicheProduit(
+    @Query('q') q?: string,
+    @Query('code') code?: string,
+    @Query('numero_serie') numeroSerie?: string,
+    @CurrentUser() user?: User,
+  ) {
+    const terme = (q || code || numeroSerie || '').trim();
+    if (!terme) {
+      throw new HttpException(
+        'Le paramètre q, code ou numero_serie est requis.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (!this.dolibarrService) {
+      throw new HttpException('Service Dolibarr indisponible.', HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    const data = await this.dolibarrService.recupererFicheProduitParCodeOuSerie(terme, user);
+    return {
+      success: true,
+      data,
+    };
+  }
 
   @Post('tiers/sync')
+  @Roles(RoleName.SUPER_ADMIN)
   async synchroniserTiers(@Body() body: SynchroniserTiersDto) {
     try {
       const id_tiers = await this.tiersDolibarrService.synchroniserTiers(

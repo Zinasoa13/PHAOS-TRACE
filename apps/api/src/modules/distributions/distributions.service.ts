@@ -195,6 +195,8 @@ export class DistributionsService {
         await produits.save(produit);
         await codesQr.save(qrProduit);
 
+        produit.codeQr = qrProduit;
+        distributionEnregistree.produit = produit;
         distributionEnregistree.piecesPreuve = preuves;
         return distributionEnregistree;
       });

@@ -9,6 +9,19 @@ jest.mock('@nestjs/config', () => ({
   registerAs: jest.fn(),
 }));
 
+jest.mock('@nestjs/typeorm', () => ({
+  InjectRepository: () => () => undefined,
+  TypeOrmModule: { forFeature: jest.fn().mockReturnValue({}) },
+}));
+
+jest.mock('@nestjs/passport', () => ({
+  AuthGuard: () => class {},
+}));
+
+jest.mock('../../../common/decorators/require-active-subscription.decorator', () => ({
+  RequireActiveSubscription: () => () => undefined,
+}));
+
 import { DolibarrController, SynchroniserTiersDto } from '../presentation/dolibarr.controller';
 import { TiersDolibarrService } from '../application/tiers-dolibarr.service';
 import { HttpException } from '@nestjs/common';
@@ -16,6 +29,7 @@ import { HttpException } from '@nestjs/common';
 describe('DolibarrController', () => {
   let controller: DolibarrController;
   let serviceMock: jest.Mocked<Pick<TiersDolibarrService, 'synchroniserTiers' | 'getTiers' | 'rechercherTiers'>>;
+  let dolibarrServiceMock: { recupererFicheProduitParCodeOuSerie: jest.Mock };
 
   beforeEach(() => {
     serviceMock = {
@@ -23,8 +37,11 @@ describe('DolibarrController', () => {
       getTiers: jest.fn(),
       rechercherTiers: jest.fn(),
     };
+    dolibarrServiceMock = {
+      recupererFicheProduitParCodeOuSerie: jest.fn(),
+    };
 
-    controller = new DolibarrController(serviceMock as any);
+    controller = new DolibarrController(serviceMock as any, dolibarrServiceMock as any);
   });
 
   it('devrait synchroniser un tiers avec succès et retourner id_tiers', async () => {
@@ -80,5 +97,22 @@ describe('DolibarrController', () => {
       total: 1,
       data: [{ id: '1', name: 'Alpha' }],
     });
+  });
+
+  it('devrait consulter une fiche produit Dolibarr par QR code ou numéro de série', async () => {
+    const mockLookup = {
+      produit: { id: 'p-1', numero_serie: 'PHS-2026-001', statut_stock: 'en_stock' },
+      dolibarr: { id: '42', ref: 'PHS-2026-001', label: 'Foyer PHAOS' },
+      source_donnees: 'dolibarr',
+      dolibarr_indisponible: false,
+    };
+    dolibarrServiceMock.recupererFicheProduitParCodeOuSerie.mockResolvedValue(mockLookup);
+
+    const res = await controller.consulterFicheProduit('PHS-2026-001', undefined, undefined, { id: 'u-1' } as any);
+    expect(res).toEqual({ success: true, data: mockLookup });
+    expect(dolibarrServiceMock.recupererFicheProduitParCodeOuSerie).toHaveBeenCalledWith(
+      'PHS-2026-001',
+      { id: 'u-1' },
+    );
   });
 });

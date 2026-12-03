@@ -3,6 +3,19 @@ import { Reflector } from '@nestjs/core';
 import { ROLES_KEY, SUB_ROLES_KEY } from '../decorators/roles.decorator';
 import { RoleName } from '../enums';
 
+const ROLE_ALIASES: Record<string, string> = {
+  RESPONSABLE_ENTREPRISE: RoleName.COMPANY_MANAGER,
+  AGENT_TERRAIN: RoleName.FIELD_AGENT,
+  RESPONSABLE_STOCK: RoleName.STOCK_MANAGER,
+  SUPERADMIN: RoleName.SUPER_ADMIN,
+};
+
+function normaliserRole(roleName?: string): string | undefined {
+  if (!roleName) return undefined;
+  const upper = roleName.trim().toUpperCase();
+  return ROLE_ALIASES[upper] || upper;
+}
+
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
@@ -27,19 +40,21 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Accès refusé : rôle non assigné.');
     }
 
-    const userRoleName = typeof user.role === 'string' ? user.role : user.role?.name;
+    const rawRoleName = typeof user.role === 'string' ? user.role : user.role?.name;
+    const userRoleName = normaliserRole(rawRoleName);
 
     // Le SUPER_ADMIN a tous les droits
-    if (userRoleName === RoleName.SUPER_ADMIN || userRoleName === 'SUPER_ADMIN') {
+    if (userRoleName === RoleName.SUPER_ADMIN) {
       return true;
     }
 
     // Vérification du rôle requis
     if (requiredRoles && requiredRoles.length > 0) {
-      const hasRole = requiredRoles.includes(userRoleName);
+      const normalizedRequired = requiredRoles.map((r) => normaliserRole(String(r)));
+      const hasRole = Boolean(userRoleName && normalizedRequired.includes(userRoleName));
       if (!hasRole) {
         throw new ForbiddenException(
-          `Accès refusé : votre rôle (${userRoleName}) ne dispose pas des privilèges nécessaires.`,
+          `Accès refusé : votre rôle (${rawRoleName}) ne dispose pas des privilèges nécessaires.`,
         );
       }
     }
