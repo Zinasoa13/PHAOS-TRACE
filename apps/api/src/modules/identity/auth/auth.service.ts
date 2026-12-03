@@ -251,6 +251,13 @@ export class AuthService {
             type: user.organization.type,
           }
         : null,
+      // État de validation et rattachement des comptes institutionnels.
+      statut_validation: user.statut_validation,
+      projet_ids: user.projet_ids,
+      regions: user.regions,
+      valide_par: user.valide_par,
+      date_validation: user.date_validation,
+      motif_rejet: user.motif_rejet,
       permissions,
       lastLoginAt: user.lastLoginAt,
     };

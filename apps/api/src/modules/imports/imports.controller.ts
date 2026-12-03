@@ -184,6 +184,13 @@ export class ImportsController {
   )
   async importerFichierExcelMenages(
     @UploadedFile() file: Express.Multer.File,
+    @Body()
+    options: {
+      distributionId?: string;
+      distribution_id?: string;
+      projetId?: string;
+      projet_id?: string;
+    },
   ): Promise<Record<string, unknown>> {
     if (!file) {
       throw new BadRequestException(
@@ -194,6 +201,10 @@ export class ImportsController {
     const data = await this.importsService.importerFichierMenages(
       file.originalname,
       file.buffer,
+      {
+        distributionId: options?.distributionId ?? options?.distribution_id,
+        projetId: options?.projetId ?? options?.projet_id,
+      },
     );
 
     const feuilles = data.feuilles_detectees.length
@@ -204,10 +215,11 @@ export class ImportsController {
       success: true,
       message: data.est_doublon
         ? `Fichier déjà importé (doublon détecté) : ${data.lignes_valides} ménage(s) relu(s) sans duplication ` +
-          `(feuille(s) : ${feuilles}).`
+          `(feuille(s) : ${feuilles} ; distribution : ${data.distribution_nom} ; projet : ${data.projet_titre}).`
         : `Import ménages terminé : ${data.menages_crees} ménage(s) créé(s), ` +
           `${data.menages_lies_ou_mis_a_jour} mis à jour, ` +
-          `${data.lignes_invalides} ligne(s) en erreur — feuille(s) : ${feuilles}.`,
+          `${data.lignes_invalides} ligne(s) en erreur — feuille(s) : ${feuilles} ; ` +
+          `distribution : ${data.distribution_nom} ; projet : ${data.projet_titre}.`,
       data,
     };
   }

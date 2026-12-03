@@ -69,6 +69,12 @@ export default function MenagesSection() {
         m.laharana_telefaonina,
         m.adiresy_mazava,
         m.sonia,
+        m.projet?.titre,
+        m.projet?.nom_ministere,
+        m.projet?.nom_bailleur,
+        m.projet?.regions?.join(' '),
+        m.distribution?.nom_projet,
+        m.distribution?.region,
       ]
         .filter(Boolean)
         .some((val) => String(val).toLowerCase().includes(q)),
@@ -165,6 +171,9 @@ export default function MenagesSection() {
               <th>Enfants (Ankizy)</th>
               <th>Sonia</th>
               <th>Entreprise</th>
+              <th>Projet</th>
+              <th>Distribution</th>
+              <th>Régions du projet</th>
               <th>Achat</th>
               <th>Date d&apos;import</th>
             </tr>
@@ -201,6 +210,26 @@ export default function MenagesSection() {
                 <td>{m.sonia ?? "-"}</td>
                 <td>{m.entreprise || "-"}</td>
                 <td>
+                  {m.projet?.titre ?? "-"}
+                  {m.projet?.nom_ministere ? (
+                    <small className="cell-secondary">Ministère : {m.projet.nom_ministere}</small>
+                  ) : null}
+                  {m.projet?.nom_bailleur ? (
+                    <small className="cell-secondary">Bailleur : {m.projet.nom_bailleur}</small>
+                  ) : null}
+                </td>
+                <td>
+                  {m.distribution?.nom_projet ?? "-"}
+                  {m.distribution?.region ? (
+                    <small className="cell-secondary">{m.distribution.region}</small>
+                  ) : null}
+                </td>
+                <td>
+                  {m.projet?.regions?.length
+                    ? m.projet.regions.join(", ")
+                    : m.region ?? m.faritra ?? "-"}
+                </td>
+                <td>
                   <Badge tone={m.achat_validee ? "green" : "amber"}>
                     {m.achat_validee ? "validée" : "non validée"}
                   </Badge>
@@ -210,7 +239,7 @@ export default function MenagesSection() {
             ))}
             {!filtered.length && (
               <tr>
-                <td colSpan={19} className="empty-cell">
+                <td colSpan={22} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
                     : "Aucun ménage importé via Excel."}

@@ -9,6 +9,8 @@ import {
   Index,
 } from 'typeorm';
 import { Produit } from '../../products/entities/produit.entity';
+import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
+import { Projet } from '../../projets/entities/projet.entity';
 
 export enum StatutAchatMenage {
   VALIDEE = 'validee',
@@ -204,6 +206,24 @@ export class Beneficiaire {
   @Index()
   @Column({ type: 'uuid', nullable: true })
   lot_import_id?: string | null;
+
+  // --- Chaînage Ménage → Distribution → Projet → Ministère/Bailleur ---
+
+  @Index('IDX_beneficiaires_distribution_id')
+  @Column({ type: 'uuid', nullable: true })
+  distribution_id?: string | null;
+
+  @ManyToOne(() => Distribution, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'distribution_id' })
+  distribution?: Distribution | null;
+
+  @Index('IDX_beneficiaires_projet_id')
+  @Column({ type: 'uuid', nullable: true })
+  projet_id?: string | null;
+
+  @ManyToOne(() => Projet, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'projet_id' })
+  projet?: Projet | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   date_creation!: Date;

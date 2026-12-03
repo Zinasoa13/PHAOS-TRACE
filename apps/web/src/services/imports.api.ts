@@ -405,6 +405,14 @@ export interface ImportMenagesResult {
   menages_lies_ou_mis_a_jour: number;
   achats_valides: number;
   achats_non_valides: number;
+  distribution_id: string;
+  distribution_nom: string;
+  distribution_region: string;
+  projet_id: string;
+  projet_titre: string;
+  projet_regions: string[];
+  ministere_nom?: string | null;
+  bailleur_nom?: string | null;
   feuilles_detectees: string[];
   colonnes_detectees: string[];
   menages: MenageImportItem[];
@@ -413,9 +421,12 @@ export interface ImportMenagesResult {
 
 export async function uploadMenagesImportFile(
   file: File,
+  options: { distributionId: string; projetId: string },
 ): Promise<ImportMenagesResult> {
   const body = new FormData();
   body.append('file', file);
+  body.append('distributionId', options.distributionId);
+  body.append('projetId', options.projetId);
   const res = await authenticatedFetch(`${API_BASE}/api/v1/imports/excel-menages`, {
     method: 'POST',
     headers: { 'x-channel': 'WEB' },
@@ -472,6 +483,27 @@ export interface PersistedMenageItem {
   achat_validee: boolean;
   statut_achat: 'validee' | 'non_validee';
   lot_import_id?: string | null;
+  /** Distribution ciblée par l'import (chaînage Ménage → Distribution). */
+  distribution_id?: string | null;
+  distribution?: {
+    id: string;
+    nom_projet?: string | null;
+    region?: string | null;
+    commune?: string | null;
+    district?: string | null;
+    date_distribution?: string | null;
+  } | null;
+  /** Projet ciblé par l'import (chaînage Ménage → Projet → Ministère/Bailleur). */
+  projet_id?: string | null;
+  projet?: {
+    id: string;
+    titre?: string;
+    regions?: string[];
+    nom_ministere?: string | null;
+    nom_bailleur?: string | null;
+    ministere?: { id: string; name: string } | null;
+    bailleur?: { id: string; name: string } | null;
+  } | null;
   date_creation: string;
 }
 

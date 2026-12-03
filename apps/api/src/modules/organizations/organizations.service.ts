@@ -76,14 +76,26 @@ export class OrganizationsService {
       dto.type === OrganizationType.MINISTRY ||
       dto.type === OrganizationType.DONOR;
 
-    // Synchronisation Dolibarr (/thirdparties) avant l'écriture en base afin de
-    // persister directement l'identifiant du tiers sur l'organisation.
+    // Validation anticipée : aucun compte n'est créé si un projet sélectionné
+    // n'existe pas, afin d'éviter une organisation orpheline.
+    if (estInstitution && dto.projet_ids !== undefined) {
+      await this.projetsService.verifierProjetsExistants(dto.projet_ids);
+    }
+
+    // Synchronisation Dolibarr (/thirdparties) des entreprises. Elle est
+    // volontairement effectuée après le rattachement des projets pour les
+    // comptes Ministère/Bailleur, afin que le tiers porte bien les
+    // identifiants de projets dans ses champs personnalisés.
     //
     // Pour un Ministère ou un Bailleur, l'indisponibilité de Dolibarr ne doit
     // jamais empêcher la création du compte : la synchronisation est alors
     // rejouable et sera rattachée lors de la validation Superadmin.
     let dolibarrTiersId = dto.dolibarrTiersId;
-    if (dto.synchroniserDolibarr === true && !dolibarrTiersId) {
+    if (
+      dto.synchroniserDolibarr === true &&
+      !dolibarrTiersId &&
+      !estInstitution
+    ) {
       try {
         dolibarrTiersId = await this.tiersDolibarrService.synchroniserEntreprise({
           nom: dto.name,
@@ -93,23 +105,12 @@ export class OrganizationsService {
           responsableNom: dto.responsableNom,
           contactResponsable: dto.contactResponsable,
           email: dto.email,
-          typeClient:
-            dto.typeClient ??
-            (dto.type === OrganizationType.MINISTRY
-              ? 'ministere'
-              : dto.type === OrganizationType.DONOR
-                ? 'bailleur'
-                : undefined),
+          typeClient: dto.typeClient,
         });
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
-        if (!estInstitution) {
-          throw new BadGatewayException(
-            `Synchronisation Dolibarr impossible pour l'entreprise « ${dto.name} » : ${message}`,
-          );
-        }
-        this.logger.warn(
-          `Synchronisation Dolibarr ignorée pour l'institution « ${dto.name} » : ${message}`,
+        throw new BadGatewayException(
+          `Synchronisation Dolibarr impossible pour l'entreprise « ${dto.name} » : ${message}`,
         );
       }
     }
@@ -164,6 +165,15 @@ export class OrganizationsService {
         dto.projet_ids,
         savedOrg.name,
       );
+    }
+
+    // Le tiers Dolibarr d'une institution est synchronisé après le rattachement
+    // des projets : il porte ainsi les `projet_ids` et reste non bloquant.
+    if (
+      estInstitution &&
+      (dto.synchroniserDolibarr === true || Boolean(dolibarrTiersId))
+    ) {
+      await this.synchroniserTiersInstitutionnel(savedOrg);
     }
 
     await this.auditService.log({
@@ -293,6 +303,15 @@ export class OrganizationsService {
   async update(id: string, dto: UpdateOrganizationDto, authorId?: string): Promise<Organization> {
     const org = await this.findById(id);
 
+    // Validation anticipée des projets avant toute écriture.
+    if (
+      dto.projet_ids !== undefined &&
+      (org.type === OrganizationType.MINISTRY ||
+        org.type === OrganizationType.DONOR)
+    ) {
+      await this.projetsService.verifierProjetsExistants(dto.projet_ids);
+    }
+
     if (dto.name && dto.name !== org.name) {
       const existing = await this.orgRepository.findOne({ where: { name: dto.name } });
       if (existing) {
@@ -351,6 +370,13 @@ export class OrganizationsService {
         dto.projet_ids,
         org.name,
       );
+
+      // Le tiers Dolibarr déjà existant est mis à jour avec la nouvelle liste
+      // de projets. En l'absence de tiers, la synchronisation sera tentée lors
+      // de la validation Superadmin.
+      if (org.dolibarrTiersId) {
+        await this.synchroniserTiersInstitutionnel(org);
+      }
     }
 
     await this.auditService.log({
@@ -371,6 +397,51 @@ export class OrganizationsService {
    */
   async enregistrerTiersDolibarr(id: string, tiersId: string): Promise<void> {
     await this.orgRepository.update(id, { dolibarrTiersId: tiersId });
+  }
+
+  /**
+   * (Ré)synchronise le tiers Dolibarr d'un compte Ministère/Bailleur en y
+   * rattachant l'ensemble de ses projets.
+   *
+   * Méthode volontairement non bloquante : une indisponibilité de Dolibarr ne
+   * doit ni empêcher la création du compte, ni empêcher sa validation finale
+   * par le Superadmin. La synchronisation sera rejouable plus tard.
+   */
+  private async synchroniserTiersInstitutionnel(
+    org: Organization,
+  ): Promise<void> {
+    if (
+      org.type !== OrganizationType.MINISTRY &&
+      org.type !== OrganizationType.DONOR
+    ) {
+      return;
+    }
+
+    try {
+      const projets = await this.projetsService.listerParOrganisation(
+        org.id,
+        org.type,
+      );
+      const tiers = await this.tiersDolibarrService.recupererOuLierTiersProjet({
+        typeTiers:
+          org.type === OrganizationType.MINISTRY ? 'ministere' : 'bailleur',
+        nom: org.name,
+        identifiantPhaos: org.id,
+        identifiantDolibarr: org.dolibarrTiersId,
+        projetIds: projets.map((projet) => projet.id),
+      });
+
+      const tiersId = String(tiers.id);
+      if (tiersId && org.dolibarrTiersId !== tiersId) {
+        org.dolibarrTiersId = tiersId;
+        await this.enregistrerTiersDolibarr(org.id, tiersId);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Synchronisation Dolibarr de l'institution « ${org.name} » ignorée : ${message}`,
+      );
+    }
   }
 
   /**
@@ -433,6 +504,12 @@ export class OrganizationsService {
     if (org.isActive !== estValide) {
       org.isActive = estValide;
       await this.orgRepository.save(org);
+    }
+
+    // Validation finale : dernière tentative de rattachement du tiers Dolibarr
+    // (projets inclus). L'échec reste non bloquant pour la validation.
+    if (estValide) {
+      await this.synchroniserTiersInstitutionnel(org);
     }
 
     await this.auditService.log({

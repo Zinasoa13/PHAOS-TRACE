@@ -3,6 +3,7 @@ import {
   Logger,
   UnsupportedMediaTypeException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
@@ -13,6 +14,8 @@ import {
   Beneficiaire,
   StatutAchatMenage,
 } from '../beneficiaires/entities/beneficiaire.entity';
+import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
+import { Projet } from '../projets/entities/projet.entity';
 import { ExcelParserService } from './excel-parser.service';
 import { ResultatParseDto } from './dto/resultat-parse.dto';
 import { UpdateImportRowDto } from './dto/update-import-row.dto';
@@ -68,6 +71,10 @@ export class ImportsService {
     private readonly produitRepository: Repository<Produit>,
     @InjectRepository(Beneficiaire)
     private readonly beneficiaireRepository: Repository<Beneficiaire>,
+    @InjectRepository(Distribution)
+    private readonly distributionRepository: Repository<Distribution>,
+    @InjectRepository(Projet)
+    private readonly projetRepository: Repository<Projet>,
     private readonly dataSource: DataSource,
     private readonly excelParserService: ExcelParserService,
     private readonly serialLotGeneratorService: SerialLotGeneratorService,
@@ -552,12 +559,108 @@ export class ImportsService {
   }
 
   /**
-   * Tâche 1.4 — Importe un fichier Excel/CSV de ménages malagasy
+   * Résout le couple Distribution / Projet ciblé par un import de ménages.
+   *
+   * Règles :
+   * - la distribution et le projet sont obligatoires (au moins l'un des deux
+   *   identifiants, l'autre est déduit) ;
+   * - le projet doit être rattaché à la distribution (`projets.distribution_id`) ;
+   * - une distribution sans projet est refusée, car le chaînage
+   *   Ménage → Distribution → Projet → Ministère/Bailleur serait incomplet.
+   */
+  private async resoudreContexteMenages(options?: {
+    distributionId?: string;
+    projetId?: string;
+  }): Promise<{ distribution: Distribution; projet: Projet }> {
+    const distributionId = options?.distributionId?.trim();
+    const projetId = options?.projetId?.trim();
+
+    if (!distributionId && !projetId) {
+      throw new BadRequestException(
+        'Sélectionnez la distribution et le projet auxquels rattacher les ménages importés.',
+      );
+    }
+
+    let distribution: Distribution | null = null;
+    let projet: Projet | null = null;
+
+    if (projetId) {
+      projet = await this.projetRepository.findOne({
+        where: { id: projetId },
+      });
+      if (!projet) {
+        throw new BadRequestException(
+          `Le projet "${projetId}" est introuvable.`,
+        );
+      }
+    }
+
+    if (distributionId) {
+      distribution = await this.distributionRepository.findOne({
+        where: { id: distributionId },
+      });
+      if (!distribution) {
+        throw new BadRequestException(
+          `La distribution "${distributionId}" est introuvable.`,
+        );
+      }
+    }
+
+    if (!projet && distribution) {
+      projet = await this.projetRepository.findOne({
+        where: { distribution_id: distribution.id },
+        order: { date_creation: 'DESC' },
+      });
+      if (!projet) {
+        throw new BadRequestException(
+          `Aucun projet n'est rattaché à la distribution "${distribution.id}". ` +
+            'Rattachez d’abord un projet à cette distribution avant d’importer les ménages.',
+        );
+      }
+    }
+
+    if (!distribution && projet) {
+      if (!projet.distribution_id) {
+        throw new BadRequestException(
+          `Le projet "${projet.titre}" n'est rattaché à aucune distribution.`,
+        );
+      }
+      distribution = await this.distributionRepository.findOne({
+        where: { id: projet.distribution_id },
+      });
+      if (!distribution) {
+        throw new BadRequestException(
+          `La distribution "${projet.distribution_id}" du projet "${projet.titre}" est introuvable.`,
+        );
+      }
+    }
+
+    if (!projet || !distribution) {
+      throw new BadRequestException(
+        'Impossible de résoudre la distribution et le projet de l’import.',
+      );
+    }
+
+    if (projet.distribution_id !== distribution.id) {
+      throw new BadRequestException(
+        `Le projet "${projet.titre}" n'est pas rattaché à la distribution sélectionnée.`,
+      );
+    }
+
+    return { distribution, projet };
+  }
+
+  /**
+   * Tâche 1.4 / 2.3 — Importe un fichier Excel/CSV de ménages malagasy
    * (Faritra, Distrika, Kaominina, Fokontany, N°, Numéro de série,
    * Anarana sy Fanampin'ny Loham-pianakaviana, Lahy/Vavy ou L/V, Asa fanao,
    * Laharan'ny karapanondro, Laharana telefaonina, Adiresy mazava,
    * Isan'ny ao an-trano, Lehibe, Ankizy, Sonia) au sein d'une transaction
    * TypeORM atomique.
+   *
+   * Chaque ligne est rattachée à la distribution et au projet ciblés
+   * (`distribution_id`, `projet_id`) et hérite ainsi de leur portée
+   * régionale et institutionnelle (Ministère / Bailleur).
    *
    * Dédoublonnage : numéro de série s'il existe, sinon triplet
    * (ménage, fokontany, faritra) / (ménage, village, région).
@@ -565,7 +668,10 @@ export class ImportsService {
   async importerFichierMenages(
     nomFichier: string,
     buffer: Buffer,
+    options?: { distributionId?: string; projetId?: string },
   ): Promise<ResultatImportMenageDto> {
+    const contexte = await this.resoudreContexteMenages(options);
+
     const { lotImport, empreinte, estDoublon } =
       await this.traiterFichierImport(nomFichier, buffer);
 
@@ -605,7 +711,7 @@ export class ImportsService {
           : null;
 
         if (existant) {
-          this.appliquerChampsMenage(existant, ligne, lotImport.id);
+          this.appliquerChampsMenage(existant, ligne, lotImport.id, contexte);
           await beneficiaireRepo.save(existant);
           menagesLiesOuMisAJour += 1;
         } else {
@@ -613,6 +719,7 @@ export class ImportsService {
             beneficiaireRepo.create(),
             ligne,
             lotImport.id,
+            contexte,
           );
           await beneficiaireRepo.save(nouveau);
           menagesCrees += 1;
@@ -645,7 +752,8 @@ export class ImportsService {
     });
 
     this.logger.log(
-      `[IMPORT MÉNAGES] Lot=${lotImport.id} | Feuilles=${parse.feuilles?.length ?? 0} | ` +
+      `[IMPORT MÉNAGES] Lot=${lotImport.id} | Distribution=${contexte.distribution.id} | ` +
+        `Projet=${contexte.projet.id} | Feuilles=${parse.feuilles?.length ?? 0} | ` +
         `Valides=${parse.lignes_valides} | Erreurs=${parse.lignes_invalides} | ` +
         `Créés=${stats.menagesCrees} | Liés/MAJ=${stats.menagesLiesOuMisAJour}`,
     );
@@ -663,6 +771,14 @@ export class ImportsService {
       menages_lies_ou_mis_a_jour: stats.menagesLiesOuMisAJour,
       achats_valides: stats.achatsValides,
       achats_non_valides: stats.achatsNonValides,
+      distribution_id: contexte.distribution.id,
+      distribution_nom: contexte.distribution.nom_projet,
+      distribution_region: contexte.distribution.region,
+      projet_id: contexte.projet.id,
+      projet_titre: contexte.projet.titre,
+      projet_regions: contexte.projet.regions ?? [],
+      ministere_nom: contexte.projet.nom_ministere,
+      bailleur_nom: contexte.projet.nom_bailleur,
       feuilles_detectees: (parse.feuilles ?? []).map((feuille) => feuille.nom),
       colonnes_detectees: parse.colonnes_detectees ?? [],
       menages: parse.menages,
@@ -678,6 +794,7 @@ export class ImportsService {
     cible: Beneficiaire,
     ligne: MenageParseDto,
     lotImportId: string,
+    contexte: { distribution: Distribution; projet: Projet },
   ): Beneficiaire {
     // Champs malagasy (noms de colonnes PostgreSQL conservés en malagasy)
     cible.numero_ordre = tronquer(ligne.numero_ordre, 50);
@@ -734,11 +851,23 @@ export class ImportsService {
     cible.statut_achat = ligne.statut_achat;
     cible.lot_import_id = lotImportId;
 
+    // Chaînage Ménage → Distribution → Projet → Ministère/Bailleur :
+    // chaque ligne importée hérite du contexte sélectionné pour l'import.
+    cible.distribution_id = contexte.distribution.id;
+    cible.projet_id = contexte.projet.id;
+
     return cible;
   }
 
   async listerMenages(): Promise<Beneficiaire[]> {
     return this.beneficiaireRepository.find({
+      relations: {
+        distribution: true,
+        projet: {
+          ministere: true,
+          bailleur: true,
+        },
+      },
       order: { date_creation: 'DESC' },
     });
   }

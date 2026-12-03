@@ -141,6 +141,31 @@ export class ProjetsService {
   }
 
   /**
+   * Vérifie que chaque identifiant de projet existe avant toute écriture.
+   *
+   * Utilisé par les flux Ministère/Bailleur pour éviter de créer un compte
+   * (ou de modifier une organisation) avec un projet inexistant.
+   */
+  async verifierProjetsExistants(projetIds?: string[] | null): Promise<string[]> {
+    const uniques = [
+      ...new Set((projetIds ?? []).map((id) => id?.trim()).filter(Boolean)),
+    ];
+    if (uniques.length === 0) return uniques;
+
+    const existants = await this.projetsRepository.find({
+      where: { id: In(uniques) },
+    });
+    const trouves = new Set(existants.map((projet) => projet.id));
+    const manquants = uniques.filter((id) => !trouves.has(id));
+    if (manquants.length > 0) {
+      throw new BadRequestException(
+        `Projet(s) introuvable(s) : ${manquants.join(', ')}.`,
+      );
+    }
+    return uniques;
+  }
+
+  /**
    * Remplace les projets rattachés à un ministère ou un bailleur.
    *
    * - `projetIds` devient la liste exacte des projets portés par l'institution ;
@@ -163,22 +188,7 @@ export class ProjetsService {
       );
     }
 
-    const uniques = [
-      ...new Set((projetIds ?? []).map((id) => id?.trim()).filter(Boolean)),
-    ];
-
-    if (uniques.length > 0) {
-      const existants = await this.projetsRepository.find({
-        where: { id: In(uniques) },
-      });
-      const trouves = new Set(existants.map((projet) => projet.id));
-      const manquants = uniques.filter((id) => !trouves.has(id));
-      if (manquants.length > 0) {
-        throw new BadRequestException(
-          `Projet(s) introuvable(s) : ${manquants.join(', ')}.`,
-        );
-      }
-    }
+    const uniques = await this.verifierProjetsExistants(projetIds);
 
     const champ = this.champInstitution(type);
     const champNom = this.champNomInstitution(type);

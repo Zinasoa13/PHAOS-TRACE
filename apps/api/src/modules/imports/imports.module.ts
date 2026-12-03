@@ -4,6 +4,8 @@ import { LotImport } from './entities/lot-import.entity';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
+import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
+import { Projet } from '../projets/entities/projet.entity';
 import { ImportsController } from './imports.controller';
 import { ImportsService } from './imports.service';
 import { ExcelParserService } from './excel-parser.service';
@@ -13,7 +15,14 @@ import { DolibarrModule } from '../dolibarr/dolibarr.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([LotImport, LotProduit, Produit, Beneficiaire]),
+    TypeOrmModule.forFeature([
+      LotImport,
+      LotProduit,
+      Produit,
+      Beneficiaire,
+      Distribution,
+      Projet,
+    ]),
     DolibarrModule,
   ],
   controllers: [ImportsController],

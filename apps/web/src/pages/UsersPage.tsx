@@ -128,7 +128,16 @@ export default function UsersPage() {
 
   const refresh = useCallback(async () => {
     setLoading(true); setError('');
-    try { const result = await listUsers(); setUsers(result.data); }
+    try {
+      const [result, orgs] = await Promise.all([
+        listUsers(),
+        listOrganizations().catch(() => null),
+      ]);
+      setUsers(result.data);
+      // Les organisations sont rechargées pour refléter les projets
+      // nouvellement rattachés (pré-remplissage du formulaire).
+      if (orgs) setOrganizations(orgs.data);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Chargement impossible'); }
     finally { setLoading(false); }
   }, []);
@@ -136,7 +145,6 @@ export default function UsersPage() {
   useEffect(() => {
     void refresh();
     void listRoles().then(setRoles);
-    void listOrganizations().then(result => setOrganizations(result.data)).catch(() => setOrganizations([]));
   }, [refresh]);
 
   const visibleUsers = useMemo(() => users.filter(user => {
@@ -240,10 +248,14 @@ export default function UsersPage() {
             ? <>{projets.length} projet(s){regions.length > 0 && <small className="cell-secondary">{regions.join(', ')}</small>}</>
             : '—'}</td>
           <td>{institution
-            ? <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                <span className={`status-pill ${classeValidation[statut]}`}>{libelleValidation[statut]}</span>
-                <button className="btn" type="button" disabled={validationEnCours === user.id || statut === 'VALIDE'} onClick={() => void deciderValidation(user, 'VALIDE')}>Valider</button>
-                <button className="btn" type="button" disabled={validationEnCours === user.id || statut === 'REJETE'} onClick={() => void deciderValidation(user, 'REJETE')}>Rejeter</button>
+            ? <div>
+                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  <span className={`status-pill ${classeValidation[statut]}`}>{libelleValidation[statut]}</span>
+                  <button className="btn" type="button" disabled={validationEnCours === user.id || statut === 'VALIDE'} onClick={() => void deciderValidation(user, 'VALIDE')}>Valider</button>
+                  <button className="btn" type="button" disabled={validationEnCours === user.id || statut === 'REJETE'} onClick={() => void deciderValidation(user, 'REJETE')}>Rejeter</button>
+                </div>
+                {user.date_validation && <small className="cell-secondary">Décision : {new Date(user.date_validation).toLocaleDateString('fr-FR')}</small>}
+                {statut === 'REJETE' && user.motif_rejet && <small className="cell-secondary">Motif : {user.motif_rejet}</small>}
               </div>
             : '—'}</td>
           <td><span className={`status-pill ${user.isActive ? 'green' : 'grey'}`}>{user.isActive ? 'Actif' : 'Inactif'}</span></td>

@@ -115,6 +115,15 @@ export class User {
   /** Statut de validation Superadmin du compte institutionnel. */
   statut_validation?: StatutValidationCompte;
 
+  /** Superadmin ayant validé ou rejeté le compte. */
+  valide_par?: string | null;
+
+  /** Date ISO de la dernière décision de validation. */
+  date_validation?: string | null;
+
+  /** Motif renseigné en cas de rejet. */
+  motif_rejet?: string | null;
+
   // Accesseurs français (compatibilité diagramme de classe et Tâche 1.1)
   get nom(): string {
     return this.lastName;

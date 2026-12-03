@@ -10,6 +10,11 @@ import {
   type ImportHistoryItem,
   type ImportMenagesResult,
 } from '../services/imports.api';
+import {
+  distributionsApi,
+  type DistributionItem,
+} from '../services/distributions.api';
+import { listerProjets, type Projet } from '../services/projets.api';
 
 export default function ImportExportPage() {
   const [history, setHistory] = useState<ImportHistoryItem[]>([]);
@@ -23,6 +28,12 @@ export default function ImportExportPage() {
   const [error, setError] = useState('');
   const [resultSummary, setResultSummary] = useState<Awaited<ReturnType<typeof uploadImportFile>> | null>(null);
   const [menagesSummary, setMenagesSummary] = useState<ImportMenagesResult | null>(null);
+  const [distributions, setDistributions] = useState<DistributionItem[]>([]);
+  const [projets, setProjets] = useState<Projet[]>([]);
+  const [distributionId, setDistributionId] = useState('');
+  const [projetId, setProjetId] = useState('');
+  const [referentielLoading, setReferentielLoading] = useState(false);
+  const [referentielError, setReferentielError] = useState('');
 
   const refresh = async () => {
     setHistoryLoading(true);
@@ -32,16 +43,74 @@ export default function ImportExportPage() {
   };
   useEffect(() => { void refresh(); }, []);
 
+  // Charge les distributions et projets nécessaires au chaînage
+  // Ménage → Distribution → Projet → Ministère/Bailleur.
+  useEffect(() => {
+    if (importMode !== 'menages') return;
+    let actif = true;
+    setReferentielLoading(true);
+    setReferentielError('');
+    Promise.all([distributionsApi.lister(), listerProjets()])
+      .then(([distributionsChargees, projetsCharges]) => {
+        if (!actif) return;
+        setDistributions(distributionsChargees);
+        setProjets(projetsCharges);
+      })
+      .catch((e: unknown) => {
+        if (actif) {
+          setReferentielError(
+            e instanceof Error
+              ? e.message
+              : 'Chargement des distributions et des projets impossible.',
+          );
+        }
+      })
+      .finally(() => {
+        if (actif) setReferentielLoading(false);
+      });
+    return () => {
+      actif = false;
+    };
+  }, [importMode]);
+
+  const projetSelectionne = projets.find((p) => p.id === projetId);
+  const projetsDeLaDistribution = distributionId
+    ? projets.filter((p) => p.distribution_id === distributionId)
+    : [];
+
+  const choisirDistribution = (id: string) => {
+    setDistributionId(id);
+    const projet =
+      projets.find((p) => p.id === projetId && p.distribution_id === id) ??
+      projets.find((p) => p.distribution_id === id);
+    setProjetId(projet?.id ?? '');
+  };
+
+  const choisirProjet = (id: string) => {
+    setProjetId(id);
+    const projet = projets.find((p) => p.id === id);
+    if (projet?.distribution_id) setDistributionId(projet.distribution_id);
+  };
+
   const importFile = async () => {
     if (!file) return;
+    if (importMode === 'menages' && (!distributionId || !projetId)) {
+      setError(
+        'Sélectionnez la distribution et le projet auxquels rattacher les ménages importés.',
+      );
+      return;
+    }
     setBusy(true); setError(''); setMessage('');
     try {
       if (importMode === 'menages') {
-        const result = await uploadMenagesImportFile(file);
+        const result = await uploadMenagesImportFile(file, {
+          distributionId,
+          projetId,
+        });
         setMenagesSummary(result);
         setResultSummary(null);
         setMessage(
-          `Import ménages terminé : ${result.menages_crees} créé(s), ${result.menages_lies_ou_mis_a_jour} lié(s)/mis à jour (${result.lignes_invalides} erreur(s)).`,
+          `Import ménages terminé : ${result.menages_crees} créé(s), ${result.menages_lies_ou_mis_a_jour} lié(s)/mis à jour (${result.lignes_invalides} erreur(s)) — distribution : ${result.distribution_nom} ; projet : ${result.projet_titre}.`,
         );
       } else {
         const result = await uploadImportFile(file, codeEntreprise);
@@ -91,14 +160,82 @@ export default function ImportExportPage() {
         <label><input type="radio" name="importMode" checked={importMode === 'menages'} onChange={() => setImportMode('menages')} /> Ménages (Faritra, Distrika, Kaominina, Fokontany, N°, Numéro de série, Anarana, Lahy/Vavy, Asa fanao, CIN, Téléphone, Adiresy, Lehibe, Ankizy, Sonia)</label>
       </div>
       <label>Fichier (.xlsx, .xls, .csv) <input type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
+      {importMode === 'menages' && (
+        <div style={{ marginTop: 14 }}>
+          <p className="sub" style={{ marginTop: 0, marginBottom: 8 }}>
+            Chaînage obligatoire : chaque ménage importé sera rattaché à la distribution et au projet sélectionnés,
+            puis au Ministère ou Bailleur du projet.
+          </p>
+          {referentielError && <p role="alert" style={{ color: '#dc2626' }}>{referentielError}</p>}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label>
+              Distribution ciblée *
+              <select
+                value={distributionId}
+                onChange={(e) => choisirDistribution(e.target.value)}
+                disabled={referentielLoading}
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              >
+                <option value="">— Sélectionner une distribution —</option>
+                {distributions.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.nom_projet} — {d.region} — {new Date(d.date_distribution).toLocaleDateString('fr-FR')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Projet ciblé *
+              <select
+                value={projetId}
+                onChange={(e) => choisirProjet(e.target.value)}
+                disabled={referentielLoading || !projets.length}
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              >
+                <option value="">— Sélectionner un projet —</option>
+                {projets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.titre} {p.regions?.length ? `(${p.regions.join(', ')})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {referentielLoading && <p className="sub">Chargement des distributions et des projets…</p>}
+          {!referentielLoading && !distributions.length && (
+            <p className="sub">Aucune distribution disponible. Créez d’abord une distribution et un projet rattaché.</p>
+          )}
+          {distributionId && !projetsDeLaDistribution.length && (
+            <p role="alert" style={{ color: '#b45309' }}>
+              Aucun projet n’est rattaché à cette distribution. Rattachez un projet à la distribution avant d’importer les ménages.
+            </p>
+          )}
+          {projetSelectionne && (
+            <p className="sub" style={{ marginBottom: 0 }}>
+              Régions du projet : <strong>{projetSelectionne.regions?.join(', ') || 'non renseignées'}</strong>
+              {projetSelectionne.nom_ministere ? <> — Ministère : <strong>{projetSelectionne.nom_ministere}</strong></> : null}
+              {projetSelectionne.nom_bailleur ? <> — Bailleur : <strong>{projetSelectionne.nom_bailleur}</strong></> : null}
+            </p>
+          )}
+        </div>
+      )}
       {importMode === 'produits' && (
         <label style={{ display: 'block', marginTop: 12 }}>Code entreprise <input value={codeEntreprise} onChange={e => setCodeEntreprise(e.target.value)} maxLength={10} /></label>
       )}
-      <button className="btn" disabled={!file || busy} onClick={() => void importFile()} style={{ marginTop: 14 }}>{busy ? 'Import en cours…' : 'Importer et analyser'}</button>
+      <button className="btn" disabled={!file || busy || (importMode === 'menages' && (!distributionId || !projetId))} onClick={() => void importFile()} style={{ marginTop: 14 }}>{busy ? 'Import en cours…' : 'Importer et analyser'}</button>
     </section>
     {menagesSummary && (
       <section className="card" style={{ padding: 20, marginBottom: 20 }} aria-label="Bilan import ménages">
         <h2>Bilan d&apos;importation des ménages</h2>
+        <p style={{ marginTop: 0 }}>
+          Distribution : <strong>{menagesSummary.distribution_nom}</strong> ({menagesSummary.distribution_region})
+          {' '}— Projet : <strong>{menagesSummary.projet_titre}</strong>
+          {menagesSummary.projet_regions?.length ? (
+            <> — Régions du projet : {menagesSummary.projet_regions.join(', ')}</>
+          ) : null}
+          {menagesSummary.ministere_nom ? <> — Ministère : {menagesSummary.ministere_nom}</> : null}
+          {menagesSummary.bailleur_nom ? <> — Bailleur : {menagesSummary.bailleur_nom}</> : null}
+        </p>
         <p style={{ marginTop: 0 }}>
           Feuille(s) détectée(s) : <strong>{menagesSummary.feuilles_detectees?.join(', ') || 'aucune'}</strong>
           {menagesSummary.colonnes_detectees?.length ? (

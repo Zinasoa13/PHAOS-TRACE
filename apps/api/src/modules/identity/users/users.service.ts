@@ -154,6 +154,11 @@ export class UsersService {
     // le nom de l'organisation sert de raison sociale par défaut.
     const estInstitution =
       role.name === RoleName.MINISTRY || role.name === RoleName.DONOR;
+    // Validation anticipée : aucun utilisateur n'est créé si un projet
+    // sélectionné n'existe pas.
+    if (estInstitution && dto.projet_ids !== undefined) {
+      await this.projetsService.verifierProjetsExistants(dto.projet_ids);
+    }
     const nomTiers =
       dto.nomTiers?.trim() ||
       (estInstitution ? organization?.name?.trim() : undefined);
@@ -568,6 +573,9 @@ export class UsersService {
       user.projet_ids = [];
       user.regions = [];
       user.statut_validation = StatutValidationCompte.EN_ATTENTE;
+      user.valide_par = null;
+      user.date_validation = null;
+      user.motif_rejet = null;
       return user;
     }
 
@@ -601,6 +609,9 @@ export class UsersService {
     user.statut_validation =
       (metadata.statutValidation as StatutValidationCompte) ??
       StatutValidationCompte.EN_ATTENTE;
+    user.valide_par = (metadata.validePar as string) ?? null;
+    user.date_validation = (metadata.dateValidation as string) ?? null;
+    user.motif_rejet = (metadata.motifRejet as string) ?? null;
 
     return user;
   }
@@ -712,6 +723,14 @@ export class UsersService {
         organizationId: user.organizationId,
         details: { isSuspended: dto.isSuspended },
       });
+    }
+
+    // Validation anticipée des projets institutionnels avant toute écriture.
+    if (
+      dto.projet_ids !== undefined &&
+      (roleName === RoleName.MINISTRY || roleName === RoleName.DONOR)
+    ) {
+      await this.projetsService.verifierProjetsExistants(dto.projet_ids);
     }
 
     await this.userRepository.save(user);

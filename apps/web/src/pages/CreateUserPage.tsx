@@ -149,6 +149,11 @@ export default function CreateUserPage() {
         adresse: "", codePostal: "", ville: "", emailTiers: "", phoneTiers: "",
       });
       setShowDolibarr(false);
+      // Recharge les organisations pour pré-remplir les projets à jour lors
+      // d'une création ultérieure pour la même institution.
+      void listOrganizations()
+        .then((result) => setOrganizations(result.data))
+        .catch(() => undefined);
     } catch (err: unknown) {
       // ApiError contient le message exact renvoyé par l'API (body.message).
       setErreur(err instanceof Error ? err.message : "Une erreur inattendue s'est produite.");
