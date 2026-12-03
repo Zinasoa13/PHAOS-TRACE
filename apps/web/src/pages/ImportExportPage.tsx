@@ -5,10 +5,13 @@ import QrCodesTab from '../components/importexport/QrCodesTab';
 import {
   deleteImportFile,
   fetchImportHistory,
+  uploadClientsInstitutionnelsFile,
   uploadImportFile,
   uploadMenagesImportFile,
+  type ImportClientsInstitutionnelsResult,
   type ImportHistoryItem,
   type ImportMenagesResult,
+  type TypeClientInstitutionnel,
 } from '../services/imports.api';
 import {
   distributionsApi,
@@ -19,7 +22,9 @@ import { listerProjets, type Projet } from '../services/projets.api';
 export default function ImportExportPage() {
   const [history, setHistory] = useState<ImportHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [importMode, setImportMode] = useState<'produits' | 'menages'>('produits');
+  const [importMode, setImportMode] = useState<'produits' | 'menages' | 'clients'>('produits');
+  const [clientTypeDefaut, setClientTypeDefaut] = useState<'' | TypeClientInstitutionnel>('');
+  const [clientsSummary, setClientsSummary] = useState<ImportClientsInstitutionnelsResult | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [codeEntreprise, setCodeEntreprise] = useState('PHAOS');
   const [busy, setBusy] = useState(false);
@@ -102,12 +107,24 @@ export default function ImportExportPage() {
     }
     setBusy(true); setError(''); setMessage('');
     try {
-      if (importMode === 'menages') {
+      if (importMode === 'clients') {
+        const result = await uploadClientsInstitutionnelsFile(
+          file,
+          clientTypeDefaut || undefined,
+        );
+        setClientsSummary(result);
+        setMenagesSummary(null);
+        setResultSummary(null);
+        setMessage(
+          `Import Bailleurs / Ministères terminé : ${result.comptes_crees} compte(s) créé(s) et synchronisé(s) (${result.lignes_en_erreur} erreur(s)).`,
+        );
+      } else if (importMode === 'menages') {
         const result = await uploadMenagesImportFile(file, {
           distributionId,
           projetId,
         });
         setMenagesSummary(result);
+        setClientsSummary(null);
         setResultSummary(null);
         setMessage(
           `Import ménages terminé : ${result.menages_crees} créé(s), ${result.menages_lies_ou_mis_a_jour} lié(s)/mis à jour (${result.lignes_invalides} erreur(s)) — distribution : ${result.distribution_nom} ; projet : ${result.projet_titre}.`,
@@ -115,6 +132,7 @@ export default function ImportExportPage() {
       } else {
         const result = await uploadImportFile(file, codeEntreprise);
         setResultSummary(result);
+        setClientsSummary(null);
         setMenagesSummary(null);
         setMessage(`Import créé. SHA-256 : ${result.empreinte_sha256}${result.est_doublon ? ' — Attention : cette empreinte existe déjà.' : ''}`);
       }
@@ -155,9 +173,10 @@ export default function ImportExportPage() {
     <h1>Import / Export</h1><p className="sub">Importez un fichier Excel ou CSV, vérifiez son empreinte puis relisez les lignes et leur conformité.</p>
     {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}{message && <p role="status" style={{ color: '#15803d', overflowWrap: 'anywhere' }}>{message}</p>}
     <section className="card import-upload-card" style={{ padding: 20, marginBottom: 20 }}><h2>Nouvel import</h2>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
         <label><input type="radio" name="importMode" checked={importMode === 'produits'} onChange={() => setImportMode('produits')} /> Produits</label>
         <label><input type="radio" name="importMode" checked={importMode === 'menages'} onChange={() => setImportMode('menages')} /> Ménages (Faritra, Distrika, Kaominina, Fokontany, N°, Numéro de série, Anarana, Lahy/Vavy, Asa fanao, CIN, Téléphone, Adiresy, Lehibe, Ankizy, Sonia)</label>
+        <label><input type="radio" name="importMode" checked={importMode === 'clients'} onChange={() => setImportMode('clients')} /> Clients (Bailleur / Ministère)</label>
       </div>
       <label>Fichier (.xlsx, .xls, .csv) <input type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
       {importMode === 'menages' && (
@@ -222,8 +241,63 @@ export default function ImportExportPage() {
       {importMode === 'produits' && (
         <label style={{ display: 'block', marginTop: 12 }}>Code entreprise <input value={codeEntreprise} onChange={e => setCodeEntreprise(e.target.value)} maxLength={10} /></label>
       )}
+      {importMode === 'clients' && (
+        <div style={{ marginTop: 12 }}>
+          <p className="sub" style={{ marginTop: 0, marginBottom: 8 }}>
+            Colonnes attendues : type (BAILLEUR / MINISTERE), nom, nom_responsable, contact, adresse, email.
+            Les champs nom_projet et régions restent libres jusqu&apos;au rattachement d&apos;un projet.
+          </p>
+          <label>
+            Type par défaut (si absent du fichier)
+            <select
+              value={clientTypeDefaut}
+              onChange={(e) => setClientTypeDefaut(e.target.value as '' | TypeClientInstitutionnel)}
+              style={{ display: 'block', marginTop: 4 }}
+            >
+              <option value="">Détecter depuis le fichier</option>
+              <option value="MINISTERE">Ministère</option>
+              <option value="BAILLEUR">Bailleur</option>
+            </select>
+          </label>
+        </div>
+      )}
       <button className="btn" disabled={!file || busy || (importMode === 'menages' && (!distributionId || !projetId))} onClick={() => void importFile()} style={{ marginTop: 14 }}>{busy ? 'Import en cours…' : 'Importer et analyser'}</button>
     </section>
+    {clientsSummary && (
+      <section className="card" style={{ padding: 20, marginBottom: 20 }} aria-label="Bilan import clients institutionnels">
+        <h2>Bilan d&apos;importation Bailleurs / Ministères</h2>
+        <p style={{ marginTop: 0 }}>
+          <strong>{clientsSummary.comptes_crees}</strong> compte(s) créé(s) sur {clientsSummary.total_lignes} ligne(s)
+          {' '}— <Link to="/admin/bailleurs-ministeres">Voir la liste Bailleurs / Ministères</Link>
+        </p>
+        {clientsSummary.clients.length > 0 && (
+          <table className="table" style={{ width: '100%' }}>
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Organisation</th>
+                <th>Responsable</th>
+                <th>Email</th>
+                <th>ID Dolibarr</th>
+                <th>Abonnement</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clientsSummary.clients.map((c) => (
+                <tr key={c.organization_id}>
+                  <td>{c.type}</td>
+                  <td>{c.nom}</td>
+                  <td>{c.nom_responsable}</td>
+                  <td>{c.email}</td>
+                  <td><code>{c.dolibarr_tiers_id || 'En attente'}</code></td>
+                  <td>{c.statut_abonnement}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    )}
     {menagesSummary && (
       <section className="card" style={{ padding: 20, marginBottom: 20 }} aria-label="Bilan import ménages">
         <h2>Bilan d&apos;importation des ménages</h2>

@@ -12,6 +12,8 @@ import { ExcelParserService } from './excel-parser.service';
 import { SerialLotGeneratorService } from './serial-lot-generator.service';
 import { ControleConformiteService } from './controle-conformite.service';
 import { DolibarrModule } from '../dolibarr/dolibarr.module';
+import { AbonnementsModule } from '../abonnements/abonnements.module';
+import { RolesModule } from '../identity/roles/roles.module';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { DolibarrModule } from '../dolibarr/dolibarr.module';
       Projet,
     ]),
     DolibarrModule,
+    AbonnementsModule,
+    RolesModule,
   ],
   controllers: [ImportsController],
   providers: [

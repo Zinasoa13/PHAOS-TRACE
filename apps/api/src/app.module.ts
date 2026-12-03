@@ -29,7 +29,7 @@ import { QrModule } from './modules/qr/qr.module';
 import { InventaireModule } from './modules/inventaire/inventaire.module';
 import { AlertesModule } from './modules/alertes/alertes.module';
 import { DistributionsModule } from './modules/all.module';
-
+import { MailModule } from './modules/mail/mail.module';
 import { TransfertsModule } from './modules/transferts/transferts.module';
 import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 import { CommandesExpeditionsModule } from './modules/commandes/commandes-expeditions.module';
@@ -89,6 +89,9 @@ import { ExpeditionsModule } from './modules/expeditions/expeditions.module';
     // Module Commandes & Expéditions Dolibarr (Tâches 2.1 & 2.4 v2)
     CommandesExpeditionsModule,
     ExpeditionsModule,
+
+	// Sender mail
+	MailModule,
   ],
   controllers: [AppController],
   providers: [AppService],

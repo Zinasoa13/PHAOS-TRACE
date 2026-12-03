@@ -15,6 +15,7 @@ import TransfersReconciliationPage from "./pages/TransfersReconciliationPage";
 import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
 import ImportExportPage from "./pages/ImportExportPage";
+import BailleursMinisteresPage from "./pages/BailleursMinisteresPage";
 import ProjetsPage from "./pages/ProjetsPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
@@ -98,6 +99,7 @@ export default function App() {
         <Route path="/admin/commandes/rapprochement" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><OrdersReconciliationPage /></ProtectedRoute>} />
         <Route path="/admin/expeditions/rapprochement" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><OrdersReconciliationPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
+        <Route path="/admin/bailleurs-ministeres" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><BailleursMinisteresPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/projets" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProjetsPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />

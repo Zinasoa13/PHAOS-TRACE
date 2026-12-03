@@ -6,6 +6,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Query,
   Body,
   UseInterceptors,
   UploadedFile,
@@ -234,6 +235,76 @@ export class ImportsController {
   @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
   async listerMenages() {
     return { success: true, data: await this.importsService.listerMenages() };
+  }
+
+  /**
+   * POST /api/v1/imports/clients-institutionnels
+   * Tâche 2.2A — Importe un fichier Excel/CSV de clients (Bailleur / Ministère),
+   * crée les comptes actifs rattachés au suivi d'abonnement et synchronise vers Dolibarr.
+   */
+  @Post('clients-institutionnels')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_FILE_SIZE_BYTES },
+      fileFilter: (_req, file, callback) => {
+        const ext =
+          '.' + (file.originalname.split('.').pop() ?? '').toLowerCase();
+        const mimeOk = ALLOWED_MIMETYPES.includes(file.mimetype);
+        const extOk = ALLOWED_EXTENSIONS.includes(ext);
+
+        if (!mimeOk || !extOk) {
+          return callback(
+            new UnsupportedMediaTypeException(
+              `Format de fichier non autorisé. Extensions acceptées : ${ALLOWED_EXTENSIONS.join(', ')}.`,
+            ),
+            false,
+          );
+        }
+        callback(null, true);
+      },
+    }),
+  )
+  async importerClientsInstitutionnels(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() options: { typeClient?: 'BAILLEUR' | 'MINISTERE' },
+  ): Promise<Record<string, unknown>> {
+    if (!file) {
+      throw new BadRequestException(
+        'Aucun fichier fourni. Veuillez joindre un fichier Excel (.xlsx, .xls) ou CSV (.csv).',
+      );
+    }
+
+    const data = await this.importsService.importerClientsInstitutionnels(
+      file.originalname,
+      file.buffer,
+      { typeClient: options?.typeClient },
+    );
+
+    return {
+      success: true,
+      message: `${data.comptes_crees} compte(s) Bailleur / Ministère importé(s) et synchronisé(s).`,
+      data,
+    };
+  }
+
+  /**
+   * GET /api/v1/imports/clients-institutionnels
+   * Liste les Bailleurs et Ministères avec filtre optionnel (ALL | BAILLEUR | MINISTERE).
+   */
+  @Get('clients-institutionnels')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.MINISTRY, RoleName.DONOR)
+  async listerClientsInstitutionnels(
+    @Query('type') type?: 'ALL' | 'BAILLEUR' | 'MINISTERE',
+  ) {
+    const clients =
+      await this.importsService.listerClientsInstitutionnels(type);
+    return {
+      success: true,
+      data: clients,
+    };
   }
 
   /**

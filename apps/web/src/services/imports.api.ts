@@ -551,3 +551,90 @@ export async function deleteImportFile(
   }
   return json.data as DeleteImportResult;
 }
+
+export type TypeClientInstitutionnel = 'BAILLEUR' | 'MINISTERE';
+
+export interface ClientInstitutionnelItem {
+  id: string;
+  id_ministere: string;
+  dolibarr_tiers_id: string | null;
+  type: TypeClientInstitutionnel;
+  nom: string;
+  nom_responsable: string;
+  contact: string | null;
+  adresse: string | null;
+  email: string | null;
+  nom_projet: string | null;
+  regions: string[];
+  est_actif: boolean;
+  statut_abonnement: string | null;
+  date_expiration_abonnement: string | null;
+}
+
+export interface ImportClientsInstitutionnelsResult {
+  import_id: string;
+  nom_fichier: string;
+  empreinte_sha256: string;
+  total_lignes: number;
+  comptes_crees: number;
+  lignes_en_erreur: number;
+  clients: {
+    organization_id: string;
+    user_id: string;
+    type: TypeClientInstitutionnel;
+    nom: string;
+    nom_responsable: string;
+    email: string;
+    dolibarr_tiers_id: string | null;
+    nom_projet: string | null;
+    regions: string[];
+    statut_abonnement: string;
+    dolibarr_erreur?: string;
+  }[];
+  erreurs: { ligne: number; motif: string }[];
+}
+
+export async function uploadClientsInstitutionnelsFile(
+  file: File,
+  typeClient?: TypeClientInstitutionnel,
+): Promise<ImportClientsInstitutionnelsResult> {
+  const body = new FormData();
+  body.append('file', file);
+  if (typeClient) body.append('typeClient', typeClient);
+
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/imports/clients-institutionnels`,
+    {
+      method: 'POST',
+      headers: { 'x-channel': 'WEB' },
+      body,
+    },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      Array.isArray(json.message)
+        ? json.message.join(', ')
+        : json.message || `Erreur HTTP ${res.status}`,
+    );
+  }
+  return json.data as ImportClientsInstitutionnelsResult;
+}
+
+export async function fetchClientsInstitutionnels(
+  type: 'ALL' | TypeClientInstitutionnel = 'ALL',
+): Promise<ClientInstitutionnelItem[]> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/imports/clients-institutionnels?type=${encodeURIComponent(type)}`,
+    { headers: getAuthHeaders() },
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      Array.isArray(json.message)
+        ? json.message.join(', ')
+        : json.message || `Erreur HTTP ${res.status}`,
+    );
+  }
+  return Array.isArray(json.data) ? (json.data as ClientInstitutionnelItem[]) : [];
+}

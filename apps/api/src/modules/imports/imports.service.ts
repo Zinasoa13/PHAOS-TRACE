@@ -4,10 +4,13 @@ import {
   UnsupportedMediaTypeException,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
+import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 import * as crypto from 'crypto';
+import * as ExcelJS from 'exceljs';
+import { Readable } from 'stream';
 import { LotImport, StatutLotImport } from './entities/lot-import.entity';
 import { Produit } from '../products/entities/produit.entity';
 import {
@@ -34,6 +37,16 @@ import {
   ResultatControleLigne,
 } from './controle-conformite.service';
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
+import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
+import { AbonnementsService } from '../abonnements/abonnements/abonnements.service';
+import { RolesService } from '../identity/roles/roles.service';
+import { PasswordHasherService } from '../../infrastructure/security/password-hasher.service';
+import { PasswordGeneratorService } from '../../infrastructure/security/password-generator.service';
+import { Organization } from '../organizations/entities/organization.entity';
+import { MinistryProfile } from '../organizations/entities/ministry-profile.entity';
+import { DonorProfile } from '../organizations/entities/donor-profile.entity';
+import { User } from '../identity/users/entities/user.entity';
+import { OrganizationType, RoleName, StatutValidationCompte } from '../../common/enums';
 
 /**
  * Tronque une valeur texte à la longueur maximale d'une colonne PostgreSQL
@@ -80,6 +93,16 @@ export class ImportsService {
     private readonly serialLotGeneratorService: SerialLotGeneratorService,
     private readonly controleConformiteService: ControleConformiteService,
     private readonly dolibarrService: DolibarrService,
+    @Optional()
+    private readonly tiersDolibarrService?: TiersDolibarrService,
+    @Optional()
+    private readonly abonnementsService?: AbonnementsService,
+    @Optional()
+    private readonly rolesService?: RolesService,
+    @Optional()
+    private readonly passwordHasher?: PasswordHasherService,
+    @Optional()
+    private readonly passwordGenerator?: PasswordGeneratorService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -925,5 +948,466 @@ export class ImportsService {
       menages_supprimes: resultat.menagesSupprimes,
       produits_supprimes: resultat.produitsSupprimes,
     };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tâche 2.2A — Import de comptes clients (Bailleur / Ministère) & Dolibarr
+  // ---------------------------------------------------------------------------
+
+  private normaliserEnteteClient(valeur: unknown): string {
+    return String(valeur ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+  }
+
+  private async lireLignesTableurClients(
+    nomFichier: string,
+    buffer: Buffer,
+  ): Promise<Record<string, string>[]> {
+    const workbook = new ExcelJS.Workbook();
+    if (nomFichier.toLowerCase().endsWith('.csv')) {
+      await workbook.csv.read(Readable.from(buffer));
+    } else {
+      await workbook.xlsx.load(buffer as never);
+    }
+
+    const sheet = workbook.worksheets[0];
+    if (!sheet) return [];
+
+    const headers: string[] = [];
+    const headerRow = sheet.getRow(1);
+    headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+      headers[colNumber] = this.normaliserEnteteClient(cell.text || cell.value);
+    });
+
+    const rows: Record<string, string>[] = [];
+    for (let rowIndex = 2; rowIndex <= sheet.rowCount; rowIndex++) {
+      const row = sheet.getRow(rowIndex);
+      const record: Record<string, string> = {};
+      let hasValue = false;
+
+      row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+        const key = headers[colNumber];
+        if (!key) return;
+        const val = String(cell.text ?? cell.value ?? '').trim();
+        if (val) {
+          record[key] = val;
+          hasValue = true;
+        }
+      });
+
+      if (hasValue) rows.push(record);
+    }
+    return rows;
+  }
+
+  private extraireChampClient(
+    row: Record<string, string>,
+    aliases: string[],
+  ): string {
+    for (const alias of aliases) {
+      if (row[alias]?.trim()) return row[alias].trim();
+    }
+    return '';
+  }
+
+  private resoudreTypeClientInstitutionnel(
+    rawType: string,
+    fallback?: 'BAILLEUR' | 'MINISTERE',
+  ): 'BAILLEUR' | 'MINISTERE' {
+    const normalized = this.normaliserEnteteClient(rawType);
+    if (
+      normalized.includes('bailleur') ||
+      normalized.includes('donor') ||
+      normalized.includes('partenaire')
+    ) {
+      return 'BAILLEUR';
+    }
+    if (
+      normalized.includes('ministere') ||
+      normalized.includes('ministry') ||
+      normalized.includes('etat')
+    ) {
+      return 'MINISTERE';
+    }
+    return fallback ?? 'MINISTERE';
+  }
+
+  /**
+   * Importe un fichier Excel/CSV de clients institutionnels (Bailleur / Ministère),
+   * crée l'organisation, le compte utilisateur actif avec abonnement initial dans
+   * une transaction TypeORM, et synchronise vers Dolibarr pour récupérer l'ID unique.
+   * Les champs nom_projet et regions restent libres/vides jusqu'au rattachement d'un projet.
+   */
+  async importerClientsInstitutionnels(
+    nomFichier: string,
+    buffer: Buffer,
+    options?: { typeClient?: 'BAILLEUR' | 'MINISTERE' },
+  ) {
+    const empreinte = this.calculerEmpreinte(buffer);
+    const lignes = await this.lireLignesTableurClients(nomFichier, buffer);
+    if (lignes.length === 0) {
+      throw new BadRequestException(
+        'Le fichier ne contient aucune ligne exploitable.',
+      );
+    }
+
+    const roleMinistry = this.rolesService
+      ? await this.rolesService.findByName(RoleName.MINISTRY)
+      : null;
+    const roleDonor = this.rolesService
+      ? await this.rolesService.findByName(RoleName.DONOR)
+      : null;
+
+    if (!roleMinistry || !roleDonor) {
+      throw new BadRequestException(
+        'Les rôles MINISTRY / DONOR doivent être configurés pour importer des comptes institutionnels.',
+      );
+    }
+
+    const erreurs: { ligne: number; motif: string }[] = [];
+    const crees: {
+      organization_id: string;
+      user_id: string;
+      type: 'BAILLEUR' | 'MINISTERE';
+      nom: string;
+      nom_responsable: string;
+      email: string;
+      dolibarr_tiers_id: string | null;
+      nom_projet: string | null;
+      regions: string[];
+      statut_abonnement: string;
+      dolibarr_erreur?: string;
+    }[] = [];
+
+    const motDePasseBrut =
+      this.passwordGenerator?.generate() || 'PhaosTrace#2026';
+    const passwordHash = this.passwordHasher
+      ? await this.passwordHasher.hash(motDePasseBrut)
+      : motDePasseBrut;
+
+    const { lotImport, comptesCrees } = await this.dataSource.transaction(
+      async (manager) => {
+        const lotRepo = manager.getRepository(LotImport);
+        const orgRepo = manager.getRepository(Organization);
+        const ministryProfileRepo = manager.getRepository(MinistryProfile);
+        const donorProfileRepo = manager.getRepository(DonorProfile);
+        const userRepo = manager.getRepository(User);
+
+        const lot = await lotRepo.save(
+          lotRepo.create({
+            nom_fichier: tronquer(nomFichier, 255) || 'clients.xlsx',
+            empreinte_fichier: empreinte,
+            nombre_lignes: lignes.length,
+            statut: StatutLotImport.VALIDE,
+          }),
+        );
+
+        const createdEntries: {
+          org: Organization;
+          user: User;
+          type: 'BAILLEUR' | 'MINISTERE';
+          nomResponsable: string;
+          contact: string;
+          adresse: string;
+          statutAbonnement: string;
+        }[] = [];
+
+        for (let i = 0; i < lignes.length; i++) {
+          const row = lignes[i];
+          const numeroLigne = i + 2;
+
+          const typeClient = this.resoudreTypeClientInstitutionnel(
+            this.extraireChampClient(row, [
+              'type',
+              'type_client',
+              'categorie',
+              'role',
+            ]),
+            options?.typeClient,
+          );
+          const nom = this.extraireChampClient(row, [
+            'nom',
+            'organisation',
+            'raison_sociale',
+            'nom_organisation',
+            'ministere',
+            'bailleur',
+            'entite',
+          ]);
+          const nomResponsable = this.extraireChampClient(row, [
+            'nom_responsable',
+            'responsable',
+            'responsable_nom',
+            'nom_du_responsable',
+          ]);
+          const contact = this.extraireChampClient(row, [
+            'contact',
+            'telephone',
+            'tel',
+            'contact_responsable',
+            'phone',
+          ]);
+          const adresse = this.extraireChampClient(row, [
+            'adresse',
+            'address',
+            'siege_social',
+            'localisation',
+          ]);
+          const email = this.extraireChampClient(row, [
+            'email',
+            'courriel',
+            'mail',
+          ]).toLowerCase();
+
+          if (!nom || !email) {
+            erreurs.push({
+              ligne: numeroLigne,
+              motif: 'Nom de l’organisation et email obligatoires.',
+            });
+            continue;
+          }
+
+          const existingOrg = await orgRepo.findOne({ where: { name: nom } });
+          const existingUser = await userRepo.findOne({ where: { email } });
+          if (existingOrg || existingUser) {
+            erreurs.push({
+              ligne: numeroLigne,
+              motif: `Compte ou organisation déjà existant (${nom} / ${email}).`,
+            });
+            continue;
+          }
+
+          const orgType =
+            typeClient === 'BAILLEUR'
+              ? OrganizationType.DONOR
+              : OrganizationType.MINISTRY;
+          const prefixe = typeClient === 'BAILLEUR' ? 'BAI' : 'MIN';
+          const codeUnique = `${prefixe}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+
+          const org = await orgRepo.save(
+            orgRepo.create({
+              name: tronquer(nom, 150) || nom,
+              code: codeUnique,
+              type: orgType,
+              email: tronquer(email, 255) || email,
+              phone: tronquer(contact, 50) || undefined,
+              address: adresse || undefined,
+              responsableNom: tronquer(nomResponsable || nom, 255) || undefined,
+              contactResponsable: tronquer(contact, 50) || undefined,
+              isActive: true,
+            }),
+          );
+
+          if (orgType === OrganizationType.MINISTRY) {
+            await ministryProfileRepo.save(
+              ministryProfileRepo.create({
+                organizationId: org.id,
+                metadata: { statutValidation: StatutValidationCompte.VALIDE },
+              }),
+            );
+          } else {
+            await donorProfileRepo.save(
+              donorProfileRepo.create({
+                organizationId: org.id,
+                metadata: { statutValidation: StatutValidationCompte.VALIDE },
+              }),
+            );
+          }
+
+          const parts = (nomResponsable || nom).trim().split(/\s+/);
+          const firstName = tronquer(parts[0] || nom, 100) || 'Responsable';
+          const lastName =
+            tronquer(parts.slice(1).join(' ') || nom, 100) || 'Institution';
+          const usernameBase = email
+            .split('@')[0]
+            .replace(/[^a-zA-Z0-9._-]/g, '_')
+            .slice(0, 36);
+          const username = `${usernameBase}_${crypto.randomUUID().slice(0, 4)}`;
+
+          const roleId =
+            typeClient === 'BAILLEUR' ? roleDonor.id : roleMinistry.id;
+          const roleName =
+            typeClient === 'BAILLEUR' ? RoleName.DONOR : RoleName.MINISTRY;
+
+          const user = await userRepo.save(
+            userRepo.create({
+              username,
+              email,
+              passwordHash,
+              firstName,
+              lastName,
+              phoneNumber: tronquer(contact, 50) || undefined,
+              address: adresse || undefined,
+              isActive: true,
+              isSuspended: false,
+              roleId,
+              organizationId: org.id,
+            }),
+          );
+
+          let statutAbonnement = 'ACTIVE';
+          if (this.abonnementsService?.estRoleEligible(roleName)) {
+            const abonnement =
+              await this.abonnementsService.activerAbonnementInitial(user.id, {
+                dateDebut: user.createdAt ?? new Date(),
+                manager,
+              });
+            statutAbonnement = abonnement.statut;
+          }
+
+          createdEntries.push({
+            org,
+            user,
+            type: typeClient,
+            nomResponsable: nomResponsable || nom,
+            contact,
+            adresse,
+            statutAbonnement,
+          });
+        }
+
+        return { lotImport: lot, comptesCrees: createdEntries };
+      },
+    );
+
+    // Synchronisation Dolibarr et enregistrement de l'ID unique retourné
+    for (const entry of comptesCrees) {
+      let dolibarrId: string | null = null;
+      let dolibarrErreur: string | undefined;
+
+      if (this.tiersDolibarrService) {
+        try {
+          dolibarrId = await this.tiersDolibarrService.synchroniserTiers(
+            entry.org.name,
+            entry.type === 'BAILLEUR' ? 'bailleur' : 'ministere',
+            {
+              email: entry.org.email,
+              phone: entry.contact || undefined,
+              address: entry.adresse || undefined,
+            },
+          );
+
+          await this.dataSource
+            .getRepository(Organization)
+            .update(entry.org.id, { dolibarrTiersId: dolibarrId });
+          await this.dataSource
+            .getRepository(User)
+            .update(entry.user.id, { dolibarrTiersId: dolibarrId });
+        } catch (err) {
+          dolibarrErreur =
+            err instanceof Error ? err.message : 'Erreur Dolibarr';
+          this.logger.warn(
+            `[Import Clients] Synchronisation Dolibarr échouée pour "${entry.org.name}" : ${dolibarrErreur}`,
+          );
+        }
+      }
+
+      crees.push({
+        organization_id: entry.org.id,
+        user_id: entry.user.id,
+        type: entry.type,
+        nom: entry.org.name,
+        nom_responsable: entry.nomResponsable,
+        email: entry.user.email,
+        dolibarr_tiers_id: dolibarrId,
+        nom_projet: null,
+        regions: [],
+        statut_abonnement: entry.statutAbonnement,
+        ...(dolibarrErreur ? { dolibarr_erreur: dolibarrErreur } : {}),
+      });
+    }
+
+    return {
+      import_id: lotImport.id,
+      nom_fichier: lotImport.nom_fichier,
+      empreinte_sha256: empreinte,
+      total_lignes: lignes.length,
+      comptes_crees: crees.length,
+      lignes_en_erreur: erreurs.length,
+      clients: crees,
+      erreurs,
+    };
+  }
+
+  /**
+   * Liste les Bailleurs et Ministères avec leurs colonnes consolidées
+   * (id_ministere / Dolibarr, nom_responsable, contact, adresse, email,
+   * nom_projet, regions). Tant qu'aucun projet n'est rattaché, nom_projet
+   * reste null et regions reste [].
+   */
+  async listerClientsInstitutionnels(
+    typeFiltre?: 'ALL' | 'BAILLEUR' | 'MINISTERE',
+  ) {
+    const typesCibles: OrganizationType[] =
+      typeFiltre === 'BAILLEUR'
+        ? [OrganizationType.DONOR]
+        : typeFiltre === 'MINISTERE'
+          ? [OrganizationType.MINISTRY]
+          : [OrganizationType.MINISTRY, OrganizationType.DONOR];
+
+    const orgRepo = this.dataSource.getRepository(Organization);
+    const organisations = await orgRepo.find({
+      where: { type: In(typesCibles) },
+      relations: {
+        users: { abonnement: true },
+        ministryProfile: true,
+        donorProfile: true,
+      },
+      order: { createdAt: 'DESC' },
+    });
+
+    const orgIds = organisations.map((o) => o.id);
+    const projets = orgIds.length
+      ? await this.projetRepository
+          .createQueryBuilder('projet')
+          .where('projet.ministere_id IN (:...ids)', { ids: orgIds })
+          .orWhere('projet.bailleur_id IN (:...ids)', { ids: orgIds })
+          .orderBy('projet.date_creation', 'DESC')
+          .getMany()
+      : [];
+
+    return organisations.map((org) => {
+      const projetsLies = projets.filter(
+        (p) => p.ministere_id === org.id || p.bailleur_id === org.id,
+      );
+      const nomProjet =
+        projetsLies.length > 0
+          ? projetsLies.map((p) => p.titre).join(', ')
+          : null;
+      const regions = Array.from(
+        new Set(projetsLies.flatMap((p) => p.regions ?? [])),
+      );
+
+      const utilisateurPrincipal = org.users?.[0];
+      const nomResponsable =
+        org.responsableNom ||
+        [utilisateurPrincipal?.firstName, utilisateurPrincipal?.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .trim() ||
+        org.name;
+
+      return {
+        id: org.id,
+        id_ministere: org.dolibarrTiersId || org.code,
+        dolibarr_tiers_id: org.dolibarrTiersId ?? null,
+        type: org.type === OrganizationType.DONOR ? 'BAILLEUR' : 'MINISTERE',
+        nom: org.name,
+        nom_responsable: nomResponsable,
+        contact: org.contactResponsable || org.phone || utilisateurPrincipal?.phoneNumber || null,
+        adresse: org.address || utilisateurPrincipal?.address || null,
+        email: org.email || utilisateurPrincipal?.email || null,
+        nom_projet: nomProjet,
+        regions,
+        est_actif: org.isActive && (utilisateurPrincipal?.isActive ?? true),
+        statut_abonnement: utilisateurPrincipal?.abonnement?.statut ?? null,
+        date_expiration_abonnement:
+          utilisateurPrincipal?.abonnement?.date_expiration ?? null,
+      };
+    });
   }
 }
