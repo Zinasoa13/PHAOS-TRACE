@@ -103,7 +103,7 @@ export default function App() {
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/bailleurs-ministeres" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><BailleursMinisteresPage /></ProtectedRoute>} />
         <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />
-        <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER"]}><StockPage /></ProtectedRoute>} />
+        <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/projets" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProjetsPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
@@ -128,6 +128,21 @@ export default function App() {
               ]}
             >
               <AdminPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/company/stock"
+          element={
+            <ProtectedRoute
+              allowedRoles={[
+                "COMPANY_MANAGER",
+                "RESPONSABLE_ENTREPRISE",
+                "STOCK_MANAGER",
+                "RESPONSABLE_STOCK",
+              ]}
+            >
+              <StockPage />
             </ProtectedRoute>
           }
         />

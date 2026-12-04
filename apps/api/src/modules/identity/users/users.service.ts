@@ -3,6 +3,7 @@ import {
   ConflictException,
   NotFoundException,
   BadRequestException,
+  BadGatewayException,
   Logger,
   Optional,
 } from '@nestjs/common';
@@ -77,11 +78,16 @@ export class UsersService {
     const lot = await lotRepo.findOne({ where: { id: lotId } });
     if (!lot) return;
 
-    await lotRepo.update(lot.id, { id_entreprise_ref: organization.id });
-    if (this.dolibarrService) {
-      const produits = await this.dataSource.getRepository(Produit).find({
-        where: { lot_produit_id: lot.id },
-      });
+    if (!organization.dolibarrTiersId || !this.dolibarrService) {
+      throw new BadGatewayException(
+        'Le rattachement produit requiert un ID d’entreprise Dolibarr et le service de synchronisation.',
+      );
+    }
+
+    const produits = await this.dataSource.getRepository(Produit).find({
+      where: { lot_produit_id: lot.id },
+    });
+    if (produits.length > 0) {
       await this.dolibarrService.rattacherEntrepriseEtResponsableAuLot(produits, {
         entrepriseNom: organization.name,
         responsableNom,
@@ -89,6 +95,7 @@ export class UsersService {
         lotCode: lot.code_lot,
       });
     }
+    await lotRepo.update(lot.id, { id_entreprise_ref: organization.id });
   }
 
   /**

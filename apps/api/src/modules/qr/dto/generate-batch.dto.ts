@@ -3,7 +3,9 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsNotEmpty,
+  IsOptional,
   IsString,
+  MaxLength,
 } from 'class-validator';
 
 /**
@@ -25,4 +27,10 @@ export class GenerateBatchDto {
   @IsString({ each: true })
   @IsNotEmpty({ each: true, message: 'Les numéros de série ne peuvent pas être vides.' })
   qrcodes!: string[];
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  reference_lot?: string;
 }

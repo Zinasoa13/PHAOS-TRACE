@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import { previewImportProductsFile } from '../services/imports.api';
 import { produitsApi, type Produit } from '../services/produits.api';
+import { qrcodesApi } from '../services/qrcodes.api';
 
 interface ProduitBrouillon {
   numero_serie: string;
@@ -21,6 +23,8 @@ interface ProduitBrouillon {
   score_risque?: number;
   motifs_non_conformite?: string[];
   code_qr?: string | null;
+  payload_qr?: string;
+  url_image_qr?: string | null;
   statut_qr: string;
   id_produit_dolibarr?: string | null;
   dolibarr_synchronise?: boolean;
@@ -33,6 +37,8 @@ export default function ProduitsPage() {
   const [file, setFile] = useState<File | null>(null);
   const [codeEntreprise, setCodeEntreprise] = useState('PHAOS');
   const [nomFichier, setNomFichier] = useState('import_produits.xlsx');
+  const [lotSelectionne, setLotSelectionne] = useState('');
+  const [lotImportSuppression, setLotImportSuppression] = useState('');
   const [brouillon, setBrouillon] = useState<ProduitBrouillon[]>(() => {
     try {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -43,17 +49,58 @@ export default function ProduitsPage() {
   });
   const [produitsEnBase, setProduitsEnBase] = useState<Produit[]>([]);
   const [busyPreview, setBusyPreview] = useState(false);
+  const [busyQr, setBusyQr] = useState(false);
   const [busyValidate, setBusyValidate] = useState(false);
+  const [busyDelete, setBusyDelete] = useState(false);
   const [loadingDb, setLoadingDb] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const lotsBrouillon = useMemo(
+    () => Array.from(new Set(brouillon.map((produit) => produit.numero_lot).filter(Boolean))),
+    [brouillon],
+  );
+  const produitsDuLot = brouillon.filter(
+    (produit) => produit.numero_lot === lotSelectionne,
+  );
+  const lotsImportesEnBase = useMemo(() => {
+    const lots = new Map<string, { id: string; nom_fichier: string }>();
+    for (const produit of produitsEnBase) {
+      const lot = produit.lotImport;
+      if (!lot?.id) continue;
+      if (!lots.has(lot.id)) {
+        lots.set(lot.id, { id: lot.id, nom_fichier: lot.nom_fichier });
+      }
+    }
+    return Array.from(lots.values());
+  }, [produitsEnBase]);
+
+  useEffect(() => {
+    if (brouillon.length === 0) {
+      if (lotSelectionne) setLotSelectionne('');
+      return;
+    }
+    if (!lotsBrouillon.includes(lotSelectionne)) {
+      setLotSelectionne(brouillon[0].numero_lot);
+    }
+  }, [brouillon, lotSelectionne, lotsBrouillon]);
+
+  useEffect(() => {
+    if (lotsImportesEnBase.length === 0) {
+      if (lotImportSuppression) setLotImportSuppression('');
+      return;
+    }
+    if (!lotsImportesEnBase.some((lot) => lot.id === lotImportSuppression)) {
+      setLotImportSuppression(lotsImportesEnBase[0].id);
+    }
+  }, [lotImportSuppression, lotsImportesEnBase]);
 
   const chargerProduitsEnBase = async () => {
     setLoadingDb(true);
     try {
       setProduitsEnBase(await produitsApi.lister());
-    } catch {
-      setProduitsEnBase([]);
+      setError('');
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erreur lors du chargement des produits.');
     } finally {
       setLoadingDb(false);
     }
@@ -80,6 +127,7 @@ export default function ProduitsPage() {
       const res = await previewImportProductsFile(file, codeEntreprise);
       setNomFichier(res.nom_fichier);
       setBrouillon(res.produits);
+      setLotSelectionne(res.produits[0]?.numero_lot ?? '');
       setMessage(
         `${res.produits.length} produit(s) chargé(s) en brouillon avec numéro de série et numéro de lot générés (aucune sauvegarde auto en base).`,
       );
@@ -90,43 +138,92 @@ export default function ProduitsPage() {
     }
   };
 
-  const handleGenererQrEnMasse = () => {
-    if (brouillon.length === 0) return;
-    setBrouillon((prev) =>
-      prev.map((p) => ({
-        ...p,
-        code_qr: p.code_qr || `QR-${p.numero_serie}`,
-        statut_qr: 'genere',
-      })),
-    );
-    setMessage(`${brouillon.length} QR code(s) généré(s) en mémoire. Cliquez sur « Valider » pour enregistrer en base et synchroniser Dolibarr.`);
+  const handleGenererQrEnMasse = async () => {
+    if (!lotSelectionne || produitsDuLot.length === 0) return;
+    setBusyQr(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await qrcodesApi.previsualiserBatch(
+        produitsDuLot.map((p) => p.numero_serie),
+        lotSelectionne,
+      );
+      if (result.reference_lot !== lotSelectionne) {
+        throw new Error('La réponse QR ne correspond pas au lot sélectionné.');
+      }
+      const qrcodesParSerie = new Map(
+        result.qrcodes.map((qr) => [qr.numero_serie, qr]),
+      );
+      const codes = new Set(result.qrcodes.map((qr) => qr.code));
+      const payloads = new Set(result.qrcodes.map((qr) => qr.payload));
+      if (
+        qrcodesParSerie.size !== produitsDuLot.length ||
+        codes.size !== produitsDuLot.length ||
+        payloads.size !== produitsDuLot.length ||
+        produitsDuLot.some((produit) => !qrcodesParSerie.has(produit.numero_serie))
+      ) {
+        throw new Error('Chaque produit du lot doit recevoir un QR code distinct.');
+      }
+      setBrouillon((prev) =>
+        prev.map((produit) => {
+          if (produit.numero_lot !== lotSelectionne) return produit;
+          const qr = qrcodesParSerie.get(produit.numero_serie);
+          if (!qr) return produit;
+          return {
+            ...produit,
+            code_qr: qr.code,
+            payload_qr: qr.payload,
+            statut_qr: 'genere',
+          };
+        }),
+      );
+      setMessage(`${produitsDuLot.length} QR code(s) uniques générés en mémoire pour le lot ${lotSelectionne}. Cliquez sur « Valider » pour les enregistrer.`);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Échec de la génération des QR codes.');
+    } finally {
+      setBusyQr(false);
+    }
   };
 
   const handleValider = async () => {
-    if (brouillon.length === 0) return;
+    if (produitsDuLot.length === 0 || !qrTousGeneres) return;
     setBusyValidate(true);
     setError('');
     setMessage('');
     try {
       const res = await produitsApi.validerImportProduits(
-        brouillon as unknown as Array<Record<string, unknown>>,
+        produitsDuLot as unknown as Array<Record<string, unknown>>,
         nomFichier,
       );
-      setBrouillon(
-        res.produits.map((p) => ({
-          numero_serie: p.dolibarr.numero_serie || p.numero_serie,
-          numero_lot: p.dolibarr.numero_lot || p.numero_lot,
-          modele: p.dolibarr.modele || p.modele,
-          unites: p.dolibarr.unites ?? p.unites,
-          code_qr: p.code_qr,
-          statut_qr: p.statut_qr,
-          id_produit_dolibarr: p.dolibarr.id_produit_dolibarr,
-          dolibarr_synchronise: p.dolibarr.dolibarr_synchronise,
-          dolibarr_erreur: p.dolibarr.dolibarr_erreur,
-        })),
+      const seriesValidees = new Set(produitsDuLot.map((produit) => produit.numero_serie));
+      setBrouillon((prev) =>
+        prev.filter(
+          (produit) =>
+            produit.numero_lot !== lotSelectionne ||
+            !seriesValidees.has(produit.numero_serie),
+        ),
       );
-      setMessage(`${res.total} produit(s) validé(s) : QR codes enregistrés en base et fiches Dolibarr synchronisées.`);
       await chargerProduitsEnBase();
+      const echecsDolibarr = res.produits.filter(
+        (produit) => !produit.dolibarr.dolibarr_synchronise,
+      );
+      if (echecsDolibarr.length > 0) {
+        setMessage(
+          `${res.total} produit(s) du lot ${lotSelectionne} validé(s) et QR enregistrés. ${echecsDolibarr.length} fiche(s) Dolibarr nécessitent une vérification.`,
+        );
+        setError(
+          echecsDolibarr
+            .map(
+              (produit) =>
+                `${produit.numero_serie} : ${produit.dolibarr.dolibarr_erreur || 'synchronisation échouée'}`,
+            )
+            .join('\n'),
+        );
+      } else {
+        setMessage(
+          `${res.total} produit(s) du lot ${lotSelectionne} validé(s) : QR codes enregistrés et fiches Dolibarr synchronisées.`,
+        );
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Échec de la validation.');
     } finally {
@@ -134,7 +231,45 @@ export default function ProduitsPage() {
     }
   };
 
-  const qrTousGeneres = brouillon.length > 0 && brouillon.every((p) => Boolean(p.code_qr));
+  const handleSupprimerLotImport = async () => {
+    const lot = lotsImportesEnBase.find(
+      (item) => item.id === lotImportSuppression,
+    );
+    if (!lot || busyDelete) return;
+
+    const confirmation = window.confirm(
+      `Supprimer tous les produits du lot d’import « ${lot.nom_fichier} » de la base PHAOS et de Dolibarr ? Cette action est définitive.`,
+    );
+    if (!confirmation) return;
+
+    setBusyDelete(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await produitsApi.supprimerProduitsImportes(lot.id);
+      await chargerProduitsEnBase();
+      setMessage(
+        `${result.produits_supprimes} produit(s) supprimé(s) de la base PHAOS et de Dolibarr.`,
+      );
+    } catch (e: unknown) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Échec de la suppression du lot importé.',
+      );
+    } finally {
+      setBusyDelete(false);
+    }
+  };
+
+  const codesQrLot = produitsDuLot.map((produit) => produit.code_qr).filter(Boolean);
+  const payloadsQrLot = produitsDuLot.map((produit) => produit.payload_qr).filter(Boolean);
+  const qrTousGeneres =
+    produitsDuLot.length > 0 &&
+    payloadsQrLot.length === produitsDuLot.length &&
+    codesQrLot.length === produitsDuLot.length &&
+    new Set(codesQrLot).size === produitsDuLot.length &&
+    new Set(payloadsQrLot).size === produitsDuLot.length;
 
   return (
     <WorkspaceLayout tag="· COOKTRACE — Produits">
@@ -175,18 +310,35 @@ export default function ProduitsPage() {
       <section className="card" style={{ padding: 20, marginBottom: 20 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
           <h2 style={{ margin: 0 }}>2. Aperçu des produits importés ({brouillon.length})</h2>
+          <label>
+            Lot ciblé
+            <select
+              value={lotSelectionne}
+              onChange={(event) => setLotSelectionne(event.target.value)}
+              disabled={busyQr || busyValidate || lotsBrouillon.length === 0}
+              style={{ display: 'block', marginTop: 4, minWidth: 240 }}
+            >
+              {lotsBrouillon.map((numeroLot) => (
+                <option key={numeroLot} value={numeroLot}>
+                  {numeroLot} ({brouillon.filter((p) => p.numero_lot === numeroLot).length})
+                </option>
+              ))}
+            </select>
+          </label>
           <button
             type="button"
             className="btn primary"
-            disabled={brouillon.length === 0 || busyValidate}
-            onClick={handleGenererQrEnMasse}
+            disabled={produitsDuLot.length === 0 || busyValidate || busyQr}
+            onClick={() => void handleGenererQrEnMasse()}
           >
-            Générer QR code en masse
+            {busyQr ? 'Génération en cours…' : 'Générer QR code en masse'}
           </button>
         </div>
 
         {brouillon.length === 0 ? (
           <p className="sub">Aucun produit en brouillon. Chargez un fichier Excel/CSV ci-dessus.</p>
+        ) : produitsDuLot.length === 0 ? (
+          <p className="sub">Sélectionnez un lot pour afficher ses produits.</p>
         ) : (
           <>
             <div style={{ overflowX: 'auto' }}>
@@ -204,14 +356,21 @@ export default function ProduitsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {brouillon.map((p) => (
+                  {produitsDuLot.map((p) => (
                     <tr key={p.numero_serie}>
                       <td><code>{p.numero_serie}</code></td>
                       <td><code>{p.numero_lot}</code></td>
                       <td>{p.modele}</td>
                       <td>{p.unites ?? 1}</td>
                       <td>{p.statut_conformite || '—'}</td>
-                      <td><code>{p.code_qr || '—'}</code></td>
+                      <td>
+                        {p.payload_qr ? (
+                          <QRCodeSVG value={p.payload_qr} size={72} aria-label={`QR code ${p.numero_serie}`} />
+                        ) : p.url_image_qr ? (
+                          <img src={p.url_image_qr} alt={`QR code ${p.numero_serie}`} width={72} height={72} />
+                        ) : '—'}
+                        {p.code_qr && <code style={{ display: 'block' }}>{p.code_qr}</code>}
+                      </td>
                       <td>{p.statut_qr}</td>
                       <td>
                         <code>{p.id_produit_dolibarr || (p.dolibarr_erreur ? 'Erreur' : '—')}</code>
@@ -226,7 +385,7 @@ export default function ProduitsPage() {
               <button
                 type="button"
                 className="btn primary"
-                disabled={busyValidate || !qrTousGeneres}
+                disabled={busyValidate || busyQr || !qrTousGeneres}
                 onClick={() => void handleValider()}
               >
                 {busyValidate ? 'Validation & synchro Dolibarr…' : 'Valider'}
@@ -237,7 +396,36 @@ export default function ProduitsPage() {
       </section>
 
       <section className="card" style={{ padding: 20 }}>
-        <h2>3. Produits enregistrés en base ({produitsEnBase.length})</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0 }}>3. Produits enregistrés en base ({produitsEnBase.length})</h2>
+          {lotsImportesEnBase.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+              <label>
+                Lot d’import à supprimer
+                <select
+                  value={lotImportSuppression}
+                  onChange={(event) => setLotImportSuppression(event.target.value)}
+                  disabled={busyDelete || loadingDb}
+                  style={{ display: 'block', marginTop: 4, minWidth: 240 }}
+                >
+                  {lotsImportesEnBase.map((lot) => (
+                    <option key={lot.id} value={lot.id}>
+                      {lot.nom_fichier}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn"
+                disabled={busyDelete || loadingDb || !lotImportSuppression}
+                onClick={() => void handleSupprimerLotImport()}
+              >
+                {busyDelete ? 'Suppression…' : 'Supprimer le lot de PHAOS et Dolibarr'}
+              </button>
+            </div>
+          )}
+        </div>
         {loadingDb ? (
           <p className="sub">Chargement…</p>
         ) : produitsEnBase.length === 0 ? (
@@ -252,6 +440,7 @@ export default function ProduitsPage() {
                   <th>Modèle</th>
                   <th>Unités</th>
                   <th>Code QR (DB)</th>
+                  <th>ID Dolibarr</th>
                   <th>Statut QR</th>
                   <th>Statut stock</th>
                 </tr>
@@ -264,6 +453,7 @@ export default function ProduitsPage() {
                     <td>{p.modele}</td>
                     <td>{p.unites ?? 1}</td>
                     <td><code>{p.codeQr?.code || '—'}</code></td>
+                    <td><code>{p.id_produit_dolibarr || '—'}</code></td>
                     <td>{p.codeQr?.statut || '—'}</td>
                     <td>{p.statut_stock || '—'}</td>
                   </tr>

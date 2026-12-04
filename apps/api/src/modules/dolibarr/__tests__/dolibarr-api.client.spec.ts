@@ -15,12 +15,14 @@
 const mockGet = jest.fn();
 const mockPost = jest.fn();
 const mockPut = jest.fn();
+const mockDelete = jest.fn();
 
 jest.mock('@nestjs/axios', () => ({
   HttpService: jest.fn().mockImplementation(() => ({
     get: mockGet,
     post: mockPost,
     put: mockPut,
+    delete: mockDelete,
   })),
   HttpModule: { register: jest.fn().mockReturnValue({}) },
 }));
@@ -65,7 +67,12 @@ function createClient(overrides?: Record<string, any>): DolibarrApiClient {
   };
 
   const configService = { get: jest.fn((key: string) => configMap[key]) } as any;
-  const httpService = { get: mockGet, post: mockPost, put: mockPut } as any;
+  const httpService = {
+    get: mockGet,
+    post: mockPost,
+    put: mockPut,
+    delete: mockDelete,
+  } as any;
 
   return new DolibarrApiClient(httpService, configService);
 }
@@ -81,6 +88,33 @@ describe('DolibarrApiClient', () => {
   // ─── Authentification ──────────────────────────────────────────
 
   describe('authentification DOLAPIKEY', () => {
+    it('ne duplique pas le préfixe API dans la base et dans le chemin', async () => {
+      client = createClient({
+        'dolibarr.apiUrl': 'http://localhost:8081/api/index.php/api/index.php/',
+      });
+      mockGet.mockReturnValue(of(makeResponse({ success: true })));
+
+      await client.get('/api/index.php/products');
+
+      expect(mockGet).toHaveBeenCalledWith(
+        'http://localhost:8081/api/index.php/products',
+        expect.any(Object),
+      );
+    });
+
+    it('supprime une fiche par son ID avec un seul préfixe API', async () => {
+      mockDelete.mockReturnValue(of(makeResponse(undefined)));
+
+      await client.delete('/api/index.php/products/42');
+
+      expect(mockDelete).toHaveBeenCalledWith(
+        `${TEST_BASE_URL}/products/42`,
+        expect.objectContaining({
+          headers: expect.objectContaining({ DOLAPIKEY: TEST_API_KEY }),
+        }),
+      );
+    });
+
     it("devrait envoyer l'en-tête DOLAPIKEY dans chaque requête GET", async () => {
       mockGet.mockReturnValue(of(makeResponse({ success: true })));
 

@@ -43,11 +43,19 @@ export class DolibarrApiClient {
     private readonly configService: ConfigService,
   ) {
     // Lecture de la configuration centralisée (dolibarr namespace) ou fallback env direct
-    this.baseUrl = (
+    const configuredBaseUrl = (
       this.configService.get<string>('dolibarr.apiUrl') ||
       this.configService.get<string>('DOLIBARR_API_URL') ||
       ''
-    ).replace(/\/+$/, '');
+    )
+      .trim()
+      .replace(/\/+$/, '');
+    const serverBaseUrl = configuredBaseUrl
+      .replace(/(?:\/api\/index\.php)+$/i, '')
+      .replace(/\/+$/, '');
+    this.baseUrl = serverBaseUrl
+      ? `${serverBaseUrl}/api/index.php`
+      : '';
 
     this.apiKey =
       this.configService.get<string>('dolibarr.apiKey') ||
@@ -101,6 +109,14 @@ export class DolibarrApiClient {
       'Content-Type': 'application/json',
       Accept: 'application/json',
     };
+  }
+
+  private construireUrl(path: string): string {
+    const cheminApi = path
+      .trim()
+      .replace(/^\/+/, '')
+      .replace(/^(?:api\/index\.php\/?)+/i, '');
+    return cheminApi ? `${this.baseUrl}/${cheminApi}` : this.baseUrl;
   }
 
   /**
@@ -164,7 +180,7 @@ export class DolibarrApiClient {
     path: string,
     params?: Record<string, string | number | boolean | undefined>,
   ): Promise<T> {
-    const url = `${this.baseUrl}${path}`;
+    const url = this.construireUrl(path);
     const config: AxiosRequestConfig = {
       headers: this.getHeaders(),
       params,
@@ -212,7 +228,7 @@ export class DolibarrApiClient {
     path: string,
     data?: TBody,
   ): Promise<T> {
-    const url = `${this.baseUrl}${path}`;
+    const url = this.construireUrl(path);
     const config: AxiosRequestConfig = {
       headers: this.getHeaders(),
       timeout: this.timeout,
@@ -258,7 +274,7 @@ export class DolibarrApiClient {
     path: string,
     data?: TBody,
   ): Promise<T> {
-    const url = `${this.baseUrl}${path}`;
+    const url = this.construireUrl(path);
     const config: AxiosRequestConfig = {
       headers: this.getHeaders(),
       timeout: this.timeout,
@@ -295,6 +311,47 @@ export class DolibarrApiClient {
     }
 
     throw new Error(`Échec PUT ${path} après ${this.maxRetries} tentatives`);
+  }
+
+  /** Exécute une requête DELETE avec retry sur les erreurs transitoires. */
+  async delete<T = unknown>(path: string): Promise<T> {
+    const url = this.construireUrl(path);
+    const config: AxiosRequestConfig = {
+      headers: this.getHeaders(),
+      timeout: this.timeout,
+    };
+
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      try {
+        if (attempt > 0) {
+          this.logger.warn(
+            `Retry ${attempt}/${this.maxRetries} pour DELETE ${path}`,
+          );
+        }
+
+        const response = await firstValueFrom(
+          this.httpService.delete<T>(url, config),
+        );
+
+        this.logger.debug(`DELETE ${path} → ${response.status}`);
+        return response.data;
+      } catch (error) {
+        if (
+          attempt < this.maxRetries &&
+          this.isTransientError(error as AxiosError)
+        ) {
+          this.logger.warn(
+            `Erreur transitoire DELETE ${path} (tentative ${attempt + 1}/${this.maxRetries}) : ${(error as Error).message}`,
+          );
+          await this.delay(attempt);
+          continue;
+        }
+
+        this.handleError(error, `Erreur DELETE ${path}`);
+      }
+    }
+
+    throw new Error(`Échec DELETE ${path} après ${this.maxRetries} tentatives`);
   }
 
   // ─── Méthodes métier existantes (compatibilité) ───────────────

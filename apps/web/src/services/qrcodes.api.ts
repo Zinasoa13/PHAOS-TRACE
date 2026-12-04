@@ -56,6 +56,27 @@ function getAuthHeaders(): HeadersInit {
 
 export const qrcodesApi = {
   /**
+   * Génère les payloads signés nécessaires à l'aperçu, sans persistance.
+   */
+  async previsualiserBatch(numeroSeries: string[], referenceLot: string): Promise<{
+    reference_lot: string;
+    qrcodes: Array<{ numero_serie: string; code: string; payload: string }>;
+  }> {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/qrcodes/preview-batch`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ qrcodes: numeroSeries, reference_lot: referenceLot }),
+    });
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message = Array.isArray(json.message) ? json.message.join(', ') : json.message;
+      throw new Error(message || `Erreur d’aperçu QR : ${res.statusText}`);
+    }
+    return json.data ?? json;
+  },
+
+  /**
    * Génère, stocke et persiste en lot les QR codes pour une liste de numéros de série.
    */
   async genererBatch(numeroSeries: string[]): Promise<{

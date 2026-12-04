@@ -50,6 +50,9 @@ const COLUMN_ALIASES: Record<string, string> = {
 
   // modele
   modele: 'modele',
+  moyen_modele: 'modele',
+  petit_modele: 'modele',
+  grand_modele: 'modele',
   model: 'modele',
   reference: 'modele',
   ref: 'modele',
@@ -161,9 +164,7 @@ const COLUMN_ALIASES: Record<string, string> = {
   num_lot: 'reference_lot',
 };
 
-/** Champs obligatoires dans chaque ligne de produit */
 const CHAMPS_OBLIGATOIRES: (keyof ProduitParseDto)[] = [
-  'numero_serie',
   'modele',
   'combustible',
   'categorie',

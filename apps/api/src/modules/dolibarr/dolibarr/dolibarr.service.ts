@@ -1,9 +1,9 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { firstValueFrom } from 'rxjs';
-import { AxiosError } from 'axios';
+import { AxiosError, AxiosResponse } from 'axios';
 import { Repository } from 'typeorm';
 
 import { Produit } from '../../products/entities/produit.entity';
@@ -177,9 +177,10 @@ export class DolibarrService {
       `[Dolibarr] Envoi fiche produit : ref="${dto.ref}" → ${url}`,
     );
 
+    let reponse: AxiosResponse<unknown>;
     try {
-      const reponse = await firstValueFrom(
-        this.httpService.post<{ id: number | string }>(url, payload, {
+      reponse = await firstValueFrom(
+        this.httpService.post<unknown>(url, payload, {
           headers: {
             'Content-Type': 'application/json',
             DOLAPIKEY: apiKey,
@@ -187,20 +188,6 @@ export class DolibarrService {
           timeout: 15_000,
         }),
       );
-
-      const idDolibarr = String(reponse.data?.id ?? '');
-
-      if (!idDolibarr) {
-        throw new Error(
-          `[Dolibarr] Réponse inattendue (pas d'id) pour ref="${dto.ref}" — corps : ${JSON.stringify(reponse.data)}`,
-        );
-      }
-
-      this.logger.log(
-        `[Dolibarr] Fiche produit créée : ref="${dto.ref}", id_dolibarr="${idDolibarr}"`,
-      );
-
-      return { id_dolibarr: idDolibarr, ref: dto.ref };
     } catch (err) {
       const axiosErr = err as AxiosError;
       const statut = axiosErr.response?.status;
@@ -212,6 +199,113 @@ export class DolibarrService {
 
       throw new Error(
         `Dolibarr : impossible de créer le produit "${dto.ref}" (statut ${statut ?? 'réseau'}).`,
+      );
+    }
+
+    const body = reponse.data;
+    const idRecu =
+      typeof body === 'object' && body !== null && 'id' in body
+        ? body.id
+        : body;
+    const idNumerique =
+      typeof idRecu === 'number'
+        ? Number.isSafeInteger(idRecu) && idRecu > 0
+          ? String(idRecu)
+          : undefined
+        : typeof idRecu === 'string' &&
+            /^\d+$/.test(idRecu.trim()) &&
+            Number.isSafeInteger(Number(idRecu.trim())) &&
+            Number(idRecu.trim()) > 0
+          ? String(Number(idRecu.trim()))
+          : undefined;
+
+    if (!idNumerique) {
+      this.logger.error(
+        `[Dolibarr] Réponse invalide pour la création du produit ref="${dto.ref}" — statut HTTP ${reponse.status} — corps : ${JSON.stringify(body)}`,
+      );
+      throw new Error(
+        `Dolibarr : la création du produit "${dto.ref}" n’a pas retourné d’identifiant numérique valide.`,
+      );
+    }
+
+    this.logger.log(
+      `[Dolibarr] Fiche produit créée : ref="${dto.ref}", id_dolibarr="${idNumerique}"`,
+    );
+
+    return { id_dolibarr: idNumerique, ref: dto.ref };
+  }
+
+  async recupererFicheProduitParId(
+    idProduitDolibarr: string,
+  ): Promise<FicheProduitDolibarr> {
+    const id = idProduitDolibarr.trim();
+    if (!id) {
+      throw new BadRequestException('Identifiant produit Dolibarr manquant.');
+    }
+
+    if (this.dolibarrApiClient) {
+      return this.dolibarrApiClient.recupererFicheProduit(id);
+    }
+
+    const url = `${this.obtenirBaseUrl()}/api/index.php/products/${encodeURIComponent(id)}`;
+    try {
+      const response = await firstValueFrom(
+        this.httpService.get<FicheProduitDolibarr>(url, {
+          headers: { DOLAPIKEY: this.obtenirApiKey(), Accept: 'application/json' },
+          timeout: 10_000,
+        }),
+      );
+      return response.data;
+    } catch (error) {
+      const axiosError = error as AxiosError;
+      this.logger.error(
+        `[Dolibarr] Lecture de la fiche produit id="${id}" échouée — HTTP ${axiosError.response?.status ?? 'N/A'} — ${axiosError.message}`,
+      );
+      throw new BadGatewayException(
+        `Impossible de relire la fiche produit Dolibarr "${id}".`,
+      );
+    }
+  }
+
+  async supprimerFicheProduit(idProduitDolibarr: string): Promise<void> {
+    const id = idProduitDolibarr.trim();
+    if (!id) {
+      throw new BadRequestException('Identifiant produit Dolibarr manquant.');
+    }
+
+    try {
+      if (this.dolibarrApiClient) {
+        await this.dolibarrApiClient.delete(
+          `/products/${encodeURIComponent(id)}`,
+        );
+      } else {
+        const url = `${this.obtenirBaseUrl()}/api/index.php/products/${encodeURIComponent(id)}`;
+        await firstValueFrom(
+          this.httpService.delete(url, {
+            headers: {
+              DOLAPIKEY: this.obtenirApiKey(),
+              Accept: 'application/json',
+            },
+            timeout: 15_000,
+          }),
+        );
+      }
+
+      this.logger.log(`[Dolibarr] Fiche produit supprimée : id="${id}"`);
+    } catch (error) {
+      const statut = (error as AxiosError).response?.status;
+      if (statut === 404) {
+        this.logger.warn(
+          `[Dolibarr] Fiche produit id="${id}" déjà absente; suppression considérée comme effectuée.`,
+        );
+        return;
+      }
+
+      this.logger.error(
+        `[Dolibarr] Échec suppression fiche produit id="${id}" — HTTP ${statut ?? 'N/A'} — ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new BadGatewayException(
+        `Impossible de supprimer le produit Dolibarr "${id}" (HTTP ${statut ?? 'N/A'}).`,
       );
     }
   }
@@ -587,25 +681,29 @@ export class DolibarrService {
     }
 
     payload.array_options = {
-      ...(dto.categorie ? { categorie_phaos: dto.categorie } : {}),
-      ...(dto.combustible ? { combustible_phaos: dto.combustible } : {}),
-      ...(dto.materiau ? { materiau_phaos: dto.materiau } : {}),
-      ...(produit.reference_lot ? { numero_lot_phaos: produit.reference_lot } : {}),
-      ...(produit.unites !== undefined ? { unites_phaos: produit.unites } : {}),
+      ...(dto.categorie ? { options_categorie_phaos: dto.categorie } : {}),
+      ...(dto.combustible ? { options_combustible_phaos: dto.combustible } : {}),
+      ...(dto.materiau ? { options_materiau_phaos: dto.materiau } : {}),
+      ...(produit.reference_lot ? { options_numero_lot_phaos: produit.reference_lot } : {}),
+      ...(produit.unites !== undefined ? { options_unites_phaos: produit.unites } : {}),
     };
 
     return payload;
   }
 
   private obtenirBaseUrl(): string {
-    const url =
+    const url = (
       this.configService.get<string>('dolibarr.apiUrl') ??
       process.env.DOLIBARR_API_URL ??
-      '';
+      ''
+    ).trim();
     if (!url) {
       throw new Error('[Dolibarr] Variable DOLIBARR_API_URL non configurée.');
     }
-    return url.replace(/\/$/, '');
+    return url
+      .replace(/\/+$/, '')
+      .replace(/(?:\/api\/index\.php)+$/i, '')
+      .replace(/\/+$/, '');
   }
 
   private obtenirApiKey(): string {
@@ -633,22 +731,38 @@ export class DolibarrService {
       lotCode: string;
     },
   ): Promise<{ misAJour: number; echecs: number }> {
+    const dolibarrTiersId = info.dolibarrTiersId?.trim();
+    if (!dolibarrTiersId) {
+      throw new BadRequestException(
+        'Un identifiant de tiers Dolibarr est requis pour rattacher une entreprise à un lot.',
+      );
+    }
+    if (!this.dolibarrApiClient) {
+      throw new BadGatewayException(
+        'Le client Dolibarr est indisponible pour lire le tiers entreprise.',
+      );
+    }
+
     let entrepriseNom = info.entrepriseNom;
     let responsableNom = info.responsableNom || '';
-
-    if (info.dolibarrTiersId && this.dolibarrApiClient) {
-      try {
-        const tiers = await this.dolibarrApiClient.getTiers(info.dolibarrTiersId);
-        if (tiers?.name) entrepriseNom = String(tiers.name);
-        const opts = (tiers as unknown as { array_options?: Record<string, unknown> })?.array_options;
-        if (!responsableNom && opts?.options_responsable_nom) {
-          responsableNom = String(opts.options_responsable_nom);
-        }
-      } catch (err) {
-        this.logger.warn(
-          `[Dolibarr] Lecture tiers id=${info.dolibarrTiersId} ignorée : ${err instanceof Error ? err.message : String(err)}`,
-        );
+    try {
+      const tiers = await this.dolibarrApiClient.getTiers(dolibarrTiersId);
+      if (!tiers?.name?.trim()) {
+        throw new Error(`Tiers Dolibarr "${dolibarrTiersId}" sans nom.`);
       }
+      entrepriseNom = tiers.name.trim();
+      const opts = (tiers as unknown as { array_options?: Record<string, unknown> })?.array_options;
+      const responsableDolibarr = opts?.options_responsable_nom;
+      responsableNom =
+        (responsableDolibarr ? String(responsableDolibarr).trim() : '') ||
+        responsableNom;
+    } catch (err) {
+      this.logger.error(
+        `[Dolibarr] Lecture tiers id=${dolibarrTiersId} échouée : ${err instanceof Error ? err.message : String(err)}`,
+      );
+      throw new BadGatewayException(
+        `Impossible de récupérer l'entreprise "${dolibarrTiersId}" depuis Dolibarr.`,
+      );
     }
 
     const baseUrl = this.obtenirBaseUrl();
@@ -666,10 +780,10 @@ export class DolibarrService {
             targetUrl,
             {
               array_options: {
-                entreprise_phaos: entrepriseNom,
-                responsable_entreprise_phaos: responsableNom || entrepriseNom,
-                dolibarr_tiers_id_phaos: info.dolibarrTiersId ?? null,
-                numero_lot_phaos: info.lotCode,
+                options_entreprise_phaos: entrepriseNom,
+                options_responsable_entreprise_phaos: responsableNom || entrepriseNom,
+                options_dolibarr_tiers_id_phaos: dolibarrTiersId,
+                options_numero_lot_phaos: info.lotCode,
               },
             },
             {
@@ -685,6 +799,12 @@ export class DolibarrService {
           `[Dolibarr] Mise à jour entreprise/responsable échouée pour ${produit.numero_serie} : ${err instanceof Error ? err.message : String(err)}`,
         );
       }
+    }
+
+    if (echecs > 0) {
+      throw new BadGatewayException(
+        `La liaison Dolibarr du lot "${info.lotCode}" a échoué pour ${echecs} produit(s).`,
+      );
     }
 
     return { misAJour, echecs };
@@ -715,8 +835,14 @@ export class DolibarrService {
         return Number(unitesOpt);
       }
       return null;
-    } catch {
-      return null;
+    } catch (error) {
+      const axiosError = error as AxiosError;
+      this.logger.error(
+        `[Dolibarr] Lecture du stock produit "${idOuRefDolibarr}" échouée — HTTP ${axiosError.response?.status ?? 'N/A'} — ${axiosError.message}`,
+      );
+      throw new BadGatewayException(
+        `Impossible de récupérer le stock Dolibarr du produit "${idOuRefDolibarr}".`,
+      );
     }
   }
 }

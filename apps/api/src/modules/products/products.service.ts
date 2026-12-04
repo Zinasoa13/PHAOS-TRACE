@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  BadGatewayException,
   Injectable,
   Logger,
   NotFoundException,
@@ -12,6 +13,8 @@ import { Produit, StatutConformite } from './entities/produit.entity';
 import { LotProduit } from './entities/lot-produit.entity';
 import { LotImport, StatutLotImport } from '../imports/entities/lot-import.entity';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
+import { QrCodeGeneratorService } from '../qr/qr-code-generator.service';
+import { QrStorageService } from '../qr/qr-storage/qr-storage.service';
 import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
@@ -108,6 +111,8 @@ export class ProductsService {
     @InjectRepository(ControleInventaire)
     private readonly controleRepository: Repository<ControleInventaire>,
     private readonly dolibarrApiClient: DolibarrApiClient,
+    private readonly qrCodeGeneratorService: QrCodeGeneratorService,
+    private readonly qrStorageService: QrStorageService,
     @Optional()
     private readonly dataSource?: DataSource,
     @Optional()
@@ -626,6 +631,33 @@ export class ProductsService {
     produits_supprimes: number;
     lots_supprimes: number;
   }> {
+    const identifiantLotImport = lotImportId?.trim();
+    if (!identifiantLotImport) {
+      throw new BadRequestException(
+        'Sélectionnez un lot d’import précis avant de supprimer des produits.',
+      );
+    }
+
+    const produitsASupprimer = await this.produitsRepository.find({
+      where: { lot_import_id: identifiantLotImport },
+    });
+    for (const produit of produitsASupprimer) {
+      const idDolibarr = produit.id_produit_dolibarr?.trim();
+      if (!idDolibarr) continue;
+      if (!this.dolibarrService) {
+        throw new BadGatewayException(
+          `Impossible de supprimer "${produit.numero_serie}" de Dolibarr : service Dolibarr indisponible.`,
+        );
+      }
+      try {
+        await this.dolibarrService.supprimerFicheProduit(idDolibarr);
+      } catch (error) {
+        throw new BadGatewayException(
+          `Suppression interrompue pour "${produit.numero_serie}". Les données PHAOS sont conservées; les fiches Dolibarr précédentes du lot peuvent déjà avoir été supprimées. ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
     const ds = this.dataSource ?? this.produitsRepository.manager.connection;
     return ds.transaction(async (manager) => {
       const produitRepo = manager.getRepository(Produit);
@@ -636,9 +668,9 @@ export class ProductsService {
       const lotProduitRepo = manager.getRepository(LotProduit);
       const lotImportRepo = manager.getRepository(LotImport);
 
-      const produits = lotImportId
-        ? await produitRepo.find({ where: { lot_import_id: lotImportId } })
-        : await produitRepo.find();
+      const produits = await produitRepo.find({
+        where: { lot_import_id: identifiantLotImport },
+      });
       const produitIds = produits.map((p) => p.id);
       const lotImportIds = [...new Set(produits.map((p) => p.lot_import_id).filter(Boolean))] as string[];
       const lotProduitIds = [...new Set(produits.map((p) => p.lot_produit_id).filter(Boolean))] as string[];
@@ -702,6 +734,7 @@ export class ProductsService {
       .createQueryBuilder('produit')
       .leftJoinAndSelect('produit.codeQr', 'codeQr')
       .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
+      .leftJoinAndSelect('produit.lotImport', 'lotImport')
       .orderBy('produit.date_creation', 'DESC')
       .take(500);
 
@@ -760,6 +793,8 @@ export class ProductsService {
     items: Array<{
       numero_serie: string;
       numero_lot: string;
+      payload_qr?: string;
+      code_qr?: string;
       entreprise?: string;
       categorie?: string;
       modele: string;
@@ -786,15 +821,71 @@ export class ProductsService {
       throw new BadRequestException('Aucun produit à valider.');
     }
 
+    const seriesVues = new Set<string>();
+    const payloadsQr = new Map<string, string>();
+    const codesQrParSerie = new Map<string, string>();
+    const codesQrVus = new Set<string>();
+    const numerosLots = new Set<string>();
+    const payloadsVus = new Set<string>();
+    for (const item of items) {
+      const numeroSerie = item.numero_serie?.trim();
+      const payload = item.payload_qr?.trim();
+      const codeQr = item.code_qr?.trim();
+      const numeroLot = item.numero_lot?.trim();
+      if (!numeroSerie || !payload || !codeQr || !numeroLot) {
+        throw new BadRequestException(
+          'Chaque produit doit avoir un numéro de série, un lot et un QR code généré avant validation.',
+        );
+      }
+      if (codeQr.length > 100) {
+        throw new BadRequestException('Le code QR dépasse la longueur autorisée.');
+      }
+      if (seriesVues.has(numeroSerie)) {
+        throw new BadRequestException(
+          `Le numéro de série "${numeroSerie}" apparaît plusieurs fois dans le lot.`,
+        );
+      }
+      if (codesQrVus.has(codeQr) || payloadsVus.has(payload)) {
+        throw new BadRequestException(
+          'Chaque produit doit avoir un code QR et un payload distincts.',
+        );
+      }
+      seriesVues.add(numeroSerie);
+      codesQrVus.add(codeQr);
+      payloadsVus.add(payload);
+      numerosLots.add(numeroLot);
+
+      const verification = this.qrCodeGeneratorService.verifierPayload(payload);
+      if (!verification.valide || verification.numero_serie !== numeroSerie) {
+        throw new BadRequestException(
+          `Le QR code fourni pour "${numeroSerie}" est invalide ou ne correspond pas au produit.`,
+        );
+      }
+      payloadsQr.set(numeroSerie, payload);
+      codesQrParSerie.set(numeroSerie, codeQr);
+    }
+    if (numerosLots.size !== 1) {
+      throw new BadRequestException(
+        'La validation doit porter sur un seul lot à la fois.',
+      );
+    }
+
     const ds = this.dataSource ?? this.produitsRepository.manager.connection;
-    const secretHmac = process.env.QR_HMAC_SECRET || 'phaos_qr_hmac_secret_2026';
-    const baseQrUrl = (process.env.APP_URL || process.env.PUBLIC_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
 
     const savedProducts = await ds.transaction(async (manager) => {
       const lotImportRepo = manager.getRepository(LotImport);
       const lotProduitRepo = manager.getRepository(LotProduit);
       const produitRepo = manager.getRepository(Produit);
       const qrRepo = manager.getRepository(CodeQR);
+      const serieParCodeQr = new Map(
+        Array.from(codesQrParSerie, ([serie, code]) => [code, serie]),
+      );
+      const qrsExistants = await qrRepo.find({
+        where: { code: In(Array.from(codesQrVus)) },
+      });
+      const qrExistantParCode = new Map(
+        qrsExistants.map((qr) => [qr.code, qr]),
+      );
 
       const lotImport = await lotImportRepo.save(
         lotImportRepo.create({
@@ -859,19 +950,51 @@ export class ProductsService {
           );
         }
 
-        if (!produit.code_qr_id) {
-          const codeTexte = `QR-${produit.numero_serie}`;
-          const qr = await qrRepo.save(
-            qrRepo.create({
-              code: codeTexte,
-              statut: StatutCodeQr.NON_ATTRIBUE,
-              url_image: `${baseQrUrl}/api/v1/qrcodes/images/${encodeURIComponent(codeTexte)}.png`,
-              produit_id: produit.id,
-            }),
+        const codeTexte = codesQrParSerie.get(produit.numero_serie);
+        if (!codeTexte) {
+          throw new BadRequestException(
+            `Aucun code QR n’a été fourni pour "${produit.numero_serie}".`,
           );
-          produit.code_qr_id = qr.id;
-          produit = await produitRepo.save(produit);
-          produit.codeQr = qr;
+        }
+        if (produit.code_qr_id) {
+          if (produit.codeQr?.code !== codeTexte) {
+            throw new BadRequestException(
+              `Le produit "${produit.numero_serie}" possède déjà un autre QR code.`,
+            );
+          }
+        } else {
+          const qrExistant = qrExistantParCode.get(codeTexte);
+          if (qrExistant && qrExistant.produit_id !== produit.id) {
+            const serieAssociee = serieParCodeQr.get(codeTexte);
+            throw new BadRequestException(
+              `Le code QR fourni pour "${serieAssociee}" est déjà attribué à un autre produit.`,
+            );
+          }
+          if (qrExistant) {
+            produit.code_qr_id = qrExistant.id;
+            produit.codeQr = qrExistant;
+            produit = await produitRepo.save(produit);
+          } else {
+            const pngBuffer = await this.qrCodeGeneratorService.genererPngBuffer(
+              payloadsQr.get(produit.numero_serie)!,
+            );
+            const urlImage = await this.qrStorageService.sauvegarderImage(
+              pngBuffer,
+              codeTexte,
+            );
+            const qr = await qrRepo.save(
+              qrRepo.create({
+                code: codeTexte,
+                statut: StatutCodeQr.NON_ATTRIBUE,
+                url_image: urlImage,
+                date_generation: new Date(),
+                produit_id: produit.id,
+              }),
+            );
+            produit.code_qr_id = qr.id;
+            produit = await produitRepo.save(produit);
+            produit.codeQr = qr;
+          }
         }
 
         result.push(produit);
@@ -900,9 +1023,20 @@ export class ProductsService {
         dolibarr_erreur?: string;
       };
     }> = [];
+    const fichesDolibarr = new Map<
+      string,
+      {
+        id: string;
+        numero_serie: string;
+        numero_lot: string;
+        modele: string;
+      }
+    >();
     for (const produit of savedProducts) {
       let dolibarrSync = false;
-      let dolibarrErreur: string | undefined;
+      let dolibarrErreur: string | undefined = this.dolibarrService
+        ? undefined
+        : 'Service Dolibarr indisponible.';
 
       if (this.dolibarrService) {
         try {
@@ -910,6 +1044,31 @@ export class ProductsService {
           produit.id_produit_dolibarr = resDolibarr.id_dolibarr;
           await this.produitsRepository.update(produit.id, {
             id_produit_dolibarr: resDolibarr.id_dolibarr,
+          });
+          const fiche = await this.dolibarrService.recupererFicheProduitParId(
+            resDolibarr.id_dolibarr,
+          );
+          const options = fiche.array_options as
+            | Record<string, unknown>
+            | undefined;
+          const numeroSerieDolibarr = String(fiche.ref ?? '').trim();
+          const numeroLotDolibarr = String(
+            fiche.numero_lot_phaos ??
+              options?.options_numero_lot_phaos ??
+              options?.numero_lot_phaos ??
+              '',
+          ).trim();
+          const modeleDolibarr = String(fiche.label ?? '').trim();
+          if (!numeroSerieDolibarr || !numeroLotDolibarr || !modeleDolibarr) {
+            throw new Error(
+              `La fiche Dolibarr "${resDolibarr.id_dolibarr}" ne contient pas l'ID, le numéro de série, le numéro de lot et le modèle attendus.`,
+            );
+          }
+          fichesDolibarr.set(produit.id, {
+            id: String(fiche.id ?? resDolibarr.id_dolibarr),
+            numero_serie: numeroSerieDolibarr,
+            numero_lot: numeroLotDolibarr,
+            modele: modeleDolibarr,
           });
           dolibarrSync = true;
         } catch (err) {
@@ -921,6 +1080,7 @@ export class ProductsService {
         where: { id: produit.id },
         relations: { codeQr: true, lotProduit: true },
       });
+      const ficheDolibarr = fichesDolibarr.get(produit.id);
 
       produitsConsolides.push({
         id: recharge?.id ?? produit.id,
@@ -932,10 +1092,21 @@ export class ProductsService {
         statut_qr: recharge?.codeQr?.statut ?? produit.codeQr?.statut ?? 'non-attribue',
         url_image_qr: recharge?.codeQr?.url_image ?? produit.codeQr?.url_image ?? null,
         dolibarr: {
-          id_produit_dolibarr: recharge?.id_produit_dolibarr ?? produit.id_produit_dolibarr ?? null,
-          numero_serie: recharge?.numero_serie ?? produit.numero_serie,
-          numero_lot: recharge?.reference_lot ?? produit.reference_lot ?? '',
-          modele: recharge?.modele ?? produit.modele,
+          id_produit_dolibarr:
+            ficheDolibarr?.id ??
+            recharge?.id_produit_dolibarr ??
+            produit.id_produit_dolibarr ??
+            null,
+          numero_serie:
+            ficheDolibarr?.numero_serie ??
+            recharge?.numero_serie ??
+            produit.numero_serie,
+          numero_lot:
+            ficheDolibarr?.numero_lot ??
+            recharge?.reference_lot ??
+            produit.reference_lot ??
+            '',
+          modele: ficheDolibarr?.modele ?? recharge?.modele ?? produit.modele,
           unites: recharge?.unites ?? produit.unites ?? 1,
           dolibarr_synchronise: dolibarrSync,
           ...(dolibarrErreur ? { dolibarr_erreur: dolibarrErreur } : {}),

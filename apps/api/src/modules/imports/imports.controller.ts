@@ -53,13 +53,9 @@ export class ImportsController {
   /**
    * POST /api/v1/imports/excel
    *
-   * Téléverse un fichier Excel (.xlsx, .xls) ou CSV (.csv),
-   * calcule son empreinte SHA-256 et crée une entrée LotImport
-   * avec statut 'en_cours'. Réservé au SUPER_ADMIN.
-   *
-   * - 201 Created        : fichier accepté et enregistré.
-   * - 400 Bad Request    : aucun fichier joint.
-   * - 415 Unsupported    : format de fichier non autorisé.
+   * Compatibilité historique : cette route analyse un fichier en brouillon,
+   * sans créer de lot ni de produit en base. La validation explicite du
+   * brouillon depuis la section Produits est la seule étape de persistance.
    */
   @Post('excel/preview')
   @Roles(RoleName.SUPER_ADMIN)
@@ -91,7 +87,7 @@ export class ImportsController {
 
   @Post('excel')
   @Roles(RoleName.SUPER_ADMIN)
-  @HttpCode(HttpStatus.CREATED)
+  @HttpCode(HttpStatus.OK)
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
@@ -118,8 +114,8 @@ export class ImportsController {
   )
   async importerFichierExcel(
     @UploadedFile() file: Express.Multer.File,
-    @Body() options: { codeEntreprise?: string; idEntreprise?: string },
-  ): Promise<Record<string, unknown>> {
+    @Body() options: { codeEntreprise?: string },
+  ) {
     // Vérification présence fichier (fileFilter laisse passer uniquement les formats valides)
     if (!file) {
       throw new BadRequestException(
@@ -132,52 +128,17 @@ export class ImportsController {
         `(${file.size} octets, MIME: ${file.mimetype})`,
     );
 
-    const result = await this.importsService.traiterFichierImport(
+    const data = await this.importsService.previsualiserImportProduits(
       file.originalname,
       file.buffer,
+      options?.codeEntreprise || 'PHAOS',
     );
 
-    let pipeline: Awaited<ReturnType<ImportsService['executerPipelineImport']>> | undefined;
-    try {
-      pipeline = await this.importsService.executerPipelineImport(
-        result.lotImport.id,
-        file.buffer,
-        options?.codeEntreprise || 'PHAOS',
-        options?.idEntreprise || undefined,
-      );
-    } catch (error) {
-      this.logger.error(`Échec du traitement de l'import ${result.lotImport.id}`, error instanceof Error ? error.stack : undefined);
-      throw error;
-    }
-
-    const response: Record<string, unknown> = {
+    return {
       success: true,
-      message: result.estDoublon
-        ? `⚠️ Avertissement : ce fichier a déjà été importé ` +
-          `(ID doublon : ${result.lotImportExistant!.id}).`
-        : 'Fichier reçu et enregistré avec succès.',
-      data: {
-        import_id: result.lotImport.id,
-        nom_fichier: result.lotImport.nom_fichier,
-        empreinte_sha256: result.empreinte,
-        statut: result.lotImport.statut,
-        date_creation: result.lotImport.date_creation,
-        est_doublon: result.estDoublon,
-        nombre_lignes: pipeline?.parse.total_lignes ?? 0,
-        lignes_valides: pipeline?.parse.lignes_valides ?? 0,
-        lignes_invalides: pipeline?.parse.lignes_invalides ?? 0,
-        conformite: pipeline?.conformite,
-      },
+      message: `${data.produits.length} produit(s) analysé(s) en brouillon (aucune écriture en base).`,
+      data,
     };
-
-    if (result.estDoublon && result.lotImportExistant) {
-      (response.data as Record<string, unknown>).doublon_existant = {
-        import_id: result.lotImportExistant.id,
-        date_creation: result.lotImportExistant.date_creation,
-      };
-    }
-
-    return response;
   }
 
   /**

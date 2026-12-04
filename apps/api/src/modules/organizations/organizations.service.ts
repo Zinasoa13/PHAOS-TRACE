@@ -5,6 +5,7 @@ import {
   NotFoundException,
   BadRequestException,
   BadGatewayException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -29,6 +30,7 @@ import {
 } from '../../common/enums';
 import { AuditService } from '../audit/audit.service';
 import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
+import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { ProjetsService } from '../projets/projets.service';
 
 @Injectable()
@@ -51,6 +53,7 @@ export class OrganizationsService {
     private readonly auditService: AuditService,
     private readonly tiersDolibarrService: TiersDolibarrService,
     private readonly projetsService: ProjetsService,
+    @Optional() private readonly dolibarrService?: DolibarrService,
   ) {}
 
   /** Relations chargées systématiquement lors d'une lecture d'organisation. */
@@ -124,6 +127,16 @@ export class OrganizationsService {
           `Synchronisation Dolibarr impossible pour l'entreprise « ${dto.name} » : ${message}`,
         );
       }
+    }
+
+    if (
+      dto.type === OrganizationType.COMPANY &&
+      lotsProduit.length > 0 &&
+      !dolibarrTiersId
+    ) {
+      throw new BadGatewayException(
+        'Les lots ne peuvent être rattachés qu’après la synchronisation de l’entreprise et l’obtention de son ID Dolibarr.',
+      );
     }
 
     const org = this.orgRepository.create({
@@ -365,12 +378,31 @@ export class OrganizationsService {
     lots: LotProduit[],
   ): Promise<void> {
     for (const lot of lots) {
-      lot.id_entreprise_ref = organisation.id;
-      await this.lotProduitRepository.save(lot);
+      if (!organisation.dolibarrTiersId || !this.dolibarrService) {
+        throw new BadGatewayException(
+          `Impossible de synchroniser le lot "${lot.code_lot}" : ID ou service Dolibarr indisponible.`,
+        );
+      }
 
       const produits = await this.produitRepository.find({
         where: { lot_produit_id: lot.id },
       });
+
+      if (produits.length > 0) {
+        await this.dolibarrService.rattacherEntrepriseEtResponsableAuLot(
+          produits,
+          {
+            entrepriseNom: organisation.name,
+            responsableNom: organisation.responsableNom,
+            dolibarrTiersId: organisation.dolibarrTiersId,
+            lotCode: lot.code_lot,
+          },
+        );
+      }
+
+      lot.id_entreprise_ref = organisation.id;
+      await this.lotProduitRepository.save(lot);
+
       const aMettreAJour = produits.filter(
         (produit) => produit.entreprise !== organisation.code,
       );
@@ -399,6 +431,15 @@ export class OrganizationsService {
       org.type === OrganizationType.COMPANY
         ? await this.chargerLotsRattachables(dto.lot_produit_ids, org.id)
         : [];
+    if (
+      org.type === OrganizationType.COMPANY &&
+      lotsProduit.length > 0 &&
+      !(dto.dolibarrTiersId ?? org.dolibarrTiersId)
+    ) {
+      throw new BadGatewayException(
+        'Les lots ne peuvent être rattachés qu’après la synchronisation de l’entreprise et l’obtention de son ID Dolibarr.',
+      );
+    }
 
     if (dto.name && dto.name !== org.name) {
       const existing = await this.orgRepository.findOne({ where: { name: dto.name } });

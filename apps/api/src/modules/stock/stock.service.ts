@@ -1,8 +1,14 @@
-import { Injectable, Optional } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Organization } from '../organizations/entities/organization.entity';
+import { OrganizationType } from '../../common/enums';
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { User } from '../identity/users/entities/user.entity';
 
@@ -23,7 +29,24 @@ export class StockService {
 
     const entrepriseCible = estSuperAdmin
       ? organizationIdParam
-      : user.organizationId || (user as User & { entrepriseId?: string }).entrepriseId;
+      : user.organizationId;
+
+    if (!estSuperAdmin && !entrepriseCible) {
+      throw new ForbiddenException(
+        'Aucune entreprise n’est associée à votre compte pour consulter le stock.',
+      );
+    }
+
+    if (estSuperAdmin && organizationIdParam) {
+      const organisation = await this.organizationsRepository.findOne({
+        where: { id: organizationIdParam, type: OrganizationType.COMPANY },
+      });
+      if (!organisation) {
+        throw new NotFoundException(
+          `Entreprise introuvable : ${organizationIdParam}.`,
+        );
+      }
+    }
 
     const qb = this.produitsRepository
       .createQueryBuilder('produit')
@@ -56,6 +79,7 @@ export class StockService {
 
     let hasDolibarr = false;
     let hasLocal = false;
+    const erreurs_dolibarr: string[] = [];
 
     for (const p of produits) {
       const actifEnStock =
@@ -65,10 +89,16 @@ export class StockService {
 
       let stockDolibarr: number | null = null;
       if (this.dolibarrService && p.id_produit_dolibarr && actifEnStock) {
-        stockDolibarr = await this.dolibarrService.recupererStockProduit(
-          p.id_produit_dolibarr,
-          true,
-        );
+        try {
+          stockDolibarr = await this.dolibarrService.recupererStockProduit(
+            p.id_produit_dolibarr,
+            true,
+          );
+        } catch {
+          erreurs_dolibarr.push(
+            `Stock Dolibarr indisponible pour le produit ${p.numero_serie}; estimation locale utilisée.`,
+          );
+        }
       }
 
       if (stockDolibarr !== null) hasDolibarr = true;
@@ -77,8 +107,9 @@ export class StockService {
       const numeroLot = p.lotProduit?.code_lot || p.reference_lot || 'SANS-LOT';
       const entId = p.lotProduit?.id_entreprise_ref ?? null;
       const entNom = entId ? (orgsMap.get(entId)?.name ?? p.entreprise ?? null) : (p.entreprise ?? null);
+      const cleLot = `${entId ?? 'sans-entreprise'}:${numeroLot}`;
 
-      const courant = lotsMap.get(numeroLot) ?? {
+      const courant = lotsMap.get(cleLot) ?? {
         numero_lot: numeroLot,
         modele: p.modele,
         entreprise_id: entId,
@@ -94,7 +125,7 @@ export class StockService {
       courant.stock_dolibarr += stockDolibarr !== null ? stockDolibarr : unitesProduit;
       if (stockDolibarr !== null) courant.source_stock = 'dolibarr';
 
-      lotsMap.set(numeroLot, courant);
+      lotsMap.set(cleLot, courant);
     }
 
     const lots = Array.from(lotsMap.values());
@@ -104,6 +135,7 @@ export class StockService {
       total_stock,
       total_produits: produits.length,
       source: hasDolibarr && hasLocal ? 'mixte' : hasDolibarr ? 'dolibarr' : 'local',
+      erreurs_dolibarr,
       lots,
     };
   }

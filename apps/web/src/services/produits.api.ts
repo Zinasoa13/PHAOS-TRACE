@@ -20,6 +20,7 @@ export interface Produit {
   statut_stock?: string;
   unites?: number;
   unites_en_transit?: number;
+  id_produit_dolibarr?: string;
   codeQr?: { id: string; code: string; statut: string };
   lotProduit?: { id: string; code_lot: string; signature_caracteristiques?: string };
   lotImport?: { id: string; nom_fichier: string; statut: string; empreinte_fichier: string };
@@ -221,11 +222,11 @@ export const produitsApi = {
     const query = params.toString();
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/map${query ? `?${query}` : ''}`);
   },
-  async supprimerProduitsImportes(lotId?: string): Promise<{
+  async supprimerProduitsImportes(lotId: string): Promise<{
     produits_supprimes: number;
     lots_supprimes: number;
   }> {
-    const qs = lotId ? `?lotId=${encodeURIComponent(lotId)}` : '';
+    const qs = `?lotId=${encodeURIComponent(lotId)}`;
     const response = await authenticatedFetch(`${API_BASE}/api/v1/products/imports${qs}`, {
       method: 'DELETE',
       headers: { 'x-channel': 'WEB' },

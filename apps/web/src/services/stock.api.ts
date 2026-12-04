@@ -17,6 +17,7 @@ export interface StockEntrepriseSummary {
   total_stock: number;
   total_produits: number;
   source: 'dolibarr' | 'mixte' | 'local';
+  erreurs_dolibarr: string[];
   lots: StockLotDetail[];
 }
 

@@ -7,7 +7,6 @@ import {
   deleteImportFile,
   fetchImportHistory,
   uploadClientsInstitutionnelsFile,
-  uploadImportFile,
   uploadMenagesImportFile,
   type ImportClientsInstitutionnelsResult,
   type ImportHistoryItem,
@@ -27,12 +26,10 @@ export default function ImportExportPage() {
   const [clientTypeDefaut, setClientTypeDefaut] = useState<'' | TypeClientInstitutionnel>('');
   const [clientsSummary, setClientsSummary] = useState<ImportClientsInstitutionnelsResult | null>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [codeEntreprise, setCodeEntreprise] = useState('PHAOS');
   const [busy, setBusy] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [resultSummary, setResultSummary] = useState<Awaited<ReturnType<typeof uploadImportFile>> | null>(null);
   const [menagesSummary, setMenagesSummary] = useState<ImportMenagesResult | null>(null);
   const [distributions, setDistributions] = useState<DistributionItem[]>([]);
   const [projets, setProjets] = useState<Projet[]>([]);
@@ -115,7 +112,6 @@ export default function ImportExportPage() {
         );
         setClientsSummary(result);
         setMenagesSummary(null);
-        setResultSummary(null);
         setMessage(
           `Import Bailleurs / Ministères terminé : ${result.comptes_crees} compte(s) créé(s) et synchronisé(s) (${result.lignes_en_erreur} erreur(s)).`,
         );
@@ -126,16 +122,9 @@ export default function ImportExportPage() {
         });
         setMenagesSummary(result);
         setClientsSummary(null);
-        setResultSummary(null);
         setMessage(
           `Import ménages terminé : ${result.menages_crees} créé(s), ${result.menages_lies_ou_mis_a_jour} lié(s)/mis à jour (${result.lignes_invalides} erreur(s)) — distribution : ${result.distribution_nom} ; projet : ${result.projet_titre}.`,
         );
-      } else {
-        const result = await uploadImportFile(file, codeEntreprise);
-        setResultSummary(result);
-        setClientsSummary(null);
-        setMenagesSummary(null);
-        setMessage(`Import créé. SHA-256 : ${result.empreinte_sha256}${result.est_doublon ? ' — Attention : cette empreinte existe déjà.' : ''}`);
       }
       setFile(null);
       await refresh();
@@ -157,7 +146,6 @@ export default function ImportExportPage() {
     setMessage('');
     try {
       const deleted = await deleteImportFile(item.id);
-      if (resultSummary?.import_id === item.id) setResultSummary(null);
       if (menagesSummary?.import_id === item.id) setMenagesSummary(null);
       setMessage(
         `Import "${deleted.nom_fichier}" supprimé (${deleted.menages_supprimes} ménage(s), ${deleted.produits_supprimes} produit(s)).`,
@@ -179,7 +167,9 @@ export default function ImportExportPage() {
         <label><input type="radio" name="importMode" checked={importMode === 'menages'} onChange={() => setImportMode('menages')} /> Ménages (Faritra, Distrika, Kaominina, Fokontany, N°, Numéro de série, Anarana, Lahy/Vavy, Asa fanao, CIN, Téléphone, Adiresy, Lehibe, Ankizy, Sonia)</label>
         <label><input type="radio" name="importMode" checked={importMode === 'clients'} onChange={() => setImportMode('clients')} /> Clients (Bailleur / Ministère)</label>
       </div>
-      <label>Fichier (.xlsx, .xls, .csv) <input type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
+      {importMode !== 'produits' && (
+        <label>Fichier (.xlsx, .xls, .csv) <input type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
+      )}
       {importMode === 'menages' && (
         <div style={{ marginTop: 14 }}>
           <p className="sub" style={{ marginTop: 0, marginBottom: 8 }}>
@@ -240,7 +230,10 @@ export default function ImportExportPage() {
         </div>
       )}
       {importMode === 'produits' && (
-        <label style={{ display: 'block', marginTop: 12 }}>Code entreprise <input value={codeEntreprise} onChange={e => setCodeEntreprise(e.target.value)} maxLength={10} /></label>
+        <div className="callout" style={{ marginTop: 12 }}>
+          L’import des produits est un brouillon jusqu’à la génération des QR codes et à la validation.
+          <Link className="btn primary" to="/admin/produits" style={{ marginLeft: 12 }}>Ouvrir la section Produits</Link>
+        </div>
       )}
       {importMode === 'clients' && (
         <div style={{ marginTop: 12 }}>
@@ -262,7 +255,9 @@ export default function ImportExportPage() {
           </label>
         </div>
       )}
-      <button className="btn" disabled={!file || busy || (importMode === 'menages' && (!distributionId || !projetId))} onClick={() => void importFile()} style={{ marginTop: 14 }}>{busy ? 'Import en cours…' : 'Importer et analyser'}</button>
+      {importMode !== 'produits' && (
+        <button className="btn" disabled={!file || busy || (importMode === 'menages' && (!distributionId || !projetId))} onClick={() => void importFile()} style={{ marginTop: 14 }}>{busy ? 'Import en cours…' : 'Importer et analyser'}</button>
+      )}
     </section>
     {clientsSummary && (
       <section className="card" style={{ padding: 20, marginBottom: 20 }} aria-label="Bilan import clients institutionnels">
@@ -393,17 +388,6 @@ export default function ImportExportPage() {
         )}
       </section>
     )}
-    {resultSummary?.conformite && <section className="import-summary" aria-label="Résumé de conformité">
-      <article className="card"><span>Total analysé</span><strong>{resultSummary.conformite.total_produits}</strong></article>
-      <article className="card"><span>CONFORME</span><strong className="metric-green">{resultSummary.conformite.nb_conformes}</strong></article>
-      <article className="card"><span>NON_CONFORME_MINEUR</span><strong className="metric-amber">{resultSummary.conformite.nb_non_conformes_mineur}</strong></article>
-      <article className="card"><span>NON_CONFORME_MAJEUR</span><strong className="metric-red">{resultSummary.conformite.nb_non_conformes_majeur}</strong></article>
-    </section>}
-    {resultSummary && <aside role={resultSummary.est_doublon ? 'alert' : 'status'} className={`import-result ${resultSummary.est_doublon ? 'duplicate' : ''}`}>
-      <div><strong>{resultSummary.est_doublon ? 'Empreinte déjà importée' : 'Fichier analysé'}</strong><span>SHA-256 : <code>{resultSummary.empreinte_sha256}</code></span></div>
-      {resultSummary.est_doublon && <p>Ce fichier porte la même empreinte qu’un import précédent. Vérifiez l’historique avant de poursuivre.</p>}
-      <Link className="btn primary" to={`/admin/imports/${resultSummary.import_id}/review`}>Ouvrir le tableau et le brouillon</Link>
-    </aside>}
     <section className="card" style={{ padding: 20 }}><h2>Historique des imports</h2><div style={{ overflowX: 'auto' }}><table><thead><tr><th>Fichier</th><th>Type</th><th>SHA-256</th><th>Lignes</th><th>Statut</th><th>Date</th><th>Actions</th></tr></thead><tbody>
       {history.map(item => {
         const estMenages = item.type_import === 'menages';

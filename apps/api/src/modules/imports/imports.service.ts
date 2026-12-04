@@ -399,6 +399,7 @@ export class ImportsService {
     // Regroupement déterministe des lignes de mêmes caractéristiques techniques dans un même lot
     const annee = new Date().getFullYear();
     const codeEnt = (codeEntreprise || 'PHAOS').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'PHAOS';
+    const empreinteImport = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 16).toUpperCase();
     const signaturesLots = new Map<string, string>();
     let compteurLot = 1;
     let compteurSerie = 1;
@@ -416,14 +417,14 @@ export class ImportsService {
 
       let numeroLot = signaturesLots.get(signature);
       if (!numeroLot) {
-        numeroLot = `LOT-${annee}-${codeEnt}-${String(compteurLot).padStart(3, '0')}`;
+        numeroLot = `LOT-${annee}-${codeEnt}-${empreinteImport}-${String(compteurLot).padStart(3, '0')}`;
         signaturesLots.set(signature, numeroLot);
         compteurLot++;
       }
 
       const numeroSerie =
         p.numero_serie?.trim() ||
-        `PHS-${annee}-${codeEnt}-${String(compteurSerie).padStart(6, '0')}`;
+        `PHS-${annee}-${codeEnt}-${empreinteImport}-${String(compteurSerie).padStart(6, '0')}`;
       compteurSerie++;
 
       return {
@@ -497,39 +498,6 @@ export class ImportsService {
 
     // Étape 2.5 : Contrôle automatique de conformité et rapport synthétique
     const conformite = this.evaluerConformiteLot(produitsEnrichis);
-
-    const lignes = conformite.details.map(({ produit, statut_conformite, score_risque, motifs }) =>
-      this.produitRepository.create({
-        numero_serie: produit.numero_serie_genere,
-        id_produit:
-          produit.id_produit ||
-          produit.numero_serie_genere.split('-').pop() ||
-          undefined,
-        entreprise: produit.entreprise || codeEntreprise,
-        modele: produit.modele,
-        categorie: produit.categorie,
-        combustible: produit.combustible,
-        materiau: produit.materiau,
-        prix_indicatif: produit.prix_indicatif,
-        masse: produit.masse,
-        rendement: produit.rendement,
-        economie_combustible: produit.economie_combustible,
-        dimensions: produit.dimensions,
-        chambre_combustion: produit.chambre_combustion,
-        epaisseur_insert: produit.epaisseur_insert,
-        epaisseur_coque: produit.epaisseur_coque,
-        hauteur_pose_marmite: produit.hauteur_pose_marmite,
-        duree_vie: produit.duree_vie,
-        unites: produit.unites ?? 1,
-        reference_lot: produit.reference_lot_generee,
-        lot_import_id: lotImportId,
-        lot_produit_id: produit.lot_produit_id,
-        statut_conformite,
-        score_risque,
-        motifs_non_conformite: motifs,
-      }),
-    );
-    if (lignes.length) await this.produitRepository.save(lignes);
 
     return {
       parse,

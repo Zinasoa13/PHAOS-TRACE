@@ -31,6 +31,8 @@ export class ProductsController {
       produits: Array<{
         numero_serie: string;
         numero_lot: string;
+        payload_qr: string;
+        code_qr: string;
         entreprise?: string;
         categorie?: string;
         modele: string;
@@ -57,9 +59,14 @@ export class ProductsController {
       body?.produits ?? [],
       body?.nom_fichier,
     );
+    const echecsDolibarr = data.produits.filter(
+      (produit) => !produit.dolibarr.dolibarr_synchronise,
+    ).length;
     return {
       success: true,
-      message: `${data.produits.length} produit(s) validé(s), QR codes enregistrés et fiches Dolibarr synchronisées.`,
+      message: echecsDolibarr > 0
+        ? `${data.produits.length} produit(s) validé(s), QR codes enregistrés; ${echecsDolibarr} synchronisation(s) Dolibarr en échec.`
+        : `${data.produits.length} produit(s) validé(s), QR codes enregistrés et fiches Dolibarr synchronisées.`,
       data,
     };
   }
@@ -67,11 +74,11 @@ export class ProductsController {
   @Delete('imports')
   @Roles(RoleName.SUPER_ADMIN)
   @HttpCode(HttpStatus.OK)
-  async supprimerProduitsImportes(@Query('lotId') lotId?: string) {
+  async supprimerProduitsImportes(@Query('lotId') lotId: string) {
     const data = await this.productsService.supprimerProduitsImportes(lotId);
     return {
       success: true,
-      message: `${data.produits_supprimes} produit(s) importé(s) supprimé(s).`,
+      message: `${data.produits_supprimes} produit(s) supprimé(s) de la base PHAOS et de Dolibarr.`,
       data,
     };
   }

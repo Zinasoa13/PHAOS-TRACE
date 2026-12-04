@@ -3,9 +3,11 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import { randomUUID } from 'crypto';
 import { CodeQR, StatutCodeQr } from './entities/code-qr.entity';
 import {
   Produit,
@@ -61,6 +63,61 @@ export class QrService {
   // ---------------------------------------------------------------------------
   // API publique
   // ---------------------------------------------------------------------------
+
+  /**
+   * Génère des charges utiles signées en mémoire, sans stocker d'image ni créer
+   * de ligne en base. La validation finale se charge de leur persistance.
+   */
+  async previsualiserBatch(
+    numeroSeries: string[],
+    referenceLot: string,
+  ): Promise<{
+    reference_lot: string;
+    qrcodes: Array<{ numero_serie: string; code: string; payload: string }>;
+  }> {
+    const numeros = (numeroSeries ?? []).map((numeroSerie) =>
+      String(numeroSerie ?? '').trim(),
+    );
+    const lot = String(referenceLot ?? '').trim();
+
+    if (!lot) {
+      throw new BadRequestException('La référence du lot est obligatoire.');
+    }
+    if (numeros.length === 0 || numeros.some((numeroSerie) => !numeroSerie)) {
+      throw new BadRequestException(
+        'La liste doit contenir au moins un numéro de série valide.',
+      );
+    }
+    if (new Set(numeros).size !== numeros.length) {
+      throw new BadRequestException(
+        'Un numéro de série ne peut apparaître qu’une seule fois dans le lot.',
+      );
+    }
+
+    const qrcodes = numeros.map((numeroSerie) => ({
+      numero_serie: numeroSerie,
+      code: this.genererCodeQr(numeroSerie),
+      payload: this.qrCodeGeneratorService.genererPayload(numeroSerie).payload,
+    }));
+    const codes = qrcodes.map((qr) => qr.code);
+    if (new Set(codes).size !== codes.length) {
+      throw new ConflictException(
+        'La génération a produit des codes QR dupliqués. Réessayez.',
+      );
+    }
+
+    const codesExistants = await this.codeQrRepository.find({
+      where: { code: In(codes) },
+      select: { code: true },
+    });
+    if (codesExistants.length > 0) {
+      throw new ConflictException(
+        'Un code QR généré existe déjà. Relancez la génération du lot.',
+      );
+    }
+
+    return { reference_lot: lot, qrcodes };
+  }
 
   /**
    * Génère, stocke et persiste en lot les QR codes pour une liste de numéros
@@ -879,7 +936,7 @@ export class QrService {
       numeroSerie,
     );
 
-    const code = this.genererCodeQr(numeroSerie);
+    const code = await this.genererCodeQrDisponible(numeroSerie);
     const urlImage = await this.qrStorageService.sauvegarderImage(
       resultat.png_buffer,
       code,
@@ -888,12 +945,19 @@ export class QrService {
     return { code, urlImage, produitId: produit.id };
   }
 
-  /**
-   * Dérive le code métier unique du QR code à partir du numéro de série.
-   * Format : `QR-PHS-2026-FBA-000042`
-   */
+  private async genererCodeQrDisponible(numeroSerie: string): Promise<string> {
+    for (let tentative = 0; tentative < 3; tentative += 1) {
+      const code = this.genererCodeQr(numeroSerie);
+      const existant = await this.codeQrRepository.findOne({ where: { code } });
+      if (!existant) return code;
+    }
+    throw new ConflictException(
+      'Impossible de générer un code QR unique. Réessayez.',
+    );
+  }
+
   private genererCodeQr(numeroSerie: string): string {
-    const serieSanitise = numeroSerie.replace(/[^A-Za-z0-9]/g, '');
-    return `QR-${serieSanitise}`;
+    const serieSanitise = numeroSerie.replace(/[^A-Za-z0-9]/g, '').slice(0, 40);
+    return `QR-${serieSanitise || 'PROD'}-${randomUUID()}`;
   }
 }

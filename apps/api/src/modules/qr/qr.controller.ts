@@ -31,6 +31,24 @@ export class QrController {
   ) {}
 
   /**
+   * Prépare des charges utiles QR signées en mémoire, sans écriture en base.
+   */
+  @Post('preview-batch')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN)
+  async previsualiserBatch(@Body() dto: GenerateBatchDto) {
+    const resultat = await this.qrService.previsualiserBatch(
+      dto?.qrcodes ?? [],
+      dto?.reference_lot ?? '',
+    );
+    return {
+      success: true,
+      message: `${resultat.qrcodes.length} QR code(s) préparé(s) en mémoire.`,
+      data: resultat,
+    };
+  }
+
+  /**
    * POST /api/v1/qrcodes/generate-batch
    *
    * Tâche 3.2 — Génération, stockage et persistance en lot des QR codes.

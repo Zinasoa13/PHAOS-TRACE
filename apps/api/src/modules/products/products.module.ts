@@ -12,6 +12,7 @@ import { ControleInventaire } from '../inventaire/entities/controle-inventaire.e
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { Entrepot } from '../inventaire/entities/entrepot.entity';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { QrModule } from '../qr/qr.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
       Entrepot,
     ]),
     DolibarrModule,
+    QrModule,
   ],
   exports: [TypeOrmModule, ProductsService, ProductHistoryService],
   controllers: [ProductsController],

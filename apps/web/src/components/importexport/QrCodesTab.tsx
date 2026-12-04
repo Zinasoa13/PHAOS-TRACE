@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   fetchImportHistory,
   fetchImportRows,
-  uploadImportFile,
   type ImportHistoryItem,
 } from '../../services/imports.api';
 import { qrcodesApi, type QrActivationItem } from '../../services/qrcodes.api';
@@ -65,12 +64,8 @@ function telechargerBlob(blob: Blob, nom: string) {
 export default function QrCodesTab() {
   const [history, setHistory] = useState<ImportHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [file, setFile] = useState<File | null>(null);
-  const [codeEntreprise, setCodeEntreprise] = useState('PHAOS');
-  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  const [resultSummary, setResultSummary] = useState<Awaited<ReturnType<typeof uploadImportFile>> | null>(null);
 
   const [qrcodes, setQrCodes] = useState<QrActivationItem[]>([]);
   const [qrLoading, setQrLoading] = useState(true);
@@ -114,24 +109,6 @@ export default function QrCodesTab() {
     void refreshQrCodes();
     return () => { requeteQrId.current += 1; };
   }, [refreshHistory, refreshQrCodes]);
-
-  const importFile = async () => {
-    if (!file) return;
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      const result = await uploadImportFile(file, codeEntreprise);
-      setResultSummary(result);
-      setMessage(`Import créé. SHA-256 : ${result.empreinte_sha256}${result.est_doublon ? ' — Attention : cette empreinte existe déjà.' : ''}`);
-      setFile(null);
-      await refreshHistory();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Échec de l’import');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const genererQrPourImport = async (item: ImportHistoryItem) => {
     setGenerationImportId(item.id);
@@ -218,48 +195,14 @@ export default function QrCodesTab() {
       <section className="card" style={{ padding: 20 }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2>Import initial Excel / CSV</h2>
+            <h2>Importer des produits</h2>
             <p className="sub" style={{ marginTop: 4 }}>
-              Le SYSTÈME historise chaque dépôt, attribue les numéros de série et de lot,
-              puis déclenche le contrôle automatique de conformité.
+              Les produits restent en brouillon jusqu’à la génération des QR codes et à leur validation.
             </p>
           </div>
-          <span className="status-pill blue">Superadmin</span>
-        </div>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label style={{ flex: '1 1 280px' }}>
-            Fichier (.xlsx, .xls, .csv)
-            <input type="file" accept=".xlsx,.xls,.csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
-          <label style={{ width: 170 }}>
-            Code entreprise
-            <input value={codeEntreprise} onChange={(e) => setCodeEntreprise(e.target.value)} maxLength={10} />
-          </label>
-          <button className="btn primary" disabled={!file || busy} onClick={() => void importFile()}>
-            {busy ? 'Import en cours…' : 'Importer et analyser'}
-          </button>
+          <Link className="btn primary" to="/admin/produits">Ouvrir la section Produits</Link>
         </div>
       </section>
-
-      {resultSummary?.conformite && (
-        <section className="import-summary" aria-label="Résumé de conformité">
-          <article className="card"><span>Total analysé</span><strong>{resultSummary.conformite.total_produits}</strong></article>
-          <article className="card"><span>CONFORME</span><strong className="metric-green">{resultSummary.conformite.nb_conformes}</strong></article>
-          <article className="card"><span>NON_CONFORME_MINEUR</span><strong className="metric-amber">{resultSummary.conformite.nb_non_conformes_mineur}</strong></article>
-          <article className="card"><span>NON_CONFORME_MAJEUR</span><strong className="metric-red">{resultSummary.conformite.nb_non_conformes_majeur}</strong></article>
-        </section>
-      )}
-
-      {resultSummary && (
-        <aside role={resultSummary.est_doublon ? 'alert' : 'status'} className={`import-result ${resultSummary.est_doublon ? 'duplicate' : ''}`}>
-          <div>
-            <strong>{resultSummary.est_doublon ? 'Empreinte déjà importée' : 'Fichier analysé'}</strong>
-            <span>SHA-256 : <code>{resultSummary.empreinte_sha256}</code></span>
-          </div>
-          {resultSummary.est_doublon && <p>Ce fichier porte la même empreinte qu’un import précédent. Vérifiez l’historique avant de poursuivre.</p>}
-          <Link className="btn primary" to={`/admin/imports/${resultSummary.import_id}/review`}>Ouvrir le tableau et le brouillon</Link>
-        </aside>
-      )}
 
       <section className="card" style={{ padding: 20 }}>
         <h2>Historique des imports</h2>

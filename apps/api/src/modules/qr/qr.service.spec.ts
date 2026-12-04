@@ -36,6 +36,7 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
       create: jest.fn((entity: unknown) => entity),
       save: jest.fn(),
       findOne: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
       update: jest.fn(),
       createQueryBuilder: jest.fn(),
     };
@@ -50,6 +51,7 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
 
     qrCodeGeneratorService = {
       genererQrCodeComplet: jest.fn(),
+      genererPayload: jest.fn(),
     };
 
     qrStorageService = {
@@ -95,6 +97,54 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
   // ---------------------------------------------------------------------------
 
   describe('Génération et persistance par lot', () => {
+    it('prépare un QR code unique par série sans persister', async () => {
+      qrCodeGeneratorService.genererPayload.mockImplementation(
+        (numeroSerie: string) => ({ payload: `https://trace.test/${numeroSerie}` }),
+      );
+
+      const resultat = await service.previsualiserBatch(
+        ['PHS-2026-FBA-000042', 'PHS-2026-FBA-000043'],
+        'LOT-2026-001',
+      );
+
+      expect(resultat.reference_lot).toBe('LOT-2026-001');
+      expect(resultat.qrcodes).toHaveLength(2);
+      expect(new Set(resultat.qrcodes.map((qr) => qr.code)).size).toBe(2);
+      expect(resultat.qrcodes.map((qr) => qr.numero_serie)).toEqual([
+        'PHS-2026-FBA-000042',
+        'PHS-2026-FBA-000043',
+      ]);
+      expect(qrCodeGeneratorService.genererPayload).toHaveBeenCalledTimes(2);
+      expect(produitRepository.find).not.toHaveBeenCalled();
+      expect(qrStorageService.sauvegarderImage).not.toHaveBeenCalled();
+      expect(codeQrRepository.save).not.toHaveBeenCalled();
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('rejette les numéros de série répétés dans un lot', async () => {
+      await expect(
+        service.previsualiserBatch(
+          ['PHS-2026-FBA-000042', 'PHS-2026-FBA-000042'],
+          'LOT-2026-001',
+        ),
+      ).rejects.toThrow('Un numéro de série ne peut apparaître qu’une seule fois');
+      expect(qrCodeGeneratorService.genererPayload).not.toHaveBeenCalled();
+    });
+
+    it('refuse un code déjà présent en base', async () => {
+      const codeExistant = 'QR-PHS2026FBA000042-00000000-0000-4000-8000-000000000001';
+      jest.spyOn(service as any, 'genererCodeQr').mockReturnValue(codeExistant);
+      codeQrRepository.find.mockResolvedValue([{ code: codeExistant }]);
+      qrCodeGeneratorService.genererPayload.mockReturnValue({
+        payload: 'https://trace.test/PHS-2026-FBA-000042',
+      });
+
+      await expect(
+        service.previsualiserBatch(['PHS-2026-FBA-000042'], 'LOT-2026-001'),
+      ).rejects.toThrow('Un code QR généré existe déjà');
+      expect(codeQrRepository.save).not.toHaveBeenCalled();
+    });
+
     it('devrait générer, stocker puis insérer un QR code avec le statut non-attribué', async () => {
       const produit = {
         id: 'produkt-uuid-0001',
@@ -152,7 +202,7 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
 
       expect(codeQrRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          code: 'QR-PHS2026FBA000042',
+          code: expect.stringMatching(/^QR-PHS2026FBA000042-/),
           url_image: urlImage,
           statut: StatutCodeQr.NON_ATTRIBUE,
           produit_id: 'produkt-uuid-0001',
@@ -322,7 +372,7 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
       codeQrRepository.save.mockResolvedValue([
         {
           id: 'qrcode-uuid-0002',
-          code: 'QR-PHS-2026-FBA-000047',
+          code: 'QR-PHS2026FBA000047-00000000-0000-4000-8000-000000000001',
           url_image: 'url-image',
           statut: StatutCodeQr.NON_ATTRIBUE,
           produit_id: 'produkt-uuid-0004',
@@ -335,7 +385,9 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
 
       expect(resultat).toBeDefined();
 
-      expect(resultat.code).toBe('QR-PHS-2026-FBA-000047');
+      expect(resultat.code).toBe(
+        'QR-PHS2026FBA000047-00000000-0000-4000-8000-000000000001',
+      );
 
       expect(resultat.statut).toBe(StatutCodeQr.NON_ATTRIBUE);
 

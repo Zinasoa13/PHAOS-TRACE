@@ -106,23 +106,6 @@ export async function previewImportProductsFile(file: File, codeEntreprise = 'PH
   };
 }
 
-export async function uploadImportFile(file: File, codeEntreprise = 'PHAOS') {
-  const body = new FormData();
-  body.append('file', file);
-  body.append('codeEntreprise', codeEntreprise);
-  const res = await authenticatedFetch(`${API_BASE}/api/v1/imports/excel`, {
-    method: 'POST',
-    headers: { 'x-channel': 'WEB' },
-    body,
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(Array.isArray(json.message) ? json.message.join(', ') : json.message || `Erreur HTTP ${res.status}`);
-  return json.data as {
-    import_id: string; empreinte_sha256: string; est_doublon: boolean; nombre_lignes: number; statut: string;
-    conformite?: { total_produits: number; nb_conformes: number; nb_non_conformes_mineur: number; nb_non_conformes_majeur: number };
-  };
-}
-
 export async function fetchImportHistory(): Promise<ImportHistoryItem[]> {
   const res = await authenticatedFetch(`${API_BASE}/api/v1/imports`, { headers: getAuthHeaders() });
   if (!res.ok) throw new Error(`Chargement de l'historique impossible (${res.status})`);
