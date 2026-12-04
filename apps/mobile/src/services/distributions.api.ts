@@ -1,4 +1,6 @@
 import { produitsApi, type Produit } from './produits.api';
+import { authenticatedFetch } from './api-client';
+import { authStorage } from './auth.storage';
 import type { PhotoPreuveItem } from '../components/CameraPreuveModal';
 import { compresserImages } from '../utils/imageCompression';
 import NetInfo from '@react-native-community/netinfo';
@@ -8,11 +10,23 @@ import {
   mettreEnFileDistribution,
 } from './distribution-sync.service';
 
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+
+export interface ProjetMobileOption {
+  id: string;
+  titre: string;
+  nom_bailleur?: string | null;
+  nom_ministere?: string | null;
+  bailleur?: { id: string; name: string } | null;
+  ministere?: { id: string; name: string } | null;
+}
+
 export type CanalDistribution = 'gratuit' | 'subventionne';
 export type StatutPaiementDistribution = 'non_applicable' | 'en_attente' | 'paye';
 
 export interface CreationDistribution {
   produit_id: string;
+  projet_id?: string;
   canal: CanalDistribution;
   nom_beneficiaire: string;
   prenom_beneficiaire: string;
@@ -44,6 +58,19 @@ export interface ResultatCreationDistribution {
 }
 
 export const distributionsApi = {
+  async listerProjets(): Promise<ProjetMobileOption[]> {
+    const token = await authStorage.getAccessToken();
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/projets`, {
+      headers: {
+        'x-channel': 'MOBILE',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!res.ok) return [];
+    const body = await res.json().catch(() => ({}));
+    return Array.isArray(body.data) ? (body.data as ProjetMobileOption[]) : [];
+  },
+
   async resoudreProduit(codeQrOuReference: string): Promise<Produit> {
     const code = codeQrOuReference.trim();
     if (!code) throw new Error('Scannez ou saisissez un code produit.');

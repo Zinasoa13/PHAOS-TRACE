@@ -55,7 +55,10 @@ export default function CompanyScanScreen() {
 
     try {
       const produit = await distributionsApi.resoudreProduit(query);
-      router.push(`/products/${produit.id}` as never);
+      router.push({
+        pathname: '/products/[id]',
+        params: { id: produit.id },
+      });
     } catch (e: unknown) {
       const msg =
         e instanceof Error && e.message.trim().length > 0

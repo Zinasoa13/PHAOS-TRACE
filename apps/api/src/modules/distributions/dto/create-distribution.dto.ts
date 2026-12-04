@@ -60,20 +60,28 @@ export class CreateDistributionDto {
   @MaxLength(120)
   piece_identite!: string;
 
+  @IsOptional()
+  @IsUUID('all', { message: 'projet_id doit être un UUID valide.' })
+  projet_id?: string;
+
+  @IsOptional()
+  @IsUUID('all', { message: 'beneficiaire_id doit être un UUID valide.' })
+  beneficiaire_id?: string;
+
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(255)
-  nom_projet!: string;
+  nom_projet?: string;
 
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)
   type_projet!: string;
 
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(255)
-  responsable_financement!: string;
+  responsable_financement?: string;
 
   @IsOptional()
   @IsString()

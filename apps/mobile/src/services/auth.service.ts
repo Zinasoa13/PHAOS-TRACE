@@ -2,7 +2,7 @@ import { authenticatedFetch } from './api-client';
 import { logoutApi, refreshMobileSession, type MobileSessionRefresh } from './auth.api';
 import { authStorage } from './auth.storage';
 import { getRoleInitialRoute } from '../navigation/roleRoutes';
-import type { MobileUserProfile } from '../store/auth.store';
+import type { MobileUserProfile } from '../types/auth';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 

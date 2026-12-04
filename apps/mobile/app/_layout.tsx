@@ -4,29 +4,24 @@ import {
   DefaultTheme,
   Stack,
   ThemeProvider,
-  router,
+  useRouter,
+  useSegments,
+  type Href,
 } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
 import { useAuthStore } from '../src/store/auth.store';
-import { getRoleInitialRoute } from '../src/navigation/roleRoutes';
+import { getRoleInitialRoute, RoleRoutes } from '../src/navigation/roleRoutes';
 import { demarrerSynchronisationDistributions } from '../src/services/distribution-sync.service';
 
 export {
-  // Catch any errors thrown by the Layout component.
   ErrorBoundary,
 } from 'expo-router';
 
-export const unstable_settings = {
-  // Ensure that reloading on `/modal` keeps a back button present.
-  anchor: '(tabs)',
-};
-
-// Prevent the splash screen from auto-hiding before asset loading is complete.
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync();
 
 type NavigationThemeProp = NonNullable<
   Parameters<typeof ThemeProvider>[0]['value']
@@ -53,27 +48,36 @@ export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
+  const [authChecked, setAuthChecked] = useState(false);
 
   const checkAuth = useAuthStore((state) => state.checkAuth);
 
-  // Expo Router uses Error Boundaries to catch errors in the navigation tree.
   useEffect(() => {
     if (error) throw error;
   }, [error]);
 
   useEffect(() => {
+    let actif = true;
     async function prepare() {
-      await checkAuth();
-      if (loaded) {
-        await SplashScreen.hideAsync();
+      try {
+        await checkAuth();
+      } finally {
+        if (!actif) return;
+        setAuthChecked(true);
+        if (loaded) {
+          await SplashScreen.hideAsync();
+        }
       }
     }
     if (loaded) {
       void prepare();
     }
+    return () => {
+      actif = false;
+    };
   }, [loaded, checkAuth]);
 
-  if (!loaded) {
+  if (!loaded || !authChecked) {
     return null;
   }
 
@@ -82,14 +86,19 @@ export default function RootLayout() {
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
-  const { isAuthenticated, role } = useAuthStore();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const role = useAuthStore((state) => state.role);
+  const segments = useSegments();
+  const router = useRouter();
 
   const theme = useMemo<NavigationThemeProp>(
     () => buildNavigationTheme(colorScheme === 'dark'),
     [colorScheme],
   );
 
+  // Synchronisation de la file de distributions uniquement pendant une session active.
   useEffect(() => {
+    if (!isAuthenticated) return;
     let actif = true;
     let arreterSynchronisation: (() => void) | undefined;
     void demarrerSynchronisationDistributions()
@@ -102,28 +111,39 @@ function RootLayoutNav() {
       actif = false;
       arreterSynchronisation?.();
     };
-  }, []);
+  }, [isAuthenticated]);
 
-  // Redirection conditionnelle post-connexion ou retour à la connexion
+  /**
+   * Garde d'accès globale :
+   * - aucune session -> LoginScreen, quelle que soit la route demandée (deep link inclus) ;
+   * - session active sur LoginScreen -> route d'accueil exacte du rôle.
+   * L'index (« / ») gère lui-même sa redirection pour éviter un double replace.
+   */
   useEffect(() => {
-    if (isAuthenticated) {
-      const target = getRoleInitialRoute(role || undefined);
-      router.replace(target as any);
-    } else {
-      router.replace('/LoginScreen' as any);
+    const firstSegment = (segments as string[])[0];
+    const isIndexRoute = firstSegment === undefined;
+    if (isIndexRoute) return;
+
+    const isLoginRoute = firstSegment === 'LoginScreen';
+
+    if (!isAuthenticated && !isLoginRoute) {
+      router.replace(RoleRoutes.LOGIN as Href);
+      return;
     }
-  }, [isAuthenticated, role]);
+
+    if (isAuthenticated && isLoginRoute) {
+      router.replace(getRoleInitialRoute(role) as Href);
+    }
+  }, [isAuthenticated, role, segments, router]);
 
   return (
     <ThemeProvider value={theme}>
-      <Stack>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="LoginScreen" options={{ headerShown: false }} />
-        <Stack.Screen name="DistributeurScreen" options={{ headerShown: false }} />
+        <Stack.Screen name="canal" options={{ title: 'Espace Terrain' }} />
+        <Stack.Screen name="inventaire" options={{ title: 'Inventaire' }} />
         <Stack.Screen name="ResponsableEntrepriseLookupScreen" options={{ headerShown: false }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="products" options={{ headerShown: false }} />
-        <Stack.Screen name="distributions" options={{ title: 'Nouvelle distribution' }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>
   );

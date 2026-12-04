@@ -1,5 +1,6 @@
 import React from 'react';
-import { TransfertExpeditionScreen } from '../../../src/screens/TransfertExpeditionScreen';
+
+import { TransfertExpeditionScreen } from '../../src/screens/TransfertExpeditionScreen';
 
 /**
  * Route Expo Router : /transfers/ship

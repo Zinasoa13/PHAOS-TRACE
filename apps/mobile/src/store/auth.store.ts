@@ -2,39 +2,13 @@ import { create } from 'zustand';
 import { authStorage } from '../services/auth.storage';
 import { logoutApi, refreshMobileSession } from '../services/auth.api';
 import { loginMobile } from '../services/auth.service';
-import { RoleRoutes } from '../navigation/roleRoutes';
+import { registerAuthSessionBridge } from '../services/auth-session';
+import type { MobileUserProfile } from '../types/auth';
+
+export type { MobileUserProfile } from '../types/auth';
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 let logoutEnCours: Promise<void> | null = null;
-
-export interface MobileUserProfile {
-  id: string;
-  username: string;
-  nom_utilisateur?: string;
-  email: string;
-  firstName?: string;
-  lastName?: string;
-  phoneNumber?: string;
-  subRole?: string;
-  sous_role?: string;
-  dolibarrTiersId?: string;
-  dolibarr_tiers_id?: string;
-  isActive?: boolean;
-  est_actif?: boolean;
-  agentType?: string;
-  role: {
-    id: string;
-    name: string;
-    label?: string;
-  };
-  organization?: {
-    id: string;
-    name: string;
-    code?: string;
-    type?: string;
-  } | null;
-  permissions?: string[];
-}
 
 interface MobileAuthState {
   user: MobileUserProfile | null;
@@ -191,3 +165,26 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
       subscriptionBlockedMessage: null,
     }),
 }));
+
+/**
+ * Enregistrement du pont consommé par api-client.ts.
+ * Cet enregistrement casse le cycle d'importation : api-client n'importe plus
+ * le store, mais reçoit ses callbacks à l'initialisation de celui-ci.
+ */
+registerAuthSessionBridge({
+  resetSession: () =>
+    useAuthStore.setState({
+      user: null,
+      role: null,
+      token: null,
+      isAuthenticated: false,
+      isLoading: false,
+      error: null,
+      subscriptionBlocked: false,
+      subscriptionBlockedMessage: null,
+    }),
+  setRenewedToken: (accessToken) =>
+    useAuthStore.setState({ token: accessToken, isAuthenticated: true }),
+  notifySubscriptionBlocked: (message) =>
+    useAuthStore.getState().setSubscriptionBlocked(message),
+});

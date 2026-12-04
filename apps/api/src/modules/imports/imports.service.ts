@@ -970,13 +970,47 @@ export class ImportsService {
       .replace(/^_+|_+$/g, '');
   }
 
+  private extraireTexteCellule(cell: ExcelJS.Cell): string {
+    const raw = cell.value;
+    if (raw === null || raw === undefined) return '';
+    if (typeof raw === 'string') return raw.replace(/^mailto:/i, '').trim();
+    if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw).trim();
+    if (raw instanceof Date) return raw.toISOString();
+    if (typeof raw === 'object') {
+      const obj = raw as unknown as Record<string, unknown>;
+      if (Array.isArray(obj.richText)) {
+        return obj.richText
+          .map((part) => (part && typeof part === 'object' ? String((part as Record<string, unknown>).text ?? '') : ''))
+          .join('')
+          .replace(/^mailto:/i, '')
+          .trim();
+      }
+      if (typeof obj.text === 'string') {
+        return obj.text.replace(/^mailto:/i, '').trim();
+      }
+      if (typeof obj.hyperlink === 'string') {
+        return obj.hyperlink.replace(/^mailto:/i, '').trim();
+      }
+      if (obj.result !== undefined && obj.result !== null) {
+        return String(obj.result).replace(/^mailto:/i, '').trim();
+      }
+    }
+    return String(cell.text ?? '').replace(/^mailto:/i, '').trim();
+  }
+
   private async lireLignesTableurClients(
     nomFichier: string,
     buffer: Buffer,
   ): Promise<Record<string, string>[]> {
     const workbook = new ExcelJS.Workbook();
     if (nomFichier.toLowerCase().endsWith('.csv')) {
-      await workbook.csv.read(Readable.from(buffer));
+      const texte = buffer.toString('utf8');
+      const premiereLigne = texte.split(/\r?\n/)[0] ?? '';
+      const delimiter =
+        premiereLigne.includes(';') && !premiereLigne.includes(',') ? ';' : ',';
+      await workbook.csv.read(Readable.from(buffer), {
+        parserOptions: { delimiter },
+      });
     } else {
       await workbook.xlsx.load(buffer as never);
     }
@@ -987,7 +1021,9 @@ export class ImportsService {
     const headers: string[] = [];
     const headerRow = sheet.getRow(1);
     headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-      headers[colNumber] = this.normaliserEnteteClient(cell.text || cell.value);
+      headers[colNumber] = this.normaliserEnteteClient(
+        this.extraireTexteCellule(cell),
+      );
     });
 
     const rows: Record<string, string>[] = [];
@@ -999,7 +1035,7 @@ export class ImportsService {
       row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
         const key = headers[colNumber];
         if (!key) return;
-        const val = String(cell.text ?? cell.value ?? '').trim();
+        const val = this.extraireTexteCellule(cell);
         if (val) {
           record[key] = val;
           hasValue = true;
@@ -1075,7 +1111,7 @@ export class ImportsService {
       );
     }
 
-    const erreurs: { ligne: number; motif: string }[] = [];
+    const erreurs: { ligne: number; motif: string; email?: string; nom?: string }[] = [];
     const crees: {
       organization_id: string;
       user_id: string;
@@ -1171,20 +1207,33 @@ export class ImportsService {
           ]).toLowerCase();
 
           if (!nom || !email) {
-            erreurs.push({
-              ligne: numeroLigne,
-              motif: 'Nom de l’organisation et email obligatoires.',
-            });
+            const motif = !nom && !email
+              ? 'Nom de l’organisation et email obligatoires.'
+              : !nom
+                ? 'Nom de l’organisation manquant.'
+                : 'Adresse email manquante.';
+            this.logger.warn(`[Import Clients] Ligne ${numeroLigne} ignorée (${email || nom || 'vide'}) : ${motif}`);
+            erreurs.push({ ligne: numeroLigne, motif, email: email || undefined, nom: nom || undefined });
             continue;
           }
 
-          const existingOrg = await orgRepo.findOne({ where: { name: nom } });
-          const existingUser = await userRepo.findOne({ where: { email } });
-          if (existingOrg || existingUser) {
-            erreurs.push({
-              ligne: numeroLigne,
-              motif: `Compte ou organisation déjà existant (${nom} / ${email}).`,
-            });
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            const motif = `Format d’adresse email invalide : « ${email} ».`;
+            this.logger.warn(`[Import Clients] Ligne ${numeroLigne} ignorée : ${motif}`);
+            erreurs.push({ ligne: numeroLigne, motif, email, nom });
+            continue;
+          }
+
+          const existingUser = await userRepo.findOne({
+            where: { email },
+            withDeleted: true,
+          });
+          if (existingUser) {
+            const motif = existingUser.deletedAt
+              ? `Un compte archivé/supprimé existe déjà avec l’email « ${email} ».`
+              : `Un compte utilisateur existe déjà avec l’email « ${email} ».`;
+            this.logger.warn(`[Import Clients] Ligne ${numeroLigne} ignorée : ${motif}`);
+            erreurs.push({ ligne: numeroLigne, motif, email, nom });
             continue;
           }
 
@@ -1192,37 +1241,58 @@ export class ImportsService {
             typeClient === 'BAILLEUR'
               ? OrganizationType.DONOR
               : OrganizationType.MINISTRY;
-          const prefixe = typeClient === 'BAILLEUR' ? 'BAI' : 'MIN';
-          const codeUnique = `${prefixe}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
-          const org = await orgRepo.save(
-            orgRepo.create({
-              name: tronquer(nom, 150) || nom,
-              code: codeUnique,
-              type: orgType,
-              email: tronquer(email, 255) || email,
-              phone: tronquer(contact, 50) || undefined,
-              address: adresse || undefined,
-              responsableNom: tronquer(nomResponsable || nom, 255) || undefined,
-              contactResponsable: tronquer(contact, 50) || undefined,
-              isActive: true,
-            }),
-          );
+          const existingOrg = await orgRepo.findOne({
+            where: { name: nom },
+            withDeleted: true,
+          });
 
-          if (orgType === OrganizationType.MINISTRY) {
-            await ministryProfileRepo.save(
-              ministryProfileRepo.create({
-                organizationId: org.id,
-                metadata: { statutValidation: StatutValidationCompte.VALIDE },
-              }),
-            );
+          let org: Organization;
+          if (existingOrg) {
+            if (existingOrg.deletedAt) {
+              await orgRepo.restore(existingOrg.id);
+              existingOrg.deletedAt = undefined;
+            }
+            if (existingOrg.type !== orgType) {
+              const motif = `L’organisation « ${nom} » existe déjà avec un autre type (${existingOrg.type}).`;
+              this.logger.warn(`[Import Clients] Ligne ${numeroLigne} ignorée : ${motif}`);
+              erreurs.push({ ligne: numeroLigne, motif, email, nom });
+              continue;
+            }
+            org = existingOrg;
           } else {
-            await donorProfileRepo.save(
-              donorProfileRepo.create({
-                organizationId: org.id,
-                metadata: { statutValidation: StatutValidationCompte.VALIDE },
+            const prefixe = typeClient === 'BAILLEUR' ? 'BAI' : 'MIN';
+            const codeUnique = `${prefixe}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+
+            org = await orgRepo.save(
+              orgRepo.create({
+                name: tronquer(nom, 150) || nom,
+                code: codeUnique,
+                type: orgType,
+                email: tronquer(email, 255) || email,
+                phone: tronquer(contact, 50) || undefined,
+                address: adresse || undefined,
+                responsableNom: tronquer(nomResponsable || nom, 255) || undefined,
+                contactResponsable: tronquer(contact, 50) || undefined,
+                isActive: true,
               }),
             );
+
+            if (orgType === OrganizationType.MINISTRY) {
+              await ministryProfileRepo.save(
+                ministryProfileRepo.create({
+                  organizationId: org.id,
+                  metadata: { statutValidation: StatutValidationCompte.VALIDE },
+                }),
+              );
+            } else {
+              await donorProfileRepo.save(
+                donorProfileRepo.create({
+                  organizationId: org.id,
+                  metadata: { statutValidation: StatutValidationCompte.VALIDE },
+                }),
+              );
+            }
           }
 
           const parts = (nomResponsable || nom).trim().split(/\s+/);
@@ -1398,6 +1468,13 @@ export class ImportsService {
       ).sort((a, b) => a.localeCompare(b, 'fr'));
 
       const utilisateurPrincipal = org.users?.[0];
+      const emailsUtilisateurs = (org.users ?? [])
+        .map((u) => u.email?.trim())
+        .filter(Boolean) as string[];
+      const emailConsolidation =
+        emailsUtilisateurs.length > 0
+          ? Array.from(new Set(emailsUtilisateurs)).join(', ')
+          : org.email || null;
       const nomResponsable =
         org.responsableNom ||
         [utilisateurPrincipal?.firstName, utilisateurPrincipal?.lastName]
@@ -1415,7 +1492,7 @@ export class ImportsService {
         nom_responsable: nomResponsable,
         contact: org.contactResponsable || org.phone || utilisateurPrincipal?.phoneNumber || null,
         adresse: org.address || utilisateurPrincipal?.address || null,
-        email: org.email || utilisateurPrincipal?.email || null,
+        email: emailConsolidation,
         projet_ids: projetIds,
         nom_projet: nomProjet,
         descriptions_projets: descriptionsProjets,

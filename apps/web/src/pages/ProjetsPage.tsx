@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import Modal from '../components/ui/Modal';
 import { REGIONS_MADAGASCAR, type RegionMadagascar } from '../constants/regions-madagascar';
-import { distributionsApi, type DistributionItem } from '../services/distributions.api';
 import {
   creerProjet,
   listerInstitutions,
@@ -19,11 +18,11 @@ const formulaireVide: ProjetPayload = {
   titre: '',
   description: '',
   regions: [],
+  bailleurMinistereId: '',
   ministere_id: '',
   nom_ministere: '',
   bailleur_id: '',
   nom_bailleur: '',
-  distribution_id: '',
   date_distribution_prevue: '',
 };
 
@@ -32,15 +31,8 @@ const inputStyle = { width: '100%' } as const;
 const formaterDate = (valeur: string | null): string =>
   valeur ? new Date(valeur).toLocaleDateString('fr-FR') : '—';
 
-const libelleDistribution = (distribution: DistributionItem): string => {
-  const details = [distribution.nom_projet, distribution.beneficiaire, distribution.region]
-    .filter((valeur) => Boolean(valeur && valeur.trim()));
-  return details.length > 0 ? details.join(' · ') : distribution.id;
-};
-
 export default function ProjetsPage() {
   const [projets, setProjets] = useState<Projet[]>([]);
-  const [distributions, setDistributions] = useState<DistributionItem[]>([]);
   const [institutions, setInstitutions] = useState<InstitutionOption[]>([]);
   const [regions, setRegions] = useState<RegionMadagascar[]>([...REGIONS_MADAGASCAR]);
   const [loading, setLoading] = useState(true);
@@ -56,14 +48,12 @@ export default function ProjetsPage() {
     setLoading(true);
     setError('');
     try {
-      const [projetsChargees, distributionsChargees, regionsChargees, institutionsChargees] = await Promise.all([
+      const [projetsChargees, regionsChargees, institutionsChargees] = await Promise.all([
         listerProjets(),
-        distributionsApi.lister().catch(() => [] as DistributionItem[]),
         listerRegions().catch(() => [] as RegionMadagascar[]),
         listerInstitutions().catch(() => [] as InstitutionOption[]),
       ]);
       setProjets(projetsChargees);
-      setDistributions(distributionsChargees);
       setInstitutions(institutionsChargees);
       if (regionsChargees.length > 0) {
         setRegions(regionsChargees);
@@ -105,11 +95,11 @@ export default function ProjetsPage() {
       titre: projet.titre,
       description: projet.description ?? '',
       regions: [...projet.regions],
+      bailleurMinistereId: projet.bailleur_id || projet.ministere_id || '',
       ministere_id: projet.ministere_id ?? '',
       nom_ministere: projet.nom_ministere ?? '',
       bailleur_id: projet.bailleur_id ?? '',
       nom_bailleur: projet.nom_bailleur ?? '',
-      distribution_id: projet.distribution_id ?? '',
       date_distribution_prevue: projet.date_distribution_prevue
         ? projet.date_distribution_prevue.slice(0, 10)
         : '',
@@ -130,10 +120,11 @@ export default function ProjetsPage() {
       titre: form.titre.trim(),
       description: (form.description ?? '').trim(),
       regions: form.regions,
-      distribution_id: form.distribution_id,
       nom_ministere: (form.nom_ministere ?? '').trim(),
       nom_bailleur: (form.nom_bailleur ?? '').trim(),
     };
+    const unifiedId = form.bailleurMinistereId?.trim() || form.bailleur_id?.trim() || form.ministere_id?.trim();
+    if (unifiedId) payload.bailleurMinistereId = unifiedId;
     if (form.ministere_id?.trim()) payload.ministere_id = form.ministere_id.trim();
     if (form.bailleur_id?.trim()) payload.bailleur_id = form.bailleur_id.trim();
     if (form.date_distribution_prevue?.trim()) {
@@ -152,10 +143,6 @@ export default function ProjetsPage() {
     }
     if (form.regions.length === 0) {
       setFormError('Sélectionnez au moins une région.');
-      return;
-    }
-    if (!form.distribution_id) {
-      setFormError('Sélectionnez une distribution.');
       return;
     }
 
@@ -343,70 +330,50 @@ export default function ProjetsPage() {
               </div>
             </div>
 
-            <label className="field">
-              Ministère rattaché
+            <label className="field form-grid-wide">
+              Bailleur / Ministère
               <select
                 style={inputStyle}
-                value={form.ministere_id ?? ''}
+                value={form.bailleurMinistereId || form.bailleur_id || form.ministere_id || ''}
                 onChange={(e) => {
                   const id = e.target.value;
                   const inst = institutions.find((i) => i.id === id);
-                  setForm((precedent) => ({
-                    ...precedent,
-                    ministere_id: id,
-                    nom_ministere: inst ? inst.name : '',
-                  }));
+                  if (!inst) {
+                    setForm((precedent) => ({
+                      ...precedent,
+                      bailleurMinistereId: '',
+                      ministere_id: '',
+                      nom_ministere: '',
+                      bailleur_id: '',
+                      nom_bailleur: '',
+                    }));
+                    return;
+                  }
+                  if (inst.type === 'MINISTRY') {
+                    setForm((precedent) => ({
+                      ...precedent,
+                      bailleurMinistereId: inst.id,
+                      ministere_id: inst.id,
+                      nom_ministere: inst.name,
+                      bailleur_id: '',
+                      nom_bailleur: '',
+                    }));
+                  } else {
+                    setForm((precedent) => ({
+                      ...precedent,
+                      bailleurMinistereId: inst.id,
+                      bailleur_id: inst.id,
+                      nom_bailleur: inst.name,
+                      ministere_id: '',
+                      nom_ministere: '',
+                    }));
+                  }
                 }}
               >
-                <option value="">— Aucun ministère —</option>
-                {institutions
-                  .filter((i) => i.type === 'MINISTRY')
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.id})
-                    </option>
-                  ))}
-              </select>
-            </label>
-
-            <label className="field">
-              Bailleur rattaché
-              <select
-                style={inputStyle}
-                value={form.bailleur_id ?? ''}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  const inst = institutions.find((i) => i.id === id);
-                  setForm((precedent) => ({
-                    ...precedent,
-                    bailleur_id: id,
-                    nom_bailleur: inst ? inst.name : '',
-                  }));
-                }}
-              >
-                <option value="">— Aucun bailleur —</option>
-                {institutions
-                  .filter((i) => i.type === 'DONOR')
-                  .map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.id})
-                    </option>
-                  ))}
-              </select>
-            </label>
-
-            <label className="field">
-              Distribution rattachée
-              <select
-                style={inputStyle}
-                required
-                value={form.distribution_id}
-                onChange={(e) => maj('distribution_id', e.target.value)}
-              >
-                <option value="">Choisir une distribution</option>
-                {distributions.map((distribution) => (
-                  <option key={distribution.id} value={distribution.id}>
-                    {libelleDistribution(distribution)}
+                <option value="">— Sélectionner un bailleur ou ministère —</option>
+                {institutions.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {inst.name} [{inst.type === 'DONOR' ? 'Bailleur' : 'Ministère'}] ({inst.id})
                   </option>
                 ))}
               </select>

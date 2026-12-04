@@ -42,11 +42,12 @@ export interface ProjetPayload {
   titre: string;
   description?: string;
   regions: string[];
+  bailleurMinistereId?: string;
   ministere_id?: string;
   nom_ministere?: string;
   bailleur_id?: string;
   nom_bailleur?: string;
-  distribution_id: string;
+  distribution_id?: string;
   date_distribution_prevue?: string;
 }
 

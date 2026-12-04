@@ -15,6 +15,9 @@ import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { verifierAccesProduit } from '../products/product-access';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { Projet } from '../projets/entities/projet.entity';
+import { Beneficiaire, StatutAchatMenage } from '../beneficiaires/entities/beneficiaire.entity';
+import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { CanalDistribution, Distribution, StatutPaiementDistribution } from './entities/distribution.entity/distribution.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';
 
@@ -149,6 +152,30 @@ export class DistributionsService {
         if (dateCaptureAppareil.getTime() > Date.now() + 5 * 60 * 1000) {
           throw new BadRequestException('La date de capture appareil ne peut pas être dans le futur.');
         }
+
+        let projetAssocie: Projet | null = null;
+        if (dto.projet_id) {
+          projetAssocie = await manager.getRepository(Projet).findOne({
+            where: { id: dto.projet_id },
+            relations: { bailleur: true, ministere: true },
+          });
+          if (!projetAssocie) {
+            throw new NotFoundException(`Projet "${dto.projet_id}" introuvable.`);
+          }
+        }
+
+        const nomProjetResolu =
+          projetAssocie?.titre ||
+          dto.nom_projet?.trim() ||
+          'Distribution terrain';
+        const bailleurResolu =
+          projetAssocie?.bailleur?.name ||
+          projetAssocie?.nom_bailleur ||
+          projetAssocie?.ministere?.name ||
+          projetAssocie?.nom_ministere ||
+          dto.responsable_financement?.trim() ||
+          'Non rattaché';
+
         const distribution = manager.create(Distribution, {
           canal: dto.canal,
           produit_id: produit.id,
@@ -157,9 +184,9 @@ export class DistributionsService {
           nom_beneficiaire: dto.nom_beneficiaire.trim(),
           prenom_beneficiaire: dto.prenom_beneficiaire.trim(),
           piece_identite: dto.piece_identite.trim(),
-          nom_projet: dto.nom_projet.trim(),
+          nom_projet: nomProjetResolu,
           type_projet: dto.type_projet.trim(),
-          responsable_financement: dto.responsable_financement.trim(),
+          responsable_financement: bailleurResolu,
           responsable_distributeur: this.nomUtilisateur(utilisateur, dto.responsable_distributeur),
           region: dto.region.trim(),
           commune: dto.commune.trim(),
@@ -194,6 +221,36 @@ export class DistributionsService {
         qrProduit.statut = StatutCodeQr.DISTRIBUE;
         await produits.save(produit);
         await codesQr.save(qrProduit);
+
+        if (produit.entrepot_id) {
+          await manager
+            .getRepository(Entrepot)
+            .createQueryBuilder()
+            .update(Entrepot)
+            .set({ stock_disponible: () => 'GREATEST(stock_disponible - 1, 0)' })
+            .where('id = :id', { id: produit.entrepot_id })
+            .execute();
+        }
+
+        const beneficiaireRepo = manager.getRepository(Beneficiaire);
+        const beneficiaireCible = dto.beneficiaire_id
+          ? await beneficiaireRepo.findOne({ where: { id: dto.beneficiaire_id } })
+          : await beneficiaireRepo.findOne({
+              where: [
+                { numero_serie: produit.numero_serie },
+                { cin: dto.piece_identite.trim() },
+              ],
+            });
+        if (beneficiaireCible) {
+          beneficiaireCible.statut_achat = StatutAchatMenage.VALIDEE;
+          beneficiaireCible.achat_validee = true;
+          beneficiaireCible.produit_id = produit.id;
+          beneficiaireCible.distribution_id = distributionEnregistree.id;
+          if (projetAssocie) {
+            beneficiaireCible.projet_id = projetAssocie.id;
+          }
+          await beneficiaireRepo.save(beneficiaireCible);
+        }
 
         produit.codeQr = qrProduit;
         distributionEnregistree.produit = produit;

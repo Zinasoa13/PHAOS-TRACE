@@ -57,7 +57,10 @@ export default function ScannerQrScreen({
           },
         } as never);
       } else {
-        router.push(`/products/${produit.id}` as never);
+        router.push({
+          pathname: '/products/[id]',
+          params: { id: produit.id },
+        });
       }
     } catch (e: unknown) {
       const messageErreur =

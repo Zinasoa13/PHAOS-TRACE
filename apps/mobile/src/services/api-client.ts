@@ -1,4 +1,4 @@
-import { useAuthStore } from '../store/auth.store';
+import { getAuthSessionBridge } from './auth-session';
 import { authStorage } from './auth.storage';
 import { refreshMobileSession } from './auth.api';
 
@@ -6,16 +6,8 @@ let renouvellementEnCours: Promise<string | null> | null = null;
 
 async function effacerSessionLocale(): Promise<void> {
   await authStorage.clearAuth();
-  useAuthStore.setState({
-    user: null,
-    role: null,
-    token: null,
-    isAuthenticated: false,
-    isLoading: false,
-    error: null,
-    subscriptionBlocked: false,
-    subscriptionBlockedMessage: null,
-  });
+  // Le store s'enregistre via auth-session.ts : aucun import direct api-client -> store.
+  getAuthSessionBridge()?.resetSession();
 }
 
 async function verifierAbonnementExpire(response: Response): Promise<void> {
@@ -23,7 +15,7 @@ async function verifierAbonnementExpire(response: Response): Promise<void> {
   try {
     const body = await response.clone().json();
     if (body && typeof body === 'object' && body.code === 'SUBSCRIPTION_EXPIRED') {
-      useAuthStore.getState().setSubscriptionBlocked(
+      getAuthSessionBridge()?.notifySubscriptionBlocked(
         typeof body.message === 'string' ? body.message : undefined,
       );
     }
@@ -65,7 +57,7 @@ async function renouvelerSession(tokenUtilise: string | null): Promise<string | 
       await effacerSessionLocale();
       return null;
     }
-    useAuthStore.setState({ token: renewed.accessToken, isAuthenticated: true });
+    getAuthSessionBridge()?.setRenewedToken(renewed.accessToken);
     return renewed.accessToken;
   })().finally(() => { renouvellementEnCours = null; });
   return renouvellementEnCours;

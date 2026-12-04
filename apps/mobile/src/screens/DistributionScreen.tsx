@@ -16,7 +16,7 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
 import SyncStatusBanner from '../components/SyncStatusBanner';
-import { distributionsApi, type CanalDistribution, type CreationDistribution } from '../services/distributions.api';
+import { distributionsApi, type CanalDistribution, type CreationDistribution, type ProjetMobileOption } from '../services/distributions.api';
 import type { Produit } from '../services/produits.api';
 
 interface DistributionScreenProps {
@@ -38,6 +38,8 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   const [gpsEnCours, setGpsEnCours] = useState(true);
   const [erreurGps, setErreurGps] = useState('');
   const [canal, setCanal] = useState<CanalDistribution>('gratuit');
+  const [projets, setProjets] = useState<ProjetMobileOption[]>([]);
+  const [projetIdSelectionne, setProjetIdSelectionne] = useState<string>('');
   const [produit, setProduit] = useState<Pick<Produit, 'id' | 'numero_serie' | 'modele' | 'codeQr'> | null>(null);
   const [nom, setNom] = useState('');
   const [prenom, setPrenom] = useState('');
@@ -83,6 +85,26 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     void acquerirPosition();
     return () => { actif = false; };
   }, []);
+
+  useEffect(() => {
+    let actif = true;
+    void distributionsApi.listerProjets().then((liste) => {
+      if (!actif) return;
+      setProjets(liste);
+      if (liste.length > 0) {
+        setProjetIdSelectionne((prev) => prev || liste[0].id);
+      }
+    }).catch(() => undefined);
+    return () => { actif = false; };
+  }, []);
+
+  const projetSelectionne = projets.find((p) => p.id === projetIdSelectionne) || null;
+  const bailleurAssocie =
+    projetSelectionne?.bailleur?.name ||
+    projetSelectionne?.nom_bailleur ||
+    projetSelectionne?.ministere?.name ||
+    projetSelectionne?.nom_ministere ||
+    'Programme terrain';
 
   const produitScanne = route?.params?.productId || routeParams.productId;
   const numeroSerieScanne = route?.params?.numeroSerie || routeParams.numeroSerie;
@@ -156,14 +178,15 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     const beneficiaire = `${prenom.trim()} ${nom.trim()}`;
     const donnees: CreationDistribution = {
       produit_id: produit.id,
+      ...(projetSelectionne ? { projet_id: projetSelectionne.id } : {}),
       canal,
       nom_beneficiaire: nom.trim(),
       prenom_beneficiaire: prenom.trim(),
       piece_identite: pieceIdentite.trim(),
       beneficiaire,
-      nom_projet: 'Distribution terrain',
+      nom_projet: projetSelectionne?.titre || 'Distribution terrain',
       type_projet: 'Distribution directe',
-      responsable_financement: 'Programme terrain',
+      responsable_financement: bailleurAssocie,
       responsable_distributeur: beneficiaire,
       region: region.trim(),
       district: district.trim(),
@@ -239,6 +262,41 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
             </View>
             {!paiementAcquitte && <Text style={styles.helper}>Confirmez l’encaissement pour valider une distribution subventionnée.</Text>}
           </View>}
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Projet &amp; Bailleur / Ministère</Text>
+          {projets.length === 0 ? (
+            <Text style={styles.helper}>Aucun projet rattaché chargé (mode par défaut).</Text>
+          ) : (
+            <>
+              <View style={{ gap: 6 }}>
+                {projets.map((p) => {
+                  const actif = p.id === projetIdSelectionne;
+                  return (
+                    <Pressable
+                      key={p.id}
+                      onPress={() => setProjetIdSelectionne(p.id)}
+                      style={[
+                        styles.segmentButton,
+                        { minHeight: 42, alignItems: 'flex-start', paddingHorizontal: 12 },
+                        actif && styles.segmentActive,
+                      ]}
+                    >
+                      <Text style={[styles.segmentText, actif && styles.segmentTextActive]}>
+                        {p.titre} ({p.id.slice(0, 8)}…)
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {projetSelectionne && (
+                <Text style={styles.helper}>
+                  Bailleur / Ministère rattaché : {bailleurAssocie}
+                </Text>
+              )}
+            </>
+          )}
         </View>
 
         <View style={styles.section}>

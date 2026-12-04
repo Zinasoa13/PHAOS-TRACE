@@ -271,7 +271,7 @@ export default function ImportExportPage() {
           {' '}— <Link to="/admin/bailleurs-ministeres">Voir la liste Bailleurs / Ministères</Link>
         </p>
         {clientsSummary.clients.length > 0 && (
-          <table className="table" style={{ width: '100%' }}>
+          <table className="table" style={{ width: '100%', marginBottom: 12 }}>
             <thead>
               <tr>
                 <th>Type</th>
@@ -295,6 +295,18 @@ export default function ImportExportPage() {
               ))}
             </tbody>
           </table>
+        )}
+        {clientsSummary.erreurs.length > 0 && (
+          <div role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: 12 }}>
+            <strong>Lignes ignorées ou rejetées ({clientsSummary.erreurs.length}) :</strong>
+            <ul style={{ marginBottom: 0 }}>
+              {clientsSummary.erreurs.map((err, idx) => (
+                <li key={`${err.ligne}-${idx}`}>
+                  Ligne {err.ligne}{err.email ? ` (${err.email})` : err.nom ? ` (${err.nom})` : ''} : {err.motif}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
     )}

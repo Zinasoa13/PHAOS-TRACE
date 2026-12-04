@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import Modal from '../components/ui/Modal';
@@ -18,6 +18,7 @@ type FiltreType = 'ALL' | TypeClientInstitutionnel;
 
 export default function BailleursMinisteresPage() {
   const [filtre, setFiltre] = useState<FiltreType>('ALL');
+  const [search, setSearch] = useState('');
   const [clients, setClients] = useState<ClientInstitutionnelItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -47,6 +48,16 @@ export default function BailleursMinisteresPage() {
   useEffect(() => {
     void chargerClients();
   }, [chargerClients]);
+
+  const clientsFiltres = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return clients;
+    return clients.filter((c) =>
+      [c.id_ministere, c.nom, c.nom_responsable, c.email, c.contact, c.adresse, c.nom_projet, c.regions.join(' ')]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q)),
+    );
+  }, [clients, search]);
 
   const handleGenererMotsDePasseEnMasse = async () => {
     setGenerating(true);
@@ -103,23 +114,32 @@ export default function BailleursMinisteresPage() {
           marginBottom: 16,
         }}
       >
-        <div style={{ display: 'flex', gap: 8 }} role="group" aria-label="Filtrer par type">
-          {(
-            [
-              ['ALL', 'Tout'],
-              ['BAILLEUR', 'Bailleur'],
-              ['MINISTERE', 'Ministère'],
-            ] as const
-          ).map(([valeur, libelle]) => (
-            <button
-              key={valeur}
-              type="button"
-              className={`btn ${filtre === valeur ? '' : 'ghost'}`}
-              onClick={() => setFiltre(valeur)}
-            >
-              {libelle}
-            </button>
-          ))}
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8 }} role="group" aria-label="Filtrer par type">
+            {(
+              [
+                ['ALL', 'Tout'],
+                ['BAILLEUR', 'Bailleur'],
+                ['MINISTERE', 'Ministère'],
+              ] as const
+            ).map(([valeur, libelle]) => (
+              <button
+                key={valeur}
+                type="button"
+                className={`btn ${filtre === valeur ? '' : 'ghost'}`}
+                onClick={() => setFiltre(valeur)}
+              >
+                {libelle}
+              </button>
+            ))}
+          </div>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Rechercher par nom, email, responsable…"
+            style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid var(--line)', minWidth: 240 }}
+          />
         </div>
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -229,7 +249,7 @@ export default function BailleursMinisteresPage() {
       <section className="card" style={{ padding: 16, overflowX: 'auto' }}>
         {loading ? (
           <p className="sub">Chargement de la liste…</p>
-        ) : clients.length === 0 ? (
+        ) : clientsFiltres.length === 0 ? (
           <p className="sub">Aucun bailleur ou ministère enregistré pour ce filtre.</p>
         ) : (
           <table className="table" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -248,7 +268,7 @@ export default function BailleursMinisteresPage() {
               </tr>
             </thead>
             <tbody>
-              {clients.map((client) => (
+              {clientsFiltres.map((client) => (
                 <tr key={client.id}>
                   <td>
                     <code>{client.id_ministere}</code>

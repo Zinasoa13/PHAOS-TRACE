@@ -257,8 +257,22 @@ export class ProjetsService {
     if (dto.nom_bailleur !== undefined) {
       projet.nom_bailleur = dto.nom_bailleur?.trim() || null;
     }
-    if (dto.distribution_id !== undefined) {
-      projet.distribution_id = dto.distribution_id || null;
+    if ((dto as CreateProjetDto).bailleurMinistereId || (dto as CreateProjetDto).bailleur_ministere_id) {
+      if (references.ministere) {
+        projet.ministere_id = references.ministere.id;
+        projet.nom_ministere = references.ministere.name;
+        projet.bailleur_id = null;
+        projet.nom_bailleur = null;
+      } else if (references.bailleur) {
+        projet.bailleur_id = references.bailleur.id;
+        projet.nom_bailleur = references.bailleur.name;
+        projet.ministere_id = null;
+        projet.nom_ministere = null;
+      }
+    }
+    // Le champ distribution_id est ignoré lors de la création simplifiée (conservé uniquement si fourni explicitement).
+    if (dto.distribution_id !== undefined && dto.distribution_id) {
+      projet.distribution_id = dto.distribution_id;
     }
     if (dto.date_distribution_prevue !== undefined) {
       projet.date_distribution_prevue = dto.date_distribution_prevue
@@ -294,7 +308,30 @@ export class ProjetsService {
       }
     }
 
-    if (dto.ministere_id) {
+    const idInstitutionUnifie =
+      (dto as CreateProjetDto).bailleurMinistereId ||
+      (dto as CreateProjetDto).bailleur_ministere_id;
+
+    if (idInstitutionUnifie) {
+      const institution = await this.organizationsRepository.findOne({
+        where: {
+          id: idInstitutionUnifie,
+          type: In([OrganizationType.MINISTRY, OrganizationType.DONOR]),
+        },
+      });
+      if (!institution) {
+        throw new BadRequestException(
+          `Le bailleur ou ministère ${idInstitutionUnifie} est introuvable.`,
+        );
+      }
+      if (institution.type === OrganizationType.MINISTRY) {
+        references.ministere = institution;
+      } else {
+        references.bailleur = institution;
+      }
+    }
+
+    if (dto.ministere_id && !references.ministere) {
       references.ministere = await this.organizationsRepository.findOne({
         where: { id: dto.ministere_id, type: OrganizationType.MINISTRY },
       });
@@ -305,7 +342,7 @@ export class ProjetsService {
       }
     }
 
-    if (dto.bailleur_id) {
+    if (dto.bailleur_id && !references.bailleur) {
       references.bailleur = await this.organizationsRepository.findOne({
         where: { id: dto.bailleur_id, type: OrganizationType.DONOR },
       });

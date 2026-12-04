@@ -593,7 +593,7 @@ export interface ImportClientsInstitutionnelsResult {
     statut_abonnement: string;
     dolibarr_erreur?: string;
   }[];
-  erreurs: { ligne: number; motif: string }[];
+  erreurs: { ligne: number; motif: string; email?: string; nom?: string }[];
 }
 
 export async function uploadClientsInstitutionnelsFile(

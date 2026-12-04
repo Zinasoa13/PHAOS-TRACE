@@ -1,1 +1,1 @@
-export { default } from '../../src/screens/DistributionScreen';
+export { default } from '../../src/screens/DistributeurScreen';

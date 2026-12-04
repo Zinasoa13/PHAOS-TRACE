@@ -36,6 +36,14 @@ export class CreateProjetDto {
 
   @IsUUID('all')
   @IsOptional()
+  bailleurMinistereId?: string;
+
+  @IsUUID('all')
+  @IsOptional()
+  bailleur_ministere_id?: string;
+
+  @IsUUID('all')
+  @IsOptional()
   ministere_id?: string;
 
   @IsString()
@@ -53,7 +61,8 @@ export class CreateProjetDto {
   nom_bailleur?: string;
 
   @IsUUID('all', { message: 'L’identifiant de distribution doit être un UUID.' })
-  distribution_id!: string;
+  @IsOptional()
+  distribution_id?: string;
 
   @IsDateString()
   @IsOptional()

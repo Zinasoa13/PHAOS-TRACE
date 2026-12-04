@@ -191,13 +191,14 @@ export class MailService {
         `Email envoyé à ${options.to}. Message ID: ${result.messageId}`,
       );
     } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
       this.logger.error(
         `Erreur lors de l'envoi du mail à ${options.to}.`,
         error instanceof Error ? error.stack : String(error),
       );
 
       throw new InternalServerErrorException(
-        "Impossible d'envoyer l'email pour le moment.",
+        `Échec SMTP (${detail}).`,
       );
     }
   }

@@ -79,7 +79,7 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
       <Text style={styles.model}>{produit.modele}</Text>
       <View style={styles.status}><Text style={styles.statusText}>{produit.statut_stock || 'Statut inconnu'}</Text></View>
     </View>
-    <Pressable accessibilityRole="button" style={styles.action} onPress={() => router.push(receptionAEffectuer ? '/(tabs)/two' : '/products/scan')}>
+    <Pressable accessibilityRole="button" style={styles.action} onPress={() => router.push(receptionAEffectuer ? '/inventaire' : '/products/scan')}>
       <Text style={styles.actionText}>{actionLabel}</Text>
     </Pressable>
 
