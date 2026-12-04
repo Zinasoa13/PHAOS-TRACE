@@ -126,6 +126,41 @@ describe('DolibarrService produit read-back and company association', () => {
     ).resolves.toEqual({ id_dolibarr: '3', ref: 'SERIE-3' });
   });
 
+  it('synchronise tous les aspects techniques dans la fiche Dolibarr sans QR code', async () => {
+    httpService.post.mockReturnValue(of({ data: { id: 42 }, status: 200 }));
+    const aspects_techniques = {
+      type_foyer: 'Petit Modèle',
+      materiaux_utilises: 'Argile',
+      modeles_disponibles: 'PM',
+      masse_foyer: 'Environ 8 kg',
+      dimensions_principales: '30 x 40 cm',
+      performance_bois_de_feu: 'Rendement 32 %',
+      performance_charbon_de_bois: 'Rendement 34 %',
+      durabilite: '3 à 5 ans',
+      capacite_de_production_par_atelier: '20 par mois',
+      capacite_totale_de_production: '200 par an',
+      capacite_de_stockage: '500 unités',
+      conformite: 'conforme' as const,
+    };
+
+    await service.envoyerFicheProduit({
+      numero_serie: 'PM01',
+      reference_lot: 'LOT-PM-01',
+      modele: 'Petit Modèle',
+      aspects_techniques,
+    } as Produit);
+
+    const payload = httpService.post.mock.calls[0][1] as {
+      note_public: string;
+    };
+    for (const valeur of Object.values(aspects_techniques)) {
+      expect(payload.note_public).toContain(valeur);
+    }
+    expect(payload.note_public).toContain('Numéro de lot : LOT-PM-01');
+    expect(payload).not.toHaveProperty('code_qr');
+    expect(payload).not.toHaveProperty('payload_qr');
+  });
+
   it('rejette une réponse de création sans ID numérique valide', async () => {
     httpService.post.mockReturnValue(of({ data: 'created', status: 200 }));
 
@@ -142,9 +177,9 @@ describe('DolibarrService produit read-back and company association', () => {
       throwError(() => new Error('Dolibarr indisponible')),
     );
 
-    await expect(
-      service.recupererStockProduit('42'),
-    ).rejects.toBeInstanceOf(BadGatewayException);
+    await expect(service.recupererStockProduit('42')).rejects.toBeInstanceOf(
+      BadGatewayException,
+    );
   });
 
   it('supprime une fiche Dolibarr par son identifiant', async () => {

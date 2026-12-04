@@ -1,9 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { Repository, DataSource, FindOptionsWhere } from 'typeorm';
-import * as crypto from 'crypto';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
+import { calculerSignatureCaracteristiques } from '../products/lot-signature';
 import { ProduitParseDto } from './dto/produit-parse.dto';
 
 // ---------------------------------------------------------------------------
@@ -24,12 +29,17 @@ export interface ResultatEnrichissement {
   lots_reutilises: number;
 }
 
+export interface IdentifiantsModeleReserves {
+  numerosSerie: number[];
+  numerosLot: number[];
+}
+
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
 
 @Injectable()
-export class SerialLotGeneratorService {
+export class SerialLotGeneratorService implements OnModuleInit {
   private readonly logger = new Logger(SerialLotGeneratorService.name);
 
   constructor(
@@ -41,14 +51,29 @@ export class SerialLotGeneratorService {
     private readonly dataSource: DataSource,
   ) {}
 
+  async onModuleInit(): Promise<void> {
+    await this.dataSource.query(`
+      CREATE TABLE IF NOT EXISTS produit_modele_compteurs (
+        code_modele VARCHAR(32) PRIMARY KEY,
+        compteur_serie BIGINT NOT NULL DEFAULT 0,
+        compteur_lot BIGINT NOT NULL DEFAULT 0
+      );
+    `);
+    await this.dataSource.query(`
+      ALTER TABLE produit_modele_compteurs
+      ALTER COLUMN code_modele TYPE VARCHAR(32);
+    `);
+    this.logger.log('Table produit_modele_compteurs prête.');
+  }
+
   // ---------------------------------------------------------------------------
   // API publique
   // ---------------------------------------------------------------------------
 
   /**
    * Enrichit une collection de produits parsés (Tâche 2.3) en leur attribuant :
-   *  - un numéro de série unique au format PHS-{ANNEE}-{CODE_ENT}-{SEQ_6}
-   *  - un code de lot (LOT-{ANNEE}-{CODE_ENT}-{SEQ_3}) basé sur la signature technique
+   *  - un numéro de série unique au format {CODE_MODELE}{SEQ_2}
+   *  - un code de lot court basé sur le modèle et la signature technique
    *
    * L'allocation des séquences est atomique côté PostgreSQL (pas de collision possible).
    *
@@ -76,6 +101,7 @@ export class SerialLotGeneratorService {
     // 1. Regrouper les produits par signature technique
     const groupesParSignature = this.grouperParSignature(produits);
     const nbGroupes = Object.keys(groupesParSignature).length;
+    const codeModeleParSignature = new Map<string, string>();
 
     // 2. Pour chaque groupe : créer ou récupérer un LotProduit
     const mapSignatureVersLot: Record<string, LotProduit> = {};
@@ -83,11 +109,16 @@ export class SerialLotGeneratorService {
     let lotsReutilises = 0;
 
     for (const [signature, _lignes] of Object.entries(groupesParSignature)) {
+      const codeModele = this.normaliserCodeModele(
+        _lignes[0].modeles_disponibles ?? _lignes[0].modele,
+      );
+      codeModeleParSignature.set(signature, codeModele);
       const { lot, estNouveau } = await this.obtenirOuCreerLotProduit(
         signature,
         codeEnt,
         annee,
         idEntreprise,
+        codeModele,
       );
       mapSignatureVersLot[signature] = lot;
       if (estNouveau) {
@@ -102,19 +133,51 @@ export class SerialLotGeneratorService {
         `${lotsCrees} lot(s) créé(s), ${lotsReutilises} réutilisé(s)`,
     );
 
-    // 3. Réserver un bloc de N séquences atomiquement
-    const sequences = await this.reserverSequences(produits.length);
+    // 3. Réserver des séquences atomiques par code modèle
+    const produitsParModele = new Map<string, ProduitParseDto[]>();
+    for (const produit of produits) {
+      const codeModele = this.normaliserCodeModele(
+        produit.modeles_disponibles ?? produit.modele,
+      );
+      const groupe = produitsParModele.get(codeModele) ?? [];
+      groupe.push(produit);
+      produitsParModele.set(codeModele, groupe);
+    }
+
+    const sequencesParModele = new Map<string, number[]>();
+    for (const [codeModele, groupe] of produitsParModele) {
+      const reserves = await this.reserverIdentifiantsModele(
+        codeModele,
+        groupe.length,
+        0,
+      );
+      sequencesParModele.set(codeModele, reserves.numerosSerie);
+    }
+    const indexParModele = new Map<string, number>();
 
     // 4. Assembler les produits enrichis
     const produitsEnrichis: ProduitEnrichi[] = [];
-    let seqIndex = 0;
 
     for (const produit of produits) {
       const signature = this.calculerSignature(produit);
       const lot = mapSignatureVersLot[signature];
-      const seq = sequences[seqIndex++];
+      const codeModele = codeModeleParSignature.get(signature);
+      if (!lot || !codeModele) {
+        throw new Error(
+          `Lot ou code modèle absent pour la signature "${signature}".`,
+        );
+      }
+      const indexModele = indexParModele.get(codeModele) ?? 0;
+      const sequences = sequencesParModele.get(codeModele);
+      const seq = sequences?.[indexModele];
+      if (seq === undefined) {
+        throw new Error(
+          `Séquence de série absente pour le modèle "${codeModele}".`,
+        );
+      }
+      indexParModele.set(codeModele, indexModele + 1);
 
-      const numeroSerie = this.formaterNumeroSerie(annee, codeEnt, seq);
+      const numeroSerie = this.formaterNumeroSerie(codeModele, seq);
       const referenceLot = lot.code_lot;
 
       produitsEnrichis.push({
@@ -142,22 +205,18 @@ export class SerialLotGeneratorService {
 
   /**
    * Calcule la signature technique d'un produit à partir de ses
-   * caractéristiques déterminantes : catégorie, modèle, combustible, dimensions.
+   * caractéristiques déterminantes : type, matériaux, modèles et dimensions.
    *
    * La signature est un hash SHA-256 (hex 64 chars) de la concaténation
    * normalisée (minuscules, espaces supprimés) de ces quatre champs.
    */
   calculerSignature(produit: ProduitParseDto): string {
-    const elements = [
-      produit.categorie ?? '',
-      produit.modele ?? '',
-      produit.combustible ?? '',
-      produit.dimensions ?? '',
-    ]
-      .map((v) => v.toLowerCase().replace(/\s+/g, ''))
-      .join('|');
-
-    return crypto.createHash('sha256').update(elements).digest('hex');
+    return calculerSignatureCaracteristiques([
+      produit.type_foyer ?? '',
+      produit.materiaux_utilises ?? '',
+      produit.modeles_disponibles ?? '',
+      produit.dimensions_principales ?? '',
+    ]);
   }
 
   // ---------------------------------------------------------------------------
@@ -173,6 +232,7 @@ export class SerialLotGeneratorService {
     codeEntreprise: string,
     annee: number,
     idEntreprise?: string,
+    codeModele?: string,
   ): Promise<{ lot: LotProduit; estNouveau: boolean }> {
     // Recherche d'un lot existant avec la même signature et la même entreprise
     const whereClause: FindOptionsWhere<LotProduit> = {
@@ -194,7 +254,9 @@ export class SerialLotGeneratorService {
     }
 
     // Génération d'un nouveau code de lot via compteur atomique PostgreSQL
-    const codeLot = await this.genererCodeLot(codeEntreprise, annee);
+    const codeLot = codeModele
+      ? await this.genererCodeLotModele(codeModele)
+      : await this.genererCodeLot(codeEntreprise, annee);
 
     const nouveauLot = this.lotProduitRepository.create({
       code_lot: codeLot,
@@ -232,6 +294,80 @@ export class SerialLotGeneratorService {
     return `LOT-${annee}-${codeEntreprise}-${String(seq).padStart(3, '0')}`;
   }
 
+  async genererCodeLotModele(codeModele: string): Promise<string> {
+    const codeNormalise = this.normaliserCodeModele(codeModele);
+    const reserves = await this.reserverIdentifiantsModele(
+      codeNormalise,
+      0,
+      1,
+    );
+    return this.formaterNumeroLot(
+      codeNormalise,
+      reserves.numerosLot[0],
+    );
+  }
+
+  async reserverIdentifiantsModele(
+    codeModele: string,
+    nombreSeries: number,
+    nombreLots: number,
+  ): Promise<IdentifiantsModeleReserves> {
+    if (nombreSeries < 0 || nombreLots < 0) {
+      throw new BadRequestException(
+        'Le nombre d’identifiants à réserver ne peut pas être négatif.',
+      );
+    }
+    if (nombreSeries === 0 && nombreLots === 0) {
+      return { numerosSerie: [], numerosLot: [] };
+    }
+    const codeNormalise = this.normaliserCodeModele(codeModele);
+
+    const resultat: {
+      compteur_serie: string | number;
+      compteur_lot: string | number;
+    }[] = await this.dataSource.query(
+      `
+      INSERT INTO produit_modele_compteurs
+        (code_modele, compteur_serie, compteur_lot)
+      VALUES ($1, $2, $3)
+      ON CONFLICT (code_modele)
+      DO UPDATE SET
+        compteur_serie = produit_modele_compteurs.compteur_serie + EXCLUDED.compteur_serie,
+        compteur_lot = produit_modele_compteurs.compteur_lot + EXCLUDED.compteur_lot
+      RETURNING compteur_serie, compteur_lot;
+      `,
+      [codeNormalise, nombreSeries, nombreLots],
+    );
+
+    const compteurs = resultat[0];
+    if (!compteurs) {
+      throw new Error(
+        `La réservation des identifiants du modèle "${codeNormalise}" n’a retourné aucun compteur.`,
+      );
+    }
+
+    const compteurSerieFinal = Number(compteurs.compteur_serie);
+    const compteurLotFinal = Number(compteurs.compteur_lot);
+    if (
+      !Number.isSafeInteger(compteurSerieFinal) ||
+      !Number.isSafeInteger(compteurLotFinal)
+    ) {
+      throw new Error(
+        `Les compteurs du modèle "${codeNormalise}" sont hors plage numérique.`,
+      );
+    }
+    return {
+      numerosSerie: Array.from(
+        { length: nombreSeries },
+        (_value, index) => compteurSerieFinal - nombreSeries + index + 1,
+      ),
+      numerosLot: Array.from(
+        { length: nombreLots },
+        (_value, index) => compteurLotFinal - nombreLots + index + 1,
+      ),
+    };
+  }
+
   // ---------------------------------------------------------------------------
   // Réservation de séquences de numéros de série
   // ---------------------------------------------------------------------------
@@ -266,17 +402,37 @@ export class SerialLotGeneratorService {
   // Formatage des identifiants
   // ---------------------------------------------------------------------------
 
-  /**
-   * Formate un numéro de série au standard PHAOS.
-   * Format : PHS-{ANNEE}-{CODE_ENT}-{SEQ_6_CHIFFRES}
-   * ex: PHS-2026-FBA-000042
-   */
-  formaterNumeroSerie(
-    annee: number,
-    codeEntreprise: string,
-    sequence: number,
-  ): string {
-    return `PHS-${annee}-${codeEntreprise}-${String(sequence).padStart(6, '0')}`;
+  formaterNumeroSerie(codeModele: string, sequence: number): string {
+    return `${codeModele}${String(sequence).padStart(2, '0')}`;
+  }
+
+  formaterNumeroLot(codeModele: string, sequence: number): string {
+    return `LOT-${codeModele}-${String(sequence).padStart(2, '0')}`;
+  }
+
+  normaliserCodeModele(modele: string | null | undefined): string {
+    const nomNormalise = (modele ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z]+/g, ' ')
+      .trim();
+
+    if (!nomNormalise) {
+      throw new BadRequestException(
+        'Le modèle du produit est requis pour générer ses numéros courts.',
+      );
+    }
+    if (/\bPETIT(?:E)?\b/.test(nomNormalise)) return 'PM';
+    if (/\bMOYEN(?:NE)?\b/.test(nomNormalise)) return 'MM';
+    if (/^[A-Z]{2,4}$/.test(nomNormalise)) return nomNormalise;
+
+    const mots = nomNormalise.split(/\s+/);
+    const code = (mots.length === 1
+      ? mots[0].slice(0, 2)
+      : mots.map((mot) => mot[0]).join('')
+    ).slice(0, 4);
+    return code || nomNormalise.slice(0, 4);
   }
 
   /**

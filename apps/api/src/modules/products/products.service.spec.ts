@@ -5,10 +5,10 @@ jest.mock('@nestjs/typeorm', () => ({
 
 import { ProductsService } from './products.service';
 
-describe('ProductsService - validation QR par lot', () => {
+describe('ProductsService - validation QR en masse', () => {
   const creerService = () => {
     const service = Object.create(ProductsService.prototype) as ProductsService;
-    const transaction = jest.fn();
+    const transaction = jest.fn().mockResolvedValue([]);
     const qrCodeGeneratorService = {
       verifierPayload: jest.fn((payload: string) => ({
         valide: true,
@@ -49,22 +49,21 @@ describe('ProductsService - validation QR par lot', () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
-  it('refuse de valider plusieurs lots dans la même requête', async () => {
+  it('accepte la validation en masse de produits appartenant à plusieurs lots', async () => {
     const { service, transaction } = creerService();
 
-    await expect(
-      service.validerEtSynchroniserProduits([
-        creerProduit({}),
-        creerProduit({
-          numero_serie: 'SERIE-2',
-          numero_lot: 'LOT-2',
-          payload_qr: 'payload-2',
-          code_qr: 'QR-2',
-        }),
-      ]),
-    ).rejects.toThrow('La validation doit porter sur un seul lot à la fois');
+    const result = await service.validerEtSynchroniserProduits([
+      creerProduit({}),
+      creerProduit({
+        numero_serie: 'SERIE-2',
+        numero_lot: 'LOT-2',
+        payload_qr: 'payload-2',
+        code_qr: 'QR-2',
+      }),
+    ]);
 
-    expect(transaction).not.toHaveBeenCalled();
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(result.total).toBe(0);
   });
 });
 

@@ -12,7 +12,10 @@ import * as crypto from 'crypto';
 import * as ExcelJS from 'exceljs';
 import { Readable } from 'stream';
 import { LotImport, StatutLotImport } from './entities/lot-import.entity';
-import { Produit } from '../products/entities/produit.entity';
+import {
+  AspectsTechniquesProduit,
+  Produit,
+} from '../products/entities/produit.entity';
 import {
   Beneficiaire,
   StatutAchatMenage,
@@ -21,6 +24,7 @@ import { Distribution } from '../distributions/entities/distribution.entity/dist
 import { Projet } from '../projets/entities/projet.entity';
 import { ExcelParserService } from './excel-parser.service';
 import { ResultatParseDto } from './dto/resultat-parse.dto';
+import { ProduitParseDto } from './dto/produit-parse.dto';
 import { UpdateImportRowDto } from './dto/update-import-row.dto';
 import {
   MenageParseDto,
@@ -66,6 +70,39 @@ function tronquer(
   if (valeur === null || valeur === undefined) return null;
   const texte = String(valeur);
   return texte.length > longueur ? texte.slice(0, longueur) : texte;
+}
+
+function creerAspectsTechniques(
+  produit: ProduitParseDto,
+): AspectsTechniquesProduit {
+  if (
+    !produit.type_foyer ||
+    !produit.materiaux_utilises ||
+    !produit.modeles_disponibles ||
+    !produit.conformite
+  ) {
+    throw new BadRequestException(
+      'Les champs techniques obligatoires sont incomplets pour cet aperçu.',
+    );
+  }
+
+  return {
+    type_foyer: produit.type_foyer,
+    materiaux_utilises: produit.materiaux_utilises,
+    modeles_disponibles: produit.modeles_disponibles,
+    masse_foyer: produit.masse_foyer ?? null,
+    dimensions_principales: produit.dimensions_principales ?? null,
+    performance_bois_de_feu: produit.performance_bois_de_feu ?? null,
+    performance_charbon_de_bois:
+      produit.performance_charbon_de_bois ?? null,
+    durabilite: produit.durabilite ?? null,
+    capacite_de_production_par_atelier:
+      produit.capacite_de_production_par_atelier ?? null,
+    capacite_totale_de_production:
+      produit.capacite_totale_de_production ?? null,
+    capacite_de_stockage: produit.capacite_de_stockage ?? null,
+    conformite: produit.conformite,
+  };
 }
 
 @Injectable()
@@ -396,43 +433,112 @@ export class ImportsService {
     const parse = await this.excelParserService.mapperColonnes(buffer);
     const produitsValides = parse.produits;
 
-    // Regroupement déterministe des lignes de mêmes caractéristiques techniques dans un même lot
-    const annee = new Date().getFullYear();
     const codeEnt = (codeEntreprise || 'PHAOS').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'PHAOS';
-    const empreinteImport = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 16).toUpperCase();
-    const signaturesLots = new Map<string, string>();
-    let compteurLot = 1;
-    let compteurSerie = 1;
+    const produitsParModele = new Map<string, typeof produitsValides>();
+    const signatureParProduit = new Map<
+      (typeof produitsValides)[number],
+      string
+    >();
+    const groupesLotsParModele = new Map<string, Set<string>>();
 
-    const produitsEnrichis = produitsValides.map((p) => {
+    for (const produit of produitsValides) {
+      const codeModele = this.serialLotGeneratorService.normaliserCodeModele(
+        produit.modeles_disponibles ?? produit.modele,
+      );
       const signature = [
-        p.modele || '',
-        p.categorie || '',
-        p.combustible || '',
-        p.materiau || '',
-        p.dimensions || '',
+        produit.type_foyer ?? '',
+        produit.materiaux_utilises ?? '',
+        produit.modeles_disponibles ?? '',
+        produit.dimensions_principales ?? '',
       ]
-        .map((s) => s.trim().toLowerCase())
+        .map((valeur) => valeur.trim().toLowerCase().replace(/\s+/g, ''))
         .join('|');
+      const cleLot = `${codeModele}|${signature}`;
+      signatureParProduit.set(produit, cleLot);
 
-      let numeroLot = signaturesLots.get(signature);
-      if (!numeroLot) {
-        numeroLot = `LOT-${annee}-${codeEnt}-${empreinteImport}-${String(compteurLot).padStart(3, '0')}`;
-        signaturesLots.set(signature, numeroLot);
-        compteurLot++;
+      const produitsDuModele = produitsParModele.get(codeModele) ?? [];
+      produitsDuModele.push(produit);
+      produitsParModele.set(codeModele, produitsDuModele);
+
+      const groupesLots = groupesLotsParModele.get(codeModele) ?? new Set();
+      groupesLots.add(cleLot);
+      groupesLotsParModele.set(codeModele, groupesLots);
+    }
+
+    const sequencesParModele = new Map<
+      string,
+      { numerosSerie: number[]; numerosLot: number[] }
+    >();
+    for (const [codeModele, produitsDuModele] of produitsParModele) {
+      const groupesLots = groupesLotsParModele.get(codeModele);
+      if (!groupesLots) {
+        throw new Error(
+          `Aucun groupe de lots trouvé pour le modèle "${codeModele}".`,
+        );
+      }
+      sequencesParModele.set(
+        codeModele,
+        await this.serialLotGeneratorService.reserverIdentifiantsModele(
+          codeModele,
+          produitsDuModele.length,
+          groupesLots.size,
+        ),
+      );
+    }
+
+    const indexSerieParModele = new Map<string, number>();
+    const indexLotParModele = new Map<string, number>();
+    const numeroLotParSignature = new Map<string, string>();
+    const produitsEnrichis = produitsValides.map((produit) => {
+      const cleLot = signatureParProduit.get(produit);
+      if (!cleLot) {
+        throw new Error('Signature de lot absente pour une ligne importée.');
+      }
+      const codeModele = cleLot.slice(0, cleLot.indexOf('|'));
+      const sequences = sequencesParModele.get(codeModele);
+      if (!sequences) {
+        throw new Error(
+          `Aucune séquence réservée pour le modèle "${codeModele}".`,
+        );
       }
 
-      const numeroSerie =
-        p.numero_serie?.trim() ||
-        `PHS-${annee}-${codeEnt}-${empreinteImport}-${String(compteurSerie).padStart(6, '0')}`;
-      compteurSerie++;
+      let numeroLot = numeroLotParSignature.get(cleLot);
+      if (!numeroLot) {
+        const indexLot = indexLotParModele.get(codeModele) ?? 0;
+        const sequenceLot = sequences.numerosLot[indexLot];
+        if (sequenceLot === undefined) {
+          throw new Error(
+            `Séquence de lot manquante pour le modèle "${codeModele}".`,
+          );
+        }
+        numeroLot = this.serialLotGeneratorService.formaterNumeroLot(
+          codeModele,
+          sequenceLot,
+        );
+        numeroLotParSignature.set(cleLot, numeroLot);
+        indexLotParModele.set(codeModele, indexLot + 1);
+      }
+
+      const indexSerie = indexSerieParModele.get(codeModele) ?? 0;
+      const sequenceSerie = sequences.numerosSerie[indexSerie];
+      if (sequenceSerie === undefined) {
+        throw new Error(
+          `Séquence de série manquante pour le modèle "${codeModele}".`,
+        );
+      }
+      indexSerieParModele.set(codeModele, indexSerie + 1);
 
       return {
-        ...p,
-        numero_serie_genere: numeroSerie,
+        ...produit,
+        numero_serie_genere:
+          produit.numero_serie?.trim() ||
+          this.serialLotGeneratorService.formaterNumeroSerie(
+            codeModele,
+            sequenceSerie,
+          ),
         reference_lot_generee: numeroLot,
-        entreprise: p.entreprise || codeEnt,
-        unites: p.unites ?? 1,
+        entreprise: produit.entreprise || codeEnt,
+        unites: produit.unites ?? 1,
       };
     });
 
@@ -454,6 +560,8 @@ export class ImportsService {
         numero_serie: produit.numero_serie_genere,
         numero_lot: produit.reference_lot_generee,
         entreprise: produit.entreprise || codeEnt,
+        aspects_techniques: creerAspectsTechniques(produit),
+        conformite: produit.conformite,
         categorie: produit.categorie,
         modele: produit.modele,
         combustible: produit.combustible,

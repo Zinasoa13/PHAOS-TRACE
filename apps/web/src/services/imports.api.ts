@@ -1,4 +1,5 @@
 import { authenticatedFetch } from './api-client';
+import type { AspectsTechniquesProduit } from './produits.api';
 /**
  * Service API et persistance locale pour la relecture des imports tabulaires (Tâche 2.6).
  */
@@ -66,6 +67,12 @@ export interface ImportHistoryItem {
   type_import?: 'produits' | 'menages';
 }
 
+export interface ImportParseError {
+  numero_ligne: number;
+  donnees_brutes: Record<string, unknown>;
+  erreurs: string[];
+}
+
 export async function previewImportProductsFile(file: File, codeEntreprise = 'PHAOS') {
   const body = new FormData();
   body.append('file', file);
@@ -82,7 +89,7 @@ export async function previewImportProductsFile(file: File, codeEntreprise = 'PH
     total_lignes: number;
     lignes_valides: number;
     lignes_invalides: number;
-    erreurs: Array<{ ligne: number; champ?: string; message: string }>;
+    erreurs: ImportParseError[];
     produits: Array<{
       numero_serie: string;
       numero_lot: string;
@@ -100,6 +107,7 @@ export async function previewImportProductsFile(file: File, codeEntreprise = 'PH
       statut_conformite?: string;
       score_risque?: number;
       motifs_non_conformite?: string[];
+      aspects_techniques: AspectsTechniquesProduit;
       code_qr?: string | null;
       statut_qr: string;
     }>;

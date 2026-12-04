@@ -67,6 +67,21 @@ export class ControleConformiteService {
    * le statut : CONFORME, NON_CONFORME_MINEUR ou NON_CONFORME_MAJEUR.
    */
   evaluerLigne<T extends ProduitParseDto | ProduitEnrichi>(produit: T): ResultatControleLigne<T> {
+    if (produit.conformite === 'conforme' || produit.conformite === 'non_conforme') {
+      const estConforme = produit.conformite === 'conforme';
+      return {
+        produit,
+        statut_conformite: estConforme
+          ? StatutConformite.CONFORME
+          : StatutConformite.NON_CONFORME,
+        score_risque: estConforme ? 0 : 100,
+        motifs: estConforme
+          ? []
+          : ['La colonne « Conformité » du fichier indique NON CONFORME.'],
+        est_conforme: estConforme,
+      };
+    }
+
     const motifs: string[] = [];
     let scoreRisque = 0;
     let aDeriveMajeure = false;

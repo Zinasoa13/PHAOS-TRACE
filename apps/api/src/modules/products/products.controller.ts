@@ -7,6 +7,7 @@ import { CartographieQueryDto } from './dto/cartographie-query.dto';
 import { RequireActiveSubscription } from '../../common/decorators/require-active-subscription.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { User } from '../identity/users/entities/user.entity';
+import { AspectsTechniquesProduit } from './entities/produit.entity';
 
 @RequireActiveSubscription()
 @Controller('api/v1/products')
@@ -52,6 +53,7 @@ export class ProductsController {
         statut_conformite?: string;
         score_risque?: number;
         motifs_non_conformite?: string[];
+        aspects_techniques?: AspectsTechniquesProduit;
       }>;
     },
   ) {

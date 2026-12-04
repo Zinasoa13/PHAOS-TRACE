@@ -18,6 +18,21 @@ import { Distribution } from '../../distributions/entities/distribution.entity/d
 import { Transfert } from '../../transferts/entities/transfert.entity';
 import { Entrepot } from '../../entrepots/entities/entrepot.entity';
 
+export interface AspectsTechniquesProduit {
+  type_foyer: string;
+  materiaux_utilises: string;
+  modeles_disponibles: string;
+  masse_foyer: string | null;
+  dimensions_principales: string | null;
+  performance_bois_de_feu: string | null;
+  performance_charbon_de_bois: string | null;
+  durabilite: string | null;
+  capacite_de_production_par_atelier: string | null;
+  capacite_totale_de_production: string | null;
+  capacite_de_stockage: string | null;
+  conformite: 'conforme' | 'non_conforme';
+}
+
 export enum StatutConformite {
   EN_ATTENTE = 'en_attente',
   CONFORME = 'conforme',
@@ -94,6 +109,9 @@ export class Produit {
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   dimensions?: string;
+
+  @Column({ type: 'jsonb', nullable: true })
+  aspects_techniques?: AspectsTechniquesProduit;
 
   /** Chambre de combustion (ex: « Chambre secondaire »). */
   @Column({ type: 'varchar', length: 150, nullable: true })

@@ -3,6 +3,21 @@ import { authenticatedFetch } from './api-client';
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const MESSAGE_ACCES_REFUSE = 'Accès refusé : produit rattaché à une autre organisation';
 
+export interface AspectsTechniquesProduit {
+  type_foyer: string;
+  materiaux_utilises: string;
+  modeles_disponibles: string;
+  masse_foyer: string | null;
+  dimensions_principales: string | null;
+  performance_bois_de_feu: string | null;
+  performance_charbon_de_bois: string | null;
+  durabilite: string | null;
+  capacite_de_production_par_atelier: string | null;
+  capacite_totale_de_production: string | null;
+  capacite_de_stockage: string | null;
+  conformite: 'conforme' | 'non_conforme';
+}
+
 export interface Produit {
   id: string;
   numero_serie: string;
@@ -16,6 +31,7 @@ export interface Produit {
   masse?: number;
   rendement?: number;
   economie_combustible?: number;
+  aspects_techniques?: AspectsTechniquesProduit;
   statut_conformite?: string;
   statut_stock?: string;
   unites?: number;

@@ -9,9 +9,16 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
-import { Produit, StatutConformite } from './entities/produit.entity';
+import {
+  AspectsTechniquesProduit,
+  Produit,
+  StatutConformite,
+} from './entities/produit.entity';
 import { LotProduit } from './entities/lot-produit.entity';
-import { LotImport, StatutLotImport } from '../imports/entities/lot-import.entity';
+import {
+  LotImport,
+  StatutLotImport,
+} from '../imports/entities/lot-import.entity';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { QrCodeGeneratorService } from '../qr/qr-code-generator.service';
 import { QrStorageService } from '../qr/qr-storage/qr-storage.service';
@@ -19,9 +26,13 @@ import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
-import { DolibarrApiClient, FicheProduitDolibarr } from '../dolibarr/infrastructure/dolibarr-api.client';
+import {
+  DolibarrApiClient,
+  FicheProduitDolibarr,
+} from '../dolibarr/infrastructure/dolibarr-api.client';
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { createHmac, randomUUID } from 'crypto';
+import { calculerSignatureCaracteristiques } from './lot-signature';
 import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
 import { CartographieQueryDto } from './dto/cartographie-query.dto';
 import { User } from '../identity/users/entities/user.entity';
@@ -299,23 +310,46 @@ export class ProductsService {
     const qb = this.produitsRepository
       .createQueryBuilder('produit')
       .leftJoinAndSelect('produit.codeQr', 'codeQr')
-      .where(new Brackets((conditions) => conditions
-        .where('produit.numero_serie ILIKE :partiel', { partiel: `%${identifiant}%` })
-        .orWhere('produit.id_produit ILIKE :partiel', { partiel: `%${identifiant}%` })
-        .orWhere('produit.reference_lot ILIKE :partiel', { partiel: `%${identifiant}%` })
-        .orWhere('produit.modele ILIKE :partiel', { partiel: `%${identifiant}%` })
-        .orWhere('codeQr.code = :code', { code: valeur })
-        .orWhere('codeQr.id = :id', { id: valeur })));
+      .where(
+        new Brackets((conditions) =>
+          conditions
+            .where('produit.numero_serie ILIKE :partiel', {
+              partiel: `%${identifiant}%`,
+            })
+            .orWhere('produit.id_produit ILIKE :partiel', {
+              partiel: `%${identifiant}%`,
+            })
+            .orWhere('produit.reference_lot ILIKE :partiel', {
+              partiel: `%${identifiant}%`,
+            })
+            .orWhere('produit.modele ILIKE :partiel', {
+              partiel: `%${identifiant}%`,
+            })
+            .orWhere('codeQr.code = :code', { code: valeur })
+            .orWhere('codeQr.id = :id', { id: valeur }),
+        ),
+      );
 
-    const role: string | undefined = typeof user.role === 'string' ? user.role : user.role?.name;
+    const role: string | undefined =
+      typeof user.role === 'string' ? user.role : user.role?.name;
     if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
-      const entrepriseUtilisateur = user.organizationId || (user as User & { entrepriseId?: string }).entrepriseId;
-      if (!entrepriseUtilisateur) throw new ForbiddenException('Accès refusé : produit rattaché à une autre organisation');
-      qb.innerJoin('produit.lotProduit', 'lotProduit')
-        .andWhere('lotProduit.id_entreprise_ref = :organizationId', { organizationId: entrepriseUtilisateur });
+      const entrepriseUtilisateur =
+        user.organizationId ||
+        (user as User & { entrepriseId?: string }).entrepriseId;
+      if (!entrepriseUtilisateur)
+        throw new ForbiddenException(
+          'Accès refusé : produit rattaché à une autre organisation',
+        );
+      qb.innerJoin('produit.lotProduit', 'lotProduit').andWhere(
+        'lotProduit.id_entreprise_ref = :organizationId',
+        { organizationId: entrepriseUtilisateur },
+      );
     }
 
-    const produits = await qb.orderBy('produit.numero_serie', 'ASC').take(20).getMany();
+    const produits = await qb
+      .orderBy('produit.numero_serie', 'ASC')
+      .take(20)
+      .getMany();
     if (produits.length) return produits;
 
     // Distingue un identifiant valide appartenant à une autre structure d'un code inexistant.
@@ -358,7 +392,11 @@ export class ProductsService {
 
     const idDolibarr = produit.id_produit_dolibarr?.trim();
     if (!idDolibarr) {
-      return this.assemblerDetails(produit, null, 'Produit non synchronisé avec Dolibarr.');
+      return this.assemblerDetails(
+        produit,
+        null,
+        'Produit non synchronisé avec Dolibarr.',
+      );
     }
 
     try {
@@ -390,16 +428,20 @@ export class ProductsService {
 
     const dateDebut = filtres.dateDebut ? new Date(filtres.dateDebut) : null;
     const dateFin = filtres.dateFin ? new Date(filtres.dateFin) : null;
-    const dateFinExclusive = dateFin && /^\d{4}-\d{2}-\d{2}$/.test(filtres.dateFin!)
-      ? new Date(dateFin.getTime() + 24 * 60 * 60 * 1000)
-      : null;
+    const dateFinExclusive =
+      dateFin && /^\d{4}-\d{2}-\d{2}$/.test(filtres.dateFin!)
+        ? new Date(dateFin.getTime() + 24 * 60 * 60 * 1000)
+        : null;
     if (dateDebut && dateFin && dateDebut > (dateFinExclusive || dateFin)) {
-      throw new BadRequestException('dateDebut doit précéder ou égaler dateFin.');
+      throw new BadRequestException(
+        'dateDebut doit précéder ou égaler dateFin.',
+      );
     }
 
     const modeleFiltre = filtres.modele?.trim().toLocaleLowerCase();
     const produitCorrespond =
-      (!filtres.entrepriseId || produit.lotProduit?.id_entreprise_ref === filtres.entrepriseId) &&
+      (!filtres.entrepriseId ||
+        produit.lotProduit?.id_entreprise_ref === filtres.entrepriseId) &&
       (!filtres.statut || produit.statut_stock === filtres.statut) &&
       (!modeleFiltre || produit.modele.toLocaleLowerCase() === modeleFiltre);
 
@@ -415,9 +457,14 @@ export class ProductsService {
 
     const controles = await this.controleRepository
       .createQueryBuilder('controle')
-      .innerJoin('controle.produits', 'produitLie', 'produitLie.id = :produitId', {
-        produitId: produit.id,
-      })
+      .innerJoin(
+        'controle.produits',
+        'produitLie',
+        'produitLie.id = :produitId',
+        {
+          produitId: produit.id,
+        },
+      )
       .leftJoinAndSelect('controle.entrepot', 'entrepot')
       .orderBy('controle.date_creation', 'ASC')
       .getMany();
@@ -425,20 +472,32 @@ export class ProductsService {
     const controlesFiltres = controles.filter((controle) => {
       const horodatage = controle.date_creation.getTime();
       if (dateDebut && horodatage < dateDebut.getTime()) return false;
-      if (dateFinExclusive && horodatage >= dateFinExclusive.getTime()) return false;
-      if (dateFin && !dateFinExclusive && horodatage > dateFin.getTime()) return false;
+      if (dateFinExclusive && horodatage >= dateFinExclusive.getTime())
+        return false;
+      if (dateFin && !dateFinExclusive && horodatage > dateFin.getTime())
+        return false;
       return true;
     });
 
     const points: PointTrajetProduit[] = [];
     for (const controle of controlesFiltres) {
-      const lieu = controle.lieu_entrepot || controle.entrepot?.libelle_lieu || controle.entrepot?.nom || null;
+      const lieu =
+        controle.lieu_entrepot ||
+        controle.entrepot?.libelle_lieu ||
+        controle.entrepot?.nom ||
+        null;
       const responsable = controle.nom_responsable || null;
       const statut = controle.statut || null;
       const scoreRisque = controle.score_risque || null;
       const entrepot = controle.entrepot;
-      const coordsEntrepotValides = this.coordonneesValides(entrepot?.latitude, entrepot?.longitude);
-      const coordsControleValides = this.coordonneesValides(controle.latitude, controle.longitude);
+      const coordsEntrepotValides = this.coordonneesValides(
+        entrepot?.latitude,
+        entrepot?.longitude,
+      );
+      const coordsControleValides = this.coordonneesValides(
+        controle.latitude,
+        controle.longitude,
+      );
 
       if (coordsEntrepotValides) {
         points.push({
@@ -453,7 +512,11 @@ export class ProductsService {
           responsable,
           statut,
           scoreRisque,
-          indicateursTerritoriaux: { passagesLieu: 0, anomaliesLieu: 0, totalPassages: 0 },
+          indicateursTerritoriaux: {
+            passagesLieu: 0,
+            anomaliesLieu: 0,
+            totalPassages: 0,
+          },
         });
       }
 
@@ -475,7 +538,11 @@ export class ProductsService {
             responsable,
             statut,
             scoreRisque,
-            indicateursTerritoriaux: { passagesLieu: 0, anomaliesLieu: 0, totalPassages: 0 },
+            indicateursTerritoriaux: {
+              passagesLieu: 0,
+              anomaliesLieu: 0,
+              totalPassages: 0,
+            },
           });
         }
       }
@@ -483,7 +550,9 @@ export class ProductsService {
 
     const agregats = this.calculerAgregats(points);
     for (const point of points) {
-      const territoire = agregats.parTerritoire.find((item) => item.lieu === (point.lieu || 'Lieu non précisé'));
+      const territoire = agregats.parTerritoire.find(
+        (item) => item.lieu === (point.lieu || 'Lieu non précisé'),
+      );
       point.indicateursTerritoriaux = {
         passagesLieu: territoire?.passages ?? 0,
         anomaliesLieu: territoire?.anomalies ?? 0,
@@ -517,7 +586,10 @@ export class ProductsService {
   }
 
   private calculerAgregats(points: PointTrajetProduit[]) {
-    const parTerritoire = new Map<string, { passages: number; anomalies: number; dernierPassage: Date }>();
+    const parTerritoire = new Map<
+      string,
+      { passages: number; anomalies: number; dernierPassage: Date }
+    >();
     let distanceKm = 0;
     for (let index = 0; index < points.length; index += 1) {
       const point = points[index];
@@ -528,10 +600,15 @@ export class ProductsService {
         dernierPassage: point.horodatage,
       };
       territoire.passages += 1;
-      if (point.statut === 'anomalie' || point.scoreRisque === 'orange' || point.scoreRisque === 'rouge') {
+      if (
+        point.statut === 'anomalie' ||
+        point.scoreRisque === 'orange' ||
+        point.scoreRisque === 'rouge'
+      ) {
         territoire.anomalies += 1;
       }
-      if (point.horodatage > territoire.dernierPassage) territoire.dernierPassage = point.horodatage;
+      if (point.horodatage > territoire.dernierPassage)
+        territoire.dernierPassage = point.horodatage;
       parTerritoire.set(lieu, territoire);
 
       if (index > 0) distanceKm += this.distanceKm(points[index - 1], point);
@@ -539,15 +616,23 @@ export class ProductsService {
 
     return {
       nombrePoints: points.length,
-      nombreEntrepots: points.filter((point) => point.nature === 'entrepot').length,
-      nombreTransits: points.filter((point) => point.nature === 'transit').length,
+      nombreEntrepots: points.filter((point) => point.nature === 'entrepot')
+        .length,
+      nombreTransits: points.filter((point) => point.nature === 'transit')
+        .length,
       nombreAnomalies: points.filter(
-        (point) => point.statut === 'anomalie' || point.scoreRisque === 'orange' || point.scoreRisque === 'rouge',
+        (point) =>
+          point.statut === 'anomalie' ||
+          point.scoreRisque === 'orange' ||
+          point.scoreRisque === 'rouge',
       ).length,
       distanceKm: Math.round(distanceKm * 100) / 100,
       premierPassage: points[0]?.horodatage ?? null,
       dernierPassage: points[points.length - 1]?.horodatage ?? null,
-      parTerritoire: Array.from(parTerritoire, ([lieu, valeur]) => ({ lieu, ...valeur })),
+      parTerritoire: Array.from(parTerritoire, ([lieu, valeur]) => ({
+        lieu,
+        ...valeur,
+      })),
     };
   }
 
@@ -619,7 +704,9 @@ export class ProductsService {
       donnees_commerciales: detailsCommerciaux,
       dolibarr_indisponible: !ficheDolibarr,
       source_donnees: ficheDolibarr ? 'dolibarr' : 'local_fallback',
-      ...(messageInformation ? { message_information: messageInformation } : {}),
+      ...(messageInformation
+        ? { message_information: messageInformation }
+        : {}),
     };
   }
 
@@ -672,18 +759,26 @@ export class ProductsService {
         where: { lot_import_id: identifiantLotImport },
       });
       const produitIds = produits.map((p) => p.id);
-      const lotImportIds = [...new Set(produits.map((p) => p.lot_import_id).filter(Boolean))] as string[];
-      const lotProduitIds = [...new Set(produits.map((p) => p.lot_produit_id).filter(Boolean))] as string[];
+      const lotImportIds = [
+        ...new Set(produits.map((p) => p.lot_import_id).filter(Boolean)),
+      ] as string[];
+      const lotProduitIds = [
+        ...new Set(produits.map((p) => p.lot_produit_id).filter(Boolean)),
+      ] as string[];
 
       if (produitIds.length > 0) {
-        const dists = await distRepo.find({ where: { produit_id: In(produitIds) } });
+        const dists = await distRepo.find({
+          where: { produit_id: In(produitIds) },
+        });
         const distIds = dists.map((d) => d.id);
         if (distIds.length > 0) {
           await preuveRepo.delete({ distribution_id: In(distIds) });
           await distRepo.delete({ id: In(distIds) });
         }
 
-        const qrs = await qrRepo.find({ where: { produit_id: In(produitIds) } });
+        const qrs = await qrRepo.find({
+          where: { produit_id: In(produitIds) },
+        });
         const qrIds = qrs.map((q) => q.id);
 
         await produitRepo
@@ -702,7 +797,9 @@ export class ProductsService {
       }
 
       for (const lpId of lotProduitIds) {
-        const restants = await produitRepo.count({ where: { lot_produit_id: lpId } });
+        const restants = await produitRepo.count({
+          where: { lot_produit_id: lpId },
+        });
         if (restants === 0) {
           await lotProduitRepo.delete({ id: lpId });
         }
@@ -710,8 +807,12 @@ export class ProductsService {
 
       let lotsSupprimes = 0;
       for (const liId of lotImportIds) {
-        const restantsProd = await produitRepo.count({ where: { lot_import_id: liId } });
-        const restantsMen = await manager.getRepository(Beneficiaire).count({ where: { lot_import_id: liId } });
+        const restantsProd = await produitRepo.count({
+          where: { lot_import_id: liId },
+        });
+        const restantsMen = await manager
+          .getRepository(Beneficiaire)
+          .count({ where: { lot_import_id: liId } });
         if (restantsProd === 0 && restantsMen === 0) {
           const resLot = await lotImportRepo.delete({ id: liId });
           lotsSupprimes += resLot.affected ?? 0;
@@ -795,6 +896,7 @@ export class ProductsService {
       numero_lot: string;
       payload_qr?: string;
       code_qr?: string;
+      aspects_techniques?: AspectsTechniquesProduit;
       entreprise?: string;
       categorie?: string;
       modele: string;
@@ -825,7 +927,6 @@ export class ProductsService {
     const payloadsQr = new Map<string, string>();
     const codesQrParSerie = new Map<string, string>();
     const codesQrVus = new Set<string>();
-    const numerosLots = new Set<string>();
     const payloadsVus = new Set<string>();
     for (const item of items) {
       const numeroSerie = item.numero_serie?.trim();
@@ -838,11 +939,13 @@ export class ProductsService {
         );
       }
       if (codeQr.length > 100) {
-        throw new BadRequestException('Le code QR dépasse la longueur autorisée.');
+        throw new BadRequestException(
+          'Le code QR dépasse la longueur autorisée.',
+        );
       }
       if (seriesVues.has(numeroSerie)) {
         throw new BadRequestException(
-          `Le numéro de série "${numeroSerie}" apparaît plusieurs fois dans le lot.`,
+          `Le numéro de série "${numeroSerie}" apparaît plusieurs fois dans la validation.`,
         );
       }
       if (codesQrVus.has(codeQr) || payloadsVus.has(payload)) {
@@ -853,8 +956,6 @@ export class ProductsService {
       seriesVues.add(numeroSerie);
       codesQrVus.add(codeQr);
       payloadsVus.add(payload);
-      numerosLots.add(numeroLot);
-
       const verification = this.qrCodeGeneratorService.verifierPayload(payload);
       if (!verification.valide || verification.numero_serie !== numeroSerie) {
         throw new BadRequestException(
@@ -864,12 +965,6 @@ export class ProductsService {
       payloadsQr.set(numeroSerie, payload);
       codesQrParSerie.set(numeroSerie, codeQr);
     }
-    if (numerosLots.size !== 1) {
-      throw new BadRequestException(
-        'La validation doit porter sur un seul lot à la fois.',
-      );
-    }
-
     const ds = this.dataSource ?? this.produitsRepository.manager.connection;
 
     const savedProducts = await ds.transaction(async (manager) => {
@@ -890,7 +985,8 @@ export class ProductsService {
       const lotImport = await lotImportRepo.save(
         lotImportRepo.create({
           nom_fichier: nomFichier,
-          empreinte_fichier: randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''),
+          empreinte_fichier:
+            randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''),
           nombre_lignes: items.length,
           statut: StatutLotImport.VALIDE,
         }),
@@ -900,7 +996,8 @@ export class ProductsService {
       const result: Produit[] = [];
 
       for (const item of items) {
-        const codeLot = item.numero_lot?.trim() || `LOT-${new Date().getFullYear()}-001`;
+        const codeLot =
+          item.numero_lot?.trim() || `LOT-${new Date().getFullYear()}-001`;
         let lotProduit = lotsCache.get(codeLot);
         if (!lotProduit) {
           lotProduit =
@@ -908,7 +1005,20 @@ export class ProductsService {
             (await lotProduitRepo.save(
               lotProduitRepo.create({
                 code_lot: codeLot,
-                signature_caracteristiques: `${item.modele}|${item.categorie || ''}`,
+                signature_caracteristiques:
+                  calculerSignatureCaracteristiques([
+                      item.aspects_techniques?.type_foyer ??
+                        item.categorie ??
+                        '',
+                      item.aspects_techniques?.materiaux_utilises ??
+                        item.materiau ??
+                        '',
+                      item.aspects_techniques?.modeles_disponibles ??
+                        item.modele,
+                      item.aspects_techniques?.dimensions_principales ??
+                        item.dimensions ??
+                        '',
+                    ]),
               }),
             ));
           lotsCache.set(codeLot, lotProduit);
@@ -937,13 +1047,16 @@ export class ProductsService {
               rendement: item.rendement,
               economie_combustible: item.economie_combustible,
               dimensions: item.dimensions,
+              aspects_techniques: item.aspects_techniques,
               chambre_combustion: item.chambre_combustion,
               epaisseur_insert: item.epaisseur_insert,
               epaisseur_coque: item.epaisseur_coque,
               hauteur_pose_marmite: item.hauteur_pose_marmite,
               duree_vie: item.duree_vie,
               unites: item.unites ?? 1,
-              statut_conformite: (item.statut_conformite as StatutConformite) || StatutConformite.CONFORME,
+              statut_conformite:
+                (item.statut_conformite as StatutConformite) ||
+                StatutConformite.CONFORME,
               score_risque: item.score_risque ?? 0,
               motifs_non_conformite: item.motifs_non_conformite ?? [],
             }),
@@ -975,9 +1088,10 @@ export class ProductsService {
             produit.codeQr = qrExistant;
             produit = await produitRepo.save(produit);
           } else {
-            const pngBuffer = await this.qrCodeGeneratorService.genererPngBuffer(
-              payloadsQr.get(produit.numero_serie)!,
-            );
+            const pngBuffer =
+              await this.qrCodeGeneratorService.genererPngBuffer(
+                payloadsQr.get(produit.numero_serie)!,
+              );
             const urlImage = await this.qrStorageService.sauvegarderImage(
               pngBuffer,
               codeTexte,
@@ -1040,7 +1154,8 @@ export class ProductsService {
 
       if (this.dolibarrService) {
         try {
-          const resDolibarr = await this.dolibarrService.envoyerFicheProduit(produit);
+          const resDolibarr =
+            await this.dolibarrService.envoyerFicheProduit(produit);
           produit.id_produit_dolibarr = resDolibarr.id_dolibarr;
           await this.produitsRepository.update(produit.id, {
             id_produit_dolibarr: resDolibarr.id_dolibarr,
@@ -1049,8 +1164,7 @@ export class ProductsService {
             resDolibarr.id_dolibarr,
           );
           const options = fiche.array_options as
-            | Record<string, unknown>
-            | undefined;
+            Record<string, unknown> | undefined;
           const numeroSerieDolibarr = String(fiche.ref ?? '').trim();
           const numeroLotDolibarr = String(
             fiche.numero_lot_phaos ??
@@ -1072,7 +1186,8 @@ export class ProductsService {
           });
           dolibarrSync = true;
         } catch (err) {
-          dolibarrErreur = err instanceof Error ? err.message : 'Erreur Dolibarr';
+          dolibarrErreur =
+            err instanceof Error ? err.message : 'Erreur Dolibarr';
         }
       }
 
@@ -1085,12 +1200,18 @@ export class ProductsService {
       produitsConsolides.push({
         id: recharge?.id ?? produit.id,
         numero_serie: recharge?.numero_serie ?? produit.numero_serie,
-        numero_lot: recharge?.lotProduit?.code_lot ?? recharge?.reference_lot ?? produit.reference_lot ?? '',
+        numero_lot:
+          recharge?.lotProduit?.code_lot ??
+          recharge?.reference_lot ??
+          produit.reference_lot ??
+          '',
         modele: recharge?.modele ?? produit.modele,
         unites: recharge?.unites ?? produit.unites ?? 1,
         code_qr: recharge?.codeQr?.code ?? produit.codeQr?.code ?? null,
-        statut_qr: recharge?.codeQr?.statut ?? produit.codeQr?.statut ?? 'non-attribue',
-        url_image_qr: recharge?.codeQr?.url_image ?? produit.codeQr?.url_image ?? null,
+        statut_qr:
+          recharge?.codeQr?.statut ?? produit.codeQr?.statut ?? 'non-attribue',
+        url_image_qr:
+          recharge?.codeQr?.url_image ?? produit.codeQr?.url_image ?? null,
         dolibarr: {
           id_produit_dolibarr:
             ficheDolibarr?.id ??

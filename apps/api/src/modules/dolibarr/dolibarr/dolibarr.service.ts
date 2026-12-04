@@ -1,4 +1,11 @@
-import { BadGatewayException, BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -78,7 +85,9 @@ export class DolibarrService {
   }> {
     const valeur = codeOuSerie?.trim();
     if (!valeur) {
-      throw new BadRequestException('Fournissez un QR code ou un numéro de série.');
+      throw new BadRequestException(
+        'Fournissez un QR code ou un numéro de série.',
+      );
     }
 
     let identifiant = valeur;
@@ -93,15 +102,23 @@ export class DolibarrService {
 
     let produit: Produit | null = null;
     if (this.produitsRepository) {
-      const estUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(valeur);
+      const estUuid =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          valeur,
+        );
       const qb = this.produitsRepository
         .createQueryBuilder('produit')
         .leftJoinAndSelect('produit.codeQr', 'codeQr')
         .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
-        .where('LOWER(produit.numero_serie) = LOWER(:identifiant)', { identifiant })
+        .where('LOWER(produit.numero_serie) = LOWER(:identifiant)', {
+          identifiant,
+        })
         .orWhere('codeQr.code = :code', { code: valeur });
       if (estUuid) {
-        qb.orWhere('codeQr.id = :id', { id: valeur }).orWhere('produit.id = :id', { id: valeur });
+        qb.orWhere('codeQr.id = :id', { id: valeur }).orWhere(
+          'produit.id = :id',
+          { id: valeur },
+        );
       }
       produit = await qb.getOne();
 
@@ -145,7 +162,9 @@ export class DolibarrService {
     } catch (error) {
       const statut = (error as AxiosError)?.response?.status;
       if (!produit && statut === 404) {
-        throw new NotFoundException('Produit introuvable dans Dolibarr et dans le registre local.');
+        throw new NotFoundException(
+          'Produit introuvable dans Dolibarr et dans le registre local.',
+        );
       }
       if (!produit) {
         throw new NotFoundException('Produit introuvable.');
@@ -158,14 +177,13 @@ export class DolibarrService {
         dolibarr: null,
         source_donnees: 'local_fallback',
         dolibarr_indisponible: true,
-        message_information: 'Dolibarr est momentanément indisponible. Les informations locales sont affichées.',
+        message_information:
+          'Dolibarr est momentanément indisponible. Les informations locales sont affichées.',
       };
     }
   }
 
-  async envoyerFicheProduit(
-    produit: Produit,
-  ): Promise<ResultatEnvoiDolibarr> {
+  async envoyerFicheProduit(produit: Produit): Promise<ResultatEnvoiDolibarr> {
     const dto = this.construireFicheDto(produit);
     const payload = this.construirePayload(dto, produit);
 
@@ -251,7 +269,10 @@ export class DolibarrService {
     try {
       const response = await firstValueFrom(
         this.httpService.get<FicheProduitDolibarr>(url, {
-          headers: { DOLAPIKEY: this.obtenirApiKey(), Accept: 'application/json' },
+          headers: {
+            DOLAPIKEY: this.obtenirApiKey(),
+            Accept: 'application/json',
+          },
           timeout: 10_000,
         }),
       );
@@ -310,9 +331,7 @@ export class DolibarrService {
     }
   }
 
-  async envoyerBatchFichesProduits(
-    produits: Produit[],
-  ): Promise<{
+  async envoyerBatchFichesProduits(produits: Produit[]): Promise<{
     succes: ResultatEnvoiDolibarr[];
     echecs: { numero_serie: string; erreur: string }[];
   }> {
@@ -652,15 +671,44 @@ export class DolibarrService {
     produit: Produit,
   ): DolibarrCreateProduitPayload {
     const lignesNote: string[] = [];
-    if (produit.reference_lot) lignesNote.push(`Numéro de lot : ${produit.reference_lot}`);
-    if (produit.unites !== undefined) lignesNote.push(`Unités : ${produit.unites}`);
+    if (produit.reference_lot)
+      lignesNote.push(`Numéro de lot : ${produit.reference_lot}`);
+    if (produit.unites !== undefined)
+      lignesNote.push(`Unités : ${produit.unites}`);
     if (dto.categorie) lignesNote.push(`Catégorie : ${dto.categorie}`);
     if (dto.combustible) lignesNote.push(`Combustible : ${dto.combustible}`);
     if (dto.materiau) lignesNote.push(`Matériau : ${dto.materiau}`);
-    if (dto.rendement !== undefined) lignesNote.push(`Rendement : ${dto.rendement}%`);
+    if (dto.rendement !== undefined)
+      lignesNote.push(`Rendement : ${dto.rendement}%`);
     if (dto.economie_combustible !== undefined)
       lignesNote.push(`Économie combustible : ${dto.economie_combustible}%`);
     if (dto.dimensions) lignesNote.push(`Dimensions : ${dto.dimensions}`);
+    const aspects = produit.aspects_techniques;
+    if (aspects) {
+      const champsTechniques: Array<[keyof typeof aspects, string]> = [
+        ['type_foyer', 'Type de foyer'],
+        ['materiaux_utilises', 'Matériaux utilisés'],
+        ['modeles_disponibles', 'Modèles disponibles'],
+        ['masse_foyer', 'Masse du foyer'],
+        ['dimensions_principales', 'Dimensions principales'],
+        ['performance_bois_de_feu', 'Performance — bois de feu'],
+        ['performance_charbon_de_bois', 'Performance — charbon de bois'],
+        ['durabilite', 'Durabilité'],
+        [
+          'capacite_de_production_par_atelier',
+          'Capacité de production par atelier',
+        ],
+        ['capacite_totale_de_production', 'Capacité totale de production'],
+        ['capacite_de_stockage', 'Capacité de stockage'],
+        ['conformite', 'Conformité'],
+      ];
+      for (const [champ, libelle] of champsTechniques) {
+        const valeur = aspects[champ];
+        if (valeur !== null && valeur !== undefined && valeur.trim() !== '') {
+          lignesNote.push(`${libelle} : ${valeur}`);
+        }
+      }
+    }
 
     const payload: DolibarrCreateProduitPayload = {
       ref: dto.ref,
@@ -682,10 +730,16 @@ export class DolibarrService {
 
     payload.array_options = {
       ...(dto.categorie ? { options_categorie_phaos: dto.categorie } : {}),
-      ...(dto.combustible ? { options_combustible_phaos: dto.combustible } : {}),
+      ...(dto.combustible
+        ? { options_combustible_phaos: dto.combustible }
+        : {}),
       ...(dto.materiau ? { options_materiau_phaos: dto.materiau } : {}),
-      ...(produit.reference_lot ? { options_numero_lot_phaos: produit.reference_lot } : {}),
-      ...(produit.unites !== undefined ? { options_unites_phaos: produit.unites } : {}),
+      ...(produit.reference_lot
+        ? { options_numero_lot_phaos: produit.reference_lot }
+        : {}),
+      ...(produit.unites !== undefined
+        ? { options_unites_phaos: produit.unites }
+        : {}),
     };
 
     return payload;
@@ -713,7 +767,9 @@ export class DolibarrService {
       process.env.DOLIBARR_API_KEY ??
       '';
     if (!key) {
-      throw new Error('[Dolibarr] Variable DOLAPIKEY / DOLIBARR_API_KEY non configurée.');
+      throw new Error(
+        '[Dolibarr] Variable DOLAPIKEY / DOLIBARR_API_KEY non configurée.',
+      );
     }
     return key;
   }
@@ -751,7 +807,9 @@ export class DolibarrService {
         throw new Error(`Tiers Dolibarr "${dolibarrTiersId}" sans nom.`);
       }
       entrepriseNom = tiers.name.trim();
-      const opts = (tiers as unknown as { array_options?: Record<string, unknown> })?.array_options;
+      const opts = (
+        tiers as unknown as { array_options?: Record<string, unknown> }
+      )?.array_options;
       const responsableDolibarr = opts?.options_responsable_nom;
       responsableNom =
         (responsableDolibarr ? String(responsableDolibarr).trim() : '') ||
@@ -781,13 +839,17 @@ export class DolibarrService {
             {
               array_options: {
                 options_entreprise_phaos: entrepriseNom,
-                options_responsable_entreprise_phaos: responsableNom || entrepriseNom,
+                options_responsable_entreprise_phaos:
+                  responsableNom || entrepriseNom,
                 options_dolibarr_tiers_id_phaos: dolibarrTiersId,
                 options_numero_lot_phaos: info.lotCode,
               },
             },
             {
-              headers: { 'Content-Type': 'application/json', DOLAPIKEY: apiKey },
+              headers: {
+                'Content-Type': 'application/json',
+                DOLAPIKEY: apiKey,
+              },
               timeout: 10_000,
             },
           ),
@@ -813,7 +875,10 @@ export class DolibarrService {
   /**
    * Étape 6 — Récupère la quantité de stock calculée par Dolibarr pour un produit.
    */
-  async recupererStockProduit(idOuRefDolibarr: string, estId = true): Promise<number | null> {
+  async recupererStockProduit(
+    idOuRefDolibarr: string,
+    estId = true,
+  ): Promise<number | null> {
     try {
       const baseUrl = this.obtenirBaseUrl();
       const apiKey = this.obtenirApiKey();
@@ -821,17 +886,30 @@ export class DolibarrService {
         ? `${baseUrl}/api/index.php/products/${encodeURIComponent(idOuRefDolibarr)}`
         : `${baseUrl}/api/index.php/products/ref/${encodeURIComponent(idOuRefDolibarr)}`;
       const res = await firstValueFrom(
-        this.httpService.get<{ stock_reel?: number | string; array_options?: Record<string, unknown> }>(url, {
+        this.httpService.get<{
+          stock_reel?: number | string;
+          array_options?: Record<string, unknown>;
+        }>(url, {
           headers: { DOLAPIKEY: apiKey, Accept: 'application/json' },
           timeout: 8_000,
         }),
       );
       const stockReel = res.data?.stock_reel;
-      if (stockReel !== undefined && stockReel !== null && Number.isFinite(Number(stockReel))) {
+      if (
+        stockReel !== undefined &&
+        stockReel !== null &&
+        Number.isFinite(Number(stockReel))
+      ) {
         return Number(stockReel);
       }
-      const unitesOpt = res.data?.array_options?.options_unites_phaos ?? res.data?.array_options?.unites_phaos;
-      if (unitesOpt !== undefined && unitesOpt !== null && Number.isFinite(Number(unitesOpt))) {
+      const unitesOpt =
+        res.data?.array_options?.options_unites_phaos ??
+        res.data?.array_options?.unites_phaos;
+      if (
+        unitesOpt !== undefined &&
+        unitesOpt !== null &&
+        Number.isFinite(Number(unitesOpt))
+      ) {
         return Number(unitesOpt);
       }
       return null;
