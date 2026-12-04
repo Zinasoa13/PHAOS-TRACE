@@ -33,6 +33,19 @@ export class ProductsController {
     return this.productsService.rechercher(query, user);
   }
 
+  /**
+   * GET /api/v1/products/lots
+   * Lots sélectionnables dans le formulaire de création d'entreprise /
+   * compte responsable fournisseur, avec caractéristiques et références.
+   */
+  @Get('lots')
+  listerLots(
+    @Query('entrepriseId') entrepriseId: string | undefined,
+    @CurrentUser() user: User,
+  ) {
+    return this.productsService.listerLotsProduit(entrepriseId, user);
+  }
+
   @Get(':id/details')
   obtenirDetails(@Param('id') id: string, @CurrentUser() user: User) {
     return this.productsService.obtenirDetails(id, user);

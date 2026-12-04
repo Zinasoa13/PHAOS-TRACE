@@ -57,6 +57,8 @@ export interface CreateEnterprisePayload {
   contactResponsable?: string;
   typeClient?: string;
   synchroniserDolibarr?: boolean;
+  /** Lots de produits rattachés à l'entreprise lors de sa création. */
+  lot_produit_ids?: string[];
   responsable: ResponsableEntreprisePayload;
 }
 

@@ -64,6 +64,16 @@ export class UpdateOrganizationDto {
   @IsOptional()
   projet_ids?: string[];
 
+  /**
+   * Liste exacte des lots de produits rattachés à l'entreprise.
+   * Les lots non listés restent inchangés ; les lots listés sont réaffectés
+   * à l'entreprise courante.
+   */
+  @IsArray()
+  @IsUUID('all', { each: true })
+  @IsOptional()
+  lot_produit_ids?: string[];
+
   @ValidateNested()
   @Type(() => CreateCompanyProfileDto)
   @IsOptional()

@@ -80,6 +80,16 @@ export class CreateOrganizationDto {
   projet_ids?: string[];
 
   /**
+   * Lots de produits rattachés à l'entreprise lors de sa création.
+   * Le rattachement est persisté sur `lots_produit.id_entreprise_ref` et
+   * répercuté sur le code entreprise des produits du lot.
+   */
+  @IsArray()
+  @IsUUID('all', { each: true })
+  @IsOptional()
+  lot_produit_ids?: string[];
+
+  /**
    * Demande la synchronisation vers Dolibarr lors de la création.
    * Optionnel pour ne pas casser les créations d'organisations sans Dolibarr.
    */

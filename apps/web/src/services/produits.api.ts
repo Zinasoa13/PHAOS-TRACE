@@ -56,6 +56,43 @@ export interface ProductHistoryEvent {
   preuves: ProductHistoryProof[];
 }
 
+export interface CaracteristiquesLotProduit {
+  modele: string | null;
+  categorie: string | null;
+  combustible: string | null;
+  materiau: string | null;
+  prix_indicatif: number | null;
+  masse: number | null;
+  rendement: number | null;
+  economie_combustible: number | null;
+  chambre_combustion: string | null;
+  epaisseur_insert: number | null;
+  epaisseur_coque: number | null;
+  hauteur_pose_marmite: number | null;
+  dimensions: string | null;
+  duree_vie: string | null;
+  norme_reference: string;
+  resultat_essai: string;
+  statut_conformite: string | null;
+  unites: number;
+}
+
+/** Lot de produits proposé dans le formulaire entreprise / fournisseur. */
+export interface LotProduitOption {
+  id: string;
+  code_lot: string;
+  signature_caracteristiques: string | null;
+  id_entreprise_ref: string | null;
+  entreprise_id: string | null;
+  deja_rattache: boolean;
+  nombre_produits: number;
+  unites: number;
+  reference_lot_groupee: string | null;
+  reference_unique: string | null;
+  references_produits: string[];
+  caracteristiques: CaracteristiquesLotProduit;
+}
+
 export interface CartographieFiltres {
   entrepriseId?: string;
   statut?: string;
@@ -120,6 +157,14 @@ async function demander<T>(url: string): Promise<T> {
 export const produitsApi = {
   rechercher(query: string): Promise<Produit[]> {
     return demander(`${API_BASE}/api/v1/products/search?q=${encodeURIComponent(query)}`);
+  },
+  /**
+   * Liste les lots rattachables à une entreprise. Sans `entrepriseId`, l'API
+   * retourne les lots encore non rattachés (création d'entreprise).
+   */
+  listerLots(entrepriseId?: string): Promise<LotProduitOption[]> {
+    const qs = entrepriseId ? `?entrepriseId=${encodeURIComponent(entrepriseId)}` : '';
+    return demander(`${API_BASE}/api/v1/products/lots${qs}`);
   },
   obtenir(id: string): Promise<ProduitDetails> {
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/details`);

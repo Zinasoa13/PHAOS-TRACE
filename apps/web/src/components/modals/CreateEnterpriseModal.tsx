@@ -1,10 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Modal from '../ui/Modal';
 import {
   createEnterprise,
   genererCodeEntreprise,
   type CreateEnterpriseResponse,
 } from '../../services/entreprises.service';
+import {
+  produitsApi,
+  type LotProduitOption,
+} from '../../services/produits.api';
 
 const inputStyle = {
   width: '100%', padding: '9px 11px', border: '1px solid var(--line)',
@@ -31,6 +35,39 @@ export default function CreateEnterpriseModal({ onClose, onCreated }: Props) {
   const [adresseResponsable, setAdresseResponsable] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [lots, setLots] = useState<LotProduitOption[]>([]);
+  const [lotsSelectionnes, setLotsSelectionnes] = useState<string[]>([]);
+  const [lotsLoading, setLotsLoading] = useState(true);
+  const [lotsError, setLotsError] = useState('');
+
+  useEffect(() => {
+    let annule = false;
+    produitsApi
+      .listerLots()
+      .then((resultat) => {
+        if (!annule) setLots(resultat);
+      })
+      .catch((e: unknown) => {
+        if (!annule) {
+          setLotsError(
+            e instanceof Error
+              ? e.message
+              : 'Chargement des lots de produits impossible.',
+          );
+        }
+      })
+      .finally(() => {
+        if (!annule) setLotsLoading(false);
+      });
+    return () => {
+      annule = true;
+    };
+  }, []);
+
+  const lotsChoisis = useMemo(
+    () => lots.filter((lot) => lotsSelectionnes.includes(lot.id)),
+    [lots, lotsSelectionnes],
+  );
 
   const code = useMemo(() => genererCodeEntreprise(nom || 'ENTREPRISE'), [nom]);
   const nomCompletResponsable = `${prenomResponsable} ${nomResponsable}`.trim();
@@ -55,6 +92,7 @@ export default function CreateEnterpriseModal({ onClose, onCreated }: Props) {
         responsableNom: responsableNom || nomCompletResponsable,
         contactResponsable: contactResponsable || contactResponsableCompte,
         synchroniserDolibarr: true,
+        lot_produit_ids: lotsSelectionnes,
         responsable: {
           username: identifiantResponsable,
           email: emailResponsable,
@@ -88,6 +126,91 @@ export default function CreateEnterpriseModal({ onClose, onCreated }: Props) {
             <label className="field">Responsable entreprise — nom<input style={inputStyle} value={responsableNom} onChange={e => setResponsableNom(e.target.value)} placeholder={nomCompletResponsable || 'Repris du responsable'} /></label>
             <label className="field">Contact responsable<input style={inputStyle} value={contactResponsable} onChange={e => setContactResponsable(e.target.value)} placeholder={contactResponsableCompte || 'Repris du contact du compte'} /></label>
           </div>
+        </fieldset>
+
+        <fieldset className="form-grid-wide">
+          <legend>Lots de produits à rattacher</legend>
+          <p className="sub">
+            Sélectionnez les références de lot produites par l’entreprise. L’ID
+            de l’entreprise sera automatiquement rattaché aux produits et les
+            références unique et de lot groupé seront générées.
+          </p>
+          {lotsError && <div role="alert" className="section-error">{lotsError}</div>}
+          {lotsLoading && <p className="sub">Chargement des lots de produits…</p>}
+          {!lotsLoading && !lotsError && lots.length === 0 && (
+            <p className="sub">
+              Aucun lot de produits non rattaché n’est disponible. Les lots
+              peuvent être créés via l’import de produits.
+            </p>
+          )}
+          {!lotsLoading && lots.length > 0 && (
+            <label className="field form-grid-wide">
+              Référence de lot produit
+              <select
+                multiple
+                size={Math.min(8, Math.max(3, lots.length))}
+                style={inputStyle}
+                value={lotsSelectionnes}
+                onChange={(e) =>
+                  setLotsSelectionnes(
+                    Array.from(e.target.selectedOptions, (option) => option.value),
+                  )
+                }
+              >
+                {lots.map((lot) => (
+                  <option key={lot.id} value={lot.id}>
+                    {lot.code_lot} — {lot.caracteristiques.modele ?? 'Modèle non renseigné'} ·{' '}
+                    {lot.nombre_produits} produit(s) · {lot.unites} unité(s)
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {lotsChoisis.map((lot) => (
+            <div
+              key={lot.id}
+              className="card"
+              style={{ width: '100%', fontSize: 12 }}
+            >
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <b>{lot.code_lot}</b>
+                <span style={{ color: 'var(--muted)' }}>
+                  {lot.nombre_produits} produit(s) · {lot.unites} unité(s)
+                </span>
+              </div>
+              <p className="sub">
+                Modèle : {lot.caracteristiques.modele ?? '—'} · Catégorie :{' '}
+                {lot.caracteristiques.categorie ?? '—'} · Combustible :{' '}
+                {lot.caracteristiques.combustible ?? '—'}
+              </p>
+              <p className="sub">
+                Référence unique : {lot.reference_unique ?? '—'} · Référence lot
+                groupé : {lot.reference_lot_groupee ?? '—'}
+              </p>
+              <p className="sub">
+                Norme : {lot.caracteristiques.norme_reference} · Essai :{' '}
+                {lot.caracteristiques.resultat_essai} · Conformité :{' '}
+                {lot.caracteristiques.statut_conformite ?? '—'}
+              </p>
+              <p className="sub">
+                Matériau : {lot.caracteristiques.materiau ?? '—'} · Masse :{' '}
+                {lot.caracteristiques.masse ?? '—'} kg · Rendement :{' '}
+                {lot.caracteristiques.rendement ?? '—'} % · Économie combustible :{' '}
+                {lot.caracteristiques.economie_combustible ?? '—'} %
+              </p>
+              <p className="sub">
+                Chambre combustion : {lot.caracteristiques.chambre_combustion ?? '—'} ·
+                Insert : {lot.caracteristiques.epaisseur_insert ?? '—'} mm · Coque :{' '}
+                {lot.caracteristiques.epaisseur_coque ?? '—'} mm · Pose marmite :{' '}
+                {lot.caracteristiques.hauteur_pose_marmite ?? '—'} mm
+              </p>
+              <p className="sub">
+                Dimensions : {lot.caracteristiques.dimensions ?? '—'} · Durée de vie :{' '}
+                {lot.caracteristiques.duree_vie ?? '—'} · Prix indicatif :{' '}
+                {lot.caracteristiques.prix_indicatif ?? '—'}
+              </p>
+            </div>
+          ))}
         </fieldset>
 
         <fieldset className="form-grid-wide">

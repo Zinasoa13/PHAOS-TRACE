@@ -7,8 +7,8 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, DataSource, In, Repository } from 'typeorm';
-import { Produit } from './entities/produit.entity';
+import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
+import { Produit, StatutConformite } from './entities/produit.entity';
 import { LotProduit } from './entities/lot-produit.entity';
 import { LotImport } from '../imports/entities/lot-import.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
@@ -57,12 +57,52 @@ export interface PointTrajetProduit {
   };
 }
 
+/** Caractéristiques techniques et de conformité d'un lot de produits. */
+export interface CaracteristiquesLotProduit {
+  modele: string | null;
+  categorie: string | null;
+  combustible: string | null;
+  materiau: string | null;
+  prix_indicatif: number | null;
+  masse: number | null;
+  rendement: number | null;
+  economie_combustible: number | null;
+  chambre_combustion: string | null;
+  epaisseur_insert: number | null;
+  epaisseur_coque: number | null;
+  hauteur_pose_marmite: number | null;
+  dimensions: string | null;
+  duree_vie: string | null;
+  norme_reference: string;
+  resultat_essai: string;
+  statut_conformite: string | null;
+  unites: number;
+}
+
+/** Lot proposé dans la liste déroulante du formulaire entreprise. */
+export interface LotProduitOption {
+  id: string;
+  code_lot: string;
+  signature_caracteristiques: string | null;
+  id_entreprise_ref: string | null;
+  entreprise_id: string | null;
+  deja_rattache: boolean;
+  nombre_produits: number;
+  unites: number;
+  reference_lot_groupee: string | null;
+  reference_unique: string | null;
+  references_produits: string[];
+  caracteristiques: CaracteristiquesLotProduit;
+}
+
 @Injectable()
 export class ProductsService {
   private readonly logger = new Logger(ProductsService.name);
   constructor(
     @InjectRepository(Produit)
     private readonly produitsRepository: Repository<Produit>,
+    @InjectRepository(LotProduit)
+    private readonly lotsProduitRepository: Repository<LotProduit>,
     @InjectRepository(ControleInventaire)
     private readonly controleRepository: Repository<ControleInventaire>,
     private readonly dolibarrApiClient: DolibarrApiClient,
@@ -75,6 +115,162 @@ export class ProductsService {
     string,
     Promise<FicheProduitDolibarr>
   >();
+
+  /**
+   * Liste les lots de produits proposés dans la liste déroulante du formulaire
+   * de création / modification d'entreprise.
+   *
+   * - Superadmin sans `entrepriseId` : uniquement les lots non rattachés.
+   * - Superadmin avec `entrepriseId` : les lots de l'entreprise + les lots non
+   *   rattachés, afin de pouvoir compléter un rattachement existant.
+   * - Utilisateur entreprise : uniquement les lots de sa propre entreprise.
+   *
+   * Les références unique (`CODE_ENTREPRISE-id_produit`) et de lot groupé
+   * (`code_lot-numéro_série`) sont calculées à la volée : aucune colonne
+   * supplémentaire n'est nécessaire.
+   */
+  async listerLotsProduit(
+    entrepriseId: string | undefined,
+    user: User,
+  ): Promise<LotProduitOption[]> {
+    const role: string | undefined =
+      typeof user.role === 'string' ? user.role : user.role?.name;
+    const estSuperAdmin = role === 'SUPER_ADMIN' || role === 'SUPERADMIN';
+
+    let filtreEntreprise = entrepriseId?.trim() || undefined;
+    if (!estSuperAdmin) {
+      const organisationId =
+        user.organizationId ||
+        (user as User & { entrepriseId?: string }).entrepriseId;
+      if (!organisationId) {
+        throw new ForbiddenException(
+          'Accès refusé : aucun rattachement entreprise pour cet utilisateur.',
+        );
+      }
+      filtreEntreprise = organisationId;
+    }
+
+    const where = !estSuperAdmin
+      ? { id_entreprise_ref: filtreEntreprise }
+      : filtreEntreprise
+        ? [
+            { id_entreprise_ref: filtreEntreprise },
+            { id_entreprise_ref: IsNull() },
+          ]
+        : { id_entreprise_ref: IsNull() };
+
+    const lots = await this.lotsProduitRepository.find({
+      where,
+      relations: { produits: true },
+      order: { code_lot: 'ASC' },
+    });
+
+    return lots
+      .filter((lot) => (lot.produits?.length ?? 0) > 0)
+      .map((lot) => this.construireOptionLot(lot))
+      .sort((a, b) => a.code_lot.localeCompare(b.code_lot));
+  }
+
+  /** Assemble l'option de lot (caractéristiques, unités et références). */
+  private construireOptionLot(lot: LotProduit): LotProduitOption {
+    const produits = [...(lot.produits ?? [])].sort((a, b) =>
+      a.numero_serie.localeCompare(b.numero_serie),
+    );
+    const representant = produits[0];
+    const unites = produits.reduce(
+      (total, produit) =>
+        total + (Number.isFinite(produit.unites) ? produit.unites : 1),
+      0,
+    );
+
+    const codeEntreprise = representant?.entreprise?.trim() || 'PHAOS';
+    const identifiantProduit =
+      representant?.id_produit?.trim() || representant?.numero_serie;
+    const referenceUnique = representant
+      ? `${codeEntreprise}-${identifiantProduit}`
+      : null;
+    const referencesProduits = produits.map(
+      (produit) => `${lot.code_lot}-${produit.numero_serie}`,
+    );
+
+    const caracteristiques: CaracteristiquesLotProduit = {
+      modele: representant?.modele ?? null,
+      categorie: representant?.categorie ?? null,
+      combustible: representant?.combustible ?? null,
+      materiau: representant?.materiau ?? null,
+      prix_indicatif: representant?.prix_indicatif ?? null,
+      masse: representant?.masse ?? null,
+      rendement: representant?.rendement ?? null,
+      economie_combustible: representant?.economie_combustible ?? null,
+      chambre_combustion: representant?.chambre_combustion ?? null,
+      epaisseur_insert: representant?.epaisseur_insert ?? null,
+      epaisseur_coque: representant?.epaisseur_coque ?? null,
+      hauteur_pose_marmite: representant?.hauteur_pose_marmite ?? null,
+      dimensions: representant?.dimensions ?? null,
+      duree_vie: representant?.duree_vie ?? null,
+      norme_reference: this.determinerNormeReference(representant?.combustible),
+      resultat_essai: this.determinerResultatEssai(
+        representant?.statut_conformite,
+        representant?.motifs_non_conformite,
+      ),
+      statut_conformite: representant?.statut_conformite ?? null,
+      unites,
+    };
+
+    return {
+      id: lot.id,
+      code_lot: lot.code_lot,
+      signature_caracteristiques: lot.signature_caracteristiques ?? null,
+      id_entreprise_ref: lot.id_entreprise_ref ?? null,
+      entreprise_id: lot.id_entreprise_ref ?? null,
+      deja_rattache: Boolean(lot.id_entreprise_ref),
+      nombre_produits: produits.length,
+      unites,
+      reference_lot_groupee: representant
+        ? `${lot.code_lot}-${representant.numero_serie}`
+        : lot.code_lot,
+      reference_unique: referenceUnique,
+      references_produits: referencesProduits,
+      caracteristiques,
+    };
+  }
+
+  /**
+   * Norme de référence applicable au produit selon son combustible :
+   * NMG 106-3/2025 pour le bois de feu, NMG 106-1/2025 pour le charbon de bois
+   * et le biocharbon.
+   */
+  private determinerNormeReference(
+    combustible: string | null | undefined,
+  ): string {
+    const valeur = (combustible ?? '').toLowerCase();
+    const estBoisDeFeu =
+      valeur.includes('bois de feu') ||
+      (valeur.includes('bois') && !valeur.includes('charbon'));
+    return estBoisDeFeu ? 'NMG 106-3/2025' : 'NMG 106-1/2025';
+  }
+
+  /** Synthétise le résultat d'essai à partir du statut de conformité. */
+  private determinerResultatEssai(
+    statut: StatutConformite | null | undefined,
+    motifs: string[] | null | undefined,
+  ): string {
+    switch (statut) {
+      case StatutConformite.CONFORME:
+      case StatutConformite.VALIDE:
+        return 'Satisfaisant';
+      case StatutConformite.NON_CONFORME:
+      case StatutConformite.NON_CONFORME_MINEUR:
+      case StatutConformite.NON_CONFORME_MAJEUR:
+        return motifs && motifs.length > 0
+          ? `Non satisfaisant — ${motifs.join(', ')}`
+          : 'Non satisfaisant';
+      case StatutConformite.EN_ATTENTE:
+        return 'En attente d’essai';
+      default:
+        return 'Non renseigné';
+    }
+  }
 
   async rechercher(query: string, user: User): Promise<Produit[]> {
     const valeur = query?.trim();

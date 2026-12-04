@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  In,
   Repository,
   FindOptionsRelations,
   FindOptionsWhere,
@@ -16,6 +17,8 @@ import { Organization } from './entities/organization.entity';
 import { CompanyProfile } from './entities/company-profile.entity';
 import { MinistryProfile } from './entities/ministry-profile.entity';
 import { DonorProfile } from './entities/donor-profile.entity';
+import { LotProduit } from '../products/entities/lot-produit.entity';
+import { Produit } from '../products/entities/produit.entity';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpdateOrganizationDto } from './dto/update-organization.dto';
 import { ValiderCompteInstitutionnelDto } from './dto/valider-compte-institutionnel.dto';
@@ -41,6 +44,10 @@ export class OrganizationsService {
     private readonly ministryProfileRepository: Repository<MinistryProfile>,
     @InjectRepository(DonorProfile)
     private readonly donorProfileRepository: Repository<DonorProfile>,
+    @InjectRepository(LotProduit)
+    private readonly lotProduitRepository: Repository<LotProduit>,
+    @InjectRepository(Produit)
+    private readonly produitRepository: Repository<Produit>,
     private readonly auditService: AuditService,
     private readonly tiersDolibarrService: TiersDolibarrService,
     private readonly projetsService: ProjetsService,
@@ -81,6 +88,10 @@ export class OrganizationsService {
     if (estInstitution && dto.projet_ids !== undefined) {
       await this.projetsService.verifierProjetsExistants(dto.projet_ids);
     }
+
+    // Validation anticipée des lots de produits sélectionnés dans le
+    // formulaire de création d'entreprise (compte responsable fournisseur).
+    const lotsProduit = await this.chargerLotsRattachables(dto.lot_produit_ids);
 
     // Synchronisation Dolibarr (/thirdparties) des entreprises. Elle est
     // volontairement effectuée après le rattachement des projets pour les
@@ -150,6 +161,12 @@ export class OrganizationsService {
         organizationId: savedOrg.id,
       });
       await this.donorProfileRepository.save(profile);
+    }
+
+    // Rattachement des lots de produits sélectionnés : l'ID de l'entreprise est
+    // propagé sur les lots et sur le code entreprise des produits concernés.
+    if (dto.type === OrganizationType.COMPANY && lotsProduit.length > 0) {
+      await this.rattacherLotsProduit(savedOrg, lotsProduit);
     }
 
     // Rattachement des projets au compte Ministère/Bailleur. La relation est
@@ -300,6 +317,72 @@ export class OrganizationsService {
     });
   }
 
+  /**
+   * Charge et valide les lots de produits sélectionnés dans le formulaire
+   * entreprise. Un lot déjà rattaché à une autre entreprise est refusé afin
+   * d'éviter tout transfert silencieux de propriété.
+   */
+  private async chargerLotsRattachables(
+    ids?: string[],
+    organisationId?: string,
+  ): Promise<LotProduit[]> {
+    const identifiants = [
+      ...new Set((ids ?? []).map((id) => id.trim()).filter(Boolean)),
+    ];
+    if (identifiants.length === 0) return [];
+
+    const lots = await this.lotProduitRepository.find({
+      where: { id: In(identifiants) },
+    });
+    if (lots.length !== identifiants.length) {
+      const trouves = new Set(lots.map((lot) => lot.id));
+      const inconnus = identifiants.filter((id) => !trouves.has(id));
+      throw new NotFoundException(
+        `Lot(s) de produits introuvable(s) : ${inconnus.join(', ')}.`,
+      );
+    }
+
+    const lotConflit = lots.find(
+      (lot) =>
+        lot.id_entreprise_ref && lot.id_entreprise_ref !== organisationId,
+    );
+    if (lotConflit) {
+      throw new ConflictException(
+        `Le lot de produits "${lotConflit.code_lot}" est déjà rattaché à une autre entreprise.`,
+      );
+    }
+
+    return lots;
+  }
+
+  /**
+   * Rattache les lots à l'entreprise puis met à jour le code entreprise des
+   * produits concernés. Aucune colonne supplémentaire n'est nécessaire :
+   * le lien fort est porté par `lots_produit.id_entreprise_ref`.
+   */
+  private async rattacherLotsProduit(
+    organisation: Organization,
+    lots: LotProduit[],
+  ): Promise<void> {
+    for (const lot of lots) {
+      lot.id_entreprise_ref = organisation.id;
+      await this.lotProduitRepository.save(lot);
+
+      const produits = await this.produitRepository.find({
+        where: { lot_produit_id: lot.id },
+      });
+      const aMettreAJour = produits.filter(
+        (produit) => produit.entreprise !== organisation.code,
+      );
+      if (aMettreAJour.length > 0) {
+        for (const produit of aMettreAJour) {
+          produit.entreprise = organisation.code;
+        }
+        await this.produitRepository.save(aMettreAJour);
+      }
+    }
+  }
+
   async update(id: string, dto: UpdateOrganizationDto, authorId?: string): Promise<Organization> {
     const org = await this.findById(id);
 
@@ -311,6 +394,11 @@ export class OrganizationsService {
     ) {
       await this.projetsService.verifierProjetsExistants(dto.projet_ids);
     }
+
+    const lotsProduit =
+      org.type === OrganizationType.COMPANY
+        ? await this.chargerLotsRattachables(dto.lot_produit_ids, org.id)
+        : [];
 
     if (dto.name && dto.name !== org.name) {
       const existing = await this.orgRepository.findOne({ where: { name: dto.name } });
@@ -331,6 +419,10 @@ export class OrganizationsService {
     if (dto.isActive !== undefined) org.isActive = dto.isActive;
 
     await this.orgRepository.save(org);
+
+    if (org.type === OrganizationType.COMPANY && lotsProduit.length > 0) {
+      await this.rattacherLotsProduit(org, lotsProduit);
+    }
 
     // Mise à jour des profils liés
     if (org.type === OrganizationType.COMPANY && dto.companyProfile) {
