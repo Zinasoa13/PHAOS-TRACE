@@ -10,7 +10,7 @@ import {
   mettreEnFileDistribution,
 } from './distribution-sync.service';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.88.5:3000';
 
 export interface ProjetMobileOption {
   id: string;

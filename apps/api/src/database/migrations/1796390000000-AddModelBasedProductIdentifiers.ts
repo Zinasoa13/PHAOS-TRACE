@@ -40,14 +40,20 @@ export class AddModelBasedProductIdentifiers1796390000000
         SELECT reference_lot AS code_lot
         FROM produits
         WHERE reference_lot IS NOT NULL
+      ),
+      lots_modeles AS (
+        SELECT
+          substring(code_lot FROM '^LOT-([A-Z]{1,10})-[0-9]+$') AS code_modele,
+          substring(code_lot FROM '^LOT-[A-Z]{1,10}-([0-9]+)$') AS numero_lot
+        FROM lots_existants
+        WHERE code_lot ~ '^LOT-[A-Z]{1,10}-[0-9]+$'
       )
       INSERT INTO produit_modele_compteurs (code_modele, compteur_lot)
       SELECT
-        substring(code_lot FROM '^LOT-([A-Z]{1,10})-[0-9]+$'),
-        MAX(substring(code_lot FROM '^LOT-[A-Z]{1,10}-([0-9]+)$')::BIGINT)
-      FROM lots_existants
-      WHERE code_lot ~ '^LOT-[A-Z]{1,10}-[0-9]+$'
-      GROUP BY substring(code_lot FROM '^LOT-([A-Z0-9]{2,10})-[0-9]+$')
+        code_modele,
+        MAX(numero_lot::BIGINT)
+      FROM lots_modeles
+      GROUP BY code_modele
       ON CONFLICT (code_modele) DO UPDATE
       SET compteur_lot = GREATEST(
         produit_modele_compteurs.compteur_lot,
