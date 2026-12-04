@@ -1,7 +1,7 @@
 import { authenticatedFetch } from './api-client';
 import { authStorage } from './auth.storage';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.88.5:3000';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.41:3000';
 
 export interface Produit {
   id: string;
@@ -70,8 +70,9 @@ async function demander<T>(url: string): Promise<T> {
 }
 
 export const produitsApi = {
-  rechercher(query: string): Promise<Produit[]> {
-    return demander(`${API_BASE}/api/v1/products/search?q=${encodeURIComponent(query)}`);
+  rechercher(query: string, mode?: 'numero_serie'): Promise<Produit[]> {
+    const modeParam = mode ? `&mode=${mode}` : '';
+    return demander(`${API_BASE}/api/v1/products/search?q=${encodeURIComponent(query)}${modeParam}`);
   },
   obtenir(id: string): Promise<ProduitDetails> {
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/details`);

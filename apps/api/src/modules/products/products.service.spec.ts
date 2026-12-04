@@ -3,7 +3,9 @@ jest.mock('@nestjs/typeorm', () => ({
   InjectDataSource: () => () => undefined,
 }));
 
+import { Brackets } from 'typeorm';
 import { ProductsService } from './products.service';
+import type { User } from '../identity/users/entities/user.entity';
 
 describe('ProductsService - validation QR en masse', () => {
   const creerService = () => {
@@ -97,5 +99,87 @@ describe('ProductsService - suppression du lot importé', () => {
 
     expect(dolibarrService.supprimerFicheProduit).toHaveBeenCalledWith('42');
     expect(transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProductsService - recherche', () => {
+  const creerRecherche = () => {
+    let whereCondition: Brackets | undefined;
+    const queryBuilder = {
+      leftJoinAndSelect: jest.fn(),
+      where: jest.fn(),
+      orderBy: jest.fn(),
+      take: jest.fn(),
+      getMany: jest.fn().mockResolvedValue([]),
+    };
+    queryBuilder.leftJoinAndSelect.mockReturnValue(queryBuilder);
+    queryBuilder.where.mockImplementation((condition: Brackets) => {
+      whereCondition = condition;
+      return queryBuilder;
+    });
+    queryBuilder.orderBy.mockReturnValue(queryBuilder);
+    queryBuilder.take.mockReturnValue(queryBuilder);
+
+    const service = Object.create(ProductsService.prototype) as ProductsService;
+    Object.assign(service, {
+      produitsRepository: {
+        createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
+      },
+    });
+
+    return {
+      service,
+      getWhereCondition: () => whereCondition,
+    };
+  };
+
+  const user = { role: { name: 'SUPER_ADMIN' } } as User;
+
+  async function getSearchConditions(query: string, serialOnly = false) {
+    const { service, getWhereCondition } = creerRecherche();
+    await expect(
+      service.rechercher(query, user, serialOnly),
+    ).rejects.toThrow(
+      'Produit non trouvé',
+    );
+
+    const conditions = {
+      where: jest.fn().mockReturnThis(),
+      orWhere: jest.fn().mockReturnThis(),
+    };
+    const whereCondition = getWhereCondition();
+    if (!whereCondition) throw new Error('Conditions de recherche absentes');
+    whereCondition.whereFactory(conditions as never);
+
+    return conditions;
+  }
+
+  it('ne compare pas un numéro de série au UUID de codeQr', async () => {
+    const conditions = await getSearchConditions('PM07');
+
+    expect(conditions.orWhere).not.toHaveBeenCalledWith(
+      'codeQr.id = :id',
+      expect.anything(),
+    );
+  });
+
+  it('compare codeQr.id uniquement lorsque la valeur est un UUID', async () => {
+    const conditions = await getSearchConditions(
+      '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
+    );
+
+    expect(conditions.orWhere).toHaveBeenCalledWith('codeQr.id = :id', {
+      id: '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
+    });
+  });
+
+  it('limite le mode Web au numéro de série', async () => {
+    const conditions = await getSearchConditions('PM07', true);
+
+    expect(conditions.where).toHaveBeenCalledWith(
+      'produit.numero_serie ILIKE :partiel',
+      { partiel: '%PM07%' },
+    );
+    expect(conditions.orWhere).not.toHaveBeenCalled();
   });
 });

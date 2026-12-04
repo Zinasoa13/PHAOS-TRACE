@@ -86,8 +86,16 @@ export class ProductsController {
   }
 
   @Get('search')
-  rechercher(@Query('q') query: string, @CurrentUser() user: User) {
-    return this.productsService.rechercher(query, user);
+  rechercher(
+    @Query('q') query: string,
+    @CurrentUser() user: User,
+    @Query('mode') mode?: string,
+  ) {
+    return this.productsService.rechercher(
+      query,
+      user,
+      mode === 'numero_serie',
+    );
   }
 
   /**

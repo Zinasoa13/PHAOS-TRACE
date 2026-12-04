@@ -7,6 +7,7 @@ import {
   ForbiddenException,
   Optional,
 } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
 import {
@@ -292,9 +293,14 @@ export class ProductsService {
     }
   }
 
-  async rechercher(query: string, user: User): Promise<Produit[]> {
+  async rechercher(
+    query: string,
+    user: User,
+    numeroSerieUniquement = false,
+  ): Promise<Produit[]> {
     const valeur = query?.trim();
     if (!valeur) return [];
+    const valeurEstUuid = isUUID(valeur, 'all');
 
     // Les QR actuels encodent l’URL de la fiche avec le numéro de série en dernier segment.
     let identifiant = valeur;
@@ -311,11 +317,13 @@ export class ProductsService {
       .createQueryBuilder('produit')
       .leftJoinAndSelect('produit.codeQr', 'codeQr')
       .where(
-        new Brackets((conditions) =>
+        new Brackets((conditions) => {
+          conditions.where('produit.numero_serie ILIKE :partiel', {
+            partiel: `%${identifiant}%`,
+          });
+          if (numeroSerieUniquement) return;
+
           conditions
-            .where('produit.numero_serie ILIKE :partiel', {
-              partiel: `%${identifiant}%`,
-            })
             .orWhere('produit.id_produit ILIKE :partiel', {
               partiel: `%${identifiant}%`,
             })
@@ -325,9 +333,11 @@ export class ProductsService {
             .orWhere('produit.modele ILIKE :partiel', {
               partiel: `%${identifiant}%`,
             })
-            .orWhere('codeQr.code = :code', { code: valeur })
-            .orWhere('codeQr.id = :id', { id: valeur }),
-        ),
+            .orWhere('codeQr.code = :code', { code: valeur });
+          if (valeurEstUuid) {
+            conditions.orWhere('codeQr.id = :id', { id: valeur });
+          }
+        }),
       );
 
     const role: string | undefined =
@@ -354,13 +364,21 @@ export class ProductsService {
 
     // Distingue un identifiant valide appartenant à une autre structure d'un code inexistant.
     if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
-      const correspondanceExacte = await this.produitsRepository
+      const requeteCorrespondanceExacte = this.produitsRepository
         .createQueryBuilder('produit')
         .leftJoin('produit.codeQr', 'codeQr')
-        .where('produit.numero_serie = :identifiant', { identifiant })
-        .orWhere('codeQr.code = :code', { code: valeur })
-        .orWhere('codeQr.id = :id', { id: valeur })
-        .getOne();
+        .where('produit.numero_serie = :identifiant', { identifiant });
+      if (!numeroSerieUniquement) {
+        requeteCorrespondanceExacte.orWhere('codeQr.code = :code', {
+          code: valeur,
+        });
+        if (valeurEstUuid) {
+          requeteCorrespondanceExacte.orWhere('codeQr.id = :id', {
+            id: valeur,
+          });
+        }
+      }
+      const correspondanceExacte = await requeteCorrespondanceExacte.getOne();
       if (correspondanceExacte) {
         const lot = await this.produitsRepository.findOne({
           where: { id: correspondanceExacte.id },

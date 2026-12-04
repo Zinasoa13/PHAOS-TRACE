@@ -36,7 +36,7 @@ export default function RechercheProduitDebounce() {
     <div className="relative w-full max-w-xl">
       <label className="sr-only" htmlFor="recherche-produit">Rechercher un produit</label>
       <input id="recherche-produit" value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="N° de série, code QR, lot ou modèle" autoComplete="off"
+          placeholder="Numéro de série (ex. PM07)" autoComplete="off"
         className="w-full rounded-lg border border-slate-300 px-4 py-3" />
       {(chargement || erreur || resultats.length > 0) && (
         <ul className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-lg border bg-white shadow-lg" role="listbox">

@@ -17,7 +17,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
 import SyncStatusBanner from '../components/SyncStatusBanner';
 import { distributionsApi, type CanalDistribution, type CreationDistribution, type MenageMobileOption, type ProjetMobileOption } from '../services/distributions.api';
-import type { Produit } from '../services/produits.api';
+import { produitsApi, type Produit } from '../services/produits.api';
 
 interface DistributionScreenProps {
   route?: { params?: { productId?: string; numeroSerie?: string; modele?: string } };
@@ -43,7 +43,14 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   const [menages, setMenages] = useState<MenageMobileOption[]>([]);
   const [menageIdSelectionne, setMenageIdSelectionne] = useState<string>('');
   const [menagesEnCours, setMenagesEnCours] = useState(false);
+  const [erreurMenages, setErreurMenages] = useState('');
+  const [rechercheMenage, setRechercheMenage] = useState('');
+  const [listeMenagesOuverte, setListeMenagesOuverte] = useState(false);
   const [produit, setProduit] = useState<Pick<Produit, 'id' | 'numero_serie' | 'modele' | 'codeQr'> | null>(null);
+  const [rechercheSerie, setRechercheSerie] = useState('');
+  const [produitsTrouves, setProduitsTrouves] = useState<Produit[]>([]);
+  const [rechercheProduitEnCours, setRechercheProduitEnCours] = useState(false);
+  const [erreurRechercheProduit, setErreurRechercheProduit] = useState('');
   const [prix, setPrix] = useState('');
   const [paiementAcquitte, setPaiementAcquitte] = useState(false);
   const [photos, setPhotos] = useState<PhotoPreuveItem[]>([]);
@@ -96,34 +103,45 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
 
   useEffect(() => {
     let actif = true;
-    if (!projetIdSelectionne) {
-      setMenages([]);
-      setMenageIdSelectionne('');
-      return () => { actif = false; };
-    }
-    setMenages([]);
-    setMenageIdSelectionne('');
     setMenagesEnCours(true);
+    setErreurMenages('');
     void distributionsApi
-      .listerMenages(projetIdSelectionne)
+      .listerMenages()
       .then((liste) => {
         if (!actif) return;
         setMenages(liste);
-        setMenageIdSelectionne((prev) =>
-          liste.some((menage) => menage.id === prev) ? prev : '',
-        );
       })
-      .catch(() => {
-        if (actif) setMenages([]);
+      .catch((e: unknown) => {
+        if (actif) {
+          setMenages([]);
+          setErreurMenages(
+            e instanceof Error ? e.message : 'Impossible de charger les ménages.',
+          );
+        }
       })
       .finally(() => {
         if (actif) setMenagesEnCours(false);
       });
     return () => { actif = false; };
-  }, [projetIdSelectionne]);
+  }, []);
 
   const projetSelectionne = projets.find((p) => p.id === projetIdSelectionne) || null;
   const menageSelectionne = menages.find((m) => m.id === menageIdSelectionne) || null;
+  const menagesFiltres = menages.filter((menage) => {
+    const filtre = rechercheMenage.trim().toLocaleLowerCase();
+    if (!filtre) return true;
+    return [
+      menage.nom_complet,
+      menage.nom_chef_menage,
+      menage.cin,
+      menage.telephone,
+      menage.numero_serie,
+      menage.localite,
+      menage.commune,
+      menage.district,
+      menage.region,
+    ].some((valeur) => valeur?.toLocaleLowerCase().includes(filtre));
+  });
   const bailleurAssocie =
     projetSelectionne?.bailleur?.name ||
     projetSelectionne?.nom_bailleur ||
@@ -141,6 +159,9 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       numero_serie: numeroSerieScanne || 'Produit sélectionné',
       modele: modeleScanne || '',
     });
+    setRechercheSerie('');
+    setProduitsTrouves([]);
+    setErreurRechercheProduit('');
     setErreur('');
   }, [produitScanne, numeroSerieScanne, modeleScanne]);
 
@@ -151,6 +172,57 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       return;
     }
     router.push({ pathname: '/products/scan', params: { mode: 'distribution' } } as never);
+  }
+
+  async function rechercherProduitParSerie() {
+    const serie = rechercheSerie.trim();
+    if (!serie) {
+      setErreurRechercheProduit('Saisissez un numéro de série.');
+      return;
+    }
+
+    setRechercheProduitEnCours(true);
+    setErreurRechercheProduit('');
+    setProduitsTrouves([]);
+    try {
+      const resultats = await produitsApi.rechercher(serie, 'numero_serie');
+      setProduitsTrouves(resultats);
+      if (resultats.length === 0) setErreurRechercheProduit('Aucun équipement trouvé pour ce numéro de série.');
+    } catch (e: unknown) {
+      setErreurRechercheProduit(
+        e instanceof Error ? e.message : 'Recherche de l’équipement indisponible.',
+      );
+    } finally {
+      setRechercheProduitEnCours(false);
+    }
+  }
+
+  function selectionnerProduit(produitChoisi: Produit) {
+    setProduit({
+      id: produitChoisi.id,
+      numero_serie: produitChoisi.numero_serie,
+      modele: produitChoisi.modele,
+      codeQr: produitChoisi.codeQr,
+    });
+    setRechercheSerie('');
+    setProduitsTrouves([]);
+    setErreurRechercheProduit('');
+    setErreur('');
+  }
+
+  function selectionnerMenage(menage: MenageMobileOption) {
+    const projetDuMenage = menage.projet_id
+      ? projets.find((projet) => projet.id === menage.projet_id)
+      : null;
+    if (menage.projet_id && !projetDuMenage) {
+      setErreur('Le projet associé à ce ménage n’est pas disponible pour votre compte.');
+      return;
+    }
+    if (projetDuMenage) setProjetIdSelectionne(projetDuMenage.id);
+    setMenageIdSelectionne(menage.id);
+    setRechercheMenage('');
+    setListeMenagesOuverte(false);
+    setErreur('');
   }
 
   async function choisirPhoto() {
@@ -177,7 +249,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   }
 
   function validerFormulaire(): string | null {
-    if (!produit) return 'Scannez le QR code de l’équipement à distribuer.';
+    if (!produit) return 'Sélectionnez un équipement par numéro de série ou scannez son QR code.';
     if (!projetIdSelectionne) return 'Sélectionnez le projet auquel rattacher la distribution.';
     if (!menageIdSelectionne) return 'Sélectionnez le ménage bénéficiaire dans la liste des ménages importés.';
     if (canal === 'subventionne') {
@@ -287,7 +359,12 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
                   return (
                     <Pressable
                       key={p.id}
-                      onPress={() => { setProjetIdSelectionne(p.id); setMenageIdSelectionne(''); }}
+                      onPress={() => {
+                        setProjetIdSelectionne(p.id);
+                        setMenageIdSelectionne('');
+                        setRechercheMenage('');
+                        setListeMenagesOuverte(false);
+                      }}
                       style={[
                         styles.segmentButton,
                         { minHeight: 42, alignItems: 'flex-start', paddingHorizontal: 12 },
@@ -311,62 +388,146 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Équipement</Text>
-          {produit ? <View style={styles.productCard}>
+          <Text style={styles.sectionTitle}>Équipement (scan QR optionnel)</Text>
+          {produit && <View style={styles.productCard}>
             <Text style={styles.productSerial}>{produit.numero_serie}</Text>
             {!!produit.modele && <Text style={styles.helper}>{produit.modele}</Text>}
             {!!produit.codeQr?.code && <Text style={styles.helper}>QR : {produit.codeQr.code}</Text>}
-            <Pressable onPress={scannerProduit}><Text style={styles.link}>Scanner un autre équipement</Text></Pressable>
-          </View> : <Pressable accessibilityRole="button" onPress={scannerProduit} style={styles.scanButton}>
-            <Text style={styles.scanText}>Scanner le QR code de l’équipement</Text>
-          </Pressable>}
+          </View>}
+          <Pressable accessibilityRole="button" onPress={() => void scannerProduit()} style={styles.scanButton}>
+            <Text style={styles.scanText}>
+              {produit ? 'Scanner un autre équipement (optionnel)' : 'Scanner un QR code (optionnel)'}
+            </Text>
+          </Pressable>
+          <Text style={styles.label}>Ou rechercher l’équipement par numéro de série</Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TextInput
+              value={rechercheSerie}
+              onChangeText={(valeur) => {
+                setRechercheSerie(valeur);
+                setErreurRechercheProduit('');
+                setProduitsTrouves([]);
+              }}
+              onSubmitEditing={() => void rechercherProduitParSerie()}
+              placeholder="Ex. PM07"
+              autoCapitalize="characters"
+              returnKeyType="search"
+              style={[styles.input, { flex: 1 }]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void rechercherProduitParSerie()}
+              disabled={rechercheProduitEnCours}
+              style={[styles.secondaryButton, { paddingHorizontal: 12 }, rechercheProduitEnCours && styles.disabled]}
+            >
+              {rechercheProduitEnCours
+                ? <ActivityIndicator />
+                : <Text style={styles.secondaryButtonText}>Rechercher</Text>}
+            </Pressable>
+          </View>
+          {!!erreurRechercheProduit && <Text style={styles.errorText}>{erreurRechercheProduit}</Text>}
+          {produitsTrouves.length > 0 && (
+            <View style={{ gap: 6 }}>
+              {produitsTrouves.map((item) => (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  onPress={() => selectionnerProduit(item)}
+                  style={styles.segmentButton}
+                >
+                  <Text style={styles.segmentText}>{item.numero_serie}</Text>
+                  {!!item.modele && <Text style={styles.helper}>{item.modele}</Text>}
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Bénéficiaire (Ménage importé)</Text>
+          <Text style={styles.sectionTitle}>Bénéficiaires (ménage importé)</Text>
           <Text style={styles.helper}>
-            Sélectionnez un ménage parmi ceux importés pour le projet. Sa pièce d’identité et sa localisation seront reprises automatiquement.
+            Recherchez puis sélectionnez un ménage enregistré. Ses informations seront reprises automatiquement dans la distribution.
           </Text>
           {menagesEnCours ? (
             <ActivityIndicator />
+          ) : !!erreurMenages ? (
+            <Text style={styles.errorText}>{erreurMenages}</Text>
           ) : menages.length === 0 ? (
             <Text style={styles.helper}>
-              Aucun ménage importé pour ce projet. Importez des ménages avant de créer la distribution.
+              Aucun ménage n’est enregistré dans la base de données.
             </Text>
           ) : (
-            <View style={{ gap: 6 }}>
-              {menages.map((menage) => {
-                const actif = menage.id === menageIdSelectionne;
-                return (
-                  <Pressable
-                    key={menage.id}
-                    onPress={() => setMenageIdSelectionne(menage.id)}
-                    style={[
-                      styles.segmentButton,
-                      { minHeight: 52, alignItems: 'flex-start', paddingHorizontal: 12, paddingVertical: 8 },
-                      actif && styles.segmentActive,
-                    ]}
-                  >
-                    <Text style={[styles.segmentText, { textAlign: 'left' }, actif && styles.segmentTextActive]}>
-                      {menage.nom_complet}
-                    </Text>
-                    <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>
-                      {[menage.cin ? `CIN ${menage.cin}` : null, menage.numero_serie ? `N° ${menage.numero_serie}` : null]
-                        .filter(Boolean)
-                        .join(' · ') || 'Références non renseignées'}
-                    </Text>
-                    <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>
-                      {[menage.commune, menage.district, menage.region].filter(Boolean).join(' · ') || 'Localisation non renseignée'}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-          {menageSelectionne && (
-            <Text style={styles.helper}>
-              Ménage sélectionné : <Text style={{ fontWeight: '700' }}>{menageSelectionne.nom_complet}</Text>. La distribution sera automatiquement rattachée au projet et au bailleur.
-            </Text>
+            <>
+              <TextInput
+                value={rechercheMenage}
+                onChangeText={(valeur) => {
+                  setRechercheMenage(valeur);
+                  setListeMenagesOuverte(true);
+                }}
+                onFocus={() => setListeMenagesOuverte(true)}
+                placeholder={`Rechercher parmi ${menages.length} ménages (nom, CIN, téléphone, fokontany)`}
+                autoCapitalize="none"
+                style={styles.input}
+              />
+              {menageSelectionne && (
+                <View style={styles.productCard}>
+                  <Text style={styles.productSerial}>{menageSelectionne.nom_complet}</Text>
+                  <Text style={styles.helper}>CIN : {menageSelectionne.cin || 'Non renseignée'}</Text>
+                  <Text style={styles.helper}>Téléphone : {menageSelectionne.telephone || 'Non renseigné'}</Text>
+                  <Text style={styles.helper}>
+                    Localisation : {[menageSelectionne.localite, menageSelectionne.commune, menageSelectionne.district, menageSelectionne.region]
+                      .filter(Boolean)
+                      .join(' · ') || 'Non renseignée'}
+                  </Text>
+                  <Text style={styles.helper}>Adresse : {menageSelectionne.adresse || 'Non renseignée'}</Text>
+                  <Text style={styles.helper}>
+                    Taille du ménage : {menageSelectionne.nombre_personnes ?? 'Non renseignée'}
+                    {menageSelectionne.nombre_adultes !== null && ` · Adultes : ${menageSelectionne.nombre_adultes}`}
+                    {menageSelectionne.nombre_enfants !== null && ` · Enfants : ${menageSelectionne.nombre_enfants}`}
+                  </Text>
+                </View>
+              )}
+              {listeMenagesOuverte && (
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  style={{ maxHeight: 280 }}
+                >
+                  {menagesFiltres.length === 0 ? (
+                    <Text style={styles.helper}>Aucun ménage ne correspond à cette recherche.</Text>
+                  ) : (
+                    menagesFiltres.map((menage) => {
+                      const actif = menage.id === menageIdSelectionne;
+                      return (
+                        <Pressable
+                          key={menage.id}
+                          onPress={() => selectionnerMenage(menage)}
+                          style={[
+                            styles.segmentButton,
+                            { minHeight: 52, alignItems: 'flex-start', paddingHorizontal: 12, paddingVertical: 8 },
+                            actif && styles.segmentActive,
+                          ]}
+                        >
+                          <Text style={[styles.segmentText, { textAlign: 'left' }, actif && styles.segmentTextActive]}>
+                            {menage.nom_complet}
+                          </Text>
+                          <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>
+                            {[menage.cin ? `CIN ${menage.cin}` : null, menage.numero_serie ? `N° ${menage.numero_serie}` : null]
+                              .filter(Boolean)
+                              .join(' · ') || 'Références non renseignées'}
+                          </Text>
+                          <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>
+                            {[menage.localite, menage.commune, menage.district, menage.region]
+                              .filter(Boolean)
+                              .join(' · ') || 'Localisation non renseignée'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              )}
+            </>
           )}
         </View>
 

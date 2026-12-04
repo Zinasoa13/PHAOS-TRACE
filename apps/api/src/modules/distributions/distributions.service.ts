@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, FindOptionsWhere, IsNull, Not } from 'typeorm';
+import { DataSource, FindOptionsWhere } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
@@ -50,6 +50,10 @@ export interface MenageDistributionOption {
   district: string | null;
   commune: string | null;
   localite: string | null;
+  adresse: string | null;
+  nombre_personnes: number | null;
+  nombre_adultes: number | null;
+  nombre_enfants: number | null;
   projet_id: string | null;
   distribution_id: string | null;
   achat_validee: boolean;
@@ -126,16 +130,12 @@ export class DistributionsService {
   }
 
   /**
-   * Ménages importés disponibles pour le formulaire de distribution.
-   * Seuls les ménages issus d'un import sont proposés, et la liste peut être
-   * restreinte au projet sélectionné.
+   * Ménages enregistrés proposés au formulaire, filtrables par projet.
    */
   async listerMenagesDisponibles(
     projetId?: string,
   ): Promise<MenageDistributionOption[]> {
-    const where: FindOptionsWhere<Beneficiaire> = {
-      lot_import_id: Not(IsNull()),
-    };
+    const where: FindOptionsWhere<Beneficiaire> = {};
     if (projetId?.trim()) {
       where.projet_id = projetId.trim();
     }
@@ -144,7 +144,6 @@ export class DistributionsService {
       where,
       relations: { projet: true, distribution: true },
       order: { date_creation: 'DESC' },
-      take: 2_000,
     });
 
     return menages.map((menage) => {
@@ -171,6 +170,11 @@ export class DistributionsService {
         commune: menage.kaominina ?? menage.commune ?? null,
         localite:
           menage.fokontany ?? menage.village ?? menage.adiresy_mazava ?? null,
+        adresse: menage.adresse ?? menage.adiresy_mazava ?? null,
+        nombre_personnes:
+          menage.nombre_personnes ?? menage.isan_ny_ao_an_trano ?? null,
+        nombre_adultes: menage.nombre_adultes ?? menage.lehibe ?? null,
+        nombre_enfants: menage.nombre_enfants ?? menage.ankizy ?? null,
         projet_id: menage.projet_id ?? null,
         distribution_id: menage.distribution_id ?? null,
         achat_validee: menage.achat_validee,

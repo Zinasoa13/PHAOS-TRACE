@@ -214,7 +214,7 @@ export const produitsApi = {
     return body.data ?? body;
   },
   rechercher(query: string): Promise<Produit[]> {
-    return demander(`${API_BASE}/api/v1/products/search?q=${encodeURIComponent(query)}`);
+    return demander(`${API_BASE}/api/v1/products/search?q=${encodeURIComponent(query)}&mode=numero_serie`);
   },
   /**
    * Liste les lots rattachables à une entreprise. Sans `entrepriseId`, l'API

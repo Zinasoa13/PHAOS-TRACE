@@ -31,7 +31,7 @@ export default function RechercheProduitPage() {
       <header className="page-heading">
         <div>
           <h1>Produits / traçabilité</h1>
-          <p className="sub">Retrouvez un équipement par numéro de série, code QR, lot ou modèle, puis consultez son parcours.</p>
+          <p className="sub">Retrouvez un équipement par son numéro de série, puis consultez son parcours.</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button

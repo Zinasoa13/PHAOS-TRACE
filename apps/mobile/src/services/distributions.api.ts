@@ -10,7 +10,7 @@ import {
   mettreEnFileDistribution,
 } from './distribution-sync.service';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.88.5:3000';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.41:3000';
 
 export interface ProjetMobileOption {
   id: string;
@@ -34,6 +34,10 @@ export interface MenageMobileOption {
   district: string | null;
   commune: string | null;
   localite: string | null;
+  adresse: string | null;
+  nombre_personnes: number | null;
+  nombre_adultes: number | null;
+  nombre_enfants: number | null;
   projet_id: string | null;
   distribution_id: string | null;
   achat_validee: boolean;
@@ -88,11 +92,10 @@ export const distributionsApi = {
       : [];
   },
 
-  async listerMenages(projetId?: string): Promise<MenageMobileOption[]> {
+  async listerMenages(): Promise<MenageMobileOption[]> {
     const token = await authStorage.getAccessToken();
-    const params = projetId ? `?projet_id=${encodeURIComponent(projetId)}` : '';
     const res = await authenticatedFetch(
-      `${API_BASE}/api/v1/distributions/menages-disponibles${params}`,
+      `${API_BASE}/api/v1/distributions/menages-disponibles`,
       {
         headers: {
           'x-channel': 'MOBILE',
@@ -100,11 +103,19 @@ export const distributionsApi = {
         },
       },
     );
-    if (!res.ok) return [];
-    const body = await res.json().catch(() => ({}));
-    return Array.isArray(body.data)
-      ? (body.data as MenageMobileOption[])
-      : [];
+    if (!res.ok) {
+      throw new Error(`Impossible de charger les ménages (${res.status}).`);
+    }
+    const body: unknown = await res.json();
+    if (
+      typeof body !== 'object' ||
+      body === null ||
+      !('data' in body) ||
+      !Array.isArray(body.data)
+    ) {
+      throw new Error('Réponse invalide lors du chargement des ménages.');
+    }
+    return body.data as MenageMobileOption[];
   },
 
   async resoudreProduit(codeQrOuReference: string): Promise<Produit> {
