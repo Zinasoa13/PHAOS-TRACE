@@ -65,7 +65,7 @@ export class CreateUserDto {
     message: "L'identifiant de l'organisation doit être un UUID valide.",
   })
   @IsOptional()
-  organizationId?: string;
+  organizationId?: string | null;
 
   @IsEnum(AgentType, {
     message: "Type d'agent invalide (INTERNAL, RESELLER, DISTRIBUTOR).",

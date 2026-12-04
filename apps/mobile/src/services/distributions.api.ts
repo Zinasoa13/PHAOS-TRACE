@@ -14,11 +14,31 @@ const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000';
 
 export interface ProjetMobileOption {
   id: string;
+  nom?: string;
   titre: string;
+  regions?: string[];
   nom_bailleur?: string | null;
   nom_ministere?: string | null;
   bailleur?: { id: string; name: string } | null;
   ministere?: { id: string; name: string } | null;
+}
+
+export interface MenageMobileOption {
+  id: string;
+  nom_chef_menage: string;
+  nom_complet: string;
+  cin: string | null;
+  telephone: string | null;
+  numero_serie: string | null;
+  region: string | null;
+  district: string | null;
+  commune: string | null;
+  localite: string | null;
+  projet_id: string | null;
+  distribution_id: string | null;
+  achat_validee: boolean;
+  projet?: { id: string; titre: string } | null;
+  distribution?: { id: string; nom_projet: string | null } | null;
 }
 
 export type CanalDistribution = 'gratuit' | 'subventionne';
@@ -26,20 +46,9 @@ export type StatutPaiementDistribution = 'non_applicable' | 'en_attente' | 'paye
 
 export interface CreationDistribution {
   produit_id: string;
-  projet_id?: string;
+  projet_id: string;
+  menage_id: string;
   canal: CanalDistribution;
-  nom_beneficiaire: string;
-  prenom_beneficiaire: string;
-  piece_identite: string;
-  beneficiaire: string;
-  nom_projet: string;
-  type_projet: string;
-  responsable_financement: string;
-  responsable_distributeur: string;
-  region: string;
-  district: string;
-  commune: string;
-  localite: string;
   prix?: number;
   statut_paiement: StatutPaiementDistribution;
   latitude: number;
@@ -60,15 +69,42 @@ export interface ResultatCreationDistribution {
 export const distributionsApi = {
   async listerProjets(): Promise<ProjetMobileOption[]> {
     const token = await authStorage.getAccessToken();
-    const res = await authenticatedFetch(`${API_BASE}/api/v1/projets`, {
-      headers: {
-        'x-channel': 'MOBILE',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/distributions/projets-disponibles`,
+      {
+        headers: {
+          'x-channel': 'MOBILE',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       },
-    });
+    );
     if (!res.ok) return [];
     const body = await res.json().catch(() => ({}));
-    return Array.isArray(body.data) ? (body.data as ProjetMobileOption[]) : [];
+    return Array.isArray(body.data)
+      ? (body.data as ProjetMobileOption[]).map((projet) => ({
+          ...projet,
+          titre: projet.titre || projet.nom || 'Projet sans titre',
+        }))
+      : [];
+  },
+
+  async listerMenages(projetId?: string): Promise<MenageMobileOption[]> {
+    const token = await authStorage.getAccessToken();
+    const params = projetId ? `?projet_id=${encodeURIComponent(projetId)}` : '';
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/distributions/menages-disponibles${params}`,
+      {
+        headers: {
+          'x-channel': 'MOBILE',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+    );
+    if (!res.ok) return [];
+    const body = await res.json().catch(() => ({}));
+    return Array.isArray(body.data)
+      ? (body.data as MenageMobileOption[])
+      : [];
   },
 
   async resoudreProduit(codeQrOuReference: string): Promise<Produit> {

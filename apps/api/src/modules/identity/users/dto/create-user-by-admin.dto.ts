@@ -64,7 +64,7 @@ export class CreateUserByAdminDto {
     message: "L'identifiant de l'organisation doit être un UUID valide.",
   })
   @IsOptional()
-  organizationId?: string;
+  organizationId?: string | null;
 
   /**
    * Projets portés par un compte Ministère/Bailleur.

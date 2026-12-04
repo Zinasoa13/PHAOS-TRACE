@@ -80,7 +80,7 @@ function FormulaireStandard({
     <label className="field">Contact<input style={inputStyle} value={form.phoneNumber ?? ''} onChange={e => maj('phoneNumber', e.target.value)} /></label>
     <label className="field">Sous-rôle<input style={inputStyle} value={form.subRole ?? ''} onChange={e => maj('subRole', e.target.value)} /></label>
     {(orgRequise || roleName === 'FIELD_AGENT') && (
-      <label className="field">Organisation {orgRequise ? '(obligatoire)' : '(si revendeur/distributeur)'}
+      <label className="field">Organisation {orgRequise ? '(obligatoire)' : '(facultatif — « Aucune » autorisée)'}
         <select style={inputStyle} required={orgRequise} value={form.organizationId ?? ''} onChange={e => maj('organizationId', e.target.value)}>
           <option value="">Aucune</option>
           {organisationsDisponibles.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -104,7 +104,9 @@ function FormulaireStandard({
         />
       </div>
     )}
-    <label className="field form-grid-wide">ID tiers Dolibarr (facultatif)<input style={inputStyle} value={form.dolibarrTiersId ?? ''} onChange={e => maj('dolibarrTiersId', e.target.value)} /></label>
+    {roleName !== 'FIELD_AGENT' && (
+      <label className="field form-grid-wide">ID tiers Dolibarr (facultatif)<input style={inputStyle} value={form.dolibarrTiersId ?? ''} onChange={e => maj('dolibarrTiersId', e.target.value)} /></label>
+    )}
   </div>;
 }
 
@@ -175,7 +177,10 @@ export default function UsersPage() {
       if (estResponsable && !form.organizationId) {
         throw new Error("Un responsable d'entreprise doit être rattaché à une entreprise (ID entreprise obligatoire).");
       }
-      const response = await createUser(form);
+      const payload: CreateUserPayload = roleName === 'FIELD_AGENT'
+        ? { ...form, dolibarrTiersId: undefined }
+        : form;
+      const response = await createUser(payload);
       setTemporaryPassword(response.data.mot_de_passe_temporaire);
       setCreatedUsername(response.data.utilisateur.username);
       setCreateOpen(false); setPasswordOpen(true);

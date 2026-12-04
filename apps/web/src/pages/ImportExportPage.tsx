@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import QrCodesTab from '../components/importexport/QrCodesTab';
+import DistributionTab from '../components/importexport/DistributionTab';
 import {
   deleteImportFile,
   fetchImportHistory,
@@ -443,6 +444,10 @@ export default function ImportExportPage() {
         );
       })}
       {!history.length && <tr><td colSpan={7} className="empty-cell">{historyLoading ? 'Chargement de l’historique…' : 'Aucun fichier importé.'}</td></tr>}</tbody></table></div>
+    </section>
+    {/* Section Import / Export → DISTRIBUTIONS : enregistrement et suivi terrain */}
+    <section style={{ marginTop: 20 }} aria-label="Distributions terrain">
+      <DistributionTab />
     </section>
     {/* Section Import / Export → QR CODES : données exclusivement issues de la base */}
     <section className="card qr-codes-section" style={{ padding: 20, marginTop: 20 }} aria-label="QR CODES">

@@ -122,16 +122,18 @@ export default function CreateUserPage() {
       return;
     }
 
+    const estFieldAgent = roleName === "FIELD_AGENT";
     // Les champs vides (« ») sont supprimés avant l'envoi à l'API.
     const payload: CreateUserPayload = {
       ...form,
-      nomTiers: showDolibarr ? form.nomTiers : undefined,
-      typeClient: showDolibarr ? form.typeClient : undefined,
-      adresse: showDolibarr ? form.adresse : undefined,
-      codePostal: showDolibarr ? form.codePostal : undefined,
-      ville: showDolibarr ? form.ville : undefined,
-      emailTiers: showDolibarr ? form.emailTiers : undefined,
-      phoneTiers: showDolibarr ? form.phoneTiers : undefined,
+      dolibarrTiersId: estFieldAgent ? undefined : form.dolibarrTiersId,
+      nomTiers: !estFieldAgent && showDolibarr ? form.nomTiers : undefined,
+      typeClient: !estFieldAgent && showDolibarr ? form.typeClient : undefined,
+      adresse: !estFieldAgent && showDolibarr ? form.adresse : undefined,
+      codePostal: !estFieldAgent && showDolibarr ? form.codePostal : undefined,
+      ville: !estFieldAgent && showDolibarr ? form.ville : undefined,
+      emailTiers: !estFieldAgent && showDolibarr ? form.emailTiers : undefined,
+      phoneTiers: !estFieldAgent && showDolibarr ? form.phoneTiers : undefined,
     };
 
     try {
@@ -338,7 +340,13 @@ export default function CreateUserPage() {
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
           <div>
-            <label style={labelStyle}>ID Organisation {orgObligatoire ? "*" : "(optionnel)"}</label>
+            <label style={labelStyle}>
+              ID Organisation {orgObligatoire
+                ? "*"
+                : roleName === "FIELD_AGENT"
+                  ? "(facultatif — « Aucune » autorisée)"
+                  : "(optionnel)"}
+            </label>
             <select
               style={fieldStyle}
               required={orgObligatoire}
@@ -350,6 +358,11 @@ export default function CreateUserPage() {
                 <option key={o.id} value={o.id}>{o.name} — {o.id}</option>
               ))}
             </select>
+            {roleName === "FIELD_AGENT" && (
+              <div style={{ marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
+                Facultatif pour un agent terrain, y compris de type DISTRIBUTOR.
+              </div>
+            )}
             {entrepriseChoisie && (
               <div style={{ marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
                 Nom entreprise repris : {entrepriseChoisie.name}
@@ -389,7 +402,8 @@ export default function CreateUserPage() {
           </div>
         )}
 
-        {/* ── Synchronisation Dolibarr ── */}
+        {/* ── Synchronisation Dolibarr (masquée pour FIELD_AGENT) ── */}
+        {roleName !== "FIELD_AGENT" && (
         <div
           style={{
             border: "1px solid var(--line)",
@@ -505,6 +519,7 @@ export default function CreateUserPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* ── Boutons ── */}
         <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>

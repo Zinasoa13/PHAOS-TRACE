@@ -29,7 +29,7 @@ export interface CreateUserPayload {
   phoneNumber?: string;
   address?: string;
   subRole?: string;
-  organizationId?: string;
+  organizationId?: string | null;
   /** Projets portés par un compte Ministère/Bailleur. */
   projet_ids?: string[];
   agentType?: AgentType;

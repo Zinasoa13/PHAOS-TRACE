@@ -42,11 +42,66 @@ export interface DistributionItem {
   }>;
 }
 
+export interface ProjetDistributionOption {
+  id: string;
+  nom: string;
+  titre: string;
+  regions: string[];
+  nom_bailleur: string | null;
+  nom_ministere: string | null;
+  bailleur: { id: string; name: string } | null;
+  ministere: { id: string; name: string } | null;
+}
+
+export interface MenageDistributionOption {
+  id: string;
+  nom_chef_menage: string;
+  nom_complet: string;
+  cin: string | null;
+  telephone: string | null;
+  numero_serie: string | null;
+  region: string | null;
+  district: string | null;
+  commune: string | null;
+  localite: string | null;
+  projet_id: string | null;
+  distribution_id: string | null;
+  achat_validee: boolean;
+  projet: { id: string; titre: string } | null;
+  distribution: { id: string; nom_projet: string | null } | null;
+}
+
+export interface CreationDistributionPayload {
+  projet_id: string;
+  menage_id: string;
+  produit_id?: string;
+  numero_serie?: string;
+  canal: CanalDistribution;
+  prix?: number;
+  statut_paiement?: StatutPaiementDistribution;
+  latitude: number;
+  longitude: number;
+  precision_gps?: number;
+  date_capture_appareil: string;
+  photos: File[];
+}
+
 function getAuthHeaders(): HeadersInit {
   return {
     'Content-Type': 'application/json',
     'x-channel': 'WEB',
   };
+}
+
+async function lireDonnees<T>(res: Response, fallback: string): Promise<T> {
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = Array.isArray(json.message)
+      ? json.message.join(' | ')
+      : json.message;
+    throw new Error(message || `${fallback} (${res.status})`);
+  }
+  return (json.data ?? json) as T;
 }
 
 export const distributionsApi = {
@@ -59,11 +114,54 @@ export const distributionsApi = {
     const res = await authenticatedFetch(`${API_BASE}/api/v1/distributions${query}`, {
       headers: getAuthHeaders(),
     });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(json.message || `Erreur chargement des distributions (${res.status})`);
+    return lireDonnees<DistributionItem[]>(res, 'Erreur chargement des distributions');
+  },
+
+  async listerProjetsDisponibles(): Promise<ProjetDistributionOption[]> {
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/distributions/projets-disponibles`,
+      { headers: getAuthHeaders() },
+    );
+    return lireDonnees<ProjetDistributionOption[]>(
+      res,
+      'Erreur chargement des projets disponibles',
+    );
+  },
+
+  async listerMenagesDisponibles(
+    projetId?: string,
+  ): Promise<MenageDistributionOption[]> {
+    const params = projetId
+      ? `?projet_id=${encodeURIComponent(projetId)}`
+      : '';
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/distributions/menages-disponibles${params}`,
+      { headers: getAuthHeaders() },
+    );
+    return lireDonnees<MenageDistributionOption[]>(
+      res,
+      'Erreur chargement des ménages disponibles',
+    );
+  },
+
+  async creer(payload: CreationDistributionPayload): Promise<DistributionItem> {
+    const formulaire = new FormData();
+    for (const [cle, valeur] of Object.entries(payload)) {
+      if (cle === 'photos' || valeur === undefined || valeur === null || valeur === '') {
+        continue;
+      }
+      formulaire.append(cle, String(valeur));
     }
-    return json.data ?? [];
+    for (const photo of payload.photos) {
+      formulaire.append('photos', photo, photo.name);
+    }
+
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/distributions`, {
+      method: 'POST',
+      headers: { 'x-channel': 'WEB' },
+      body: formulaire,
+    });
+    return lireDonnees<DistributionItem>(res, 'Erreur enregistrement de la distribution');
   },
 };
 

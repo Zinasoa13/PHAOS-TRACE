@@ -5,7 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, FindOptionsWhere, IsNull, Not } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
@@ -26,6 +26,35 @@ interface FichierDistributionStocke {
   chemin: string;
   url: string;
   typeMime: string;
+}
+
+export interface ProjetDistributionOption {
+  id: string;
+  nom: string;
+  titre: string;
+  regions: string[];
+  nom_bailleur: string | null;
+  nom_ministere: string | null;
+  bailleur: { id: string; name: string } | null;
+  ministere: { id: string; name: string } | null;
+}
+
+export interface MenageDistributionOption {
+  id: string;
+  nom_chef_menage: string;
+  nom_complet: string;
+  cin: string | null;
+  telephone: string | null;
+  numero_serie: string | null;
+  region: string | null;
+  district: string | null;
+  commune: string | null;
+  localite: string | null;
+  projet_id: string | null;
+  distribution_id: string | null;
+  achat_validee: boolean;
+  projet: { id: string; titre: string } | null;
+  distribution: { id: string; nom_projet: string | null } | null;
 }
 
 @Injectable()
@@ -68,6 +97,94 @@ export class DistributionsService {
     }
 
     return qb.getMany();
+  }
+
+  /**
+   * Projets disponibles pour le formulaire de distribution.
+   * Chaque entrée expose un identifiant et un libellé prêt à afficher.
+   */
+  async listerProjetsDisponibles(): Promise<ProjetDistributionOption[]> {
+    const projets = await this.dataSource.getRepository(Projet).find({
+      relations: { bailleur: true, ministere: true },
+      order: { titre: 'ASC' },
+    });
+
+    return projets.map((projet) => ({
+      id: projet.id,
+      nom: projet.titre,
+      titre: projet.titre,
+      regions: projet.regions ?? [],
+      nom_bailleur: projet.nom_bailleur ?? null,
+      nom_ministere: projet.nom_ministere ?? null,
+      bailleur: projet.bailleur
+        ? { id: projet.bailleur.id, name: projet.bailleur.name }
+        : null,
+      ministere: projet.ministere
+        ? { id: projet.ministere.id, name: projet.ministere.name }
+        : null,
+    }));
+  }
+
+  /**
+   * Ménages importés disponibles pour le formulaire de distribution.
+   * Seuls les ménages issus d'un import sont proposés, et la liste peut être
+   * restreinte au projet sélectionné.
+   */
+  async listerMenagesDisponibles(
+    projetId?: string,
+  ): Promise<MenageDistributionOption[]> {
+    const where: FindOptionsWhere<Beneficiaire> = {
+      lot_import_id: Not(IsNull()),
+    };
+    if (projetId?.trim()) {
+      where.projet_id = projetId.trim();
+    }
+
+    const menages = await this.dataSource.getRepository(Beneficiaire).find({
+      where,
+      relations: { projet: true, distribution: true },
+      order: { date_creation: 'DESC' },
+      take: 2_000,
+    });
+
+    return menages.map((menage) => {
+      const nomComplet =
+        menage.anarana_sy_fanampiny_loham_pianakaviana?.trim() ||
+        menage.nom_chef_menage?.trim() ||
+        menage.nom?.trim() ||
+        'Ménage sans nom';
+
+      return {
+        id: menage.id,
+        nom_chef_menage: menage.nom_chef_menage,
+        nom_complet: nomComplet,
+        cin:
+          menage.cin ??
+          menage.laharan_ny_karapanondro ??
+          menage.laharana_telefaonina ??
+          null,
+        telephone:
+          menage.telephone ?? menage.laharana_telefaonina ?? null,
+        numero_serie: menage.numero_serie ?? null,
+        region: menage.faritra ?? menage.region ?? null,
+        district: menage.distrika ?? menage.district ?? null,
+        commune: menage.kaominina ?? menage.commune ?? null,
+        localite:
+          menage.fokontany ?? menage.village ?? menage.adiresy_mazava ?? null,
+        projet_id: menage.projet_id ?? null,
+        distribution_id: menage.distribution_id ?? null,
+        achat_validee: menage.achat_validee,
+        projet: menage.projet
+          ? { id: menage.projet.id, titre: menage.projet.titre }
+          : null,
+        distribution: menage.distribution
+          ? {
+              id: menage.distribution.id,
+              nom_projet: menage.distribution.nom_projet ?? null,
+            }
+          : null,
+      };
+    });
   }
 
   async creer(
@@ -153,45 +270,97 @@ export class DistributionsService {
           throw new BadRequestException('La date de capture appareil ne peut pas être dans le futur.');
         }
 
-        let projetAssocie: Projet | null = null;
-        if (dto.projet_id) {
-          projetAssocie = await manager.getRepository(Projet).findOne({
-            where: { id: dto.projet_id },
-            relations: { bailleur: true, ministere: true },
-          });
-          if (!projetAssocie) {
-            throw new NotFoundException(`Projet "${dto.projet_id}" introuvable.`);
-          }
+        const projetAssocie = await manager.getRepository(Projet).findOne({
+          where: { id: dto.projet_id },
+          relations: { bailleur: true, ministere: true },
+        });
+        if (!projetAssocie) {
+          throw new NotFoundException(`Projet "${dto.projet_id}" introuvable.`);
         }
 
-        const nomProjetResolu =
-          projetAssocie?.titre ||
-          dto.nom_projet?.trim() ||
-          'Distribution terrain';
+        const menageId = dto.menage_id || dto.beneficiaire_id;
+        if (!menageId) {
+          throw new BadRequestException('Sélectionnez un ménage bénéficiaire importé.');
+        }
+        const menageCible = await manager.getRepository(Beneficiaire).findOne({
+          where: { id: menageId },
+          relations: { projet: true },
+        });
+        if (!menageCible) {
+          throw new NotFoundException(`Ménage "${menageId}" introuvable.`);
+        }
+        if (menageCible.projet_id && menageCible.projet_id !== projetAssocie.id) {
+          throw new BadRequestException(
+            'Le ménage sélectionné n’appartient pas au projet choisi.',
+          );
+        }
+
+        const nomComplet = this.tronquer(
+          menageCible.anarana_sy_fanampiny_loham_pianakaviana ||
+            menageCible.nom_chef_menage ||
+            menageCible.nom ||
+            'Ménage sans nom',
+          255,
+        );
+        const morceauxNom = nomComplet.split(/\s+/).filter(Boolean);
+        const nomMenage = this.tronquer(morceauxNom[0] || 'Ménage', 150);
+        const prenomMenage = this.tronquer(
+          morceauxNom.slice(1).join(' ') || nomMenage,
+          150,
+        );
+        const pieceIdentite = this.tronquer(
+          menageCible.cin ||
+            menageCible.laharan_ny_karapanondro ||
+            menageCible.laharana_telefaonina ||
+            menageCible.numero_serie ||
+            'Non renseignée',
+          120,
+        );
+        const regionMenage = this.tronquer(
+          menageCible.faritra ||
+            menageCible.region ||
+            projetAssocie.regions?.[0] ||
+            'Non renseignée',
+          150,
+        );
+        const districtMenage = this.tronquer(
+          menageCible.distrika || menageCible.district || 'Non renseigné',
+          150,
+        );
+        const communeMenage = this.tronquer(
+          menageCible.kaominina || menageCible.commune || 'Non renseignée',
+          150,
+        );
+        const localiteMenage = this.tronquer(
+          menageCible.fokontany ||
+            menageCible.village ||
+            menageCible.adiresy_mazava ||
+            'Non renseignée',
+          255,
+        );
         const bailleurResolu =
-          projetAssocie?.bailleur?.name ||
-          projetAssocie?.nom_bailleur ||
-          projetAssocie?.ministere?.name ||
-          projetAssocie?.nom_ministere ||
-          dto.responsable_financement?.trim() ||
+          projetAssocie.bailleur?.name ||
+          projetAssocie.nom_bailleur ||
+          projetAssocie.ministere?.name ||
+          projetAssocie.nom_ministere ||
           'Non rattaché';
 
         const distribution = manager.create(Distribution, {
           canal: dto.canal,
           produit_id: produit.id,
           produit,
-          beneficiaire: dto.beneficiaire.trim(),
-          nom_beneficiaire: dto.nom_beneficiaire.trim(),
-          prenom_beneficiaire: dto.prenom_beneficiaire.trim(),
-          piece_identite: dto.piece_identite.trim(),
-          nom_projet: nomProjetResolu,
-          type_projet: dto.type_projet.trim(),
+          beneficiaire: nomComplet,
+          nom_beneficiaire: nomMenage,
+          prenom_beneficiaire: prenomMenage,
+          piece_identite: pieceIdentite,
+          nom_projet: projetAssocie.titre,
+          type_projet: 'Distribution directe',
           responsable_financement: bailleurResolu,
-          responsable_distributeur: this.nomUtilisateur(utilisateur, dto.responsable_distributeur),
-          region: dto.region.trim(),
-          commune: dto.commune.trim(),
-          district: dto.district.trim(),
-          localite: dto.localite.trim(),
+          responsable_distributeur: this.nomUtilisateur(utilisateur),
+          region: regionMenage,
+          commune: communeMenage,
+          district: districtMenage,
+          localite: localiteMenage,
           prix: dto.canal === 'subventionne' ? dto.prix : null,
           statut_paiement: dto.canal === 'subventionne'
             ? dto.statut_paiement
@@ -233,24 +402,18 @@ export class DistributionsService {
         }
 
         const beneficiaireRepo = manager.getRepository(Beneficiaire);
-        const beneficiaireCible = dto.beneficiaire_id
-          ? await beneficiaireRepo.findOne({ where: { id: dto.beneficiaire_id } })
-          : await beneficiaireRepo.findOne({
-              where: [
-                { numero_serie: produit.numero_serie },
-                { cin: dto.piece_identite.trim() },
-              ],
-            });
-        if (beneficiaireCible) {
-          beneficiaireCible.statut_achat = StatutAchatMenage.VALIDEE;
-          beneficiaireCible.achat_validee = true;
-          beneficiaireCible.produit_id = produit.id;
-          beneficiaireCible.distribution_id = distributionEnregistree.id;
-          if (projetAssocie) {
-            beneficiaireCible.projet_id = projetAssocie.id;
-          }
-          await beneficiaireRepo.save(beneficiaireCible);
-        }
+        menageCible.statut_achat = StatutAchatMenage.VALIDEE;
+        menageCible.achat_validee = true;
+        menageCible.produit_id = produit.id;
+        menageCible.distribution_id = distributionEnregistree.id;
+        menageCible.projet_id = projetAssocie.id;
+        await beneficiaireRepo.save(menageCible);
+
+        // Rattache le projet à la distribution créée. Dans le modèle actuel,
+        // un projet ne porte qu'une distribution : c'est ce lien qui matérialise
+        // le chaînage Ménage → Distribution → Projet → Ministère/Bailleur.
+        projetAssocie.distribution_id = distributionEnregistree.id;
+        await manager.getRepository(Projet).save(projetAssocie);
 
         produit.codeQr = qrProduit;
         distributionEnregistree.produit = produit;
@@ -278,6 +441,10 @@ export class DistributionsService {
       await Promise.all(fichiersStockes.map((fichier) => fs.rm(fichier.chemin, { force: true }).catch(() => undefined)));
       throw error;
     }
+  }
+
+  private tronquer(valeur: string | null | undefined, longueurMax: number): string {
+    return (valeur || '').trim().slice(0, longueurMax);
   }
 
   private estUuid(valeur: string): boolean {

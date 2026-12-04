@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { distributionsApi, type DistributionItem } from '../../services/distributions.api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  distributionsApi,
+  type CanalDistribution,
+  type DistributionItem,
+  type MenageDistributionOption,
+  type ProjetDistributionOption,
+  type StatutPaiementDistribution,
+} from '../../services/distributions.api';
 import KpiCard from '../ui/KpiCard';
 
 function formaterMontant(valeur: number | null): string {
@@ -13,6 +20,26 @@ export default function DistributionTab() {
   const [erreur, setErreur] = useState('');
   const [canal, setCanal] = useState<'TOUS' | 'gratuit' | 'subventionne'>('TOUS');
   const [recherche, setRecherche] = useState('');
+
+  const [projets, setProjets] = useState<ProjetDistributionOption[]>([]);
+  const [menages, setMenages] = useState<MenageDistributionOption[]>([]);
+  const [projetFormId, setProjetFormId] = useState('');
+  const [menageFormId, setMenageFormId] = useState('');
+  const [canalForm, setCanalForm] = useState<CanalDistribution>('gratuit');
+  const [numeroSerie, setNumeroSerie] = useState('');
+  const [prix, setPrix] = useState('');
+  const [statutPaiement, setStatutPaiement] = useState<Extract<StatutPaiementDistribution, 'en_attente' | 'paye'>>('paye');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [precision, setPrecision] = useState('');
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [menagesLoading, setMenagesLoading] = useState(false);
+  const [positionEnCours, setPositionEnCours] = useState(false);
+  const [envoiEnCours, setEnvoiEnCours] = useState(false);
+  const [formErreur, setFormErreur] = useState('');
+  const [formMessage, setFormMessage] = useState('');
+  const fichierPhotosRef = useRef<HTMLInputElement>(null);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -28,6 +55,65 @@ export default function DistributionTab() {
   }, [canal]);
 
   useEffect(() => { void charger(); }, [charger]);
+
+  useEffect(() => {
+    let actif = true;
+    setOptionsLoading(true);
+    distributionsApi
+      .listerProjetsDisponibles()
+      .then((liste) => {
+        if (!actif) return;
+        setProjets(liste);
+      })
+      .catch((e: unknown) => {
+        if (actif) {
+          setFormErreur(
+            e instanceof Error
+              ? e.message
+              : 'Impossible de charger les projets disponibles.',
+          );
+        }
+      })
+      .finally(() => {
+        if (actif) setOptionsLoading(false);
+      });
+    return () => { actif = false; };
+  }, []);
+
+  useEffect(() => {
+    let actif = true;
+    if (!projetFormId) {
+      setMenages([]);
+      setMenageFormId('');
+      return () => { actif = false; };
+    }
+    setMenages([]);
+    setMenageFormId('');
+    setMenagesLoading(true);
+    distributionsApi
+      .listerMenagesDisponibles(projetFormId)
+      .then((liste) => {
+        if (!actif) return;
+        setMenages(liste);
+        setMenageFormId((precedent) =>
+          liste.some((menage) => menage.id === precedent) ? precedent : '',
+        );
+      })
+      .catch((e: unknown) => {
+        if (actif) {
+          setMenages([]);
+          setFormErreur(
+            e instanceof Error
+              ? e.message
+              : 'Impossible de charger les ménages disponibles.',
+          );
+        }
+      })
+      .finally(() => {
+        if (actif) setMenagesLoading(false);
+      });
+    return () => { actif = false; };
+  }, [projetFormId]);
 
   const filtrees = useMemo(() => {
     const q = recherche.trim().toLowerCase();
@@ -46,8 +132,312 @@ export default function DistributionTab() {
     preuves: distributions.reduce((total, item) => total + (item.piecesPreuve?.length ?? 0), 0),
   }), [distributions]);
 
+  const projetSelectionne = projets.find((projet) => projet.id === projetFormId) ?? null;
+  const menageSelectionne = menages.find((menage) => menage.id === menageFormId) ?? null;
+
+  function reinitialiserFormulaire() {
+    setMenageFormId('');
+    setNumeroSerie('');
+    setPrix('');
+    setStatutPaiement('paye');
+    setLatitude('');
+    setLongitude('');
+    setPrecision('');
+    setPhotos([]);
+    if (fichierPhotosRef.current) fichierPhotosRef.current.value = '';
+  }
+
+  function utiliserPosition() {
+    setFormErreur('');
+    if (!navigator.geolocation) {
+      setFormErreur('La géolocalisation n’est pas disponible dans ce navigateur.');
+      return;
+    }
+    setPositionEnCours(true);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLatitude(position.coords.latitude.toFixed(6));
+        setLongitude(position.coords.longitude.toFixed(6));
+        setPrecision(
+          Number.isFinite(position.coords.accuracy)
+            ? String(Math.round(position.coords.accuracy))
+            : '',
+        );
+        setPositionEnCours(false);
+      },
+      (erreurPosition) => {
+        setFormErreur(
+          erreurPosition.message ||
+            'Impossible de récupérer la position GPS.',
+        );
+        setPositionEnCours(false);
+      },
+      { enableHighAccuracy: true, timeout: 10_000 },
+    );
+  }
+
+  async function soumettre(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormErreur('');
+    setFormMessage('');
+
+    if (!projetFormId) {
+      setFormErreur('Sélectionnez un projet.');
+      return;
+    }
+    if (!menageFormId) {
+      setFormErreur('Sélectionnez un ménage bénéficiaire.');
+      return;
+    }
+    if (!numeroSerie.trim()) {
+      setFormErreur('Saisissez le numéro de série de l’équipement à distribuer.');
+      return;
+    }
+    const latitudeNombre = Number(latitude.replace(',', '.'));
+    const longitudeNombre = Number(longitude.replace(',', '.'));
+    if (
+      !latitude.trim() ||
+      !longitude.trim() ||
+      !Number.isFinite(latitudeNombre) ||
+      !Number.isFinite(longitudeNombre)
+    ) {
+      setFormErreur('Renseignez des coordonnées GPS valides (ou utilisez la position actuelle).');
+      return;
+    }
+    if (photos.length === 0) {
+      setFormErreur('Ajoutez au moins une photo justificative.');
+      return;
+    }
+    let prixNombre: number | undefined;
+    if (canalForm === 'subventionne') {
+      prixNombre = Number(prix.replace(',', '.'));
+      if (!prix.trim() || !Number.isFinite(prixNombre) || prixNombre <= 0) {
+        setFormErreur('Saisissez un prix convenu valide pour une distribution subventionnée.');
+        return;
+      }
+    }
+
+    setEnvoiEnCours(true);
+    try {
+      await distributionsApi.creer({
+        projet_id: projetFormId,
+        menage_id: menageFormId,
+        numero_serie: numeroSerie.trim(),
+        canal: canalForm,
+        ...(canalForm === 'subventionne' && prixNombre !== undefined
+          ? { prix: prixNombre, statut_paiement: statutPaiement }
+          : { statut_paiement: 'non_applicable' }),
+        latitude: latitudeNombre,
+        longitude: longitudeNombre,
+        ...(precision.trim()
+          ? { precision_gps: Number(precision.replace(',', '.')) }
+          : {}),
+        date_capture_appareil: new Date().toISOString(),
+        photos,
+      });
+      setFormMessage(
+        `Distribution enregistrée pour ${menageSelectionne?.nom_complet ?? 'le ménage sélectionné'}. Le produit et son QR code sont passés au statut « distribué ».`,
+      );
+      reinitialiserFormulaire();
+      await charger();
+    } catch (e) {
+      setFormErreur(
+        e instanceof Error
+          ? e.message
+          : 'Impossible d’enregistrer la distribution.',
+      );
+    } finally {
+      setEnvoiEnCours(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
+      <section className="card" style={{ padding: 20 }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2>Nouvelle distribution</h2>
+            <p className="sub" style={{ marginTop: 4 }}>
+              Sélectionnez le projet et le ménage importé. Les informations du bénéficiaire,
+              du projet et du bailleur sont reprises automatiquement par le serveur.
+            </p>
+          </div>
+          <button type="button" className="btn" onClick={utiliserPosition} disabled={positionEnCours}>
+            {positionEnCours ? 'Localisation…' : 'Utiliser ma position GPS'}
+          </button>
+        </div>
+
+        <form onSubmit={soumettre} style={{ marginTop: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
+            <label>
+              Canal *
+              <select
+                value={canalForm}
+                onChange={(e) => { setCanalForm(e.target.value as CanalDistribution); setFormErreur(''); }}
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              >
+                <option value="gratuit">Distribution gratuite</option>
+                <option value="subventionne">Distribution subventionnée</option>
+              </select>
+            </label>
+
+            <label>
+              Projet *
+              <select
+                value={projetFormId}
+                onChange={(e) => { setProjetFormId(e.target.value); setMenageFormId(''); setMenages([]); setFormErreur(''); }}
+                disabled={optionsLoading}
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              >
+                <option value="">— Sélectionner un projet —</option>
+                {projets.map((projet) => (
+                  <option key={projet.id} value={projet.id}>
+                    {projet.nom}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Bénéficiaire (Ménage) *
+              <select
+                value={menageFormId}
+                onChange={(e) => { setMenageFormId(e.target.value); setFormErreur(''); }}
+                disabled={!projetFormId || menagesLoading}
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              >
+                <option value="">
+                  {!projetFormId
+                    ? '— Sélectionnez d’abord un projet —'
+                    : menagesLoading
+                      ? 'Chargement des ménages…'
+                      : menages.length
+                        ? '— Sélectionner un ménage importé —'
+                        : 'Aucun ménage importé pour ce projet'}
+                </option>
+                {menages.map((menage) => (
+                  <option key={menage.id} value={menage.id}>
+                    {menage.nom_complet}
+                    {menage.cin ? ` — CIN ${menage.cin}` : ''}
+                    {menage.numero_serie ? ` — N° ${menage.numero_serie}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              N° de série de l’équipement *
+              <input
+                value={numeroSerie}
+                onChange={(e) => setNumeroSerie(e.target.value)}
+                placeholder="Numéro de série du produit"
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              />
+            </label>
+
+            {canalForm === 'subventionne' && (
+              <>
+                <label>
+                  Prix convenu (MGA) *
+                  <input
+                    value={prix}
+                    onChange={(e) => setPrix(e.target.value)}
+                    inputMode="decimal"
+                    placeholder="Ex. 25000"
+                    style={{ display: 'block', width: '100%', marginTop: 4 }}
+                  />
+                </label>
+                <label>
+                  Paiement *
+                  <select
+                    value={statutPaiement}
+                    onChange={(e) => setStatutPaiement(e.target.value as 'en_attente' | 'paye')}
+                    style={{ display: 'block', width: '100%', marginTop: 4 }}
+                  >
+                    <option value="paye">Payé / acquitté</option>
+                    <option value="en_attente">En attente</option>
+                  </select>
+                </label>
+              </>
+            )}
+
+            <label>
+              Latitude *
+              <input
+                value={latitude}
+                onChange={(e) => setLatitude(e.target.value)}
+                inputMode="decimal"
+                placeholder="-18.879190"
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              />
+            </label>
+            <label>
+              Longitude *
+              <input
+                value={longitude}
+                onChange={(e) => setLongitude(e.target.value)}
+                inputMode="decimal"
+                placeholder="47.507905"
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              />
+            </label>
+            <label>
+              Précision GPS (m)
+              <input
+                value={precision}
+                onChange={(e) => setPrecision(e.target.value)}
+                inputMode="decimal"
+                placeholder="Optionnel"
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              />
+            </label>
+
+            <label>
+              Photos justificatives * ({photos.length})
+              <input
+                ref={fichierPhotosRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                multiple
+                onChange={(e) => setPhotos(Array.from(e.target.files ?? []))}
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+              />
+            </label>
+          </div>
+
+          {projetSelectionne && (
+            <p className="sub" style={{ marginTop: 12, marginBottom: 0 }}>
+              Bailleur / Ministère : <strong>
+                {projetSelectionne.bailleur?.name ||
+                  projetSelectionne.nom_bailleur ||
+                  projetSelectionne.ministere?.name ||
+                  projetSelectionne.nom_ministere ||
+                  'non renseigné'}
+              </strong>
+              {projetSelectionne.regions.length ? (
+                <> — Régions : {projetSelectionne.regions.join(', ')}</>
+              ) : null}
+              {menageSelectionne ? (
+                <> — Ménage : <strong>{menageSelectionne.nom_complet}</strong>
+                  {menageSelectionne.commune || menageSelectionne.district || menageSelectionne.region
+                    ? ` (${[menageSelectionne.commune, menageSelectionne.district, menageSelectionne.region].filter(Boolean).join(' · ')})`
+                    : ''}
+                </>
+              ) : null}
+            </p>
+          )}
+
+          {formErreur && <p role="alert" style={{ color: '#dc2626', marginBottom: 0 }}>{formErreur}</p>}
+          {formMessage && <p role="status" style={{ color: '#15803d', marginBottom: 0 }}>{formMessage}</p>}
+
+          <div style={{ marginTop: 14 }}>
+            <button type="submit" className="btn" disabled={envoiEnCours || optionsLoading}>
+              {envoiEnCours ? 'Enregistrement…' : 'Enregistrer la distribution'}
+            </button>
+          </div>
+        </form>
+      </section>
+
       <section className="grid g4">
         <KpiCard label="Distributions" value={compteurs.total} color="blue" note="Mouvements enregistrés" />
         <KpiCard label="Gratuites" value={compteurs.gratuites} color="green" note="Canal social / ONG" />

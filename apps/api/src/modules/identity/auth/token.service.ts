@@ -20,8 +20,8 @@ export interface JwtPayload {
   role: string;
   subRole?: string;
   sous_role?: string;
-  dolibarrTiersId?: string;
-  dolibarr_tiers_id?: string;
+  dolibarrTiersId?: string | null;
+  dolibarr_tiers_id?: string | null;
   organizationId?: string;
   organization?: { id: string; name: string; code?: string; type?: string } | null;
   permissions: string[];

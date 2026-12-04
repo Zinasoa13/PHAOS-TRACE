@@ -168,11 +168,17 @@ export class UsersService {
     if (estInstitution && dto.projet_ids !== undefined) {
       await this.projetsService.verifierProjetsExistants(dto.projet_ids);
     }
-    const nomTiers =
-      dto.nomTiers?.trim() ||
-      (estInstitution ? organization?.name?.trim() : undefined);
+    // Un agent terrain n'est ni un client ni un prospect : aucune
+    // synchronisation Dolibarr et aucun ID tiers, quel que soit son type.
+    const estAgentTerrain = role.name === RoleName.FIELD_AGENT;
+    const nomTiers = estAgentTerrain
+      ? undefined
+      : dto.nomTiers?.trim() ||
+        (estInstitution ? organization?.name?.trim() : undefined);
 
-    let dolibarrTiersId: string | undefined = dto.dolibarrTiersId;
+    let dolibarrTiersId: string | undefined = estAgentTerrain
+      ? undefined
+      : dto.dolibarrTiersId;
     if (nomTiers) {
       try {
         if (estInstitution) {
@@ -246,7 +252,7 @@ export class UsersService {
         organizationId: dto.organizationId || undefined,
         agentType: dto.agentType,
         subRole: dto.subRole,
-        dolibarrTiersId: dolibarrTiersId || undefined,
+        dolibarrTiersId: estAgentTerrain ? null : dolibarrTiersId || undefined,
         isActive: true,
         isSuspended: false,
       },
@@ -257,7 +263,7 @@ export class UsersService {
         email: dto.email,
         roleName: role.name,
         agentType: dto.agentType,
-        dolibarrTiersId: dolibarrTiersId || undefined,
+        dolibarrTiersId: estAgentTerrain ? null : dolibarrTiersId || undefined,
         createdBySuperAdmin: true,
       },
     });
@@ -412,7 +418,10 @@ export class UsersService {
         organizationId: dto.organizationId || undefined,
         agentType: dto.agentType,
         subRole: dto.subRole || dto.sous_role,
-        dolibarrTiersId: dto.dolibarrTiersId || dto.dolibarr_tiers_id,
+        dolibarrTiersId:
+          role.name === RoleName.FIELD_AGENT
+            ? null
+            : dto.dolibarrTiersId || dto.dolibarr_tiers_id,
         isActive: true,
         isSuspended: false,
       },
@@ -468,25 +477,7 @@ export class UsersService {
             "Un agent terrain (FIELD_AGENT) doit spécifier son type d'agent (INTERNAL, RESELLER, DISTRIBUTOR).",
           );
         }
-        if (agentType === AgentType.INTERNAL) {
-          if (organization && organization.type !== OrganizationType.PHAOS) {
-            throw new BadRequestException(
-              "Un agent terrain interne (INTERNAL) doit être rattaché à l'organisation PHAOS.",
-            );
-          }
-        } else if (agentType === AgentType.RESELLER) {
-          if (!organization || organization.type !== OrganizationType.RESELLER) {
-            throw new BadRequestException(
-              "Un agent revendeur (RESELLER) doit être rattaché à une organisation de type RESELLER.",
-            );
-          }
-        } else if (agentType === AgentType.DISTRIBUTOR) {
-          if (!organization || organization.type !== OrganizationType.DISTRIBUTOR) {
-            throw new BadRequestException(
-              "Un agent distributeur (DISTRIBUTOR) doit être rattaché à une organisation de type DISTRIBUTOR.",
-            );
-          }
-        }
+        // L'organisation est facultative pour tout agent terrain (INTERNAL, RESELLER, DISTRIBUTOR).
         break;
 
       case RoleName.MINISTRY:
@@ -689,12 +680,14 @@ export class UsersService {
       user.subRole = dto.subRole ?? dto.sous_role;
     }
 
-    if (dto.dolibarrTiersId !== undefined || dto.dolibarr_tiers_id !== undefined) {
+    if (user.role?.name === RoleName.FIELD_AGENT) {
+      user.dolibarrTiersId = null;
+    } else if (dto.dolibarrTiersId !== undefined || dto.dolibarr_tiers_id !== undefined) {
       user.dolibarrTiersId = dto.dolibarrTiersId ?? dto.dolibarr_tiers_id;
     }
 
     if (dto.organizationId !== undefined) {
-      user.organizationId = dto.organizationId;
+      user.organizationId = dto.organizationId ?? undefined;
     }
 
     if (dto.agentType !== undefined) {
@@ -702,7 +695,11 @@ export class UsersService {
     }
 
     // Validation de cohérence si organisation ou rôle a changé
-    if (dto.roleId || dto.organizationId || dto.agentType !== undefined) {
+    if (
+      dto.roleId ||
+      dto.organizationId !== undefined ||
+      dto.agentType !== undefined
+    ) {
       let org: Organization | null = null;
       if (user.organizationId) {
         org = await this.organizationsService.findById(user.organizationId);

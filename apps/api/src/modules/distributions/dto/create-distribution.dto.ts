@@ -20,6 +20,14 @@ import {
   StatutPaiementDistribution,
 } from '../entities/distribution.entity/distribution.entity';
 
+/**
+ * Création d'une distribution terrain.
+ *
+ * Le formulaire ne saisit plus les informations du bénéficiaire : il sélectionne
+ * un projet et un ménage importé. Les champs dénormalisés de la distribution
+ * (nom, prénom, pièce d'identité, localisation, projet, bailleur) sont dérivés
+ * côté serveur à partir de ces deux identifiants.
+ */
 export class CreateDistributionDto {
   @IsOptional()
   @IsUUID('all', { message: 'produit_id doit être un UUID valide.' })
@@ -40,73 +48,19 @@ export class CreateDistributionDto {
   @IsEnum(CanalDistribution, { message: 'canal doit être gratuit ou subventionne.' })
   canal!: CanalDistribution;
 
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
-  beneficiaire!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(150)
-  nom_beneficiaire!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(150)
-  prenom_beneficiaire!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(120)
-  piece_identite!: string;
-
-  @IsOptional()
+  /** Projet sélectionné dans la liste déroulante. */
   @IsUUID('all', { message: 'projet_id doit être un UUID valide.' })
-  projet_id?: string;
+  projet_id!: string;
 
+  /** Ménage importé sélectionné (nom actuel de l'API mobile/web). */
+  @IsOptional()
+  @IsUUID('all', { message: 'menage_id doit être un UUID valide.' })
+  menage_id?: string;
+
+  /** Alias historique de menage_id conservé pour compatibilité. */
   @IsOptional()
   @IsUUID('all', { message: 'beneficiaire_id doit être un UUID valide.' })
   beneficiaire_id?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  nom_projet?: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(150)
-  type_projet!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  responsable_financement?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  responsable_distributeur?: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(150)
-  region!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(150)
-  commune!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(150)
-  district!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(255)
-  localite!: string;
 
   @ValidateIf((dto: CreateDistributionDto) => dto.canal === CanalDistribution.SUBVENTIONNE)
   @Type(() => Number)

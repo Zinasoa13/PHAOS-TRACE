@@ -16,7 +16,7 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
 import SyncStatusBanner from '../components/SyncStatusBanner';
-import { distributionsApi, type CanalDistribution, type CreationDistribution, type ProjetMobileOption } from '../services/distributions.api';
+import { distributionsApi, type CanalDistribution, type CreationDistribution, type MenageMobileOption, type ProjetMobileOption } from '../services/distributions.api';
 import type { Produit } from '../services/produits.api';
 
 interface DistributionScreenProps {
@@ -40,14 +40,10 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   const [canal, setCanal] = useState<CanalDistribution>('gratuit');
   const [projets, setProjets] = useState<ProjetMobileOption[]>([]);
   const [projetIdSelectionne, setProjetIdSelectionne] = useState<string>('');
+  const [menages, setMenages] = useState<MenageMobileOption[]>([]);
+  const [menageIdSelectionne, setMenageIdSelectionne] = useState<string>('');
+  const [menagesEnCours, setMenagesEnCours] = useState(false);
   const [produit, setProduit] = useState<Pick<Produit, 'id' | 'numero_serie' | 'modele' | 'codeQr'> | null>(null);
-  const [nom, setNom] = useState('');
-  const [prenom, setPrenom] = useState('');
-  const [pieceIdentite, setPieceIdentite] = useState('');
-  const [region, setRegion] = useState('');
-  const [district, setDistrict] = useState('');
-  const [commune, setCommune] = useState('');
-  const [localite, setLocalite] = useState('');
   const [prix, setPrix] = useState('');
   const [paiementAcquitte, setPaiementAcquitte] = useState(false);
   const [photos, setPhotos] = useState<PhotoPreuveItem[]>([]);
@@ -98,7 +94,36 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     return () => { actif = false; };
   }, []);
 
+  useEffect(() => {
+    let actif = true;
+    if (!projetIdSelectionne) {
+      setMenages([]);
+      setMenageIdSelectionne('');
+      return () => { actif = false; };
+    }
+    setMenages([]);
+    setMenageIdSelectionne('');
+    setMenagesEnCours(true);
+    void distributionsApi
+      .listerMenages(projetIdSelectionne)
+      .then((liste) => {
+        if (!actif) return;
+        setMenages(liste);
+        setMenageIdSelectionne((prev) =>
+          liste.some((menage) => menage.id === prev) ? prev : '',
+        );
+      })
+      .catch(() => {
+        if (actif) setMenages([]);
+      })
+      .finally(() => {
+        if (actif) setMenagesEnCours(false);
+      });
+    return () => { actif = false; };
+  }, [projetIdSelectionne]);
+
   const projetSelectionne = projets.find((p) => p.id === projetIdSelectionne) || null;
+  const menageSelectionne = menages.find((m) => m.id === menageIdSelectionne) || null;
   const bailleurAssocie =
     projetSelectionne?.bailleur?.name ||
     projetSelectionne?.nom_bailleur ||
@@ -153,8 +178,8 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
 
   function validerFormulaire(): string | null {
     if (!produit) return 'Scannez le QR code de l’équipement à distribuer.';
-    if (!nom.trim() || !prenom.trim() || !pieceIdentite.trim()) return 'Renseignez le nom, le prénom et la pièce d’identité du bénéficiaire.';
-    if (!region.trim() || !district.trim() || !commune.trim() || !localite.trim()) return 'Complétez la région, le district, la commune et la localité.';
+    if (!projetIdSelectionne) return 'Sélectionnez le projet auquel rattacher la distribution.';
+    if (!menageIdSelectionne) return 'Sélectionnez le ménage bénéficiaire dans la liste des ménages importés.';
     if (canal === 'subventionne') {
       const montant = Number(prix.replace(',', '.'));
       if (!prix.trim() || !Number.isFinite(montant) || montant <= 0) return 'Saisissez un prix convenu valide.';
@@ -175,23 +200,11 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
 
     setSoumissionEnCours(true);
     setErreur('');
-    const beneficiaire = `${prenom.trim()} ${nom.trim()}`;
     const donnees: CreationDistribution = {
       produit_id: produit.id,
-      ...(projetSelectionne ? { projet_id: projetSelectionne.id } : {}),
+      projet_id: projetIdSelectionne,
+      menage_id: menageIdSelectionne,
       canal,
-      nom_beneficiaire: nom.trim(),
-      prenom_beneficiaire: prenom.trim(),
-      piece_identite: pieceIdentite.trim(),
-      beneficiaire,
-      nom_projet: projetSelectionne?.titre || 'Distribution terrain',
-      type_projet: 'Distribution directe',
-      responsable_financement: bailleurAssocie,
-      responsable_distributeur: beneficiaire,
-      region: region.trim(),
-      district: district.trim(),
-      commune: commune.trim(),
-      localite: localite.trim(),
       ...(canal === 'subventionne' ? { prix: Number(prix.replace(',', '.')) } : {}),
       statut_paiement: canal === 'subventionne' ? 'paye' : 'non_applicable',
       latitude: coordonnees.latitude,
@@ -217,9 +230,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
         );
       }
       setProduit(null);
-      setNom('');
-      setPrenom('');
-      setPieceIdentite('');
+      setMenageIdSelectionne('');
       setPrix('');
       setPaiementAcquitte(false);
       setPhotos([]);
@@ -237,7 +248,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       <SyncStatusBanner />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>Nouvelle distribution</Text>
-        <Text style={styles.intro}>Associez l’équipement et renseignez les informations de remise au bénéficiaire.</Text>
+        <Text style={styles.intro}>Sélectionnez le projet, le ménage bénéficiaire importé et l’équipement à remettre.</Text>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Canal de distribution</Text>
@@ -267,7 +278,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Projet &amp; Bailleur / Ministère</Text>
           {projets.length === 0 ? (
-            <Text style={styles.helper}>Aucun projet rattaché chargé (mode par défaut).</Text>
+            <Text style={styles.helper}>Aucun projet disponible. Créez un projet avant d’enregistrer une distribution.</Text>
           ) : (
             <>
               <View style={{ gap: 6 }}>
@@ -276,7 +287,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
                   return (
                     <Pressable
                       key={p.id}
-                      onPress={() => setProjetIdSelectionne(p.id)}
+                      onPress={() => { setProjetIdSelectionne(p.id); setMenageIdSelectionne(''); }}
                       style={[
                         styles.segmentButton,
                         { minHeight: 42, alignItems: 'flex-start', paddingHorizontal: 12 },
@@ -312,18 +323,51 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Bénéficiaire</Text>
-          <Text style={styles.label}>Nom *</Text><TextInput value={nom} onChangeText={setNom} style={styles.input} placeholder="Nom de famille" />
-          <Text style={styles.label}>Prénom *</Text><TextInput value={prenom} onChangeText={setPrenom} style={styles.input} placeholder="Prénom" />
-          <Text style={styles.label}>Pièce d’identité *</Text><TextInput value={pieceIdentite} onChangeText={setPieceIdentite} style={styles.input} placeholder="Numéro de pièce d’identité" />
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Lieu de remise</Text>
-          <Text style={styles.label}>Région *</Text><TextInput value={region} onChangeText={setRegion} style={styles.input} placeholder="Région" />
-          <Text style={styles.label}>District *</Text><TextInput value={district} onChangeText={setDistrict} style={styles.input} placeholder="District" />
-          <Text style={styles.label}>Commune *</Text><TextInput value={commune} onChangeText={setCommune} style={styles.input} placeholder="Commune" />
-          <Text style={styles.label}>Localité / fokontany *</Text><TextInput value={localite} onChangeText={setLocalite} style={styles.input} placeholder="Localité" />
+          <Text style={styles.sectionTitle}>Bénéficiaire (Ménage importé)</Text>
+          <Text style={styles.helper}>
+            Sélectionnez un ménage parmi ceux importés pour le projet. Sa pièce d’identité et sa localisation seront reprises automatiquement.
+          </Text>
+          {menagesEnCours ? (
+            <ActivityIndicator />
+          ) : menages.length === 0 ? (
+            <Text style={styles.helper}>
+              Aucun ménage importé pour ce projet. Importez des ménages avant de créer la distribution.
+            </Text>
+          ) : (
+            <View style={{ gap: 6 }}>
+              {menages.map((menage) => {
+                const actif = menage.id === menageIdSelectionne;
+                return (
+                  <Pressable
+                    key={menage.id}
+                    onPress={() => setMenageIdSelectionne(menage.id)}
+                    style={[
+                      styles.segmentButton,
+                      { minHeight: 52, alignItems: 'flex-start', paddingHorizontal: 12, paddingVertical: 8 },
+                      actif && styles.segmentActive,
+                    ]}
+                  >
+                    <Text style={[styles.segmentText, { textAlign: 'left' }, actif && styles.segmentTextActive]}>
+                      {menage.nom_complet}
+                    </Text>
+                    <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>
+                      {[menage.cin ? `CIN ${menage.cin}` : null, menage.numero_serie ? `N° ${menage.numero_serie}` : null]
+                        .filter(Boolean)
+                        .join(' · ') || 'Références non renseignées'}
+                    </Text>
+                    <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>
+                      {[menage.commune, menage.district, menage.region].filter(Boolean).join(' · ') || 'Localisation non renseignée'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          {menageSelectionne && (
+            <Text style={styles.helper}>
+              Ménage sélectionné : <Text style={{ fontWeight: '700' }}>{menageSelectionne.nom_complet}</Text>. La distribution sera automatiquement rattachée au projet et au bailleur.
+            </Text>
+          )}
         </View>
 
         <View style={styles.section}>

@@ -42,7 +42,7 @@ export interface AbonnementClientEnrichi {
     email: string;
     firstName: string;
     lastName: string;
-    dolibarrTiersId?: string;
+    dolibarrTiersId?: string | null;
     role: string | null;
     organization: {
       id: string;

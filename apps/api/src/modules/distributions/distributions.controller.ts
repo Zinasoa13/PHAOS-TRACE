@@ -61,6 +61,36 @@ export class DistributionsController {
     };
   }
 
+  /** Projets disponibles pour la liste déroulante du formulaire de distribution. */
+  @Get('projets-disponibles')
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
+  async listerProjetsDisponibles() {
+    return {
+      success: true,
+      data: await this.distributionsService.listerProjetsDisponibles(),
+    };
+  }
+
+  /** Ménages importés disponibles, éventuellement filtrés par projet. */
+  @Get('menages-disponibles')
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
+  async listerMenagesDisponibles(@Query('projet_id') projetId?: string) {
+    return {
+      success: true,
+      data: await this.distributionsService.listerMenagesDisponibles(projetId),
+    };
+  }
+
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @Roles(

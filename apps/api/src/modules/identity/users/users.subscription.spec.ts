@@ -121,6 +121,7 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
       abonnementsService,
       eventEmitter,
       dataSource,
+      tiersDolibarrService,
     };
   };
 
@@ -234,6 +235,38 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
 
     expect(savedUsers).toHaveLength(0);
     expect(eventEmitter.emit).not.toHaveBeenCalled();
+  });
+
+  it('crée un FIELD_AGENT DISTRIBUTOR sans organisation et force l’ID tiers Dolibarr à null', async () => {
+    const {
+      service,
+      savedUsers,
+      rolesService,
+      tiersDolibarrService,
+    } = buildUsersService();
+
+    rolesService.findById.mockResolvedValue({ id: 'role-id', name: RoleName.FIELD_AGENT });
+
+    await service.createByAdmin(
+      {
+        username: 'agent-terrain',
+        email: 'agent@test.org',
+        firstName: 'Agent',
+        lastName: 'Terrain',
+        roleId: 'role-id',
+        agentType: AgentType.DISTRIBUTOR,
+        organizationId: null,
+        dolibarrTiersId: '42',
+        nomTiers: 'Tiers interdit pour un agent terrain',
+      },
+      'superadmin-1',
+    );
+
+    expect(savedUsers).toHaveLength(1);
+    expect(savedUsers[0].organizationId).toBeUndefined();
+    expect(savedUsers[0].dolibarrTiersId).toBeNull();
+    expect(tiersDolibarrService.synchroniserTiers).not.toHaveBeenCalled();
+    expect(tiersDolibarrService.recupererOuLierTiersProjet).not.toHaveBeenCalled();
   });
 
   it('AuditService.handleUserClientCreated journalise l’activation initiale de l’abonnement', async () => {

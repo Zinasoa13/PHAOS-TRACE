@@ -55,7 +55,7 @@ export class User {
 
   @Index('IDX_users_dolibarr_tiers_id')
   @Column({ type: 'varchar', length: 100, nullable: true, name: 'dolibarr_tiers_id' })
-  dolibarrTiersId?: string;
+  dolibarrTiersId?: string | null;
 
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
@@ -178,10 +178,10 @@ export class User {
     this.subRole = value;
   }
 
-  get dolibarr_tiers_id(): string | undefined {
+  get dolibarr_tiers_id(): string | null | undefined {
     return this.dolibarrTiersId;
   }
-  set dolibarr_tiers_id(value: string | undefined) {
+  set dolibarr_tiers_id(value: string | null | undefined) {
     this.dolibarrTiersId = value;
   }
 
