@@ -10,13 +10,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
 import { Produit, StatutConformite } from './entities/produit.entity';
 import { LotProduit } from './entities/lot-produit.entity';
-import { LotImport } from '../imports/entities/lot-import.entity';
-import { CodeQR } from '../qr/entities/code-qr.entity';
+import { LotImport, StatutLotImport } from '../imports/entities/lot-import.entity';
+import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
 import { DolibarrApiClient, FicheProduitDolibarr } from '../dolibarr/infrastructure/dolibarr-api.client';
+import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
+import { createHmac, randomUUID } from 'crypto';
 import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
 import { CartographieQueryDto } from './dto/cartographie-query.dto';
 import { User } from '../identity/users/entities/user.entity';
@@ -108,6 +110,8 @@ export class ProductsService {
     private readonly dolibarrApiClient: DolibarrApiClient,
     @Optional()
     private readonly dataSource?: DataSource,
+    @Optional()
+    private readonly dolibarrService?: DolibarrService,
   ) {}
 
   private readonly cacheDolibarr = new Map<string, EntreeCacheDolibarr>();
@@ -689,5 +693,259 @@ export class ProductsService {
         lots_supprimes: lotsSupprimes,
       };
     });
+  }
+
+  /** Liste les produits enregistrés (filtrés par entreprise si non SuperAdmin). */
+  async listerTous(user: User): Promise<Produit[]> {
+    const role = typeof user.role === 'string' ? user.role : user.role?.name;
+    const qb = this.produitsRepository
+      .createQueryBuilder('produit')
+      .leftJoinAndSelect('produit.codeQr', 'codeQr')
+      .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
+      .orderBy('produit.date_creation', 'DESC')
+      .take(500);
+
+    if (String(role) !== 'SUPER_ADMIN' && String(role) !== 'SUPERADMIN') {
+      const entrepriseId =
+        user.organizationId ||
+        (user as User & { entrepriseId?: string }).entrepriseId;
+      if (!entrepriseId) return [];
+      qb.andWhere('lotProduit.id_entreprise_ref = :entrepriseId', {
+        entrepriseId,
+      });
+    }
+
+    return qb.getMany();
+  }
+
+  /** Liste les lots de produits disponibles (pour rattachement entreprise/responsable). */
+  async listerLots(user: User) {
+    const ds = this.dataSource ?? this.produitsRepository.manager.connection;
+    const role = typeof user.role === 'string' ? user.role : user.role?.name;
+    const qb = ds
+      .getRepository(LotProduit)
+      .createQueryBuilder('lot')
+      .leftJoinAndSelect('lot.produits', 'produit')
+      .orderBy('lot.date_creation', 'DESC');
+
+    if (String(role) !== 'SUPER_ADMIN' && String(role) !== 'SUPERADMIN') {
+      const entrepriseId =
+        user.organizationId ||
+        (user as User & { entrepriseId?: string }).entrepriseId;
+      if (!entrepriseId) return [];
+      qb.where('lot.id_entreprise_ref = :entrepriseId', { entrepriseId });
+    }
+
+    const lots = await qb.getMany();
+    return lots.map((lot) => ({
+      id: lot.id,
+      code_lot: lot.code_lot,
+      id_entreprise_ref: lot.id_entreprise_ref ?? null,
+      nombre_produits: lot.produits?.length ?? 0,
+      total_unites: (lot.produits ?? []).reduce(
+        (acc, p) => acc + (p.unites ?? 1),
+        0,
+      ),
+      date_creation: lot.date_creation,
+    }));
+  }
+
+  /**
+   * Étapes 3 & 4 — Valide l'import brouillon :
+   * 1. Persiste le lot, les produits et le QR code de chaque produit en transaction.
+   * 2. Synchronise chaque fiche produit vers Dolibarr (série, lot, champs produit, SANS QR code).
+   * 3. Retourne chaque produit avec son QR code (DB) + les infos Dolibarr (ID, série, lot, modèle).
+   */
+  async validerEtSynchroniserProduits(
+    items: Array<{
+      numero_serie: string;
+      numero_lot: string;
+      entreprise?: string;
+      categorie?: string;
+      modele: string;
+      combustible?: string;
+      materiau?: string;
+      prix_indicatif?: number;
+      masse?: number;
+      rendement?: number;
+      economie_combustible?: number;
+      dimensions?: string;
+      chambre_combustion?: string;
+      epaisseur_insert?: number;
+      epaisseur_coque?: number;
+      hauteur_pose_marmite?: number;
+      duree_vie?: string;
+      unites?: number;
+      statut_conformite?: string;
+      score_risque?: number;
+      motifs_non_conformite?: string[];
+    }>,
+    nomFichier = 'import_produits_valide.xlsx',
+  ) {
+    if (!items || items.length === 0) {
+      throw new BadRequestException('Aucun produit à valider.');
+    }
+
+    const ds = this.dataSource ?? this.produitsRepository.manager.connection;
+    const secretHmac = process.env.QR_HMAC_SECRET || 'phaos_qr_hmac_secret_2026';
+    const baseQrUrl = (process.env.APP_URL || process.env.PUBLIC_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '');
+
+    const savedProducts = await ds.transaction(async (manager) => {
+      const lotImportRepo = manager.getRepository(LotImport);
+      const lotProduitRepo = manager.getRepository(LotProduit);
+      const produitRepo = manager.getRepository(Produit);
+      const qrRepo = manager.getRepository(CodeQR);
+
+      const lotImport = await lotImportRepo.save(
+        lotImportRepo.create({
+          nom_fichier: nomFichier,
+          empreinte_fichier: randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''),
+          nombre_lignes: items.length,
+          statut: StatutLotImport.VALIDE,
+        }),
+      );
+
+      const lotsCache = new Map<string, LotProduit>();
+      const result: Produit[] = [];
+
+      for (const item of items) {
+        const codeLot = item.numero_lot?.trim() || `LOT-${new Date().getFullYear()}-001`;
+        let lotProduit = lotsCache.get(codeLot);
+        if (!lotProduit) {
+          lotProduit =
+            (await lotProduitRepo.findOne({ where: { code_lot: codeLot } })) ??
+            (await lotProduitRepo.save(
+              lotProduitRepo.create({
+                code_lot: codeLot,
+                signature_caracteristiques: `${item.modele}|${item.categorie || ''}`,
+              }),
+            ));
+          lotsCache.set(codeLot, lotProduit);
+        }
+
+        let produit = await produitRepo.findOne({
+          where: { numero_serie: item.numero_serie.trim() },
+          relations: { codeQr: true },
+        });
+
+        if (!produit) {
+          produit = await produitRepo.save(
+            produitRepo.create({
+              numero_serie: item.numero_serie.trim(),
+              id_produit: item.numero_serie.trim().split('-').pop(),
+              entreprise: item.entreprise || 'PHAOS',
+              reference_lot: codeLot,
+              lot_produit_id: lotProduit.id,
+              lot_import_id: lotImport.id,
+              modele: item.modele,
+              categorie: item.categorie,
+              combustible: item.combustible,
+              materiau: item.materiau,
+              prix_indicatif: item.prix_indicatif,
+              masse: item.masse,
+              rendement: item.rendement,
+              economie_combustible: item.economie_combustible,
+              dimensions: item.dimensions,
+              chambre_combustion: item.chambre_combustion,
+              epaisseur_insert: item.epaisseur_insert,
+              epaisseur_coque: item.epaisseur_coque,
+              hauteur_pose_marmite: item.hauteur_pose_marmite,
+              duree_vie: item.duree_vie,
+              unites: item.unites ?? 1,
+              statut_conformite: (item.statut_conformite as StatutConformite) || StatutConformite.CONFORME,
+              score_risque: item.score_risque ?? 0,
+              motifs_non_conformite: item.motifs_non_conformite ?? [],
+            }),
+          );
+        }
+
+        if (!produit.code_qr_id) {
+          const codeTexte = `QR-${produit.numero_serie}`;
+          const qr = await qrRepo.save(
+            qrRepo.create({
+              code: codeTexte,
+              statut: StatutCodeQr.NON_ATTRIBUE,
+              url_image: `${baseQrUrl}/api/v1/qrcodes/images/${encodeURIComponent(codeTexte)}.png`,
+              produit_id: produit.id,
+            }),
+          );
+          produit.code_qr_id = qr.id;
+          produit = await produitRepo.save(produit);
+          produit.codeQr = qr;
+        }
+
+        result.push(produit);
+      }
+
+      return result;
+    });
+
+    // Synchronisation Dolibarr (sans QR code) et récupération des infos consolidées
+    const produitsConsolides: Array<{
+      id: string;
+      numero_serie: string;
+      numero_lot: string;
+      modele: string;
+      unites: number;
+      code_qr: string | null;
+      statut_qr: string;
+      url_image_qr: string | null;
+      dolibarr: {
+        id_produit_dolibarr: string | null;
+        numero_serie: string;
+        numero_lot: string;
+        modele: string;
+        unites: number;
+        dolibarr_synchronise: boolean;
+        dolibarr_erreur?: string;
+      };
+    }> = [];
+    for (const produit of savedProducts) {
+      let dolibarrSync = false;
+      let dolibarrErreur: string | undefined;
+
+      if (this.dolibarrService) {
+        try {
+          const resDolibarr = await this.dolibarrService.envoyerFicheProduit(produit);
+          produit.id_produit_dolibarr = resDolibarr.id_dolibarr;
+          await this.produitsRepository.update(produit.id, {
+            id_produit_dolibarr: resDolibarr.id_dolibarr,
+          });
+          dolibarrSync = true;
+        } catch (err) {
+          dolibarrErreur = err instanceof Error ? err.message : 'Erreur Dolibarr';
+        }
+      }
+
+      const recharge = await this.produitsRepository.findOne({
+        where: { id: produit.id },
+        relations: { codeQr: true, lotProduit: true },
+      });
+
+      produitsConsolides.push({
+        id: recharge?.id ?? produit.id,
+        numero_serie: recharge?.numero_serie ?? produit.numero_serie,
+        numero_lot: recharge?.lotProduit?.code_lot ?? recharge?.reference_lot ?? produit.reference_lot ?? '',
+        modele: recharge?.modele ?? produit.modele,
+        unites: recharge?.unites ?? produit.unites ?? 1,
+        code_qr: recharge?.codeQr?.code ?? produit.codeQr?.code ?? null,
+        statut_qr: recharge?.codeQr?.statut ?? produit.codeQr?.statut ?? 'non-attribue',
+        url_image_qr: recharge?.codeQr?.url_image ?? produit.codeQr?.url_image ?? null,
+        dolibarr: {
+          id_produit_dolibarr: recharge?.id_produit_dolibarr ?? produit.id_produit_dolibarr ?? null,
+          numero_serie: recharge?.numero_serie ?? produit.numero_serie,
+          numero_lot: recharge?.reference_lot ?? produit.reference_lot ?? '',
+          modele: recharge?.modele ?? produit.modele,
+          unites: recharge?.unites ?? produit.unites ?? 1,
+          dolibarr_synchronise: dolibarrSync,
+          ...(dolibarrErreur ? { dolibarr_erreur: dolibarrErreur } : {}),
+        },
+      });
+    }
+
+    return {
+      total: produitsConsolides.length,
+      produits: produitsConsolides,
+    };
   }
 }

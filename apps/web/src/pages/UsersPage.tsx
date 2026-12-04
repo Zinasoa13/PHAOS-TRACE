@@ -14,6 +14,7 @@ import {
   type UtilisateurDto,
 } from '../services/users.service';
 import { listOrganizations, type OrganisationDto } from '../services/entreprises.service';
+import { produitsApi } from '../services/produits.api';
 import ProjetsInstitutionSelector from '../components/institutions/ProjetsInstitutionSelector';
 
 const inputStyle = { width: '100%', padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 7, color: 'var(--ink)', background: 'var(--card-bg)' };
@@ -27,11 +28,12 @@ type MiseAJour = <K extends keyof CreateUserPayload>(cle: K, valeur: CreateUserP
 
 /** Formulaire dédié au responsable d'entreprise (rattachement obligatoire). */
 function FormulaireResponsableEntreprise({
-  form, maj, organizations,
+  form, maj, organizations, lots,
 }: {
   form: CreateUserPayload;
   maj: MiseAJour;
   organizations: OrganisationDto[];
+  lots: Array<{ id: string; code_lot: string; nombre_produits: number }>;
 }) {
   const entreprises = organizations.filter(o => o.type === 'COMPANY');
   const entreprise = entreprises.find(o => o.id === form.organizationId);
@@ -48,6 +50,10 @@ function FormulaireResponsableEntreprise({
       {entreprises.map(o => <option key={o.id} value={o.id}>{o.name} — {o.id}</option>)}
     </select></label>
     <label className="field">Nom entreprise (repris automatiquement)<input style={inputStyle} readOnly value={entreprise?.name ?? ''} /></label>
+    <label className="field form-grid-wide">Lot de produits à rattacher (facultatif)<select style={inputStyle} value={form.lotProduitId ?? ''} onChange={e => maj('lotProduitId', e.target.value)}>
+      <option value="">— Aucun lot —</option>
+      {lots.map(l => <option key={l.id} value={l.id}>{l.code_lot} ({l.nombre_produits} produit(s))</option>)}
+    </select></label>
     <label className="field form-grid-wide">Adresse<input style={inputStyle} required value={form.address ?? ''} onChange={e => maj('address', e.target.value)} placeholder={entreprise?.address ?? ''} /></label>
     <p className="sub form-grid-wide">Un responsable d’entreprise ne peut être créé sans rattachement à une entreprise existante. Pour créer l’entreprise en même temps, utilisez la section « Entreprises ».</p>
   </div>;
@@ -114,6 +120,7 @@ export default function UsersPage() {
   const [users, setUsers] = useState<UtilisateurDto[]>([]);
   const [roles, setRoles] = useState<Array<{ id: string; name: string }>>([]);
   const [organizations, setOrganizations] = useState<OrganisationDto[]>([]);
+  const [lots, setLots] = useState<Array<{ id: string; code_lot: string; nombre_produits: number }>>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [roleFilter, setRoleFilter] = useState('');
@@ -147,6 +154,7 @@ export default function UsersPage() {
   useEffect(() => {
     void refresh();
     void listRoles().then(setRoles);
+    void produitsApi.listerLots().then(setLots).catch(() => undefined);
   }, [refresh]);
 
   const visibleUsers = useMemo(() => users.filter(user => {
@@ -275,7 +283,7 @@ export default function UsersPage() {
     <form onSubmit={submit} className="form-grid">
       <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.roleId} onChange={e => maj('roleId', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.name !== 'MINISTRY' && role.name !== 'DONOR').map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
       {!form.roleId && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
-      {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} />}
+      {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} lots={lots} />}
       {form.roleId && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}
       {form.roleId && <div className="form-actions form-grid-wide"><button type="button" className="btn" onClick={() => setCreateOpen(false)}>Annuler</button><button className="btn primary" disabled={saving}>{saving ? 'Création…' : 'Créer le compte'}</button></div>}
     </form>

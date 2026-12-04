@@ -61,6 +61,34 @@ export class ImportsController {
    * - 400 Bad Request    : aucun fichier joint.
    * - 415 Unsupported    : format de fichier non autorisé.
    */
+  @Post('excel/preview')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_FILE_SIZE_BYTES },
+    }),
+  )
+  async previsualiserFichierExcel(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() options: { codeEntreprise?: string },
+  ) {
+    if (!file) {
+      throw new BadRequestException('Aucun fichier fourni.');
+    }
+    const data = await this.importsService.previsualiserImportProduits(
+      file.originalname,
+      file.buffer,
+      options?.codeEntreprise || 'PHAOS',
+    );
+    return {
+      success: true,
+      message: `${data.produits.length} produit(s) analysé(s) en brouillon (aucune écriture en base).`,
+      data,
+    };
+  }
+
   @Post('excel')
   @Roles(RoleName.SUPER_ADMIN)
   @HttpCode(HttpStatus.CREATED)

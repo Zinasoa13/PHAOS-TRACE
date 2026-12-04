@@ -388,6 +388,95 @@ export class ImportsService {
    * @param codeEntreprise Code de l'entreprise importatrice.
    * @param idEntreprise   UUID de l'entreprise (facultatif).
    */
+  async previsualiserImportProduits(
+    nomFichier: string,
+    buffer: Buffer,
+    codeEntreprise = 'PHAOS',
+  ) {
+    const parse = await this.excelParserService.mapperColonnes(buffer);
+    const produitsValides = parse.produits;
+
+    // Regroupement déterministe des lignes de mêmes caractéristiques techniques dans un même lot
+    const annee = new Date().getFullYear();
+    const codeEnt = (codeEntreprise || 'PHAOS').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'PHAOS';
+    const signaturesLots = new Map<string, string>();
+    let compteurLot = 1;
+    let compteurSerie = 1;
+
+    const produitsEnrichis = produitsValides.map((p) => {
+      const signature = [
+        p.modele || '',
+        p.categorie || '',
+        p.combustible || '',
+        p.materiau || '',
+        p.dimensions || '',
+      ]
+        .map((s) => s.trim().toLowerCase())
+        .join('|');
+
+      let numeroLot = signaturesLots.get(signature);
+      if (!numeroLot) {
+        numeroLot = `LOT-${annee}-${codeEnt}-${String(compteurLot).padStart(3, '0')}`;
+        signaturesLots.set(signature, numeroLot);
+        compteurLot++;
+      }
+
+      const numeroSerie =
+        p.numero_serie?.trim() ||
+        `PHS-${annee}-${codeEnt}-${String(compteurSerie).padStart(6, '0')}`;
+      compteurSerie++;
+
+      return {
+        ...p,
+        numero_serie_genere: numeroSerie,
+        reference_lot_generee: numeroLot,
+        entreprise: p.entreprise || codeEnt,
+        unites: p.unites ?? 1,
+      };
+    });
+
+    const conformite = this.evaluerConformiteLot(produitsEnrichis as unknown as ProduitEnrichi[]);
+
+    return {
+      nom_fichier: nomFichier,
+      total_lignes: parse.total_lignes,
+      lignes_valides: parse.lignes_valides,
+      lignes_invalides: parse.lignes_invalides,
+      erreurs: parse.erreurs,
+      conformite: {
+        total_produits: conformite.total_produits,
+        nb_conformes: conformite.nb_conformes,
+        nb_non_conformes_mineur: conformite.nb_non_conformes_mineur,
+        nb_non_conformes_majeur: conformite.nb_non_conformes_majeur,
+      },
+      produits: conformite.details.map(({ produit, statut_conformite, score_risque, motifs }) => ({
+        numero_serie: produit.numero_serie_genere,
+        numero_lot: produit.reference_lot_generee,
+        entreprise: produit.entreprise || codeEnt,
+        categorie: produit.categorie,
+        modele: produit.modele,
+        combustible: produit.combustible,
+        materiau: produit.materiau,
+        prix_indicatif: produit.prix_indicatif,
+        masse: produit.masse,
+        rendement: produit.rendement,
+        economie_combustible: produit.economie_combustible,
+        dimensions: produit.dimensions,
+        chambre_combustion: produit.chambre_combustion,
+        epaisseur_insert: produit.epaisseur_insert,
+        epaisseur_coque: produit.epaisseur_coque,
+        hauteur_pose_marmite: produit.hauteur_pose_marmite,
+        duree_vie: produit.duree_vie,
+        unites: produit.unites ?? 1,
+        statut_conformite,
+        score_risque,
+        motifs_non_conformite: motifs,
+        code_qr: null,
+        statut_qr: 'non_genere' as const,
+      })),
+    };
+  }
+
   async executerPipelineImport(
     lotImportId: string,
     buffer: Buffer,

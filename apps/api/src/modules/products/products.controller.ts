@@ -1,4 +1,4 @@
-import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
 import { ProductsService } from './products.service';
@@ -15,6 +15,54 @@ export class ProductsController {
     private readonly productsService: ProductsService,
     private readonly productHistoryService: ProductHistoryService,
   ) {}
+
+  @Get()
+  lister(@CurrentUser() user: User) {
+    return this.productsService.listerTous(user);
+  }
+
+  @Post('validate-import')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async validerImportProduits(
+    @Body()
+    body: {
+      nom_fichier?: string;
+      produits: Array<{
+        numero_serie: string;
+        numero_lot: string;
+        entreprise?: string;
+        categorie?: string;
+        modele: string;
+        combustible?: string;
+        materiau?: string;
+        prix_indicatif?: number;
+        masse?: number;
+        rendement?: number;
+        economie_combustible?: number;
+        dimensions?: string;
+        chambre_combustion?: string;
+        epaisseur_insert?: number;
+        epaisseur_coque?: number;
+        hauteur_pose_marmite?: number;
+        duree_vie?: string;
+        unites?: number;
+        statut_conformite?: string;
+        score_risque?: number;
+        motifs_non_conformite?: string[];
+      }>;
+    },
+  ) {
+    const data = await this.productsService.validerEtSynchroniserProduits(
+      body?.produits ?? [],
+      body?.nom_fichier,
+    );
+    return {
+      success: true,
+      message: `${data.produits.length} produit(s) validé(s), QR codes enregistrés et fiches Dolibarr synchronisées.`,
+      data,
+    };
+  }
 
   @Delete('imports')
   @Roles(RoleName.SUPER_ADMIN)

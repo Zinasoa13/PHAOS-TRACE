@@ -167,7 +167,7 @@ export class DolibarrService {
     produit: Produit,
   ): Promise<ResultatEnvoiDolibarr> {
     const dto = this.construireFicheDto(produit);
-    const payload = this.construirePayload(dto);
+    const payload = this.construirePayload(dto, produit);
 
     const baseUrl = this.obtenirBaseUrl();
     const apiKey = this.obtenirApiKey();
@@ -555,8 +555,11 @@ export class DolibarrService {
 
   private construirePayload(
     dto: FicheProduitDolibarrDto,
+    produit: Produit,
   ): DolibarrCreateProduitPayload {
     const lignesNote: string[] = [];
+    if (produit.reference_lot) lignesNote.push(`Numéro de lot : ${produit.reference_lot}`);
+    if (produit.unites !== undefined) lignesNote.push(`Unités : ${produit.unites}`);
     if (dto.categorie) lignesNote.push(`Catégorie : ${dto.categorie}`);
     if (dto.combustible) lignesNote.push(`Combustible : ${dto.combustible}`);
     if (dto.materiau) lignesNote.push(`Matériau : ${dto.materiau}`);
@@ -583,13 +586,13 @@ export class DolibarrService {
       payload.weight_units = 'kg';
     }
 
-    if (dto.categorie || dto.combustible || dto.materiau) {
-      payload.array_options = {
-        categorie_phaos: dto.categorie,
-        combustible_phaos: dto.combustible,
-        materiau_phaos: dto.materiau,
-      };
-    }
+    payload.array_options = {
+      ...(dto.categorie ? { categorie_phaos: dto.categorie } : {}),
+      ...(dto.combustible ? { combustible_phaos: dto.combustible } : {}),
+      ...(dto.materiau ? { materiau_phaos: dto.materiau } : {}),
+      ...(produit.reference_lot ? { numero_lot_phaos: produit.reference_lot } : {}),
+      ...(produit.unites !== undefined ? { unites_phaos: produit.unites } : {}),
+    };
 
     return payload;
   }
@@ -615,5 +618,105 @@ export class DolibarrService {
       throw new Error('[Dolibarr] Variable DOLAPIKEY / DOLIBARR_API_KEY non configurée.');
     }
     return key;
+  }
+
+  /**
+   * Étape 5 — Récupère les infos entreprise/responsable depuis Dolibarr (via dolibarrTiersId)
+   * et met à jour les fiches produits du lot concerné dans Dolibarr.
+   */
+  async rattacherEntrepriseEtResponsableAuLot(
+    produits: Produit[],
+    info: {
+      entrepriseNom: string;
+      responsableNom?: string;
+      dolibarrTiersId?: string | null;
+      lotCode: string;
+    },
+  ): Promise<{ misAJour: number; echecs: number }> {
+    let entrepriseNom = info.entrepriseNom;
+    let responsableNom = info.responsableNom || '';
+
+    if (info.dolibarrTiersId && this.dolibarrApiClient) {
+      try {
+        const tiers = await this.dolibarrApiClient.getTiers(info.dolibarrTiersId);
+        if (tiers?.name) entrepriseNom = String(tiers.name);
+        const opts = (tiers as unknown as { array_options?: Record<string, unknown> })?.array_options;
+        if (!responsableNom && opts?.options_responsable_nom) {
+          responsableNom = String(opts.options_responsable_nom);
+        }
+      } catch (err) {
+        this.logger.warn(
+          `[Dolibarr] Lecture tiers id=${info.dolibarrTiersId} ignorée : ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    const baseUrl = this.obtenirBaseUrl();
+    const apiKey = this.obtenirApiKey();
+    let misAJour = 0;
+    let echecs = 0;
+
+    for (const produit of produits) {
+      const targetUrl = produit.id_produit_dolibarr
+        ? `${baseUrl}/api/index.php/products/${encodeURIComponent(produit.id_produit_dolibarr)}`
+        : `${baseUrl}/api/index.php/products/ref/${encodeURIComponent(produit.numero_serie)}`;
+      try {
+        await firstValueFrom(
+          this.httpService.put(
+            targetUrl,
+            {
+              array_options: {
+                entreprise_phaos: entrepriseNom,
+                responsable_entreprise_phaos: responsableNom || entrepriseNom,
+                dolibarr_tiers_id_phaos: info.dolibarrTiersId ?? null,
+                numero_lot_phaos: info.lotCode,
+              },
+            },
+            {
+              headers: { 'Content-Type': 'application/json', DOLAPIKEY: apiKey },
+              timeout: 10_000,
+            },
+          ),
+        );
+        misAJour++;
+      } catch (err) {
+        echecs++;
+        this.logger.warn(
+          `[Dolibarr] Mise à jour entreprise/responsable échouée pour ${produit.numero_serie} : ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
+    return { misAJour, echecs };
+  }
+
+  /**
+   * Étape 6 — Récupère la quantité de stock calculée par Dolibarr pour un produit.
+   */
+  async recupererStockProduit(idOuRefDolibarr: string, estId = true): Promise<number | null> {
+    try {
+      const baseUrl = this.obtenirBaseUrl();
+      const apiKey = this.obtenirApiKey();
+      const url = estId
+        ? `${baseUrl}/api/index.php/products/${encodeURIComponent(idOuRefDolibarr)}`
+        : `${baseUrl}/api/index.php/products/ref/${encodeURIComponent(idOuRefDolibarr)}`;
+      const res = await firstValueFrom(
+        this.httpService.get<{ stock_reel?: number | string; array_options?: Record<string, unknown> }>(url, {
+          headers: { DOLAPIKEY: apiKey, Accept: 'application/json' },
+          timeout: 8_000,
+        }),
+      );
+      const stockReel = res.data?.stock_reel;
+      if (stockReel !== undefined && stockReel !== null && Number.isFinite(Number(stockReel))) {
+        return Number(stockReel);
+      }
+      const unitesOpt = res.data?.array_options?.options_unites_phaos ?? res.data?.array_options?.unites_phaos;
+      if (unitesOpt !== undefined && unitesOpt !== null && Number.isFinite(Number(unitesOpt))) {
+        return Number(unitesOpt);
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 }

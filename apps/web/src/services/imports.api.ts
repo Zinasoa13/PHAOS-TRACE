@@ -66,6 +66,46 @@ export interface ImportHistoryItem {
   type_import?: 'produits' | 'menages';
 }
 
+export async function previewImportProductsFile(file: File, codeEntreprise = 'PHAOS') {
+  const body = new FormData();
+  body.append('file', file);
+  body.append('codeEntreprise', codeEntreprise);
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/imports/excel/preview`, {
+    method: 'POST',
+    headers: { 'x-channel': 'WEB' },
+    body,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(Array.isArray(json.message) ? json.message.join(', ') : json.message || `Erreur HTTP ${res.status}`);
+  return json.data as {
+    nom_fichier: string;
+    total_lignes: number;
+    lignes_valides: number;
+    lignes_invalides: number;
+    erreurs: Array<{ ligne: number; champ?: string; message: string }>;
+    produits: Array<{
+      numero_serie: string;
+      numero_lot: string;
+      entreprise?: string;
+      categorie?: string;
+      modele: string;
+      combustible?: string;
+      materiau?: string;
+      prix_indicatif?: number;
+      masse?: number;
+      rendement?: number;
+      economie_combustible?: number;
+      dimensions?: string;
+      unites: number;
+      statut_conformite?: string;
+      score_risque?: number;
+      motifs_non_conformite?: string[];
+      code_qr?: string | null;
+      statut_qr: string;
+    }>;
+  };
+}
+
 export async function uploadImportFile(file: File, codeEntreprise = 'PHAOS') {
   const body = new FormData();
   body.append('file', file);

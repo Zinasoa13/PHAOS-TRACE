@@ -25,6 +25,9 @@ import { AuditService } from '../../audit/audit.service';
 import { AbonnementsService } from '../../abonnements/abonnements/abonnements.service';
 import { Abonnement } from '../../abonnements/entities/abonnement.entity';
 import { MailService } from '../../mail/mail.service';
+import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
+import { LotProduit } from '../../products/entities/lot-produit.entity';
+import { Produit } from '../../products/entities/produit.entity';
 import {
   RoleName,
   OrganizationType,
@@ -59,7 +62,34 @@ export class UsersService {
     private readonly eventEmitter: EventEmitter2,
     @Optional()
     private readonly mailService?: MailService,
+    @Optional()
+    private readonly dolibarrService?: DolibarrService,
   ) {}
+
+  private async rattacherLotEtDolibarrSiResponsable(
+    roleName: string,
+    organization: Organization | undefined,
+    responsableNom: string,
+    lotId?: string,
+  ): Promise<void> {
+    if (roleName !== RoleName.COMPANY_MANAGER || !organization || !lotId) return;
+    const lotRepo = this.dataSource.getRepository(LotProduit);
+    const lot = await lotRepo.findOne({ where: { id: lotId } });
+    if (!lot) return;
+
+    await lotRepo.update(lot.id, { id_entreprise_ref: organization.id });
+    if (this.dolibarrService) {
+      const produits = await this.dataSource.getRepository(Produit).find({
+        where: { lot_produit_id: lot.id },
+      });
+      await this.dolibarrService.rattacherEntrepriseEtResponsableAuLot(produits, {
+        entrepriseNom: organization.name,
+        responsableNom,
+        dolibarrTiersId: organization.dolibarrTiersId,
+        lotCode: lot.code_lot,
+      });
+    }
+  }
 
   /**
    * Persiste un utilisateur et, si son rôle est éligible (COMPANY_MANAGER, DONOR, MINISTRY),
@@ -279,6 +309,16 @@ export class UsersService {
         typeOrganisation,
         dto.projet_ids,
         organization.name,
+      );
+    }
+
+    const lotId = dto.lotProduitId || dto.lot_id;
+    if (lotId) {
+      await this.rattacherLotEtDolibarrSiResponsable(
+        role.name,
+        organization ?? undefined,
+        `${dto.firstName} ${dto.lastName}`.trim(),
+        lotId,
       );
     }
 

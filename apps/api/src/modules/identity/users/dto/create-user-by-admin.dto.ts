@@ -87,6 +87,14 @@ export class CreateUserByAdminDto {
   @IsOptional()
   dolibarrTiersId?: string;
 
+  @IsUUID('all')
+  @IsOptional()
+  lotProduitId?: string;
+
+  @IsUUID('all')
+  @IsOptional()
+  lot_id?: string;
+
   // ---- Champs de synchronisation Dolibarr (optionnels) ----
   // Si fournis, le service créera automatiquement un Tiers dans Dolibarr.
 

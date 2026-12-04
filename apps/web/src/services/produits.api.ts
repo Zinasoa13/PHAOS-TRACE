@@ -18,6 +18,7 @@ export interface Produit {
   economie_combustible?: number;
   statut_conformite?: string;
   statut_stock?: string;
+  unites?: number;
   unites_en_transit?: number;
   codeQr?: { id: string; code: string; statut: string };
   lotProduit?: { id: string; code_lot: string; signature_caracteristiques?: string };
@@ -155,6 +156,46 @@ async function demander<T>(url: string): Promise<T> {
 }
 
 export const produitsApi = {
+  lister(): Promise<Produit[]> {
+    return demander(`${API_BASE}/api/v1/products`);
+  },
+  async validerImportProduits(
+    produits: Array<Record<string, unknown>>,
+    nom_fichier?: string,
+  ): Promise<{
+    total: number;
+    produits: Array<{
+      id: string;
+      numero_serie: string;
+      numero_lot: string;
+      modele: string;
+      unites: number;
+      code_qr: string | null;
+      statut_qr: string;
+      url_image_qr: string | null;
+      dolibarr: {
+        id_produit_dolibarr: string | null;
+        numero_serie: string;
+        numero_lot: string;
+        modele: string;
+        unites: number;
+        dolibarr_synchronise: boolean;
+        dolibarr_erreur?: string;
+      };
+    }>;
+  }> {
+    const response = await authenticatedFetch(`${API_BASE}/api/v1/products/validate-import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-channel': 'WEB' },
+      body: JSON.stringify({ produits, nom_fichier }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = Array.isArray(body.message) ? body.message.join(', ') : body.message;
+      throw new Error(message || `Erreur serveur (${response.status})`);
+    }
+    return body.data ?? body;
+  },
   rechercher(query: string): Promise<Produit[]> {
     return demander(`${API_BASE}/api/v1/products/search?q=${encodeURIComponent(query)}`);
   },

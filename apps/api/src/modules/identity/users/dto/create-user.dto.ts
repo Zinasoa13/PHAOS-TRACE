@@ -72,4 +72,12 @@ export class CreateUserDto {
   })
   @IsOptional()
   agentType?: AgentType;
+
+  @IsUUID('all')
+  @IsOptional()
+  lotProduitId?: string;
+
+  @IsUUID('all')
+  @IsOptional()
+  lot_id?: string;
 }

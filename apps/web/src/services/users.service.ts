@@ -32,6 +32,7 @@ export interface CreateUserPayload {
   organizationId?: string | null;
   /** Projets portés par un compte Ministère/Bailleur. */
   projet_ids?: string[];
+  lotProduitId?: string;
   agentType?: AgentType;
   dolibarrTiersId?: string;
   // Synchronisation Dolibarr
