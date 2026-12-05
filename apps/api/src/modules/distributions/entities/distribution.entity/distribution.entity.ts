@@ -25,6 +25,12 @@ export enum StatutPaiementDistribution {
   PAYE = 'paye',
 }
 
+export enum StatutSynchronisationDolibarr {
+  EN_ATTENTE = 'en_attente',
+  SYNCHRONISEE = 'synchronisee',
+  NON_APPLICABLE = 'non_applicable',
+}
+
 @Entity('distributions')
 @Check(
   'CHK_distribution_integrite_canal_paiement',
@@ -122,6 +128,12 @@ export class Distribution {
   @Index('IDX_distributions_date_distribution_column')
   @Column({ type: 'timestamptz' })
   date_distribution!: Date;
+
+  @Column({ type: 'varchar', length: 20, default: StatutSynchronisationDolibarr.EN_ATTENTE })
+  dolibarr_sync_status!: StatutSynchronisationDolibarr;
+
+  @Column({ type: 'text', nullable: true })
+  dolibarr_sync_error!: string | null;
 
   @OneToMany(() => PiecePreuve, (piece) => piece.distribution)
   piecesPreuve?: PiecePreuve[];

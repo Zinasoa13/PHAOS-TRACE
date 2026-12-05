@@ -11,9 +11,10 @@ import { LabelPdfService } from './label-pdf/label-pdf.service';
 import { AlerteAnomalieService } from './alerte-anomalie/alerte-anomalie.service';
 import { AlerteAnomalieController } from './alerte-anomalie/alerte-anomalie.controller';
 import { QrAlertsGateway } from './qr-alerts.gateway';
+import { Entrepot } from '../entrepots/entities/entrepot.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([CodeQR, Produit, AlerteAnomalie])],
+  imports: [TypeOrmModule.forFeature([CodeQR, Produit, AlerteAnomalie, Entrepot])],
   controllers: [QrController, AlerteAnomalieController],
   providers: [
     QrCodeGeneratorService,

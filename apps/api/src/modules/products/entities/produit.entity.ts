@@ -16,7 +16,10 @@ import { CodeQR, StatutCodeQr } from '../../qr/entities/code-qr.entity';
 import { ControleInventaire } from '../../inventaire/entities/controle-inventaire.entity';
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
 import { Transfert } from '../../transferts/entities/transfert.entity';
-import { Entrepot } from '../../entrepots/entities/entrepot.entity';
+import {
+  Entrepot,
+  ENTREPOT_DEFAUT_ID,
+} from '../../entrepots/entities/entrepot.entity';
 
 export interface AspectsTechniquesProduit {
   type_foyer: string;
@@ -173,12 +176,12 @@ export class Produit {
 
   // Entrepôt courant auquel le produit est rattaché
   @Index()
-  @Column({ type: 'uuid', nullable: true })
-  entrepot_id?: string;
+  @Column({ type: 'uuid', default: ENTREPOT_DEFAUT_ID })
+  entrepot_id!: string;
 
   @ManyToOne(() => Entrepot, (entrepot) => entrepot.produits, {
-    nullable: true,
-    onDelete: 'SET NULL',
+    nullable: false,
+    onDelete: 'RESTRICT',
   })
   @JoinColumn({ name: 'entrepot_id' })
   entrepot?: Entrepot;
@@ -298,10 +301,10 @@ export class Produit {
   @UpdateDateColumn({ type: 'timestamptz' })
   date_mise_a_jour!: Date;
 
-  get entrepotId(): string | undefined {
+  get entrepotId(): string {
     return this.entrepot_id;
   }
-  set entrepotId(value: string | undefined) {
+  set entrepotId(value: string) {
     this.entrepot_id = value;
   }
 

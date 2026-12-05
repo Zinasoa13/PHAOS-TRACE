@@ -17,6 +17,8 @@ export interface FicheProduitDolibarr {
   price?: number | string;
   price_ttc?: number | string;
   price_base_type?: string;
+  stock_reel?: number | string;
+  array_options?: Record<string, unknown>;
   [key: string]: unknown;
 }
 

@@ -43,6 +43,7 @@ export const superAdminConfig = registerAs('superAdmin', () => ({
 export const dolibarrConfig = registerAs('dolibarr', () => ({
   apiUrl: (process.env.DOLIBARR_API_URL || 'http://localhost:8081/api/index.php').replace(/\/+$/, ''),
   apiKey: process.env.DOLIBARR_API_KEY || '',
+  warehouseId: process.env.DOLIBARR_WAREHOUSE_ID || '',
   timeout: parseInt(process.env.DOLIBARR_TIMEOUT || '10000', 10),
   maxRetries: parseInt(process.env.DOLIBARR_MAX_RETRIES || '3', 10),
   retryDelayMs: parseInt(process.env.DOLIBARR_RETRY_DELAY_MS || '1000', 10),

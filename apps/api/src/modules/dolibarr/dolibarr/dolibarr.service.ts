@@ -80,6 +80,10 @@ export class DolibarrService {
   ): Promise<{
     produit: Produit | null;
     dolibarr: FicheProduitDolibarr | null;
+    statut_stock_effectif: string | null;
+    stock_disponible: number | null;
+    disponible: boolean;
+    source_statut_stock: 'phaos' | 'dolibarr';
     source_donnees: 'dolibarr' | 'local_fallback';
     dolibarr_indisponible: boolean;
     message_information?: string;
@@ -159,6 +163,7 @@ export class DolibarrService {
       return {
         produit,
         dolibarr: fiche,
+        ...this.etatStockEffectif(produit, fiche),
         source_donnees: 'dolibarr',
         dolibarr_indisponible: false,
       };
@@ -178,6 +183,7 @@ export class DolibarrService {
       return {
         produit,
         dolibarr: null,
+        ...this.etatStockEffectif(produit, null),
         source_donnees: 'local_fallback',
         dolibarr_indisponible: true,
         message_information:
@@ -925,5 +931,120 @@ export class DolibarrService {
         `Impossible de récupérer le stock Dolibarr du produit "${idOuRefDolibarr}".`,
       );
     }
+  }
+
+  async enregistrerDistributionProduitDolibarr(
+    distributionId: string,
+    produit: Pick<Produit, 'id_produit_dolibarr' | 'numero_serie' | 'unites'>,
+  ): Promise<void> {
+    const warehouseId = Number(
+      this.configService.get<string>('dolibarr.warehouseId') ??
+        process.env.DOLIBARR_WAREHOUSE_ID,
+    );
+    const productId = Number(produit.id_produit_dolibarr);
+    const quantity = produit.unites ?? 1;
+    if (!Number.isInteger(warehouseId) || warehouseId <= 0) {
+      throw new Error(
+        'DOLIBARR_WAREHOUSE_ID doit contenir l’identifiant numérique du dépôt Dolibarr.',
+      );
+    }
+    if (!Number.isInteger(productId) || productId <= 0) {
+      throw new Error(
+        `Le produit "${produit.numero_serie}" ne possède pas d’identifiant Dolibarr valide.`,
+      );
+    }
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      throw new Error(
+        `La quantité à distribuer pour "${produit.numero_serie}" est invalide.`,
+      );
+    }
+
+    const movementCode = `PHAOS-DIST-${distributionId}`;
+    const baseUrl = this.obtenirBaseUrl();
+    const apiKey = this.obtenirApiKey();
+    const movementUrl = `${baseUrl}/api/index.php/stockmovements`;
+    const requestConfig = {
+      headers: {
+        'Content-Type': 'application/json',
+        DOLAPIKEY: apiKey,
+      },
+      timeout: 15_000,
+    };
+
+    let mouvementExistant = false;
+    try {
+      const mouvements = await firstValueFrom(
+        this.httpService.get<Array<Record<string, unknown>>>(movementUrl, {
+          ...requestConfig,
+          params: {
+            sqlfilters: `(t.movementcode:=:'${movementCode}')`,
+            limit: 1,
+          },
+        }),
+      );
+      mouvementExistant =
+        Array.isArray(mouvements.data) && mouvements.data.length > 0;
+    } catch (error) {
+      if ((error as AxiosError).response?.status !== 404) {
+        throw error;
+      }
+    }
+
+    if (!mouvementExistant) {
+      await firstValueFrom(
+        this.httpService.post(
+          movementUrl,
+          {
+            product_id: productId,
+            warehouse_id: warehouseId,
+            qty: -quantity,
+            type: 2,
+            movementcode: movementCode,
+            label: `Distribution PHAOS ${produit.numero_serie}`,
+          },
+          requestConfig,
+        ),
+      );
+    }
+
+    await firstValueFrom(
+      this.httpService.put(
+        `${baseUrl}/api/index.php/products/${productId}`,
+        {
+          array_options: {
+            options_statut_stock_phaos: 'distribue',
+          },
+        },
+        requestConfig,
+      ),
+    );
+  }
+
+  private etatStockEffectif(
+    produit: Produit | null,
+    fiche: FicheProduitDolibarr | null,
+  ) {
+    const options = fiche?.array_options;
+    const statutExtra =
+      typeof options === 'object' && options !== null
+        ? options.options_statut_stock_phaos ?? options.statut_stock_phaos
+        : null;
+    const statutStock = produit?.statut_stock ?? (statutExtra ? String(statutExtra) : null);
+    const stockDolibarr = Number(fiche?.stock_reel);
+
+    return {
+      statut_stock_effectif: statutStock,
+      stock_disponible:
+        statutStock === 'distribue'
+          ? 0
+          : Number.isFinite(stockDolibarr)
+            ? stockDolibarr
+            : null,
+      disponible:
+        statutStock !== null
+          ? statutStock === 'en_stock'
+          : Number.isFinite(stockDolibarr) && stockDolibarr > 0,
+      source_statut_stock: produit ? ('phaos' as const) : ('dolibarr' as const),
+    };
   }
 }

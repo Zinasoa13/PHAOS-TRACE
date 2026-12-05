@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { DataSource, FindOptionsWhere } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -22,8 +23,14 @@ import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece
 import { Projet } from '../projets/entities/projet.entity';
 import { Beneficiaire, StatutAchatMenage } from '../beneficiaires/entities/beneficiaire.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
-import { CanalDistribution, Distribution, StatutPaiementDistribution } from './entities/distribution.entity/distribution.entity';
+import {
+  CanalDistribution,
+  Distribution,
+  StatutPaiementDistribution,
+  StatutSynchronisationDolibarr,
+} from './entities/distribution.entity/distribution.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';
+import { DistributionDolibarrSyncProcessor } from './distribution-dolibarr-sync.processor';
 
 interface FichierDistributionStocke {
   nom: string;
@@ -83,6 +90,8 @@ export class DistributionsService {
   constructor(
     private readonly dataSource: DataSource,
     private readonly eventEmitter: EventEmitter2,
+    @Optional()
+    private readonly distributionDolibarrSyncProcessor?: DistributionDolibarrSyncProcessor,
   ) {}
 
   /**
@@ -257,6 +266,7 @@ export class DistributionsService {
     }
 
     const fichiersStockes: FichierDistributionStocke[] = [];
+    let distributionPersisted = false;
     try {
       for (const fichier of fichiersValides) {
         fichiersStockes.push(await this.persisterFichier(fichier));
@@ -440,6 +450,8 @@ export class DistributionsService {
           date_capture_appareil: dateCaptureAppareil,
           // Horodatage métier généré par le serveur, distinct du temps du terminal.
           date_distribution: new Date(),
+          dolibarr_sync_status: StatutSynchronisationDolibarr.EN_ATTENTE,
+          dolibarr_sync_error: null,
         });
         const distributionEnregistree = await manager.save(Distribution, distribution);
 
@@ -501,6 +513,14 @@ export class DistributionsService {
         distributionEnregistree.piecesPreuve = preuves;
         return distributionEnregistree;
       });
+      distributionPersisted = true;
+      const distributionSynchronisee =
+        await this.distributionDolibarrSyncProcessor?.synchroniserDistribution(
+          distributionEnregistree.id,
+        );
+      if (distributionSynchronisee) {
+        Object.assign(distributionEnregistree, distributionSynchronisee);
+      }
       try {
         this.eventEmitter.emit('distribution.confirmed', {
           distribution_id: distributionEnregistree.id,
@@ -517,9 +537,11 @@ export class DistributionsService {
       return distributionEnregistree;
     } catch (error) {
       this.logger.warn(
-        `Échec de persistance de la distribution pour le produit ${dto.produit_id}: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
+        `Échec de traitement de la distribution pour le produit ${dto.produit_id}: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
       );
-      await Promise.all(fichiersStockes.map((fichier) => fs.rm(fichier.chemin, { force: true }).catch(() => undefined)));
+      if (!distributionPersisted) {
+        await Promise.all(fichiersStockes.map((fichier) => fs.rm(fichier.chemin, { force: true }).catch(() => undefined)));
+      }
       throw error;
     }
   }

@@ -28,6 +28,7 @@ import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
+import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 import {
   DolibarrApiClient,
   FicheProduitDolibarr,
@@ -1085,10 +1086,14 @@ export class ProductsService {
                 (item.statut_conformite as StatutConformite) ||
                 StatutConformite.CONFORME,
               statut_stock: StatutStock.EN_ATTENTE,
+              entrepot_id: ENTREPOT_DEFAUT_ID,
               score_risque: item.score_risque ?? 0,
               motifs_non_conformite: item.motifs_non_conformite ?? [],
             }),
           );
+        }
+        if (!produit.entrepot_id) {
+          produit.entrepot_id = ENTREPOT_DEFAUT_ID;
         }
 
         const codeTexte = codesQrParSerie.get(produit.numero_serie);

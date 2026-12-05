@@ -12,7 +12,7 @@ jest.mock('@nestjs/typeorm', () => ({
 }));
 
 import { NotFoundException } from '@nestjs/common';
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 
 import { StatutCodeQr } from './entities/code-qr.entity';
 import {
@@ -20,6 +20,10 @@ import {
   StatutConformite,
   StatutStock,
 } from '../products/entities/produit.entity';
+import {
+  ENTREPOT_DEFAUT_ID,
+  Entrepot,
+} from '../entrepots/entities/entrepot.entity';
 import { QrService } from './qr.service';
 
 describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
@@ -424,15 +428,22 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
             statut_stock: StatutStock.EN_ATTENTE,
             statut_conformite: StatutConformite.CONFORME,
             en_litige_transfert: false,
+            entrepot_id: null,
+            unites: 2,
           },
           {
             id: 'produit-uuid-2',
             statut_stock: StatutStock.EN_ATTENTE,
             statut_conformite: StatutConformite.CONFORME,
             en_litige_transfert: false,
+            entrepot_id: null,
+            unites: 3,
           },
         ]),
         update: jest.fn().mockResolvedValue({ affected: 2 }),
+      };
+      const txEntrepotRepo = {
+        increment: jest.fn().mockResolvedValue({ affected: 1 }),
       };
 
       const etatBase = {
@@ -447,6 +458,7 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
         const manager = {
           getRepository: jest.fn((entity: unknown) => {
             if (entity === Produit) return txProduitRepo;
+            if (entity === Entrepot) return txEntrepotRepo;
             return txCodeQrRepo;
           }),
         };
@@ -474,6 +486,18 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
           statut: StatutCodeQr.ACTIVE,
           date_activation: expect.any(Date),
         }),
+      );
+      expect(txProduitRepo.update).toHaveBeenCalledWith(
+        {
+          id: In(['produit-uuid-1', 'produit-uuid-2']),
+          entrepot_id: IsNull(),
+        },
+        { entrepot_id: ENTREPOT_DEFAUT_ID },
+      );
+      expect(txEntrepotRepo.increment).toHaveBeenCalledWith(
+        { id: ENTREPOT_DEFAUT_ID },
+        'stock_disponible',
+        5,
       );
       expect(txProduitRepo.update).toHaveBeenCalledWith(
         { id: In(['produit-uuid-1', 'produit-uuid-2']) },
@@ -524,6 +548,9 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
           .fn()
           .mockRejectedValue(new Error('Erreur critique lors de la mise à jour stock')),
       };
+      const txEntrepotRepo = {
+        increment: jest.fn().mockResolvedValue({ affected: 1 }),
+      };
 
       const etatBase = {
         qrStatut: StatutCodeQr.NON_ATTRIBUE,
@@ -536,6 +563,7 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
         const manager = {
           getRepository: jest.fn((entity: unknown) => {
             if (entity === Produit) return txProduitRepo;
+            if (entity === Entrepot) return txEntrepotRepo;
             return txCodeQrRepo;
           }),
         };
@@ -578,10 +606,17 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
         ]),
         update: jest.fn(),
       };
+      const txEntrepotRepo = {
+        increment: jest.fn(),
+      };
       dataSource.transaction.mockImplementation((callback: any) =>
         callback({
           getRepository: jest.fn((entity: unknown) =>
-            entity === Produit ? txProduitRepo : txCodeQrRepo,
+            entity === Produit
+              ? txProduitRepo
+              : entity === Entrepot
+                ? txEntrepotRepo
+                : txCodeQrRepo,
           ),
         }),
       );
@@ -591,6 +626,7 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
       );
       expect(txCodeQrRepo.update).not.toHaveBeenCalled();
       expect(txProduitRepo.update).not.toHaveBeenCalled();
+      expect(txEntrepotRepo.increment).not.toHaveBeenCalled();
     });
   });
 

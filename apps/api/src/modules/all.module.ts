@@ -5,9 +5,10 @@ import { Distribution } from './distributions/entities/distribution.entity/distr
 import { Produit } from './products/entities/produit.entity';
 import { PiecePreuve } from './inventaire/entities/piece-preuve.entity';
 import { CodeQR } from './qr/entities/code-qr.entity';
-import { Entrepot } from './inventaire/entities/entrepot.entity';
+import { Entrepot } from './entrepots/entities/entrepot.entity';
 import { DistributionsController } from './distributions/distributions.controller';
 import { DistributionsService } from './distributions/distributions.service';
+import { DistributionDolibarrSyncProcessor } from './distributions/distribution-dolibarr-sync.processor';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { TransfertsModule } from './transferts/transferts.module';
 import { StockModule } from './stock/stock.module';
@@ -36,7 +37,7 @@ import { DolibarrModule } from './dolibarr/dolibarr.module';
     forwardRef(() => DolibarrModule),
   ],
   controllers: [DistributionsController],
-  providers: [DistributionsService, RolesGuard],
+  providers: [DistributionsService, DistributionDolibarrSyncProcessor, RolesGuard],
   exports: [TypeOrmModule, DistributionsService],
 })
 export class DistributionsModule {}

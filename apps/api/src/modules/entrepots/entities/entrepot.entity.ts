@@ -10,6 +10,9 @@ import {
 import { Transfert } from '../../transferts/entities/transfert.entity';
 import { Produit } from '../../products/entities/produit.entity';
 
+export const ENTREPOT_DEFAUT_ID = '00000000-0000-4000-8000-000000000001';
+export const ENTREPOT_DEFAUT_CODE = 'ENTREPOT_DEFAUT';
+
 @Entity('entrepots')
 export class Entrepot {
   @PrimaryGeneratedColumn('uuid')
@@ -21,6 +24,12 @@ export class Entrepot {
 
   @Column({ type: 'varchar', length: 200 })
   nom!: string;
+
+  @Column({ type: 'boolean', default: false })
+  is_default!: boolean;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  dolibarr_warehouse_id?: string | null;
 
   @Column({ type: 'varchar', length: 150, nullable: true })
   region?: string;

@@ -57,6 +57,7 @@ import { CodeQR } from '../qr/entities/code-qr.entity';
 import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { LotProduit } from '../products/entities/lot-produit.entity';
+import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 import { OrganizationType, RoleName, StatutValidationCompte } from '../../common/enums';
 
 /**
@@ -656,6 +657,7 @@ export class ImportsService {
     if (updateDto.duree_vie !== undefined) produit.duree_vie = updateDto.duree_vie;
     if (updateDto.unites !== undefined) produit.unites = updateDto.unites;
     if (updateDto.reference_lot !== undefined) produit.reference_lot = updateDto.reference_lot;
+    if (!produit.entrepot_id) produit.entrepot_id = ENTREPOT_DEFAUT_ID;
 
     // Recalcul en temps réel de la conformité et du score de risque
     const evaluation = this.controleConformiteService.evaluerLigne({

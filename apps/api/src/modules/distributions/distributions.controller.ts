@@ -20,6 +20,7 @@ import { RequireActiveSubscription } from '../../common/decorators/require-activ
 import { User } from '../identity/users/entities/user.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';
 import { DistributionsService } from './distributions.service';
+import { StatutSynchronisationDolibarr } from './entities/distribution.entity/distribution.entity';
 import { serialiserDistribution } from './distributions-response';
 
 const MAX_PHOTOS = 15;
@@ -142,7 +143,9 @@ export class DistributionsController {
     const distribution = await this.distributionsService.creer(dto, photosValides, utilisateur);
     return {
       success: true,
-      message: 'Distribution enregistrée avec ses pièces justificatives.',
+      message: distribution.dolibarr_sync_status === StatutSynchronisationDolibarr.SYNCHRONISEE
+        ? 'Distribution enregistrée et stock synchronisé avec Dolibarr.'
+        : 'Distribution enregistrée localement; synchronisation Dolibarr en attente.',
       data: serialiserDistribution(distribution),
     };
   }

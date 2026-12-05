@@ -47,6 +47,10 @@ interface DolibarrProductLookupResult {
     price_ttc?: string | number;
     status?: string | number;
   } | null;
+  statut_stock_effectif: string | null;
+  stock_disponible: number | null;
+  disponible: boolean;
+  source_statut_stock: 'phaos' | 'dolibarr';
   source_donnees: 'dolibarr' | 'local_fallback';
   dolibarr_indisponible: boolean;
   message_information?: string;
@@ -122,7 +126,9 @@ export default function ResponsableEntrepriseLookupScreen() {
       setFeedback(
         resultat.dolibarr_indisponible
           ? resultat.message_information || 'Dolibarr indisponible : données locales affichées.'
-          : 'Fiche produit Dolibarr chargée en lecture seule.',
+          : resultat.source_statut_stock === 'phaos'
+            ? 'Fiche Dolibarr chargée; statut et disponibilité confirmés par le registre PHAOS.'
+            : 'Fiche produit Dolibarr chargée en lecture seule.',
       );
     } catch (e: unknown) {
       const msg =
@@ -274,7 +280,13 @@ export default function ResponsableEntrepriseLookupScreen() {
             </View>
             <View style={styles.row}>
               <Text style={styles.rowLabel}>Statut stock</Text>
-              <Text style={styles.rowValue}>{fiche.produit?.statut_stock || '—'}</Text>
+              <Text style={styles.rowValue}>{fiche.statut_stock_effectif || fiche.produit?.statut_stock || '—'}</Text>
+            </View>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Disponibilité en stock</Text>
+              <Text style={styles.rowValue}>
+                {fiche.disponible ? `${fiche.stock_disponible ?? 'Disponible'}` : 'Non disponible'}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={styles.rowLabel}>Statut QR code</Text>

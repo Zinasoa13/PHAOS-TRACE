@@ -10,7 +10,7 @@ import { ProductHistoryService } from './product-history.service';
 import { CodeQR } from '../qr/entities/code-qr.entity';
 import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
-import { Entrepot } from '../inventaire/entities/entrepot.entity';
+import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { QrModule } from '../qr/qr.module';
 

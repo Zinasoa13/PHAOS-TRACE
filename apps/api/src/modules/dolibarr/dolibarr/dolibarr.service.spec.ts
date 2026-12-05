@@ -50,6 +50,46 @@ describe('DolibarrService produit read-back and company association', () => {
     expect(dolibarrApiClient.recupererFicheProduit).toHaveBeenCalledWith('42');
   });
 
+  it('retourne le statut local distribué même si Dolibarr conserve un ancien stock', async () => {
+    const produit = {
+      id: 'produit-1',
+      numero_serie: 'SERIE-42',
+      id_produit_dolibarr: '42',
+      statut_stock: 'distribue',
+      lotProduit: { id_entreprise_ref: null },
+    } as Produit;
+    const queryBuilder = {
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      orWhere: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(produit),
+    };
+    const repository = {
+      createQueryBuilder: jest.fn(() => queryBuilder),
+    };
+    dolibarrApiClient.recupererFicheProduit.mockResolvedValue({
+      id: 42,
+      ref: 'SERIE-42',
+      stock_reel: 1,
+    });
+    const lookupService = new DolibarrService(
+      httpService as unknown as HttpService,
+      configService as unknown as ConfigService,
+      repository as never,
+      dolibarrApiClient as unknown as DolibarrApiClient,
+    );
+
+    await expect(
+      lookupService.recupererFicheProduitParCodeOuSerie('SERIE-42'),
+    ).resolves.toMatchObject({
+      statut_stock_effectif: 'distribue',
+      stock_disponible: 0,
+      disponible: false,
+      source_statut_stock: 'phaos',
+      dolibarr: { stock_reel: 1 },
+    });
+  });
+
   it('refuse de rattacher un lot sans ID de tiers Dolibarr', async () => {
     await expect(
       service.rattacherEntrepriseEtResponsableAuLot([], {
@@ -180,6 +220,81 @@ describe('DolibarrService produit read-back and company association', () => {
     await expect(service.recupererStockProduit('42')).rejects.toBeInstanceOf(
       BadGatewayException,
     );
+  });
+
+  it('décrémente le stock Dolibarr et marque le produit distribué', async () => {
+    configService.get.mockImplementation((key: string) => {
+      if (key === 'dolibarr.apiUrl') return 'https://dolibarr.test';
+      if (key === 'dolibarr.warehouseId') return '7';
+      return 'api-key';
+    });
+    httpService.get.mockReturnValue(of({ data: [] }));
+    httpService.post.mockReturnValue(of({ data: 123 }));
+    httpService.put.mockReturnValue(of({ data: {} }));
+
+    await expect(
+      service.enregistrerDistributionProduitDolibarr('dist-1', {
+        id_produit_dolibarr: '42',
+        numero_serie: 'SERIE-42',
+        unites: 3,
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(httpService.post).toHaveBeenCalledWith(
+      'https://dolibarr.test/api/index.php/stockmovements',
+      {
+        product_id: 42,
+        warehouse_id: 7,
+        qty: -3,
+        type: 2,
+        movementcode: 'PHAOS-DIST-dist-1',
+        label: 'Distribution PHAOS SERIE-42',
+      },
+      expect.any(Object),
+    );
+    expect(httpService.put).toHaveBeenCalledWith(
+      'https://dolibarr.test/api/index.php/products/42',
+      { array_options: { options_statut_stock_phaos: 'distribue' } },
+      expect.any(Object),
+    );
+  });
+
+  it('ne duplique pas un mouvement Dolibarr déjà créé pour la distribution', async () => {
+    configService.get.mockImplementation((key: string) => {
+      if (key === 'dolibarr.apiUrl') return 'https://dolibarr.test';
+      if (key === 'dolibarr.warehouseId') return '7';
+      return 'api-key';
+    });
+    httpService.get.mockReturnValue(of({ data: [{ id: 123 }] }));
+    httpService.put.mockReturnValue(of({ data: {} }));
+
+    await service.enregistrerDistributionProduitDolibarr('dist-1', {
+      id_produit_dolibarr: '42',
+      numero_serie: 'SERIE-42',
+      unites: 1,
+    });
+
+    expect(httpService.post).not.toHaveBeenCalled();
+    expect(httpService.put).toHaveBeenCalledWith(
+      'https://dolibarr.test/api/index.php/products/42',
+      { array_options: { options_statut_stock_phaos: 'distribue' } },
+      expect.any(Object),
+    );
+  });
+
+  it('refuse la synchronisation si le dépôt Dolibarr n’est pas configuré', async () => {
+    configService.get.mockImplementation((key: string) =>
+      key === 'dolibarr.apiUrl' ? 'https://dolibarr.test' : '',
+    );
+
+    await expect(
+      service.enregistrerDistributionProduitDolibarr('dist-1', {
+        id_produit_dolibarr: '42',
+        numero_serie: 'SERIE-42',
+        unites: 1,
+      }),
+    ).rejects.toThrow('DOLIBARR_WAREHOUSE_ID');
+    expect(httpService.post).not.toHaveBeenCalled();
   });
 
   it('supprime une fiche Dolibarr par son identifiant', async () => {

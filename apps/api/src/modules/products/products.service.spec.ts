@@ -15,6 +15,7 @@ import {
   StatutConformite,
   StatutStock,
 } from './entities/produit.entity';
+import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 
 describe('ProductsService - validation QR en masse', () => {
   const creerService = () => {
@@ -171,6 +172,7 @@ describe('ProductsService - validation QR en masse', () => {
     expect(produitRepository.save).toHaveBeenLastCalledWith(
       expect.objectContaining({
         code_qr_id: 'qr-1',
+      entrepot_id: ENTREPOT_DEFAUT_ID,
         statut_conformite: StatutConformite.CONFORME,
         statut_stock: StatutStock.EN_ATTENTE,
       }),

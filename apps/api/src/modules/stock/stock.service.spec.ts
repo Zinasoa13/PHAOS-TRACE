@@ -4,7 +4,7 @@ jest.mock('@nestjs/typeorm', () => ({
 
 import { ForbiddenException } from '@nestjs/common';
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
-import { Produit } from '../products/entities/produit.entity';
+import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { StockService } from './stock.service';
 
@@ -92,6 +92,29 @@ describe('StockService', () => {
     expect(result.erreurs_dolibarr).toEqual([
       'Stock Dolibarr indisponible pour le produit SERIE-2; estimation locale utilisée.',
     ]);
+  });
+
+  it('excludes a distributed product from the web stock totals', async () => {
+    queryBuilder.getMany.mockResolvedValue([
+      {
+        numero_serie: 'SERIE-3',
+        modele: 'Modele C',
+        unites: 1,
+        id_produit_dolibarr: '44',
+        statut_stock: StatutStock.DISTRIBUE,
+        lotProduit: { code_lot: 'LOT-3', id_entreprise_ref: 'org-1' },
+      } as Produit,
+    ]);
+    const user = {
+      role: { name: 'COMPANY_MANAGER' },
+      organizationId: 'org-1',
+    } as User;
+
+    const result = await service.obtenirStockEntreprise(user);
+
+    expect(result.total_stock).toBe(0);
+    expect(result.lots[0].total_unites).toBe(0);
+    expect(dolibarrService.recupererStockProduit).not.toHaveBeenCalled();
   });
 
   it('refuses to show all companies to a non-superadmin without an organization', async () => {

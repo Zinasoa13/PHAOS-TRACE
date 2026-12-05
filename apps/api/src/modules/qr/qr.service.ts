@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
-import { Brackets, DataSource, In, Repository } from 'typeorm';
+import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { CodeQR, StatutCodeQr } from './entities/code-qr.entity';
 import {
@@ -19,6 +19,10 @@ import { QrStorageService } from './qr-storage/qr-storage.service';
 import { LabelPdfService, EtiquettePdfItem } from './label-pdf/label-pdf.service';
 import { AlerteAnomalieService } from './alerte-anomalie/alerte-anomalie.service';
 import { AlerteAnomalie, TypeAnomalie } from './entities/alerte-anomalie.entity';
+import {
+  ENTREPOT_DEFAUT_ID,
+  Entrepot,
+} from '../entrepots/entities/entrepot.entity';
 import {
   VerificationDoublonResultDto,
   TypeAnomalieDoublon,
@@ -849,6 +853,8 @@ export class QrService {
           statut_stock: true,
           statut_conformite: true,
           en_litige_transfert: true,
+          entrepot_id: true,
+          unites: true,
         },
       });
 
@@ -863,6 +869,8 @@ export class QrService {
         produits.some(
           (produit) =>
             produit.en_litige_transfert ||
+            (produit.statut_stock !== StatutStock.EN_ATTENTE &&
+              produit.statut_stock !== StatutStock.EN_STOCK) ||
             produit.statut_conformite === StatutConformite.NON_CONFORME ||
             produit.statut_conformite === StatutConformite.NON_CONFORME_MINEUR ||
             produit.statut_conformite === StatutConformite.NON_CONFORME_MAJEUR,
@@ -882,6 +890,22 @@ export class QrService {
         );
       }
 
+      const entreesStockParEntrepot = new Map<string, number>();
+      for (const produit of produits) {
+        if (produit.statut_stock === StatutStock.EN_STOCK) continue;
+        const unites = produit.unites ?? 1;
+        if (!Number.isInteger(unites) || unites <= 0) {
+          throw new ConflictException(
+            `La quantité du produit ${produit.id} ne permet pas sa mise en stock.`,
+          );
+        }
+        const entrepotId = produit.entrepot_id || ENTREPOT_DEFAUT_ID;
+        entreesStockParEntrepot.set(
+          entrepotId,
+          (entreesStockParEntrepot.get(entrepotId) ?? 0) + unites,
+        );
+      }
+
       const idsQrAActiver = codesQr
         .filter((codeQr) => codeQr.statut === StatutCodeQr.NON_ATTRIBUE)
         .map((codeQr) => codeQr.id);
@@ -898,6 +922,27 @@ export class QrService {
         if (resultatActivationQr.affected !== idsQrAActiver.length) {
           throw new ConflictException(
             'Un QR code a changé d’état pendant l’activation. Réessayez.',
+          );
+        }
+      }
+
+      const produitsSansEntrepot = await produitRepo.update(
+        { id: In(idsProduits), entrepot_id: IsNull() },
+        { entrepot_id: ENTREPOT_DEFAUT_ID },
+      );
+      if (produitsSansEntrepot.affected === undefined) {
+        throw new ConflictException(
+          'Impossible de rattacher les produits à l’entrepôt par défaut.',
+        );
+      }
+
+      for (const [entrepotId, unites] of entreesStockParEntrepot) {
+        const resultatStock = await manager
+          .getRepository(Entrepot)
+          .increment({ id: entrepotId }, 'stock_disponible', unites);
+        if (resultatStock.affected !== 1) {
+          throw new ConflictException(
+            `Entrepôt introuvable pour la mise en stock des produits (${entrepotId}).`,
           );
         }
       }
