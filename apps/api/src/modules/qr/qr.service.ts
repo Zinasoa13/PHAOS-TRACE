@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { Brackets, DataSource, In, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { CodeQR, StatutCodeQr } from './entities/code-qr.entity';
 import {
@@ -456,8 +456,14 @@ export class QrService {
         continue;
       }
 
-      // Cas B : Statut préalable invalide (doit être obligatoirement 'non-attribue')
-      if (qr.statut !== StatutCodeQr.NON_ATTRIBUE) {
+      // Un QR actif avec un produit encore en attente peut être resoumis
+      // pour réparer le stock après une activation antérieure incomplète.
+      const produitARegulariser =
+        qr.statut === StatutCodeQr.ACTIVE &&
+        qr.produit?.statut_stock === StatutStock.EN_ATTENTE;
+
+      // Cas B : statut préalable invalide
+      if (qr.statut !== StatutCodeQr.NON_ATTRIBUE && !produitARegulariser) {
         let typeAnomalie = TypeAnomalieDoublon.STATUT_INVALIDE;
         let motif = `Le QR code est au statut "${qr.statut}" (attendu : "${StatutCodeQr.NON_ATTRIBUE}").`;
 
@@ -515,7 +521,7 @@ export class QrService {
       }
       produitsVusDansLot.add(qr.produit_id);
 
-      // Succès : QR code sain, unique et au statut 'non-attribue'
+      // Succès : QR sain, unique et activable ou à régulariser.
       valides.push({
         id: qr.id,
         code: qr.code,
@@ -803,19 +809,102 @@ export class QrService {
     await this.dataSource.transaction(async (manager) => {
       const codeQrRepo = manager.getRepository(CodeQR);
       const produitRepo = manager.getRepository(Produit);
+      const codesQr = await codeQrRepo.find({
+        where: { id: In(cleanIds) },
+        select: { id: true, produit_id: true, statut: true },
+      });
+
+      if (
+        codesQr.length !== cleanIds.length ||
+        codesQr.some((codeQr) => !codeQr.produit_id)
+      ) {
+        throw new BadRequestException(
+          'Chaque QR code doit être rattaché à un produit pour être activé.',
+        );
+      }
+
+      if (
+        codesQr.some(
+          (codeQr) =>
+            codeQr.statut !== StatutCodeQr.NON_ATTRIBUE &&
+            codeQr.statut !== StatutCodeQr.ACTIVE,
+        )
+      ) {
+        throw new ConflictException(
+          'Seuls les QR en attente ou actifs à régulariser peuvent être traités.',
+        );
+      }
+
+      const idsProduits = [
+        ...new Set(
+          codesQr
+            .map((codeQr) => codeQr.produit_id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const produits = await produitRepo.find({
+        where: { id: In(idsProduits) },
+        select: {
+          id: true,
+          statut_stock: true,
+          statut_conformite: true,
+          en_litige_transfert: true,
+        },
+      });
+
+      if (produits.length !== idsProduits.length) {
+        throw new BadRequestException(
+          'Chaque QR code doit être rattaché à un produit existant.',
+        );
+      }
+
+      const produitParId = new Map(produits.map((produit) => [produit.id, produit]));
+      if (
+        produits.some(
+          (produit) =>
+            produit.en_litige_transfert ||
+            produit.statut_conformite === StatutConformite.NON_CONFORME ||
+            produit.statut_conformite === StatutConformite.NON_CONFORME_MINEUR ||
+            produit.statut_conformite === StatutConformite.NON_CONFORME_MAJEUR,
+        ) ||
+        codesQr.some((codeQr) => {
+          const produit = codeQr.produit_id
+            ? produitParId.get(codeQr.produit_id)
+            : undefined;
+          return (
+            codeQr.statut === StatutCodeQr.ACTIVE &&
+            produit?.statut_stock !== StatutStock.EN_ATTENTE
+          );
+        })
+      ) {
+        throw new ConflictException(
+          'Les produits non conformes, en litige ou déjà régularisés ne peuvent pas être activés.',
+        );
+      }
+
+      const idsQrAActiver = codesQr
+        .filter((codeQr) => codeQr.statut === StatutCodeQr.NON_ATTRIBUE)
+        .map((codeQr) => codeQr.id);
 
       // Mise à jour des CodeQR : statut = 'active', date_activation = NOW()
-      await codeQrRepo.update(
-        { id: In(cleanIds) },
-        {
-          statut: StatutCodeQr.ACTIVE,
-          date_activation: dateActivation,
-        },
-      );
+      if (idsQrAActiver.length > 0) {
+        const resultatActivationQr = await codeQrRepo.update(
+          { id: In(idsQrAActiver), statut: StatutCodeQr.NON_ATTRIBUE },
+          {
+            statut: StatutCodeQr.ACTIVE,
+            date_activation: dateActivation,
+          },
+        );
+        if (resultatActivationQr.affected !== idsQrAActiver.length) {
+          throw new ConflictException(
+            'Un QR code a changé d’état pendant l’activation. Réessayez.',
+          );
+        }
+      }
 
       // Mise à jour des Produits : statut_stock = 'en_stock', statut_conformite = 'valide'
       await produitRepo.update(
-        { id: In(cleanIds) },
+        { id: In(idsProduits) },
         {
           statut_stock: StatutStock.EN_STOCK,
           statut_conformite: StatutConformite.VALIDE,
@@ -874,12 +963,20 @@ export class QrService {
         'produit.motifs_non_conformite',
       ])
       .orderBy('codeQr.date_generation', 'DESC');
+    qb.andWhere('produit.statut_conformite IN (:...statutsConformes)', {
+      statutsConformes: [StatutConformite.CONFORME, StatutConformite.VALIDE],
+    });
 
     if (lotId && lotId.trim()) {
       const cleanLot = lotId.trim();
-      qb.where('produit.lot_produit_id = :lotId', { lotId: cleanLot })
-        .orWhere('produit.lot_import_id = :lotId', { lotId: cleanLot })
-        .orWhere('produit.reference_lot = :lotId', { lotId: cleanLot });
+      qb.andWhere(
+        new Brackets((lotQuery) => {
+          lotQuery
+            .where('produit.lot_produit_id = :lotId', { lotId: cleanLot })
+            .orWhere('produit.lot_import_id = :lotId', { lotId: cleanLot })
+            .orWhere('produit.reference_lot = :lotId', { lotId: cleanLot });
+        }),
+      );
     }
 
     let records: CodeQR[] = [];

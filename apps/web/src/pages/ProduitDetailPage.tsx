@@ -3,15 +3,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/products/ProductHistoryTimeline';
 import CarteTrajetProduit from '../components/products/CarteTrajetProduit';
+import QrCodeImage from '../components/products/QrCodeImage';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import Modal from '../components/ui/Modal';
 
-type Onglet = 'specifications' | 'historique' | 'carte' | 'documents';
+type Onglet = 'specifications' | 'historique' | 'carte' | 'documents' | 'qrcode';
 const ONGLETS: Array<{ id: Onglet; titre: string }> = [
   { id: 'specifications', titre: 'Spécifications' },
   { id: 'historique', titre: 'Historique' },
   { id: 'carte', titre: 'Carte' },
   { id: 'documents', titre: 'Documents' },
+  { id: 'qrcode', titre: 'QR Code' },
 ];
 
 export default function ProduitDetailPage() {
@@ -155,6 +157,25 @@ export default function ProduitDetailPage() {
             <p className="text-sm text-slate-500">{preuve.type_source} · {new Date(preuve.date_capture).toLocaleString('fr-FR')}</p>
             <a href={preuve.url_fichier} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-semibold text-blue-700">Ouvrir le document</a>
           </li>)}</ul>}
+      </section>}
+      {onglet === 'qrcode' && <section className="space-y-4">
+        <h2 className="text-lg font-semibold">QR Code du produit</h2>
+        {produit.codeQr?.code ? (
+          <div className="flex flex-wrap items-center gap-5 rounded-xl border p-5">
+            <QrCodeImage
+              code={produit.codeQr.code}
+              alt={`QR code du produit ${produit.numero_serie}`}
+              size={220}
+            />
+            <div>
+              <p className="font-semibold">{produit.numero_serie}</p>
+              <p className="text-sm text-slate-600">{produit.modele}</p>
+              <code className="mt-2 block break-all text-sm">{produit.codeQr.code}</code>
+            </div>
+          </div>
+        ) : (
+          <p className="rounded-lg border p-4 text-slate-600">Aucun QR code n’est associé à ce produit.</p>
+        )}
       </section>}
     </section>
   </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { produitsApi, type Produit } from '../../services/produits.api';
+import QrCodeImage from './QrCodeImage';
 
 export default function RechercheProduitDebounce() {
   const [query, setQuery] = useState('');
@@ -45,9 +46,20 @@ export default function RechercheProduitDebounce() {
           {!chargement && resultats.map((produit) => (
             <li key={produit.id} role="option" aria-selected="false">
               <button className="w-full p-3 text-left hover:bg-slate-50" onClick={() => navigate(`/products/${produit.id}`)}>
-                <span className="block font-medium">{produit.numero_serie}</span>
-                <span className="text-sm text-slate-500">{produit.modele}</span>
-                <span className="mt-1 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-blue-50 px-2 py-1 text-blue-800">Stock : {produit.statut_stock || 'inconnu'}</span><span className={`rounded-full px-2 py-1 ${produit.codeQr?.statut === 'active' ? 'bg-emerald-50 text-emerald-800' : produit.codeQr?.statut === 'bloque' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-800'}`}>QR : {produit.codeQr?.statut || 'non attribué'}</span>{produit.reference_lot && <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-700">Lot : {produit.reference_lot}</span>}</span>
+                <span className="flex items-center gap-3">
+                  {produit.codeQr?.code && (
+                    <QrCodeImage
+                      code={produit.codeQr.code}
+                      alt={`QR code du produit ${produit.numero_serie}`}
+                      size={48}
+                    />
+                  )}
+                  <span>
+                    <span className="block font-medium">{produit.numero_serie}</span>
+                    <span className="text-sm text-slate-500">{produit.modele}</span>
+                    <span className="mt-1 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-blue-50 px-2 py-1 text-blue-800">Stock : {produit.statut_stock || 'inconnu'}</span><span className={`rounded-full px-2 py-1 ${produit.codeQr?.statut === 'active' ? 'bg-emerald-50 text-emerald-800' : produit.codeQr?.statut === 'bloque' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-800'}`}>QR : {produit.codeQr?.statut || 'non attribué'}</span>{produit.reference_lot && <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-700">Lot : {produit.reference_lot}</span>}</span>
+                  </span>
+                </span>
               </button>
             </li>
           ))}

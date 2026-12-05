@@ -5,7 +5,16 @@ jest.mock('@nestjs/typeorm', () => ({
 
 import { Brackets } from 'typeorm';
 import { ProductsService } from './products.service';
+import { verifierAccesProduit } from './product-access';
 import type { User } from '../identity/users/entities/user.entity';
+import { LotImport } from '../imports/entities/lot-import.entity';
+import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
+import { LotProduit } from './entities/lot-produit.entity';
+import {
+  Produit,
+  StatutConformite,
+  StatutStock,
+} from './entities/produit.entity';
 
 describe('ProductsService - validation QR en masse', () => {
   const creerService = () => {
@@ -46,7 +55,9 @@ describe('ProductsService - validation QR en masse', () => {
           payload_qr: 'payload-2',
         }),
       ]),
-    ).rejects.toThrow('Chaque produit doit avoir un code QR et un payload distincts');
+    ).rejects.toThrow(
+      'Chaque produit doit avoir un code QR et un payload distincts',
+    );
 
     expect(transaction).not.toHaveBeenCalled();
   });
@@ -66,6 +77,104 @@ describe('ProductsService - validation QR en masse', () => {
 
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(result.total).toBe(0);
+  });
+
+  it('laisse les produits en attente jusqu’à l’activation en masse des QR', async () => {
+    const produitFinal = {
+      id: 'produit-1',
+      numero_serie: 'SERIE-1',
+      modele: 'Modèle test',
+      unites: 1,
+      reference_lot: 'LOT-1',
+      statut_conformite: StatutConformite.CONFORME,
+      statut_stock: StatutStock.EN_ATTENTE,
+      codeQr: {
+        id: 'qr-1',
+        code: 'QR-1',
+        statut: StatutCodeQr.NON_ATTRIBUE,
+        url_image: '/qr/QR-1.png',
+      },
+      lotProduit: { code_lot: 'LOT-1' },
+    };
+    const lotImportRepository = {
+      create: jest.fn((value: object) => value),
+      save: jest.fn().mockResolvedValue({ id: 'lot-import-1' }),
+    };
+    const lotProduitRepository = {
+      create: jest.fn((value: object) => value),
+      findOne: jest.fn().mockResolvedValue(null),
+      save: jest
+        .fn()
+        .mockResolvedValue({ id: 'lot-produit-1', code_lot: 'LOT-1' }),
+    };
+    const produitRepository = {
+      create: jest.fn((value: object) => value),
+      findOne: jest.fn().mockResolvedValue(null),
+      save: jest.fn(async (value: Record<string, unknown>) => ({
+        ...value,
+        id: 'produit-1',
+      })),
+    };
+    const qrRepository = {
+      create: jest.fn((value: object) => value),
+      find: jest.fn().mockResolvedValue([]),
+      save: jest.fn(async (value: Record<string, unknown>) => ({
+        ...value,
+        id: 'qr-1',
+      })),
+    };
+    const repositories = new Map<unknown, unknown>([
+      [LotImport, lotImportRepository],
+      [LotProduit, lotProduitRepository],
+      [Produit, produitRepository],
+      [CodeQR, qrRepository],
+    ]);
+    const produitRepositoryExterne = {
+      update: jest.fn(),
+      findOne: jest.fn().mockResolvedValue(produitFinal),
+    };
+    const service = Object.create(ProductsService.prototype) as ProductsService;
+    const qrCodeGeneratorService = {
+      verifierPayload: jest.fn(() => ({
+        valide: true,
+        numero_serie: 'SERIE-1',
+      })),
+      genererPngBuffer: jest.fn().mockResolvedValue(Buffer.from('png')),
+    };
+    const dataSource = {
+      transaction: jest.fn((callback: (manager: unknown) => Promise<unknown>) =>
+        callback({
+          getRepository: (entity: unknown) => repositories.get(entity),
+        }),
+      ),
+    };
+    Object.assign(service, {
+      dataSource,
+      produitsRepository: produitRepositoryExterne,
+      qrCodeGeneratorService,
+      qrStorageService: {
+        sauvegarderImage: jest.fn().mockResolvedValue('/qr/QR-1.png'),
+      },
+    });
+
+    const resultat = await service.validerEtSynchroniserProduits([
+      creerProduit({}),
+    ]);
+
+    expect(resultat.total).toBe(1);
+    expect(qrRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statut: StatutCodeQr.NON_ATTRIBUE,
+        produit_id: 'produit-1',
+      }),
+    );
+    expect(produitRepository.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        code_qr_id: 'qr-1',
+        statut_conformite: StatutConformite.CONFORME,
+        statut_stock: StatutStock.EN_ATTENTE,
+      }),
+    );
   });
 });
 
@@ -137,9 +246,7 @@ describe('ProductsService - recherche', () => {
 
   async function getSearchConditions(query: string, serialOnly = false) {
     const { service, getWhereCondition } = creerRecherche();
-    await expect(
-      service.rechercher(query, user, serialOnly),
-    ).rejects.toThrow(
+    await expect(service.rechercher(query, user, serialOnly)).rejects.toThrow(
       'Produit non trouvé',
     );
 
@@ -181,5 +288,81 @@ describe('ProductsService - recherche', () => {
       { partiel: '%PM07%' },
     );
     expect(conditions.orWhere).not.toHaveBeenCalled();
+  });
+
+  it('permet à un utilisateur sans organisation de rechercher un produit non rattaché', async () => {
+    let filtreOrganisation: Brackets | undefined;
+    const produit = {
+      id: 'produit-1',
+      numero_serie: 'SERIE-1',
+      modele: 'Foyer test',
+      lotProduit: null,
+    };
+    const queryBuilder = {
+      leftJoinAndSelect: jest.fn(),
+      where: jest.fn(),
+      leftJoin: jest.fn(),
+      andWhere: jest.fn((condition: Brackets) => {
+        filtreOrganisation = condition;
+        return queryBuilder;
+      }),
+      orderBy: jest.fn(),
+      take: jest.fn(),
+      getMany: jest.fn().mockResolvedValue([produit]),
+    };
+    queryBuilder.leftJoinAndSelect.mockReturnValue(queryBuilder);
+    queryBuilder.where.mockReturnValue(queryBuilder);
+    queryBuilder.leftJoin.mockReturnValue(queryBuilder);
+    queryBuilder.orderBy.mockReturnValue(queryBuilder);
+    queryBuilder.take.mockReturnValue(queryBuilder);
+
+    const service = Object.create(ProductsService.prototype) as ProductsService;
+    Object.assign(service, {
+      produitsRepository: {
+        createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
+      },
+    });
+
+    const resultat = await service.rechercher(
+      'SERIE-1',
+      { role: { name: 'FIELD_AGENT' } } as User,
+      true,
+    );
+
+    expect(resultat).toEqual([produit]);
+    expect(queryBuilder.leftJoin).toHaveBeenCalledWith(
+      'produit.lotProduit',
+      'lotProduit',
+    );
+    const conditions = {
+      where: jest.fn().mockReturnThis(),
+      orWhere: jest.fn().mockReturnThis(),
+    };
+    if (!filtreOrganisation) throw new Error('Filtre organisation manquant');
+    filtreOrganisation.whereFactory(conditions as never);
+    expect(conditions.where).toHaveBeenCalledWith(
+      'lotProduit.id_entreprise_ref IS NULL',
+    );
+    expect(conditions.orWhere).not.toHaveBeenCalled();
+  });
+});
+
+describe('Accès aux produits non rattachés', () => {
+  it('autorise la lecture des produits sans organisation, sans ouvrir l’accès aux autres entreprises', () => {
+    const utilisateur = {
+      role: 'COMPANY_MANAGER',
+      organizationId: 'entreprise-1',
+    };
+
+    expect(() =>
+      verifierAccesProduit(utilisateur, null, {
+        autoriserProduitNonRattache: true,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      verifierAccesProduit(utilisateur, 'entreprise-2', {
+        autoriserProduitNonRattache: true,
+      }),
+    ).toThrow('produit rattaché à une autre organisation');
   });
 });

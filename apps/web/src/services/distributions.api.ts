@@ -71,6 +71,13 @@ export interface MenageDistributionOption {
   distribution: { id: string; nom_projet: string | null } | null;
 }
 
+export interface ProduitDistributionOption {
+  id: string;
+  numero_serie: string;
+  modele: string;
+  codeQr: { id: string; code: string } | null;
+}
+
 export interface CreationDistributionPayload {
   projet_id: string;
   menage_id: string;
@@ -125,6 +132,17 @@ export const distributionsApi = {
     return lireDonnees<ProjetDistributionOption[]>(
       res,
       'Erreur chargement des projets disponibles',
+    );
+  },
+
+  async listerProduitsDisponibles(): Promise<ProduitDistributionOption[]> {
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/distributions/produits-disponibles`,
+      { headers: getAuthHeaders() },
+    );
+    return lireDonnees<ProduitDistributionOption[]>(
+      res,
+      'Erreur chargement des produits disponibles',
     );
   },
 

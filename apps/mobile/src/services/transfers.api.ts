@@ -2,7 +2,7 @@ import { authenticatedFetch } from './api-client';
 import { PhotoPreuveItem } from '../components/CameraPreuveModal';
 import { inventaireApi, EntrepotItem } from './inventaire.api';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.41:3000';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000';
 
 export type { EntrepotItem };
 

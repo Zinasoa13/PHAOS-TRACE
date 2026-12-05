@@ -11,7 +11,11 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { User } from '../identity/users/entities/user.entity';
-import { Produit, StatutStock } from '../products/entities/produit.entity';
+import {
+  Produit,
+  StatutConformite,
+  StatutStock,
+} from '../products/entities/produit.entity';
 import { verifierAccesProduit } from '../products/product-access';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
@@ -61,6 +65,13 @@ export interface MenageDistributionOption {
   distribution: { id: string; nom_projet: string | null } | null;
 }
 
+export interface ProduitDistributionOption {
+  id: string;
+  numero_serie: string;
+  modele: string;
+  codeQr: { id: string; code: string } | null;
+}
+
 @Injectable()
 export class DistributionsService {
   private readonly logger = new Logger(DistributionsService.name);
@@ -87,6 +98,7 @@ export class DistributionsService {
       .getRepository(Distribution)
       .createQueryBuilder('distribution')
       .leftJoinAndSelect('distribution.produit', 'produit')
+      .leftJoinAndSelect('distribution.menage', 'menage')
       .leftJoinAndSelect('distribution.piecesPreuve', 'preuve')
       .orderBy('distribution.date_distribution', 'DESC')
       .take(filtres?.limite ?? 500);
@@ -125,6 +137,43 @@ export class DistributionsService {
         : null,
       ministere: projet.ministere
         ? { id: projet.ministere.id, name: projet.ministere.name }
+        : null,
+    }));
+  }
+
+  /** Produits en stock munis d'un QR actif, sélectionnables pour une distribution. */
+  async listerProduitsDisponibles(): Promise<ProduitDistributionOption[]> {
+    const produits = await this.dataSource
+      .getRepository(Produit)
+      .createQueryBuilder('produit')
+      .leftJoinAndMapOne(
+        'produit.codeQr',
+        CodeQR,
+        'codeQr',
+        'codeQr.produit_id = produit.id',
+      )
+      .where('produit.statut_stock = :statutStock', {
+        statutStock: StatutStock.EN_STOCK,
+      })
+      .andWhere('produit.statut_conformite IN (:...statutsConformes)', {
+        statutsConformes: [
+          StatutConformite.CONFORME,
+          StatutConformite.VALIDE,
+        ],
+      })
+      .andWhere('produit.unites > 0')
+      .andWhere('codeQr.statut = :statutQr', {
+        statutQr: StatutCodeQr.ACTIVE,
+      })
+      .orderBy('produit.numero_serie', 'ASC')
+      .getMany();
+
+    return produits.map((produit) => ({
+      id: produit.id,
+      numero_serie: produit.numero_serie,
+      modele: produit.modele,
+      codeQr: produit.codeQr
+        ? { id: produit.codeQr.id, code: produit.codeQr.code }
         : null,
     }));
   }
@@ -266,8 +315,22 @@ export class DistributionsService {
         if (produit.statut_stock !== StatutStock.EN_STOCK) {
           throw new ConflictException('Ce produit n’est pas éligible : il doit être en stock.');
         }
+        if (
+          produit.statut_conformite !== StatutConformite.CONFORME &&
+          produit.statut_conformite !== StatutConformite.VALIDE
+        ) {
+          throw new ConflictException(
+            'Ce produit n’est pas éligible : sa conformité doit être validée.',
+          );
+        }
         if (!qrProduit || qrProduit.statut !== StatutCodeQr.ACTIVE) {
           throw new ConflictException('Le QR code du produit doit être actif pour permettre sa distribution.');
+        }
+        const unitesDistribuees = produit.unites ?? 1;
+        if (!Number.isInteger(unitesDistribuees) || unitesDistribuees <= 0) {
+          throw new ConflictException(
+            'La quantité du foyer est invalide et ne peut pas être distribuée.',
+          );
         }
         const dateCaptureAppareil = new Date(dto.date_capture_appareil);
         if (dateCaptureAppareil.getTime() > Date.now() + 5 * 60 * 1000) {
@@ -352,6 +415,8 @@ export class DistributionsService {
         const distribution = manager.create(Distribution, {
           canal: dto.canal,
           produit_id: produit.id,
+          menage_id: menageCible.id,
+          menage: menageCible,
           produit,
           beneficiaire: nomComplet,
           nom_beneficiaire: nomMenage,
@@ -383,7 +448,6 @@ export class DistributionsService {
           url_fichier: fichier.url,
           type_mime: fichier.typeMime,
           distribution_id: distributionEnregistree.id,
-          distribution: distributionEnregistree,
           source_type: 'distribution',
           source_id: distributionEnregistree.id,
           date_capture: new Date(),
@@ -396,13 +460,26 @@ export class DistributionsService {
         await codesQr.save(qrProduit);
 
         if (produit.entrepot_id) {
-          await manager
+          const miseAJourStock = await manager
             .getRepository(Entrepot)
             .createQueryBuilder()
             .update(Entrepot)
-            .set({ stock_disponible: () => 'GREATEST(stock_disponible - 1, 0)' })
-            .where('id = :id', { id: produit.entrepot_id })
+            .set({
+              stock_disponible: () => 'stock_disponible - :unitesDistribuees',
+            })
+            .where(
+              'id = :id AND stock_disponible >= :unitesDistribuees',
+              {
+                id: produit.entrepot_id,
+                unitesDistribuees,
+              },
+            )
             .execute();
+          if (miseAJourStock.affected !== 1) {
+            throw new ConflictException(
+              'Le stock disponible de l’entrepôt est insuffisant pour cette distribution.',
+            );
+          }
         }
 
         const beneficiaireRepo = manager.getRepository(Beneficiaire);

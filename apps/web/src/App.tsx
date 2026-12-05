@@ -8,6 +8,7 @@ import CreateUserPage from "./pages/CreateUserPage";
 import LoginPage from "./pages/LoginPage";
 import ImportReviewPage from "./pages/ImportReviewPage";
 import ActivationQrPage from "./pages/ActivationQrPage";
+import QrCodesPage from "./pages/QrCodesPage";
 import DemoBanner from "./components/layout/DemoBanner";
 import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 import AnomaliesInventairePage from "./pages/AnomaliesInventairePage";
@@ -106,6 +107,7 @@ export default function App() {
         <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/projets" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProjetsPage /></ProtectedRoute>} />
+        <Route path="/admin/qrcodes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><QrCodesPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>} />
         {ADMIN_SECTIONS.map((sectionId) => (

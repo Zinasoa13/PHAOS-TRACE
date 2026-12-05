@@ -14,6 +14,7 @@ import {
   AspectsTechniquesProduit,
   Produit,
   StatutConformite,
+  StatutStock,
 } from './entities/produit.entity';
 import { LotProduit } from './entities/lot-produit.entity';
 import {
@@ -346,13 +347,16 @@ export class ProductsService {
       const entrepriseUtilisateur =
         user.organizationId ||
         (user as User & { entrepriseId?: string }).entrepriseId;
-      if (!entrepriseUtilisateur)
-        throw new ForbiddenException(
-          'Accès refusé : produit rattaché à une autre organisation',
-        );
-      qb.innerJoin('produit.lotProduit', 'lotProduit').andWhere(
-        'lotProduit.id_entreprise_ref = :organizationId',
-        { organizationId: entrepriseUtilisateur },
+      qb.leftJoin('produit.lotProduit', 'lotProduit').andWhere(
+        new Brackets((conditions) => {
+          conditions.where('lotProduit.id_entreprise_ref IS NULL');
+          if (entrepriseUtilisateur) {
+            conditions.orWhere(
+              'lotProduit.id_entreprise_ref = :organizationId',
+              { organizationId: entrepriseUtilisateur },
+            );
+          }
+        }),
       );
     }
 
@@ -384,7 +388,9 @@ export class ProductsService {
           where: { id: correspondanceExacte.id },
           relations: { lotProduit: true },
         });
-        verifierAccesProduit(user, lot?.lotProduit?.id_entreprise_ref);
+        verifierAccesProduit(user, lot?.lotProduit?.id_entreprise_ref, {
+          autoriserProduitNonRattache: true,
+        });
       }
     }
     throw new NotFoundException('Produit non trouvé');
@@ -396,7 +402,9 @@ export class ProductsService {
       relations: { codeQr: true, lotProduit: true },
     });
     if (!produit) throw new NotFoundException('Produit non trouvé');
-    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
+    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref, {
+      autoriserProduitNonRattache: true,
+    });
     return produit;
   }
 
@@ -406,7 +414,9 @@ export class ProductsService {
       relations: { codeQr: true, lotProduit: true, lotImport: true },
     });
     if (!produit) throw new NotFoundException('Produit non trouvé');
-    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
+    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref, {
+      autoriserProduitNonRattache: true,
+    });
 
     const idDolibarr = produit.id_produit_dolibarr?.trim();
     if (!idDolibarr) {
@@ -442,7 +452,9 @@ export class ProductsService {
       relations: { lotProduit: true },
     });
     if (!produit) throw new NotFoundException('Produit non trouvé');
-    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
+    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref, {
+      autoriserProduitNonRattache: true,
+    });
 
     const dateDebut = filtres.dateDebut ? new Date(filtres.dateDebut) : null;
     const dateFin = filtres.dateFin ? new Date(filtres.dateFin) : null;
@@ -904,9 +916,10 @@ export class ProductsService {
 
   /**
    * Étapes 3 & 4 — Valide l'import brouillon :
-   * 1. Persiste le lot, les produits et le QR code de chaque produit en transaction.
+   * 1. Persiste le lot, les produits et leurs QR codes en attente en transaction.
    * 2. Synchronise chaque fiche produit vers Dolibarr (série, lot, champs produit, SANS QR code).
-   * 3. Retourne chaque produit avec son QR code (DB) + les infos Dolibarr (ID, série, lot, modèle).
+   * 3. Retourne les produits avec leur QR code et les infos Dolibarr.
+   * L'activation en masse des QR fait ensuite passer les produits en stock.
    */
   async validerEtSynchroniserProduits(
     items: Array<{
@@ -1023,20 +1036,16 @@ export class ProductsService {
             (await lotProduitRepo.save(
               lotProduitRepo.create({
                 code_lot: codeLot,
-                signature_caracteristiques:
-                  calculerSignatureCaracteristiques([
-                      item.aspects_techniques?.type_foyer ??
-                        item.categorie ??
-                        '',
-                      item.aspects_techniques?.materiaux_utilises ??
-                        item.materiau ??
-                        '',
-                      item.aspects_techniques?.modeles_disponibles ??
-                        item.modele,
-                      item.aspects_techniques?.dimensions_principales ??
-                        item.dimensions ??
-                        '',
-                    ]),
+                signature_caracteristiques: calculerSignatureCaracteristiques([
+                  item.aspects_techniques?.type_foyer ?? item.categorie ?? '',
+                  item.aspects_techniques?.materiaux_utilises ??
+                    item.materiau ??
+                    '',
+                  item.aspects_techniques?.modeles_disponibles ?? item.modele,
+                  item.aspects_techniques?.dimensions_principales ??
+                    item.dimensions ??
+                    '',
+                ]),
               }),
             ));
           lotsCache.set(codeLot, lotProduit);
@@ -1075,6 +1084,7 @@ export class ProductsService {
               statut_conformite:
                 (item.statut_conformite as StatutConformite) ||
                 StatutConformite.CONFORME,
+              statut_stock: StatutStock.EN_ATTENTE,
               score_risque: item.score_risque ?? 0,
               motifs_non_conformite: item.motifs_non_conformite ?? [],
             }),
@@ -1087,24 +1097,40 @@ export class ProductsService {
             `Aucun code QR n’a été fourni pour "${produit.numero_serie}".`,
           );
         }
+        let qrPourProduit: CodeQR | undefined;
         if (produit.code_qr_id) {
           if (produit.codeQr?.code !== codeTexte) {
             throw new BadRequestException(
               `Le produit "${produit.numero_serie}" possède déjà un autre QR code.`,
             );
           }
+          qrPourProduit =
+            produit.codeQr ??
+            (await qrRepo.findOne({ where: { id: produit.code_qr_id } })) ??
+            undefined;
+          if (!qrPourProduit) {
+            throw new BadRequestException(
+              `Le QR code du produit "${produit.numero_serie}" est introuvable.`,
+            );
+          }
+          if (
+            qrPourProduit.produit_id &&
+            qrPourProduit.produit_id !== produit.id
+          ) {
+            throw new BadRequestException(
+              `Le QR code du produit "${produit.numero_serie}" est rattaché à un autre produit.`,
+            );
+          }
         } else {
           const qrExistant = qrExistantParCode.get(codeTexte);
-          if (qrExistant && qrExistant.produit_id !== produit.id) {
+          if (qrExistant?.produit_id && qrExistant.produit_id !== produit.id) {
             const serieAssociee = serieParCodeQr.get(codeTexte);
             throw new BadRequestException(
               `Le code QR fourni pour "${serieAssociee}" est déjà attribué à un autre produit.`,
             );
           }
           if (qrExistant) {
-            produit.code_qr_id = qrExistant.id;
-            produit.codeQr = qrExistant;
-            produit = await produitRepo.save(produit);
+            qrPourProduit = qrExistant;
           } else {
             const pngBuffer =
               await this.qrCodeGeneratorService.genererPngBuffer(
@@ -1123,11 +1149,32 @@ export class ProductsService {
                 produit_id: produit.id,
               }),
             );
-            produit.code_qr_id = qr.id;
-            produit = await produitRepo.save(produit);
-            produit.codeQr = qr;
+            qrPourProduit = qr;
           }
         }
+
+        if (
+          qrPourProduit.statut === StatutCodeQr.BLOQUE ||
+          qrPourProduit.statut === StatutCodeQr.RESERVE ||
+          qrPourProduit.statut === StatutCodeQr.DISTRIBUE
+        ) {
+          throw new BadRequestException(
+            `Le QR code du produit "${produit.numero_serie}" est dans un état qui interdit sa réactivation.`,
+          );
+        }
+
+        if (qrPourProduit.statut !== StatutCodeQr.ACTIVE) {
+          qrPourProduit.statut = StatutCodeQr.NON_ATTRIBUE;
+        }
+        qrPourProduit.produit_id = produit.id;
+        qrPourProduit = await qrRepo.save(qrPourProduit);
+
+        produit.code_qr_id = qrPourProduit.id;
+        produit.codeQr = qrPourProduit;
+        if (qrPourProduit.statut === StatutCodeQr.NON_ATTRIBUE) {
+          produit.statut_stock = StatutStock.EN_ATTENTE;
+        }
+        produit = await produitRepo.save(produit);
 
         result.push(produit);
       }

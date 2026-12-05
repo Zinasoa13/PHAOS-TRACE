@@ -65,7 +65,9 @@ export class ProductHistoryService {
       relations: { lotProduit: true },
     });
     if (!produit) throw new NotFoundException('Produit non trouvé');
-    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
+    verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref, {
+      autoriserProduitNonRattache: true,
+    });
 
     const evenements: ProductHistoryEvent[] = [
       {

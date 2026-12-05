@@ -20,7 +20,7 @@ import {
 } from '../components/SubscriptionBlockedBanner';
 import { SubscriptionStatusHeader } from '../components/SubscriptionStatusHeader';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.41:3000';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000';
 
 interface DolibarrProductLookupResult {
   produit: {

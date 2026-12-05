@@ -56,6 +56,7 @@ export default function Sidebar({
         <NavLink to="/admin/produits" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Package size={14} />Produits</NavLink>
         <NavLink to="/admin/imports" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Upload size={14} />Import / Export</NavLink>
         <NavLink to="/admin/projets" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><FolderOpen size={14} />Projets</NavLink>
+        <NavLink end to="/admin/qrcodes" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />QR Code</NavLink>
         <NavLink to="/admin/qrcodes/activation" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />Activation QR</NavLink>
         <NavLink to="/admin/inventory/anomalies" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><TriangleAlert size={14} />Anomalies inventaire</NavLink>
         <NavLink to="/admin/transfers/reconciliation" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ArrowLeftRight size={14} />Rapprochement transferts</NavLink>

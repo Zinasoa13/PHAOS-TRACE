@@ -5,7 +5,7 @@ function resolveApiBase(): string {
   }
 
   // IPv4 Wi-Fi locale de la machine de développement par défaut
-  return 'http://192.168.42.41:3000';
+  return 'http://192.168.42.75:3000';
 }
 
 const API_BASE = resolveApiBase();

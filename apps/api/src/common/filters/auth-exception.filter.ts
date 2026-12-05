@@ -27,15 +27,24 @@ export class AuthExceptionFilter implements ExceptionFilter {
     const exceptionResponse = exception.getResponse();
 
     let message = exception.message;
-    let error = status === HttpStatus.UNAUTHORIZED ? 'Unauthorized' : 'Forbidden';
+    let error =
+      status === HttpStatus.UNAUTHORIZED ? 'Unauthorized' : 'Forbidden';
 
     if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
-      const resObj = exceptionResponse as any;
-      if (resObj.message) {
-        message = Array.isArray(resObj.message) ? resObj.message.join(', ') : resObj.message;
+      const responseBody = exceptionResponse as Record<string, unknown>;
+      const responseMessage = responseBody.message;
+      if (typeof responseMessage === 'string') {
+        message = responseMessage;
+      } else if (
+        Array.isArray(responseMessage) &&
+        responseMessage.every(
+          (item): item is string => typeof item === 'string',
+        )
+      ) {
+        message = responseMessage.join(', ');
       }
-      if (resObj.error) {
-        error = resObj.error;
+      if (typeof responseBody.error === 'string') {
+        error = responseBody.error;
       }
     }
 

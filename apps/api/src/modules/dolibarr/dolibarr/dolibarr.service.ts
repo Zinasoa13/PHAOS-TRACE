@@ -20,6 +20,7 @@ import {
   DolibarrApiClient,
   FicheProduitDolibarr,
 } from '../infrastructure/dolibarr-api.client';
+import { decrireCorpsErreurDolibarr } from '../infrastructure/dolibarr-error-response';
 import {
   FicheProduitDolibarrDto,
   DolibarrCreateProduitPayload,
@@ -123,7 +124,9 @@ export class DolibarrService {
       produit = await qb.getOne();
 
       if (produit && user) {
-        verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref);
+        verifierAccesProduit(user, produit.lotProduit?.id_entreprise_ref, {
+          autoriserProduitNonRattache: true,
+        });
       }
     }
 
@@ -212,7 +215,7 @@ export class DolibarrService {
       const corps = axiosErr.response?.data;
 
       this.logger.error(
-        `[Dolibarr] Échec envoi fiche produit ref="${dto.ref}" — statut HTTP ${statut ?? 'N/A'} — ${JSON.stringify(corps ?? axiosErr.message)}`,
+        `[Dolibarr] Échec envoi fiche produit ref="${dto.ref}" — statut HTTP ${statut ?? 'N/A'} — ${decrireCorpsErreurDolibarr(corps ?? axiosErr.message)}`,
       );
 
       throw new Error(
@@ -239,7 +242,7 @@ export class DolibarrService {
 
     if (!idNumerique) {
       this.logger.error(
-        `[Dolibarr] Réponse invalide pour la création du produit ref="${dto.ref}" — statut HTTP ${reponse.status} — corps : ${JSON.stringify(body)}`,
+        `[Dolibarr] Réponse invalide pour la création du produit ref="${dto.ref}" — statut HTTP ${reponse.status} — corps : ${decrireCorpsErreurDolibarr(body)}`,
       );
       throw new Error(
         `Dolibarr : la création du produit "${dto.ref}" n’a pas retourné d’identifiant numérique valide.`,
@@ -436,7 +439,7 @@ export class DolibarrService {
       const corps = axiosErr.response?.data;
 
       this.logger.error(
-        `[Dolibarr] Échec passerCommandeEnExpedition ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${JSON.stringify(corps ?? axiosErr.message)}`,
+        `[Dolibarr] Échec passerCommandeEnExpedition ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${decrireCorpsErreurDolibarr(corps ?? axiosErr.message)}`,
       );
 
       throw new Error(
@@ -548,7 +551,7 @@ export class DolibarrService {
       const corps = axiosErr.response?.data;
 
       this.logger.error(
-        `[Dolibarr] Échec marquerCommandeDelivreeEtRecupererBL ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${JSON.stringify(corps ?? axiosErr.message)}`,
+        `[Dolibarr] Échec marquerCommandeDelivreeEtRecupererBL ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${decrireCorpsErreurDolibarr(corps ?? axiosErr.message)}`,
       );
 
       throw new Error(
@@ -640,7 +643,7 @@ export class DolibarrService {
       const corps = axiosErr.response?.data;
 
       this.logger.error(
-        `[Dolibarr] Échec decrementerStockDefinitif ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${JSON.stringify(corps ?? axiosErr.message)}`,
+        `[Dolibarr] Échec decrementerStockDefinitif ref="${dolibarrRef}" — HTTP ${statut ?? 'N/A'} — ${decrireCorpsErreurDolibarr(corps ?? axiosErr.message)}`,
       );
 
       throw new Error(

@@ -1,7 +1,7 @@
 import { authenticatedFetch } from './api-client';
 import { authStorage } from './auth.storage';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.41:3000';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000';
 
 export interface Produit {
   id: string;

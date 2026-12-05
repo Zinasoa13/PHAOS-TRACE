@@ -4,11 +4,11 @@ import { authStorage } from './auth.storage';
 import { getRoleInitialRoute } from '../navigation/roleRoutes';
 import type { MobileUserProfile } from '../types/auth';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.41:3000';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000';
 
 export interface MobileLoginResult {
   accessToken: string;
-  refreshToken: string;
+  refreshToken: string; 
   user: MobileUserProfile;
   roleName: string | null;
   initialRoute: string;

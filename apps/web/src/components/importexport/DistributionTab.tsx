@@ -4,6 +4,7 @@ import {
   type CanalDistribution,
   type DistributionItem,
   type MenageDistributionOption,
+  type ProduitDistributionOption,
   type ProjetDistributionOption,
   type StatutPaiementDistribution,
 } from '../../services/distributions.api';
@@ -23,10 +24,11 @@ export default function DistributionTab() {
 
   const [projets, setProjets] = useState<ProjetDistributionOption[]>([]);
   const [menages, setMenages] = useState<MenageDistributionOption[]>([]);
+  const [produitsDisponibles, setProduitsDisponibles] = useState<ProduitDistributionOption[]>([]);
   const [projetFormId, setProjetFormId] = useState('');
   const [menageFormId, setMenageFormId] = useState('');
   const [canalForm, setCanalForm] = useState<CanalDistribution>('gratuit');
-  const [numeroSerie, setNumeroSerie] = useState('');
+  const [produitFormIds, setProduitFormIds] = useState<string[]>([]);
   const [prix, setPrix] = useState('');
   const [statutPaiement, setStatutPaiement] = useState<Extract<StatutPaiementDistribution, 'en_attente' | 'paye'>>('paye');
   const [latitude, setLatitude] = useState('');
@@ -34,6 +36,7 @@ export default function DistributionTab() {
   const [precision, setPrecision] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
+  const [produitsLoading, setProduitsLoading] = useState(true);
   const [menagesLoading, setMenagesLoading] = useState(false);
   const [positionEnCours, setPositionEnCours] = useState(false);
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
@@ -79,6 +82,26 @@ export default function DistributionTab() {
       });
     return () => { actif = false; };
   }, []);
+
+  const chargerProduitsDisponibles = useCallback(async () => {
+    setProduitsLoading(true);
+    try {
+      const liste = await distributionsApi.listerProduitsDisponibles();
+      setProduitsDisponibles(liste);
+      setProduitFormIds((precedents) =>
+        precedents.filter((id) => liste.some((produit) => produit.id === id)),
+      );
+    } catch (e) {
+      setProduitsDisponibles([]);
+      setFormErreur(e instanceof Error ? e.message : 'Impossible de charger les produits disponibles.');
+    } finally {
+      setProduitsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void chargerProduitsDisponibles();
+  }, [chargerProduitsDisponibles]);
 
   useEffect(() => {
     let actif = true;
@@ -137,7 +160,7 @@ export default function DistributionTab() {
 
   function reinitialiserFormulaire() {
     setMenageFormId('');
-    setNumeroSerie('');
+    setProduitFormIds([]);
     setPrix('');
     setStatutPaiement('paye');
     setLatitude('');
@@ -189,8 +212,8 @@ export default function DistributionTab() {
       setFormErreur('Sélectionnez un ménage bénéficiaire.');
       return;
     }
-    if (!numeroSerie.trim()) {
-      setFormErreur('Saisissez le numéro de série de l’équipement à distribuer.');
+    if (produitFormIds.length === 0) {
+      setFormErreur('Sélectionnez au moins un produit conforme disponible en stock.');
       return;
     }
     const latitudeNombre = Number(latitude.replace(',', '.'));
@@ -218,34 +241,41 @@ export default function DistributionTab() {
     }
 
     setEnvoiEnCours(true);
+    let nombreEnregistrees = 0;
+    const produitsAEnregistrer = [...produitFormIds];
     try {
-      await distributionsApi.creer({
-        projet_id: projetFormId,
-        menage_id: menageFormId,
-        numero_serie: numeroSerie.trim(),
-        canal: canalForm,
-        ...(canalForm === 'subventionne' && prixNombre !== undefined
-          ? { prix: prixNombre, statut_paiement: statutPaiement }
-          : { statut_paiement: 'non_applicable' }),
-        latitude: latitudeNombre,
-        longitude: longitudeNombre,
-        ...(precision.trim()
-          ? { precision_gps: Number(precision.replace(',', '.')) }
-          : {}),
-        date_capture_appareil: new Date().toISOString(),
-        photos,
-      });
+      for (const produitId of produitsAEnregistrer) {
+        await distributionsApi.creer({
+          projet_id: projetFormId,
+          menage_id: menageFormId,
+          produit_id: produitId,
+          canal: canalForm,
+          ...(canalForm === 'subventionne' && prixNombre !== undefined
+            ? { prix: prixNombre, statut_paiement: statutPaiement }
+            : { statut_paiement: 'non_applicable' }),
+          latitude: latitudeNombre,
+          longitude: longitudeNombre,
+          ...(precision.trim()
+            ? { precision_gps: Number(precision.replace(',', '.')) }
+            : {}),
+          date_capture_appareil: new Date().toISOString(),
+          photos,
+        });
+        nombreEnregistrees += 1;
+      }
       setFormMessage(
-        `Distribution enregistrée pour ${menageSelectionne?.nom_complet ?? 'le ménage sélectionné'}. Le produit et son QR code sont passés au statut « distribué ».`,
+        `${nombreEnregistrees} distribution(s) enregistrée(s) pour ${menageSelectionne?.nom_complet ?? 'le ménage sélectionné'}. Les produits et leurs QR codes sont passés au statut « distribué ».`,
       );
       reinitialiserFormulaire();
       await charger();
+      await chargerProduitsDisponibles();
     } catch (e) {
-      setFormErreur(
-        e instanceof Error
-          ? e.message
-          : 'Impossible d’enregistrer la distribution.',
-      );
+      setProduitFormIds(produitsAEnregistrer.slice(nombreEnregistrees));
+      setFormErreur(nombreEnregistrees > 0
+        ? `${nombreEnregistrees} distribution(s) enregistrée(s); les suivantes ont échoué. ${e instanceof Error ? e.message : 'Impossible d’enregistrer la distribution.'}`
+        : e instanceof Error ? e.message : 'Impossible d’enregistrer la distribution.');
+      await charger();
+      await chargerProduitsDisponibles();
     } finally {
       setEnvoiEnCours(false);
     }
@@ -323,16 +353,46 @@ export default function DistributionTab() {
                   </option>
                 ))}
               </select>
+              {menageSelectionne && (
+                <div className="mt-2 rounded border border-gray-200 bg-gray-50 p-3 text-sm">
+                  <strong>{menageSelectionne.nom_complet}</strong>
+                  <p className="mb-0 mt-1">
+                    CIN : {menageSelectionne.cin || 'Non renseignée'} · Téléphone : {menageSelectionne.telephone || 'Non renseigné'}
+                  </p>
+                  <p className="mb-0 mt-1">
+                    Localisation : {[menageSelectionne.localite, menageSelectionne.commune, menageSelectionne.district, menageSelectionne.region]
+                      .filter(Boolean)
+                      .join(' · ') || 'Non renseignée'}
+                  </p>
+                </div>
+              )}
             </label>
 
             <label>
-              N° de série de l’équipement *
-              <input
-                value={numeroSerie}
-                onChange={(e) => setNumeroSerie(e.target.value)}
-                placeholder="Numéro de série du produit"
+              Produit conforme en stock *
+              <select
+                multiple
+                size={Math.min(Math.max(produitsDisponibles.length, 2), 6)}
+                value={produitFormIds}
+                onChange={(e) => setProduitFormIds(
+                  Array.from(e.currentTarget.selectedOptions, (option) => option.value),
+                )}
+                disabled={produitsLoading}
                 style={{ display: 'block', width: '100%', marginTop: 4 }}
-              />
+              >
+                {produitsDisponibles.map((produit) => (
+                  <option key={produit.id} value={produit.id}>
+                    {produit.numero_serie} — {produit.modele}
+                  </option>
+                ))}
+              </select>
+              <small>
+                {produitsLoading
+                  ? 'Chargement des produits…'
+                  : produitsDisponibles.length
+                    ? 'Maintenez Ctrl (ou Cmd) pour sélectionner plusieurs foyers.'
+                    : 'Aucun produit conforme en stock avec un QR actif.'}
+              </small>
             </label>
 
             {canalForm === 'subventionne' && (

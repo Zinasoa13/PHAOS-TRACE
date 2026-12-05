@@ -3,6 +3,7 @@ import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 import { AxiosRequestConfig, AxiosError } from 'axios';
+import { decrireCorpsErreurDolibarr } from './dolibarr-error-response';
 import {
   CreateTiersDto,
   TiersDolibarr,
@@ -53,17 +54,14 @@ export class DolibarrApiClient {
     const serverBaseUrl = configuredBaseUrl
       .replace(/(?:\/api\/index\.php)+$/i, '')
       .replace(/\/+$/, '');
-    this.baseUrl = serverBaseUrl
-      ? `${serverBaseUrl}/api/index.php`
-      : '';
+    this.baseUrl = serverBaseUrl ? `${serverBaseUrl}/api/index.php` : '';
 
     this.apiKey =
       this.configService.get<string>('dolibarr.apiKey') ||
       this.configService.get<string>('DOLIBARR_API_KEY') ||
       '';
 
-    this.timeout =
-      this.configService.get<number>('dolibarr.timeout') || 10000;
+    this.timeout = this.configService.get<number>('dolibarr.timeout') || 10000;
 
     this.maxRetries =
       this.configService.get<number>('dolibarr.maxRetries') || 3;
@@ -73,22 +71,16 @@ export class DolibarrApiClient {
 
     // Vérification de la configuration
     if (!this.baseUrl) {
-      this.logger.error(
-        'DOLIBARR_API_URL est manquante dans la configuration',
-      );
+      this.logger.error('DOLIBARR_API_URL est manquante dans la configuration');
     }
 
     if (!this.apiKey) {
-      this.logger.error(
-        'DOLIBARR_API_KEY est manquante dans la configuration',
-      );
+      this.logger.error('DOLIBARR_API_KEY est manquante dans la configuration');
     }
 
     // Logs de diagnostic (sans afficher la clé API)
     this.logger.log(`Dolibarr URL chargée : ${this.baseUrl}`);
-    this.logger.log(
-      `Clé API présente : ${this.apiKey ? 'OUI' : 'NON'}`,
-    );
+    this.logger.log(`Clé API présente : ${this.apiKey ? 'OUI' : 'NON'}`);
     this.logger.log(
       `Timeout : ${this.timeout}ms | Max retries : ${this.maxRetries} | Délai retry : ${this.retryDelayMs}ms`,
     );
@@ -126,7 +118,13 @@ export class DolibarrApiClient {
     // Pas de réponse du serveur (réseau, timeout, DNS)
     if (!error.response) {
       const code = error.code || '';
-      return ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN'].includes(code);
+      return [
+        'ECONNREFUSED',
+        'ECONNRESET',
+        'ETIMEDOUT',
+        'ENOTFOUND',
+        'EAI_AGAIN',
+      ].includes(code);
     }
 
     // Erreurs serveur 5xx
@@ -150,7 +148,9 @@ export class DolibarrApiClient {
     const status = axiosError.response?.status;
     const responseData = axiosError.response?.data;
 
-    this.logger.error(`${context} : ${axiosError.message ?? 'erreur inconnue'}`);
+    this.logger.error(
+      `${context} : ${axiosError.message ?? 'erreur inconnue'}`,
+    );
 
     if (status) {
       this.logger.error(`Code HTTP Dolibarr : ${status}`);
@@ -158,7 +158,7 @@ export class DolibarrApiClient {
 
     if (responseData) {
       this.logger.error(
-        `Réponse Dolibarr : ${JSON.stringify(responseData)}`,
+        `Réponse Dolibarr : ${decrireCorpsErreurDolibarr(responseData)}`,
       );
     }
 
@@ -429,7 +429,8 @@ export class DolibarrApiClient {
   private extraireIdTiers(reponse: unknown): string {
     const lire = (valeur: unknown): string | undefined => {
       if (typeof valeur === 'string' && valeur.trim()) return valeur.trim();
-      if (typeof valeur === 'number' && Number.isFinite(valeur)) return String(valeur);
+      if (typeof valeur === 'number' && Number.isFinite(valeur))
+        return String(valeur);
       return undefined;
     };
 
@@ -442,7 +443,9 @@ export class DolibarrApiClient {
       if (id) return id;
     }
 
-    throw new Error("Réponse Dolibarr invalide : identifiant du tiers introuvable");
+    throw new Error(
+      'Réponse Dolibarr invalide : identifiant du tiers introuvable',
+    );
   }
 
   /**
@@ -455,7 +458,10 @@ export class DolibarrApiClient {
       `Création tiers Dolibarr : « ${data.name} » (client=${data.client}, fournisseur=${data.fournisseur})`,
     );
 
-    const reponse = await this.post<unknown, CreateTiersDto>('/thirdparties', data);
+    const reponse = await this.post<unknown, CreateTiersDto>(
+      '/thirdparties',
+      data,
+    );
     const idStr = this.extraireIdTiers(reponse);
 
     this.logger.log(`Tiers créé avec succès — id Dolibarr : ${idStr}`);

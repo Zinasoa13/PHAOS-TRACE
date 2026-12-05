@@ -1,16 +1,26 @@
-import { produitsApi, type Produit } from './produits.api';
-import { authenticatedFetch } from './api-client';
-import { authStorage } from './auth.storage';
-import type { PhotoPreuveItem } from '../components/CameraPreuveModal';
-import { compresserImages } from '../utils/imageCompression';
-import NetInfo from '@react-native-community/netinfo';
+import { produitsApi, type Produit } from "./produits.api";
+import { authenticatedFetch } from "./api-client";
+import { authStorage } from "./auth.storage";
+import type { PhotoPreuveItem } from "../components/CameraPreuveModal";
+import { compresserImages } from "../utils/imageCompression";
+import NetInfo from "@react-native-community/netinfo";
 import {
   envoyerDistributionDirectement,
   ErreurTransportDistribution,
   mettreEnFileDistribution,
-} from './distribution-sync.service';
+} from "./distribution-sync.service";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.41:3000';
+const API_BASE = process.env.EXPO_PUBLIC_API_URL || "http://192.168.42.75:3000";
+
+function extraireNumeroSerieDuQr(valeur: string): string | null {
+  try {
+    const segments = new URL(valeur).pathname.split("/").filter(Boolean);
+    const segment = segments[segments.length - 1];
+    return segment ? decodeURIComponent(segment) : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface ProjetMobileOption {
   id: string;
@@ -21,6 +31,13 @@ export interface ProjetMobileOption {
   nom_ministere?: string | null;
   bailleur?: { id: string; name: string } | null;
   ministere?: { id: string; name: string } | null;
+}
+
+export interface ProduitDistributionMobileOption {
+  id: string;
+  numero_serie: string;
+  modele: string;
+  codeQr: { id: string; code: string } | null;
 }
 
 export interface MenageMobileOption {
@@ -45,8 +62,9 @@ export interface MenageMobileOption {
   distribution?: { id: string; nom_projet: string | null } | null;
 }
 
-export type CanalDistribution = 'gratuit' | 'subventionne';
-export type StatutPaiementDistribution = 'non_applicable' | 'en_attente' | 'paye';
+export type CanalDistribution = "gratuit" | "subventionne";
+export type StatutPaiementDistribution =
+  "non_applicable" | "en_attente" | "paye";
 
 export interface CreationDistribution {
   produit_id: string;
@@ -66,7 +84,7 @@ export interface ResultatCreationDistribution {
   id: string;
   message?: string;
   enAttenteSync?: boolean;
-  statut_sync?: 'en_attente' | 'synchronisee';
+  statut_sync?: "en_attente" | "synchronisee";
   [cle: string]: unknown;
 }
 
@@ -77,19 +95,57 @@ export const distributionsApi = {
       `${API_BASE}/api/v1/distributions/projets-disponibles`,
       {
         headers: {
-          'x-channel': 'MOBILE',
+          "x-channel": "MOBILE",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       },
     );
-    if (!res.ok) return [];
-    const body = await res.json().catch(() => ({}));
-    return Array.isArray(body.data)
-      ? (body.data as ProjetMobileOption[]).map((projet) => ({
-          ...projet,
-          titre: projet.titre || projet.nom || 'Projet sans titre',
-        }))
-      : [];
+    if (!res.ok) {
+      throw new Error(`Impossible de charger les projets (${res.status}).`);
+    }
+    const body: unknown = await res.json();
+    if (
+      typeof body !== "object" ||
+      body === null ||
+      !("data" in body) ||
+      !Array.isArray(body.data)
+    ) {
+      throw new Error("Réponse invalide lors du chargement des projets.");
+    }
+    return (body.data as ProjetMobileOption[]).map((projet) => ({
+      ...projet,
+      titre: projet.titre || projet.nom || "Projet sans titre",
+    }));
+  },
+
+  async listerProduitsDisponibles(): Promise<
+    ProduitDistributionMobileOption[]
+  > {
+    const token = await authStorage.getAccessToken();
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/distributions/produits-disponibles`,
+      {
+        headers: {
+          "x-channel": "MOBILE",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      },
+    );
+    if (!res.ok) {
+      throw new Error(
+        `Impossible de charger les foyers disponibles (${res.status}).`,
+      );
+    }
+    const body: unknown = await res.json();
+    if (
+      typeof body !== "object" ||
+      body === null ||
+      !("data" in body) ||
+      !Array.isArray(body.data)
+    ) {
+      throw new Error("Réponse invalide lors du chargement des foyers.");
+    }
+    return body.data as ProduitDistributionMobileOption[];
   },
 
   async listerMenages(): Promise<MenageMobileOption[]> {
@@ -98,7 +154,7 @@ export const distributionsApi = {
       `${API_BASE}/api/v1/distributions/menages-disponibles`,
       {
         headers: {
-          'x-channel': 'MOBILE',
+          "x-channel": "MOBILE",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       },
@@ -108,53 +164,89 @@ export const distributionsApi = {
     }
     const body: unknown = await res.json();
     if (
-      typeof body !== 'object' ||
+      typeof body !== "object" ||
       body === null ||
-      !('data' in body) ||
+      !("data" in body) ||
       !Array.isArray(body.data)
     ) {
-      throw new Error('Réponse invalide lors du chargement des ménages.');
+      throw new Error("Réponse invalide lors du chargement des ménages.");
     }
     return body.data as MenageMobileOption[];
   },
 
   async resoudreProduit(codeQrOuReference: string): Promise<Produit> {
     const code = codeQrOuReference.trim();
-    if (!code) throw new Error('Scannez ou saisissez un code produit.');
+    if (!code) throw new Error("Scannez ou saisissez un code produit.");
 
-    const produits = await produitsApi.rechercher(code);
-    const produitExact = produits.find((produit) =>
-      produit.numero_serie.toLowerCase() === code.toLowerCase() ||
-      produit.codeQr?.code === code,
+    const numeroSerie = extraireNumeroSerieDuQr(code);
+    const estUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        code,
+      );
+    const modeRecherche =
+      numeroSerie || (!estUuid && !/^QR-/i.test(code))
+        ? "numero_serie"
+        : undefined;
+    const produits = await produitsApi.rechercher(
+      numeroSerie ?? code,
+      modeRecherche,
+    );
+    const produitExact = produits.find(
+      (produit) =>
+        produit.numero_serie.toLowerCase() ===
+          (numeroSerie ?? code).toLowerCase() || produit.codeQr?.code === code,
     );
     if (produitExact) return produitExact;
     if (produits.length === 1) return produits[0];
-    if (produits.length > 1) throw new Error('Le code correspond à plusieurs produits. Scannez le QR code de nouveau.');
-    throw new Error('Produit non trouvé');
+    if (produits.length > 1)
+      throw new Error(
+        "Le code correspond à plusieurs produits. Scannez le QR code de nouveau.",
+      );
+    throw new Error("Produit non trouvé");
   },
 
-  async creer(donnees: CreationDistribution): Promise<ResultatCreationDistribution> {
+  async creer(
+    donnees: CreationDistribution,
+  ): Promise<ResultatCreationDistribution> {
     if (donnees.photos.length === 0) {
-      throw new Error('Au moins une photo justificative est obligatoire.');
+      throw new Error("Au moins une photo justificative est obligatoire.");
     }
     const photosCompressees = await compresserImages(donnees.photos);
     const soumission = { ...donnees, photos: photosCompressees };
     const reseau = await NetInfo.fetch().catch(() => null);
-    if (!reseau || reseau.isConnected !== true || reseau.isInternetReachable === false) {
+    if (
+      !reseau ||
+      reseau.isConnected !== true ||
+      reseau.isInternetReachable === false
+    ) {
       const id = await mettreEnFileDistribution(soumission);
-      return { id, enAttenteSync: true, statut_sync: 'en_attente', message: 'Distribution enregistrée localement, en attente de synchronisation.' };
+      return {
+        id,
+        enAttenteSync: true,
+        statut_sync: "en_attente",
+        message:
+          "Distribution enregistrée localement, en attente de synchronisation.",
+      };
     }
     try {
       const resultat = await envoyerDistributionDirectement(soumission);
-      return { ...resultat, enAttenteSync: false, statut_sync: 'synchronisee' };
+      return { ...resultat, enAttenteSync: false, statut_sync: "synchronisee" };
     } catch (error) {
       if (!(error instanceof ErreurTransportDistribution)) throw error;
       const id = await mettreEnFileDistribution(soumission);
-      return { id, enAttenteSync: true, statut_sync: 'en_attente', message: 'Réseau interrompu : distribution enregistrée localement pour envoi ultérieur.' };
+      return {
+        id,
+        enAttenteSync: true,
+        statut_sync: "en_attente",
+        message:
+          "Réseau interrompu : distribution enregistrée localement pour envoi ultérieur.",
+      };
     }
   },
 
-  async creerDistribution(donnees: CreationDistribution): Promise<ResultatCreationDistribution> {
+  async creerDistribution(
+    donnees: CreationDistribution,
+  ): Promise<ResultatCreationDistribution> {
     return this.creer(donnees);
   },
 };

@@ -5,6 +5,11 @@
 import React, { useMemo } from 'react';
 import type { QrActivationItem } from '../services/qrcodes.api';
 
+const estSelectionnable = (item: QrActivationItem): boolean =>
+  !item.statut_conformite?.startsWith('non_conforme') &&
+  (item.statut === 'non-attribue' ||
+    (item.statut === 'active' && item.statut_stock === 'en_attente'));
+
 interface ActivationLotTableProps {
   items: QrActivationItem[];
   selectedIds: string[];
@@ -25,7 +30,7 @@ export const ActivationLotTable: React.FC<ActivationLotTableProps> = ({
   const selectionnables = useMemo(
     () =>
       items
-        .filter((item) => item.statut === 'non-attribue')
+        .filter(estSelectionnable)
         .map((item) => item.id),
     [items],
   );
@@ -35,14 +40,28 @@ export const ActivationLotTable: React.FC<ActivationLotTableProps> = ({
     selectionnables.every((id) => selectedIds.includes(id));
 
   const renderBadgeStatut = (item: QrActivationItem) => {
-    const estActifEnStock =
-      item.statut === 'active' || item.statut_stock === 'en_stock';
+    if (item.statut_conformite?.startsWith('non_conforme')) {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800 border border-red-200">
+          Produit non conforme
+        </span>
+      );
+    }
 
-    if (estActifEnStock) {
+    if (item.statut === 'active' && item.statut_stock === 'en_stock') {
       return (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
           <span className="h-2 w-2 rounded-full bg-emerald-600" />
           Activé - En stock
+        </span>
+      );
+    }
+
+    if (item.statut === 'active') {
+      return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
+          <span className="h-2 w-2 rounded-full bg-amber-500" />
+          QR activé — stock à régulariser
         </span>
       );
     }
@@ -99,7 +118,7 @@ export const ActivationLotTable: React.FC<ActivationLotTableProps> = ({
         <tbody className="divide-y divide-gray-100 bg-white">
           {items.map((item) => {
             const estBloque = item.statut === 'bloque';
-            const estEligible = item.statut === 'non-attribue';
+            const estEligible = estSelectionnable(item);
             const estCoche = selectedIds.includes(item.id);
             const enCoursRegen = enCoursRegenerationId === item.id;
 

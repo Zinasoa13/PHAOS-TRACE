@@ -20,6 +20,7 @@ import { RequireActiveSubscription } from '../../common/decorators/require-activ
 import { User } from '../identity/users/entities/user.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';
 import { DistributionsService } from './distributions.service';
+import { serialiserDistribution } from './distributions-response';
 
 const MAX_PHOTOS = 15;
 const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -76,6 +77,21 @@ export class DistributionsController {
     };
   }
 
+  /** Équipements disponibles pour une nouvelle distribution. */
+  @Get('produits-disponibles')
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
+  async listerProduitsDisponibles() {
+    return {
+      success: true,
+      data: await this.distributionsService.listerProduitsDisponibles(),
+    };
+  }
+
   /** Ménages importés disponibles, éventuellement filtrés par projet. */
   @Get('menages-disponibles')
   @Roles(
@@ -127,7 +143,7 @@ export class DistributionsController {
     return {
       success: true,
       message: 'Distribution enregistrée avec ses pièces justificatives.',
-      data: distribution,
+      data: serialiserDistribution(distribution),
     };
   }
 }

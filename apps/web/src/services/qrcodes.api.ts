@@ -116,6 +116,14 @@ export const qrcodesApi = {
     return json.data ?? json ?? [];
   },
 
+  async obtenirImage(code: string): Promise<Blob> {
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/qrcodes/images/${encodeURIComponent(code)}`,
+      { headers: { 'x-channel': 'WEB' } },
+    );
+    return res.blob();
+  },
+
   /**
    * Vérifie l'intégrité et l'unicité avant activation en masse (Tâche 4.1).
    */

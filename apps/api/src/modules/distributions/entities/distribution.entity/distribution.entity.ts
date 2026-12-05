@@ -5,12 +5,14 @@ import {
   Entity,
   Index,
   JoinColumn,
+  ManyToOne,
   OneToMany,
   OneToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { PiecePreuve } from '../../../inventaire/entities/piece-preuve.entity';
 import { Produit } from '../../../products/entities/produit.entity';
+import { Beneficiaire } from '../../../beneficiaires/entities/beneficiaire.entity';
 
 export enum CanalDistribution {
   GRATUIT = 'gratuit',
@@ -49,6 +51,13 @@ export class Distribution {
   })
   @JoinColumn({ name: 'produit_id' })
   produit!: Produit;
+
+  @Column({ type: 'uuid', nullable: true })
+  menage_id?: string | null;
+
+  @ManyToOne(() => Beneficiaire, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'menage_id' })
+  menage?: Beneficiaire | null;
 
   @Column({ type: 'varchar', length: 255 })
   beneficiaire!: string;

@@ -16,8 +16,7 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
 import SyncStatusBanner from '../components/SyncStatusBanner';
-import { distributionsApi, type CanalDistribution, type CreationDistribution, type MenageMobileOption, type ProjetMobileOption } from '../services/distributions.api';
-import { produitsApi, type Produit } from '../services/produits.api';
+import { distributionsApi, type CanalDistribution, type CreationDistribution, type MenageMobileOption, type ProjetMobileOption, type ProduitDistributionMobileOption } from '../services/distributions.api';
 
 interface DistributionScreenProps {
   route?: { params?: { productId?: string; numeroSerie?: string; modele?: string } };
@@ -25,6 +24,14 @@ interface DistributionScreenProps {
     navigate: (route: 'ScannerQr', params?: { mode?: 'distribution' }) => void;
     goBack?: () => void;
   };
+}
+
+function messageErreurChargement(erreur: unknown, ressource: string): string {
+  const detail = erreur instanceof Error ? erreur.message : '';
+  if (/NoRouteToHost|Network request failed|Failed to fetch|fetch failed|Host unreachable/i.test(detail)) {
+    return `Serveur inaccessible (${detail}). Vérifiez que le téléphone et le backend sont sur le même réseau Wi-Fi, que l’adresse IP 192.168.42.75 est correcte, et que le port 3000 est autorisé.`;
+  }
+  return detail || `Impossible de charger ${ressource}.`;
 }
 
 export default function DistributionScreen({ route, navigation }: DistributionScreenProps = {}) {
@@ -40,17 +47,20 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   const [canal, setCanal] = useState<CanalDistribution>('gratuit');
   const [projets, setProjets] = useState<ProjetMobileOption[]>([]);
   const [projetIdSelectionne, setProjetIdSelectionne] = useState<string>('');
+  const [projetsEnCours, setProjetsEnCours] = useState(true);
+  const [erreurProjets, setErreurProjets] = useState('');
+  const [produitsDisponibles, setProduitsDisponibles] = useState<ProduitDistributionMobileOption[]>([]);
+  const [produitsSelectionnes, setProduitsSelectionnes] = useState<ProduitDistributionMobileOption[]>([]);
+  const [produitsEnCours, setProduitsEnCours] = useState(true);
+  const [erreurProduits, setErreurProduits] = useState('');
+  const [rechercheProduit, setRechercheProduit] = useState('');
+  const [donneesARecharger, setDonneesARecharger] = useState(0);
   const [menages, setMenages] = useState<MenageMobileOption[]>([]);
   const [menageIdSelectionne, setMenageIdSelectionne] = useState<string>('');
   const [menagesEnCours, setMenagesEnCours] = useState(false);
   const [erreurMenages, setErreurMenages] = useState('');
   const [rechercheMenage, setRechercheMenage] = useState('');
   const [listeMenagesOuverte, setListeMenagesOuverte] = useState(false);
-  const [produit, setProduit] = useState<Pick<Produit, 'id' | 'numero_serie' | 'modele' | 'codeQr'> | null>(null);
-  const [rechercheSerie, setRechercheSerie] = useState('');
-  const [produitsTrouves, setProduitsTrouves] = useState<Produit[]>([]);
-  const [rechercheProduitEnCours, setRechercheProduitEnCours] = useState(false);
-  const [erreurRechercheProduit, setErreurRechercheProduit] = useState('');
   const [prix, setPrix] = useState('');
   const [paiementAcquitte, setPaiementAcquitte] = useState(false);
   const [photos, setPhotos] = useState<PhotoPreuveItem[]>([]);
@@ -91,15 +101,45 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
 
   useEffect(() => {
     let actif = true;
+    setProjetsEnCours(true);
+    setErreurProjets('');
     void distributionsApi.listerProjets().then((liste) => {
       if (!actif) return;
       setProjets(liste);
       if (liste.length > 0) {
         setProjetIdSelectionne((prev) => prev || liste[0].id);
       }
-    }).catch(() => undefined);
+    }).catch((e: unknown) => {
+      if (actif) {
+        setProjets([]);
+        setErreurProjets(messageErreurChargement(e, 'projets'));
+      }
+    }).finally(() => {
+      if (actif) setProjetsEnCours(false);
+    });
     return () => { actif = false; };
-  }, []);
+  }, [donneesARecharger]);
+
+  useEffect(() => {
+    let actif = true;
+    setProduitsEnCours(true);
+    setErreurProduits('');
+    void distributionsApi.listerProduitsDisponibles().then((liste) => {
+      if (!actif) return;
+      setProduitsDisponibles(liste);
+      setProduitsSelectionnes((selection) =>
+        selection.filter((item) => liste.some((disponible) => disponible.id === item.id)),
+      );
+    }).catch((e: unknown) => {
+      if (actif) {
+        setProduitsDisponibles([]);
+        setErreurProduits(messageErreurChargement(e, 'foyers'));
+      }
+    }).finally(() => {
+      if (actif) setProduitsEnCours(false);
+    });
+    return () => { actif = false; };
+  }, [donneesARecharger]);
 
   useEffect(() => {
     let actif = true;
@@ -114,16 +154,14 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       .catch((e: unknown) => {
         if (actif) {
           setMenages([]);
-          setErreurMenages(
-            e instanceof Error ? e.message : 'Impossible de charger les ménages.',
-          );
+          setErreurMenages(messageErreurChargement(e, 'les ménages'));
         }
       })
       .finally(() => {
         if (actif) setMenagesEnCours(false);
       });
     return () => { actif = false; };
-  }, []);
+  }, [donneesARecharger]);
 
   const projetSelectionne = projets.find((p) => p.id === projetIdSelectionne) || null;
   const menageSelectionne = menages.find((m) => m.id === menageIdSelectionne) || null;
@@ -142,6 +180,11 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       menage.region,
     ].some((valeur) => valeur?.toLocaleLowerCase().includes(filtre));
   });
+  const produitsFiltres = produitsDisponibles.filter((item) =>
+    `${item.numero_serie} ${item.modele}`.toLocaleLowerCase().includes(
+      rechercheProduit.trim().toLocaleLowerCase(),
+    ),
+  );
   const bailleurAssocie =
     projetSelectionne?.bailleur?.name ||
     projetSelectionne?.nom_bailleur ||
@@ -150,20 +193,26 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     'Programme terrain';
 
   const produitScanne = route?.params?.productId || routeParams.productId;
-  const numeroSerieScanne = route?.params?.numeroSerie || routeParams.numeroSerie;
-  const modeleScanne = route?.params?.modele || routeParams.modele;
   useEffect(() => {
-    if (!produitScanne) return;
-    setProduit({
-      id: produitScanne,
-      numero_serie: numeroSerieScanne || 'Produit sélectionné',
-      modele: modeleScanne || '',
-    });
-    setRechercheSerie('');
-    setProduitsTrouves([]);
-    setErreurRechercheProduit('');
+    if (!produitScanne || produitsEnCours) return;
+    if (erreurProduits) {
+      setErreur(`Impossible de vérifier le foyer scanné : ${erreurProduits}`);
+      return;
+    }
+    const produitLu = produitsDisponibles.find(
+      (produit) => produit.id === produitScanne,
+    );
+    if (!produitLu) {
+      setErreur('Le foyer scanné n’est plus disponible pour une distribution.');
+      return;
+    }
+    setProduitsSelectionnes((selection) =>
+      selection.some((item) => item.id === produitLu.id)
+        ? selection
+        : [...selection, produitLu],
+    );
     setErreur('');
-  }, [produitScanne, numeroSerieScanne, modeleScanne]);
+  }, [produitScanne, produitsDisponibles, produitsEnCours, erreurProduits]);
 
   async function scannerProduit() {
     setErreur('');
@@ -174,39 +223,12 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     router.push({ pathname: '/products/scan', params: { mode: 'distribution' } } as never);
   }
 
-  async function rechercherProduitParSerie() {
-    const serie = rechercheSerie.trim();
-    if (!serie) {
-      setErreurRechercheProduit('Saisissez un numéro de série.');
-      return;
-    }
-
-    setRechercheProduitEnCours(true);
-    setErreurRechercheProduit('');
-    setProduitsTrouves([]);
-    try {
-      const resultats = await produitsApi.rechercher(serie, 'numero_serie');
-      setProduitsTrouves(resultats);
-      if (resultats.length === 0) setErreurRechercheProduit('Aucun équipement trouvé pour ce numéro de série.');
-    } catch (e: unknown) {
-      setErreurRechercheProduit(
-        e instanceof Error ? e.message : 'Recherche de l’équipement indisponible.',
-      );
-    } finally {
-      setRechercheProduitEnCours(false);
-    }
-  }
-
-  function selectionnerProduit(produitChoisi: Produit) {
-    setProduit({
-      id: produitChoisi.id,
-      numero_serie: produitChoisi.numero_serie,
-      modele: produitChoisi.modele,
-      codeQr: produitChoisi.codeQr,
-    });
-    setRechercheSerie('');
-    setProduitsTrouves([]);
-    setErreurRechercheProduit('');
+  function basculerSelectionProduit(produit: ProduitDistributionMobileOption) {
+    setProduitsSelectionnes((selection) =>
+      selection.some((item) => item.id === produit.id)
+        ? selection.filter((item) => item.id !== produit.id)
+        : [...selection, produit],
+    );
     setErreur('');
   }
 
@@ -249,7 +271,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   }
 
   function validerFormulaire(): string | null {
-    if (!produit) return 'Sélectionnez un équipement par numéro de série ou scannez son QR code.';
+    if (produitsSelectionnes.length === 0) return 'Sélectionnez au moins un foyer dans la liste ou scannez son QR code.';
     if (!projetIdSelectionne) return 'Sélectionnez le projet auquel rattacher la distribution.';
     if (!menageIdSelectionne) return 'Sélectionnez le ménage bénéficiaire dans la liste des ménages importés.';
     if (canal === 'subventionne') {
@@ -268,12 +290,11 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       setErreur(erreurValidation);
       return;
     }
-    if (!produit || !coordonnees) return;
+    if (produitsSelectionnes.length === 0 || !coordonnees) return;
 
     setSoumissionEnCours(true);
     setErreur('');
-    const donnees: CreationDistribution = {
-      produit_id: produit.id,
+    const donneesCommunes: Omit<CreationDistribution, 'produit_id'> = {
       projet_id: projetIdSelectionne,
       menage_id: menageIdSelectionne,
       canal,
@@ -288,20 +309,34 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       photos,
     };
 
+    let nombreEnregistrees = 0;
+    const produitsRestants = [...produitsSelectionnes];
     try {
-      const resultat = await distributionsApi.creer(donnees);
-      if (resultat.enAttenteSync) {
+      let nombreEnAttenteSync = 0;
+      for (const produit of produitsSelectionnes) {
+        const resultat = await distributionsApi.creer({
+          ...donneesCommunes,
+          produit_id: produit.id,
+        });
+        nombreEnregistrees += 1;
+        setProduitsDisponibles((disponibles) =>
+          disponibles.filter((item) => item.id !== produit.id),
+        );
+        if (resultat.enAttenteSync) nombreEnAttenteSync += 1;
+        produitsRestants.shift();
+        setProduitsSelectionnes([...produitsRestants]);
+      }
+      if (nombreEnAttenteSync > 0) {
         Alert.alert(
           'Distribution enregistrée hors ligne',
-          'Les données et photos sont conservées sur cet appareil. Elles seront envoyées automatiquement au retour du réseau.',
+          `${nombreEnAttenteSync} distribution(s) sur ${nombreEnregistrees} conservée(s) sur cet appareil. Elles seront envoyées automatiquement au retour du réseau.`,
         );
       } else {
         Alert.alert(
           'Distribution enregistrée',
-          `La distribution de ${produit.numero_serie} a été transmise. Le statut du produit et du QR code est maintenant « distribué ».`,
+          `${nombreEnregistrees} foyer(s) ont été attribués à ${menageSelectionne?.nom_complet || 'ce ménage'}.`,
         );
       }
-      setProduit(null);
       setMenageIdSelectionne('');
       setPrix('');
       setPaiementAcquitte(false);
@@ -309,7 +344,12 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       if (navigation?.goBack) navigation.goBack();
       else if (router.canGoBack?.()) router.back();
     } catch (e) {
-      setErreur((e as Error).message || 'Impossible d’enregistrer la distribution.');
+      const detail = e instanceof Error ? e.message : 'Impossible d’enregistrer la distribution.';
+      setErreur(
+        nombreEnregistrees > 0
+          ? `${nombreEnregistrees} foyer(s) ont été enregistrés; les suivants ont échoué. ${detail} Les foyers restants sont encore sélectionnés.`
+          : detail,
+      );
     } finally {
       setSoumissionEnCours(false);
     }
@@ -337,7 +377,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
             ))}
           </View>
           {canal === 'subventionne' && <View style={styles.financeBox}>
-            <Text style={styles.label}>Prix convenu (MGA) *</Text>
+            <Text style={styles.label}>Prix convenu par foyer (MGA) *</Text>
             <TextInput value={prix} onChangeText={setPrix} placeholder="Ex. 25000" keyboardType="decimal-pad" style={styles.input} />
             <View style={styles.switchRow}>
               <Text style={styles.switchLabel}>Paiement acquitté *</Text>
@@ -349,7 +389,20 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Projet &amp; Bailleur / Ministère</Text>
-          {projets.length === 0 ? (
+          {projetsEnCours ? (
+            <ActivityIndicator />
+          ) : !!erreurProjets ? (
+            <>
+              <Text style={styles.errorText}>{erreurProjets}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setDonneesARecharger((valeur) => valeur + 1)}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryButtonText}>Réessayer le chargement</Text>
+              </Pressable>
+            </>
+          ) : projets.length === 0 ? (
             <Text style={styles.helper}>Aucun projet disponible. Créez un projet avant d’enregistrer une distribution.</Text>
           ) : (
             <>
@@ -388,58 +441,89 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Équipement (scan QR optionnel)</Text>
-          {produit && <View style={styles.productCard}>
-            <Text style={styles.productSerial}>{produit.numero_serie}</Text>
-            {!!produit.modele && <Text style={styles.helper}>{produit.modele}</Text>}
-            {!!produit.codeQr?.code && <Text style={styles.helper}>QR : {produit.codeQr.code}</Text>}
-          </View>}
+          <Text style={styles.sectionTitle}>Foyers à distribuer</Text>
+          <Text style={styles.helper}>Scannez un QR pour récupérer et ajouter automatiquement le foyer à la sélection, ou choisissez-le dans la liste. Le stock et les statuts changent à l’enregistrement du formulaire.</Text>
           <Pressable accessibilityRole="button" onPress={() => void scannerProduit()} style={styles.scanButton}>
-            <Text style={styles.scanText}>
-              {produit ? 'Scanner un autre équipement (optionnel)' : 'Scanner un QR code (optionnel)'}
-            </Text>
+            <Text style={styles.scanText}>Scanner et sélectionner un foyer (optionnel)</Text>
           </Pressable>
-          <Text style={styles.label}>Ou rechercher l’équipement par numéro de série</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TextInput
-              value={rechercheSerie}
-              onChangeText={(valeur) => {
-                setRechercheSerie(valeur);
-                setErreurRechercheProduit('');
-                setProduitsTrouves([]);
-              }}
-              onSubmitEditing={() => void rechercherProduitParSerie()}
-              placeholder="Ex. PM07"
-              autoCapitalize="characters"
-              returnKeyType="search"
-              style={[styles.input, { flex: 1 }]}
-            />
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void rechercherProduitParSerie()}
-              disabled={rechercheProduitEnCours}
-              style={[styles.secondaryButton, { paddingHorizontal: 12 }, rechercheProduitEnCours && styles.disabled]}
-            >
-              {rechercheProduitEnCours
-                ? <ActivityIndicator />
-                : <Text style={styles.secondaryButtonText}>Rechercher</Text>}
-            </Pressable>
-          </View>
-          {!!erreurRechercheProduit && <Text style={styles.errorText}>{erreurRechercheProduit}</Text>}
-          {produitsTrouves.length > 0 && (
-            <View style={{ gap: 6 }}>
-              {produitsTrouves.map((item) => (
-                <Pressable
-                  key={item.id}
-                  accessibilityRole="button"
-                  onPress={() => selectionnerProduit(item)}
-                  style={styles.segmentButton}
-                >
-                  <Text style={styles.segmentText}>{item.numero_serie}</Text>
-                  {!!item.modele && <Text style={styles.helper}>{item.modele}</Text>}
-                </Pressable>
+          {produitsSelectionnes.length > 0 && (
+            <View style={styles.productCard}>
+              <Text style={styles.switchLabel}>Sélectionnés : {produitsSelectionnes.length}</Text>
+              {produitsSelectionnes.map((item) => (
+                <View key={item.id} style={styles.selectedProductRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.productSerial}>{item.numero_serie}</Text>
+                    {!!item.modele && <Text style={styles.helper}>{item.modele}</Text>}
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Retirer le foyer ${item.numero_serie}`}
+                    onPress={() => basculerSelectionProduit(item)}
+                  >
+                    <Text style={styles.removePhoto}>Retirer</Text>
+                  </Pressable>
+                </View>
               ))}
             </View>
+          )}
+          {produitsEnCours ? (
+            <ActivityIndicator />
+          ) : !!erreurProduits ? (
+            <>
+              <Text style={styles.errorText}>{erreurProduits}</Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setDonneesARecharger((valeur) => valeur + 1)}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryButtonText}>Réessayer le chargement</Text>
+              </Pressable>
+            </>
+          ) : produitsDisponibles.length === 0 ? (
+            <Text style={styles.helper}>Aucun foyer disponible en stock avec un QR actif.</Text>
+          ) : (
+            <>
+              <TextInput
+                value={rechercheProduit}
+                onChangeText={setRechercheProduit}
+                placeholder={`Rechercher parmi ${produitsDisponibles.length} foyers par numéro ou modèle`}
+                autoCapitalize="characters"
+                style={styles.input}
+              />
+              <ScrollView
+                nestedScrollEnabled
+                keyboardShouldPersistTaps="handled"
+                style={{ maxHeight: 280 }}
+              >
+                {produitsFiltres.length === 0 ? (
+                  <Text style={styles.helper}>Aucun foyer ne correspond à cette recherche.</Text>
+                ) : (
+                  produitsFiltres.map((item) => {
+                    const actif = produitsSelectionnes.some((selection) => selection.id === item.id);
+                    return (
+                      <Pressable
+                        key={item.id}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: actif }}
+                        onPress={() => basculerSelectionProduit(item)}
+                        style={[
+                          styles.segmentButton,
+                          { minHeight: 52, alignItems: 'flex-start', paddingHorizontal: 12, paddingVertical: 8 },
+                          actif && styles.segmentActive,
+                        ]}
+                      >
+                        <Text style={[styles.segmentText, { textAlign: 'left' }, actif && styles.segmentTextActive]}>
+                          {actif ? '✓ ' : ''}{item.numero_serie}
+                        </Text>
+                        {!!item.modele && (
+                          <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>{item.modele}</Text>
+                        )}
+                      </Pressable>
+                    );
+                  })
+                )}
+              </ScrollView>
+            </>
           )}
         </View>
 
@@ -584,6 +668,7 @@ const styles = StyleSheet.create({
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3 }, switchLabel: { color: '#1e293b', fontWeight: '700' },
   helper: { color: '#64748b', fontSize: 12, lineHeight: 18 },
   productCard: { borderRadius: 10, backgroundColor: '#eff6ff', padding: 13, gap: 4 }, productSerial: { fontSize: 17, color: '#1e3a8a', fontWeight: '800' },
+  selectedProductRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5, borderTopWidth: 1, borderTopColor: '#dbeafe' },
   link: { color: '#1d4ed8', fontSize: 14, fontWeight: '700', paddingVertical: 4 },
   scanButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#1d4ed8' }, scanText: { color: '#fff', fontWeight: '700' },
   photoActions: { flexDirection: 'row', gap: 8 }, secondaryButton: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#2563eb', borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, secondaryButtonText: { color: '#1d4ed8', fontWeight: '700', fontSize: 13 },

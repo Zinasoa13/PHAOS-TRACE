@@ -12,6 +12,7 @@ jest.mock('@nestjs/typeorm', () => ({
 }));
 
 import { NotFoundException } from '@nestjs/common';
+import { In } from 'typeorm';
 
 import { StatutCodeQr } from './entities/code-qr.entity';
 import {
@@ -402,9 +403,35 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
   describe('Activation en masse transactionnelle (Tâche 4.4)', () => {
     it('devrait activer les QR codes et passer les produits en stock sous transaction', async () => {
       const txCodeQrRepo = {
+        find: jest.fn().mockResolvedValue([
+          {
+            id: 'qr-uuid-1',
+            produit_id: 'produit-uuid-1',
+            statut: StatutCodeQr.NON_ATTRIBUE,
+          },
+          {
+            id: 'qr-uuid-2',
+            produit_id: 'produit-uuid-2',
+            statut: StatutCodeQr.NON_ATTRIBUE,
+          },
+        ]),
         update: jest.fn().mockResolvedValue({ affected: 2 }),
       };
       const txProduitRepo = {
+        find: jest.fn().mockResolvedValue([
+          {
+            id: 'produit-uuid-1',
+            statut_stock: StatutStock.EN_ATTENTE,
+            statut_conformite: StatutConformite.CONFORME,
+            en_litige_transfert: false,
+          },
+          {
+            id: 'produit-uuid-2',
+            statut_stock: StatutStock.EN_ATTENTE,
+            statut_conformite: StatutConformite.CONFORME,
+            en_litige_transfert: false,
+          },
+        ]),
         update: jest.fn().mockResolvedValue({ affected: 2 }),
       };
 
@@ -449,10 +476,17 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
         }),
       );
       expect(txProduitRepo.update).toHaveBeenCalledWith(
-        expect.anything(),
+        { id: In(['produit-uuid-1', 'produit-uuid-2']) },
         expect.objectContaining({
           statut_stock: StatutStock.EN_STOCK,
           statut_conformite: StatutConformite.VALIDE,
+        }),
+      );
+      expect(txCodeQrRepo.update).toHaveBeenCalledWith(
+        { id: In(ids), statut: StatutCodeQr.NON_ATTRIBUE },
+        expect.objectContaining({
+          statut: StatutCodeQr.ACTIVE,
+          date_activation: expect.any(Date),
         }),
       );
       expect(etatBase.qrStatut).toBe(StatutCodeQr.ACTIVE);
@@ -468,9 +502,24 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
 
     it('devrait annuler la transaction (rollback) si une erreur survient en cours de route', async () => {
       const txCodeQrRepo = {
+        find: jest.fn().mockResolvedValue([
+          {
+            id: 'qr-uuid-1',
+            produit_id: 'produit-uuid-1',
+            statut: StatutCodeQr.NON_ATTRIBUE,
+          },
+        ]),
         update: jest.fn().mockResolvedValue({ affected: 1 }),
       };
       const txProduitRepo = {
+        find: jest.fn().mockResolvedValue([
+          {
+            id: 'produit-uuid-1',
+            statut_stock: StatutStock.EN_ATTENTE,
+            statut_conformite: StatutConformite.CONFORME,
+            en_litige_transfert: false,
+          },
+        ]),
         update: jest
           .fn()
           .mockRejectedValue(new Error('Erreur critique lors de la mise à jour stock')),
@@ -505,6 +554,83 @@ describe('QrService (Tâches 3.2, 3.4, 4.3 et 4.4)', () => {
       expect(etatBase.statutStock).toBe(StatutStock.EN_ATTENTE);
       expect(etatBase.statutConformite).toBe(StatutConformite.EN_ATTENTE);
       expect(alerteAnomalieService.enregistrerAudit).not.toHaveBeenCalled();
+    });
+
+    it('refuse la mise en stock d’un produit non conforme', async () => {
+      const txCodeQrRepo = {
+        find: jest.fn().mockResolvedValue([
+          {
+            id: 'qr-uuid-1',
+            produit_id: 'produit-uuid-1',
+            statut: StatutCodeQr.ACTIVE,
+          },
+        ]),
+        update: jest.fn(),
+      };
+      const txProduitRepo = {
+        find: jest.fn().mockResolvedValue([
+          {
+            id: 'produit-uuid-1',
+            statut_stock: StatutStock.EN_ATTENTE,
+            statut_conformite: StatutConformite.NON_CONFORME,
+            en_litige_transfert: false,
+          },
+        ]),
+        update: jest.fn(),
+      };
+      dataSource.transaction.mockImplementation((callback: any) =>
+        callback({
+          getRepository: jest.fn((entity: unknown) =>
+            entity === Produit ? txProduitRepo : txCodeQrRepo,
+          ),
+        }),
+      );
+
+      await expect(service.activerEnMasse(['qr-uuid-1'])).rejects.toThrow(
+        'Les produits non conformes',
+      );
+      expect(txCodeQrRepo.update).not.toHaveBeenCalled();
+      expect(txProduitRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Vérification des QR à régulariser', () => {
+    it('accepte un QR actif dont le produit est toujours en attente de stock', async () => {
+      const queryBuilder = {
+        leftJoinAndSelect: jest.fn(),
+        where: jest.fn(),
+        getMany: jest.fn().mockResolvedValue([
+          {
+            id: 'qr-uuid-1',
+            code: 'QR-PM01',
+            statut: StatutCodeQr.ACTIVE,
+            produit_id: 'produit-uuid-1',
+            date_activation: new Date('2026-12-01T00:00:00.000Z'),
+            date_generation: new Date('2026-11-30T00:00:00.000Z'),
+            produit: {
+              id: 'produit-uuid-1',
+              numero_serie: 'PM01',
+              modele: 'Foyer amélioré',
+              statut_stock: StatutStock.EN_ATTENTE,
+            },
+          },
+        ]),
+      };
+      queryBuilder.leftJoinAndSelect.mockReturnValue(queryBuilder);
+      queryBuilder.where.mockReturnValue(queryBuilder);
+      codeQrRepository.createQueryBuilder.mockReturnValue(queryBuilder);
+
+      const resultat = await service.verifierDoublon(['QR-PM01']);
+
+      expect(resultat.est_valide).toBe(true);
+      expect(resultat.anomalies).toHaveLength(0);
+      expect(resultat.valides).toMatchObject([
+        {
+          id: 'qr-uuid-1',
+          produit_id: 'produit-uuid-1',
+          numero_serie: 'PM01',
+        },
+      ]);
     });
   });
 });
