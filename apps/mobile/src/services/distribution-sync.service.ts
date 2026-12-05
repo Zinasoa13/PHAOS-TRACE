@@ -20,6 +20,7 @@ export interface DistributionSyncStatus {
   enLigne: boolean | null;
   enAttente: number;
   synchronisationEnCours: boolean;
+  dernierErreur?: string | null;
 }
 
 type PhotoLocale = CreationDistribution['photos'][number];
@@ -27,9 +28,10 @@ type PayloadDistribution = Omit<CreationDistribution, 'photos'> & { photos: Phot
 type Listener = (status: DistributionSyncStatus) => void;
 
 const listeners = new Set<Listener>();
-let etat: DistributionSyncStatus = { enLigne: null, enAttente: 0, synchronisationEnCours: false };
+let etat: DistributionSyncStatus = { enLigne: null, enAttente: 0, synchronisationEnCours: false, dernierErreur: null };
 let unsubscribeNetInfo: (() => void) | undefined;
 let unsubscribeAppState: { remove: () => void } | undefined;
+let syncTimer: ReturnType<typeof setInterval> | undefined;
 let synchronisationActive = false;
 let notificationDemarree = false;
 
@@ -129,7 +131,12 @@ export async function envoyerDistributionDirectement(
   const resultat = await reponse.json().catch(() => ({}));
   if (!reponse.ok) {
     const message = Array.isArray(resultat.message) ? resultat.message.join(', ') : resultat.message;
-    throw new ErreurHttpDistribution(message || `Échec de l’enregistrement (${reponse.status}).`);
+    const messageHttp = reponse.status === 401
+      ? 'Session expirée ou invalide. Reconnectez-vous pour synchroniser la distribution.'
+      : reponse.status === 403
+        ? 'Accès refusé. Vérifiez vos droits ou l’état de votre abonnement.'
+        : message || `Échec de l’enregistrement (${reponse.status}).`;
+    throw new ErreurHttpDistribution(messageHttp);
   }
   return (resultat.data ?? resultat) as ResultatCreationDistribution;
 }
@@ -150,10 +157,10 @@ async function notifierSynchronisationTerminee(): Promise<void> {
   }
 }
 
-export async function synchroniserDistributions(): Promise<void> {
-  if (synchronisationActive || etat.enLigne !== true) return;
+export async function synchroniserDistributions(forcer = false): Promise<void> {
+  if (synchronisationActive || (!forcer && etat.enLigne !== true)) return;
   synchronisationActive = true;
-  publierEtat({ synchronisationEnCours: true });
+  publierEtat({ synchronisationEnCours: true, dernierErreur: null });
   const avaitDesElements = etat.enAttente > 0;
   try {
     const elements = await listerDistributionsEnAttente<PayloadDistribution>();
@@ -162,8 +169,13 @@ export async function synchroniserDistributions(): Promise<void> {
         await envoyerDistributionDirectement(element.payload);
       } catch (error) {
         await incrementerTentativeDistribution(element.id);
-        if (error instanceof ErreurTransportDistribution || error instanceof ErreurHttpDistribution) break;
-        break;
+        if (error instanceof ErreurTransportDistribution) {
+          publierEtat({ dernierErreur: `Serveur API inaccessible (${API_BASE})` });
+          break;
+        }
+        const msg = error instanceof Error ? error.message : 'Erreur HTTP lors de la synchronisation.';
+        publierEtat({ dernierErreur: msg });
+        continue;
       }
       await supprimerDistributionDeLaFile(element.id);
       await Promise.all(element.payload.photos.map((photo) =>
@@ -180,7 +192,8 @@ export async function synchroniserDistributions(): Promise<void> {
 }
 
 function mettreAJourEtatReseau(state: NetInfoState): void {
-  const connecte = state.isConnected === true && state.isInternetReachable !== false;
+  // isInternetReachable mesure l'accès Internet public; l'API peut rester joignable sur le LAN.
+  const connecte = state.isConnected === true;
   publierEtat({ enLigne: connecte });
   if (connecte) void synchroniserDistributions();
 }
@@ -207,10 +220,21 @@ export async function demarrerSynchronisationDistributions(): Promise<() => void
     const initial = await NetInfo.fetch();
     mettreAJourEtatReseau(initial);
   }
+  if (!syncTimer) {
+    syncTimer = setInterval(() => {
+      if (etat.enAttente > 0 && !synchronisationActive) {
+        void synchroniserDistributions(true);
+      }
+    }, 15_000);
+  }
   return () => {
     unsubscribeNetInfo?.();
     unsubscribeNetInfo = undefined;
     unsubscribeAppState?.remove();
     unsubscribeAppState = undefined;
+    if (syncTimer) {
+      clearInterval(syncTimer);
+      syncTimer = undefined;
+    }
   };
 }

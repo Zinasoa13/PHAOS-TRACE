@@ -34,6 +34,15 @@ export function serialiserDistribution(distribution: Distribution) {
           numero_serie: distribution.produit.numero_serie,
           modele: distribution.produit.modele,
           categorie: distribution.produit.categorie,
+          statut_stock: distribution.produit.statut_stock,
+          statut_conformite: distribution.produit.statut_conformite,
+          codeQr: distribution.produit.codeQr
+            ? {
+                id: distribution.produit.codeQr.id,
+                code: distribution.produit.codeQr.code,
+                statut: distribution.produit.codeQr.statut,
+              }
+            : null,
         }
       : null,
     menage: distribution.menage

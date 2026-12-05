@@ -19,6 +19,8 @@ import ImportExportPage from "./pages/ImportExportPage";
 import BailleursMinisteresPage from "./pages/BailleursMinisteresPage";
 import ProduitsPage from "./pages/ProduitsPage";
 import StockPage from "./pages/StockPage";
+import EntrepotsPage from "./pages/EntrepotsPage";
+import DistributionsPage from "./pages/DistributionsPage";
 import ProjetsPage from "./pages/ProjetsPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
@@ -105,6 +107,8 @@ export default function App() {
         <Route path="/admin/bailleurs-ministeres" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><BailleursMinisteresPage /></ProtectedRoute>} />
         <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />
         <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
+        <Route path="/admin/entrepots" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><EntrepotsPage /></ProtectedRoute>} />
+        <Route path="/admin/distributions" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}><DistributionsPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/projets" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProjetsPage /></ProtectedRoute>} />
         <Route path="/admin/qrcodes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><QrCodesPage /></ProtectedRoute>} />
@@ -145,6 +149,16 @@ export default function App() {
               ]}
             >
               <StockPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/company/distributions"
+          element={
+            <ProtectedRoute
+              allowedRoles={["COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}
+            >
+              <DistributionsPage />
             </ProtectedRoute>
           }
         />

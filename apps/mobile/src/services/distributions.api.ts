@@ -12,6 +12,16 @@ import {
 
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || "http://192.168.42.75:3000";
 
+function messageErreurRequete(response: Response, ressource: string): string {
+  if (response.status === 401) {
+    return "Session expirée ou invalide. Reconnectez-vous avant de continuer.";
+  }
+  if (response.status === 403) {
+    return "Accès refusé. Vérifiez vos droits ou l’état de votre abonnement.";
+  }
+  return `Impossible de charger ${ressource} (${response.status}).`;
+}
+
 function extraireNumeroSerieDuQr(valeur: string): string | null {
   try {
     const segments = new URL(valeur).pathname.split("/").filter(Boolean);
@@ -101,7 +111,7 @@ export const distributionsApi = {
       },
     );
     if (!res.ok) {
-      throw new Error(`Impossible de charger les projets (${res.status}).`);
+      throw new Error(messageErreurRequete(res, "les projets"));
     }
     const body: unknown = await res.json();
     if (
@@ -132,9 +142,7 @@ export const distributionsApi = {
       },
     );
     if (!res.ok) {
-      throw new Error(
-        `Impossible de charger les foyers disponibles (${res.status}).`,
-      );
+      throw new Error(messageErreurRequete(res, "les foyers disponibles"));
     }
     const body: unknown = await res.json();
     if (
@@ -160,7 +168,7 @@ export const distributionsApi = {
       },
     );
     if (!res.ok) {
-      throw new Error(`Impossible de charger les ménages (${res.status}).`);
+      throw new Error(messageErreurRequete(res, "les ménages"));
     }
     const body: unknown = await res.json();
     if (
@@ -214,11 +222,7 @@ export const distributionsApi = {
     const photosCompressees = await compresserImages(donnees.photos);
     const soumission = { ...donnees, photos: photosCompressees };
     const reseau = await NetInfo.fetch().catch(() => null);
-    if (
-      !reseau ||
-      reseau.isConnected !== true ||
-      reseau.isInternetReachable === false
-    ) {
+    if (reseau?.isConnected === false) {
       const id = await mettreEnFileDistribution(soumission);
       return {
         id,

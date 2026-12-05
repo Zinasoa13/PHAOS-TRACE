@@ -107,6 +107,7 @@ export class DistributionsService {
       .getRepository(Distribution)
       .createQueryBuilder('distribution')
       .leftJoinAndSelect('distribution.produit', 'produit')
+      .leftJoinAndSelect('produit.codeQr', 'codeQr')
       .leftJoinAndSelect('distribution.menage', 'menage')
       .leftJoinAndSelect('distribution.piecesPreuve', 'preuve')
       .orderBy('distribution.date_distribution', 'DESC')

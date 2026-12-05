@@ -6,9 +6,12 @@ import {
   UpdateDateColumn,
   OneToMany,
   Index,
+  ManyToMany,
+  JoinTable,
 } from 'typeorm';
 import { Transfert } from '../../transferts/entities/transfert.entity';
 import { Produit } from '../../products/entities/produit.entity';
+import { Organization } from '../../organizations/entities/organization.entity';
 
 export const ENTREPOT_DEFAUT_ID = '00000000-0000-4000-8000-000000000001';
 export const ENTREPOT_DEFAUT_CODE = 'ENTREPOT_DEFAUT';
@@ -24,6 +27,12 @@ export class Entrepot {
 
   @Column({ type: 'varchar', length: 200 })
   nom!: string;
+
+  @Column({ type: 'varchar', length: 255 })
+  libelle_lieu!: string;
+
+  @Column({ type: 'text', nullable: true })
+  description?: string | null;
 
   @Column({ type: 'boolean', default: false })
   is_default!: boolean;
@@ -66,6 +75,17 @@ export class Entrepot {
 
   @OneToMany(() => Produit, (produit) => produit.entrepot)
   produits?: Produit[];
+
+  @ManyToMany(() => Organization)
+  @JoinTable({
+    name: 'entrepots_organizations',
+    joinColumn: { name: 'entrepot_id', referencedColumnName: 'id' },
+    inverseJoinColumn: {
+      name: 'organization_id',
+      referencedColumnName: 'id',
+    },
+  })
+  organizations?: Organization[];
 
   @CreateDateColumn({ type: 'timestamptz' })
   date_creation!: Date;

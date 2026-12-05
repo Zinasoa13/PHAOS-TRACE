@@ -33,7 +33,22 @@ export interface DistributionItem {
     numero_serie: string;
     modele?: string;
     categorie?: string;
-  };
+    statut_stock?: string;
+    statut_conformite?: string;
+    codeQr?: {
+      id: string;
+      code: string;
+      statut: string;
+    } | null;
+  } | null;
+  menage_id?: string | null;
+  menage?: {
+    id: string;
+    nom_chef_menage?: string | null;
+    numero_serie?: string | null;
+  } | null;
+  dolibarr_sync_status?: 'en_attente' | 'synchronisee' | 'non_applicable';
+  dolibarr_sync_error?: string | null;
   piecesPreuve?: Array<{
     id: string;
     url_fichier: string;

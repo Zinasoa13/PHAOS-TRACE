@@ -92,6 +92,7 @@ describe('DolibarrApiClient', () => {
       client = createClient({
         'dolibarr.apiUrl': 'http://localhost:8081/api/index.php/api/index.php/',
       });
+
       mockGet.mockReturnValue(of(makeResponse({ success: true })));
 
       await client.get('/api/index.php/products');
@@ -144,6 +145,46 @@ describe('DolibarrApiClient', () => {
           }),
         }),
       );
+    });
+  });
+
+  describe('entrepôts et mouvements de stock', () => {
+    it('crée un entrepôt Dolibarr et retourne son identifiant', async () => {
+      mockGet.mockReturnValueOnce(of(makeResponse([])));
+      mockPost.mockReturnValueOnce(of(makeResponse({ id: 21 })));
+
+      await expect(
+        client.creerEntrepot({
+          ref: 'WH-NORD',
+          label: 'Dépôt Nord',
+          statut: 1,
+        }),
+      ).resolves.toEqual({ id: '21', cree: true });
+
+      expect(mockPost).toHaveBeenCalledWith(
+        `${TEST_BASE_URL}/warehouses`,
+        { ref: 'WH-NORD', label: 'Dépôt Nord', statut: 1 },
+        expect.objectContaining({
+          headers: expect.objectContaining({ DOLAPIKEY: TEST_API_KEY }),
+        }),
+      );
+    });
+
+    it('ne crée pas deux fois un mouvement déjà enregistré', async () => {
+      mockGet.mockReturnValueOnce(
+        of(makeResponse([{ movementcode: 'PHAOS-WH-NORD-0-OUT' }])),
+      );
+
+      await client.creerMouvementStock({
+        product_id: 8,
+        warehouse_id: 1,
+        qty: -3,
+        type: 2,
+        movementcode: 'PHAOS-WH-NORD-0-OUT',
+        label: 'Transfert sortant',
+      });
+
+      expect(mockPost).not.toHaveBeenCalled();
     });
   });
 

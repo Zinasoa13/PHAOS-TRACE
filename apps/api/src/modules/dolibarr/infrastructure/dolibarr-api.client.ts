@@ -22,6 +22,27 @@ export interface FicheProduitDolibarr {
   [key: string]: unknown;
 }
 
+export interface EntrepotDolibarrPayload {
+  ref: string;
+  label: string;
+  description?: string;
+  statut: number;
+}
+
+export interface MouvementStockDolibarrPayload {
+  product_id: number;
+  warehouse_id: number;
+  qty: number;
+  type: number;
+  movementcode: string;
+  label: string;
+}
+
+export interface EntrepotDolibarrResultat {
+  id: string;
+  cree: boolean;
+}
+
 /**
  * Client HTTP bas-niveau pour l'API REST Dolibarr.
  *
@@ -385,6 +406,66 @@ export class DolibarrApiClient {
     return this.get('/stockmovements', {
       sqlfilters: `fk_entrepot:eq:${warehouseId}`,
     });
+  }
+
+  async creerEntrepot(
+    payload: EntrepotDolibarrPayload,
+  ): Promise<EntrepotDolibarrResultat> {
+    const entrepots = await this.get<Array<Record<string, unknown>>>(
+      '/warehouses',
+      { sqlfilters: `(t.ref:=:'${payload.ref}')`, limit: 100 },
+    );
+    const existant = Array.isArray(entrepots)
+      ? entrepots.find((entrepot) => entrepot.ref === payload.ref)
+      : undefined;
+    const idExistant = existant?.id ?? existant?.rowid;
+    if (typeof idExistant === 'number' || typeof idExistant === 'string') {
+      return { id: String(idExistant), cree: false };
+    }
+
+    const reponse = await this.post<unknown, EntrepotDolibarrPayload>(
+      '/warehouses',
+      payload,
+    );
+    if (
+      typeof reponse === 'number' ||
+      (typeof reponse === 'string' && reponse.trim())
+    ) {
+      return { id: String(reponse), cree: true };
+    }
+    if (reponse && typeof reponse === 'object') {
+      const objet = reponse as Record<string, unknown>;
+      const id = objet.id ?? objet.rowid;
+      if (typeof id === 'number' || (typeof id === 'string' && id.trim())) {
+        return { id: String(id), cree: true };
+      }
+    }
+    throw new Error(
+      'Réponse Dolibarr invalide : identifiant de l’entrepôt introuvable.',
+    );
+  }
+
+  async creerMouvementStock(
+    payload: MouvementStockDolibarrPayload,
+  ): Promise<void> {
+    const mouvements = await this.get<Array<Record<string, unknown>>>(
+      '/stockmovements',
+      {
+        sqlfilters: `(t.movementcode:=:'${payload.movementcode}')`,
+        limit: 1,
+      },
+    );
+    if (
+      Array.isArray(mouvements) &&
+      mouvements.length > 0
+    ) {
+      return;
+    }
+    await this.post('/stockmovements', payload);
+  }
+
+  async supprimerEntrepot(id: string): Promise<void> {
+    await this.delete(`/warehouses/${encodeURIComponent(id)}`);
   }
 
   // ─── Méthodes Tiers / Thirdparties ────────────────────────────

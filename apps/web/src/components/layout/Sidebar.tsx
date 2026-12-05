@@ -54,6 +54,7 @@ export default function Sidebar({
         <NavLink to="/admin/users" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Users size={14} />Utilisateurs</NavLink>
         <NavLink to="/admin/bailleurs-ministeres" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Landmark size={14} />Bailleurs / Ministères</NavLink>
         <NavLink to="/admin/produits" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Package size={14} />Produits</NavLink>
+        <NavLink to="/admin/entrepots" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Boxes size={14} />Entrepôts</NavLink>
         <NavLink to="/admin/imports" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Upload size={14} />Import / Export</NavLink>
         <NavLink to="/admin/projets" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><FolderOpen size={14} />Projets</NavLink>
         <NavLink end to="/admin/qrcodes" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />QR Code</NavLink>
@@ -68,6 +69,15 @@ export default function Sidebar({
           className={({ isActive }) => `nav ${isActive ? "on" : ""}`}
         >
           <Boxes size={14} />STOCK
+        </NavLink>
+      )}
+      {(isSuperAdmin || role === "COMPANY_MANAGER" || role === "RESPONSABLE_ENTREPRISE" || role === "STOCK_MANAGER" || role === "RESPONSABLE_STOCK") && (
+        <NavLink
+          to={`${basePath}/distributions`}
+          onClick={onNavigate}
+          className={({ isActive }) => `nav ${isActive ? "on" : ""}`}
+        >
+          <Package size={14} />Distributions
         </NavLink>
       )}
       <NavLink to="/products/search" onClick={onNavigate} className={({ isActive }) => `nav ${isActive || location.pathname.startsWith('/products/') ? "on" : ""}`}><Search size={14} />Produits / traçabilité</NavLink>

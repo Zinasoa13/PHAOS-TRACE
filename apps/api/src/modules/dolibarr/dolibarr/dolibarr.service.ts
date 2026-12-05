@@ -18,7 +18,10 @@ import { verifierAccesProduit } from '../../products/product-access';
 import { User } from '../../identity/users/entities/user.entity';
 import {
   DolibarrApiClient,
+  EntrepotDolibarrPayload,
+  EntrepotDolibarrResultat,
   FicheProduitDolibarr,
+  MouvementStockDolibarrPayload,
 } from '../infrastructure/dolibarr-api.client';
 import { decrireCorpsErreurDolibarr } from '../infrastructure/dolibarr-error-response';
 import {
@@ -1018,6 +1021,37 @@ export class DolibarrService {
         requestConfig,
       ),
     );
+  }
+
+  async creerEntrepotDolibarr(
+    payload: EntrepotDolibarrPayload,
+  ): Promise<EntrepotDolibarrResultat> {
+    if (!this.dolibarrApiClient) {
+      throw new BadGatewayException(
+        'Le client Dolibarr est indisponible pour créer l’entrepôt.',
+      );
+    }
+    return this.dolibarrApiClient.creerEntrepot(payload);
+  }
+
+  async enregistrerMouvementEntrepotDolibarr(
+    payload: MouvementStockDolibarrPayload,
+  ): Promise<void> {
+    if (!this.dolibarrApiClient) {
+      throw new BadGatewayException(
+        'Le client Dolibarr est indisponible pour synchroniser le stock.',
+      );
+    }
+    await this.dolibarrApiClient.creerMouvementStock(payload);
+  }
+
+  async supprimerEntrepotDolibarr(id: string): Promise<void> {
+    if (!this.dolibarrApiClient) {
+      throw new BadGatewayException(
+        'Le client Dolibarr est indisponible pour annuler l’entrepôt.',
+      );
+    }
+    await this.dolibarrApiClient.supprimerEntrepot(id);
   }
 
   private etatStockEffectif(
