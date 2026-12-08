@@ -125,6 +125,14 @@ function RootLayoutNav() {
     if (isIndexRoute) return;
 
     const isLoginRoute = firstSegment === 'LoginScreen';
+    const isForbiddenLegacyRoute =
+      firstSegment === 'inventaire' ||
+      firstSegment === 'transfers';
+
+    if (isAuthenticated && isForbiddenLegacyRoute) {
+      router.replace(getRoleInitialRoute(role) as Href);
+      return;
+    }
 
     if (!isAuthenticated && !isLoginRoute) {
       router.replace(RoleRoutes.LOGIN as Href);
@@ -142,7 +150,6 @@ function RootLayoutNav() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="LoginScreen" options={{ headerShown: false }} />
         <Stack.Screen name="canal" options={{ title: 'Espace Terrain' }} />
-        <Stack.Screen name="inventaire" options={{ title: 'Inventaire' }} />
         <Stack.Screen name="ResponsableEntrepriseLookupScreen" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>

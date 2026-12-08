@@ -69,23 +69,6 @@ export default function AlertesSection() {
       />
       <div style={{ marginBottom: "1.25rem", display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
         <Link
-          to="/admin/inventory/anomalies"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "0.5rem",
-            backgroundColor: "#b91c1c",
-            color: "#ffffff",
-            padding: "0.625rem 1.25rem",
-            borderRadius: "0.5rem",
-            fontWeight: 600,
-            fontSize: "0.875rem",
-            textDecoration: "none",
-          }}
-        >
-          🛰️ Tableau de bord d'investigation des anomalies d'inventaire (GPS & Preuves HD)
-        </Link>
-        <Link
           to="/admin/commandes/rapprochement"
           style={{
             display: "inline-flex",

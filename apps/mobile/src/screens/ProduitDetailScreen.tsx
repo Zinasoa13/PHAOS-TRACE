@@ -66,9 +66,7 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
   if (!produit) return <View style={styles.center}><ActivityIndicator /><Text>Chargement de la fiche produit…</Text></View>;
 
   const statut = (produit.statut_stock || 'Non renseigné').toLowerCase();
-  const receptionAEffectuer = statut === 'en_attente';
-  const actionLabel = receptionAEffectuer ? 'Continuer vers la réception' :
-    statut === 'en_transit' ? 'Scanner pour vérifier l’équipement' :
+  const actionLabel = statut === 'en_transit' ? 'Scanner pour vérifier l’équipement' :
       statut === 'distribue' ? 'Scanner un autre produit' : 'Scanner pour vérifier le stock';
 
   return <ScrollView contentContainerStyle={styles.container}>
@@ -79,7 +77,7 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
       <Text style={styles.model}>{produit.modele}</Text>
       <View style={styles.status}><Text style={styles.statusText}>{produit.statut_stock || 'Statut inconnu'}</Text></View>
     </View>
-    <Pressable accessibilityRole="button" style={styles.action} onPress={() => router.push(receptionAEffectuer ? '/inventaire' : '/products/scan')}>
+    <Pressable accessibilityRole="button" style={styles.action} onPress={() => router.push('/products/scan')}>
       <Text style={styles.actionText}>{actionLabel}</Text>
     </Pressable>
 

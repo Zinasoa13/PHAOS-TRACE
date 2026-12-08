@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -8,10 +7,6 @@ import {
   Truck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import {
-  VisionneusePreuvesModal,
-  type PiecePreuveItem,
-} from '../inventaire/VisionneusePreuvesModal';
 import type { ProductHistoryEvent } from '../../services/produits.api';
 
 interface ProductHistoryTimelineProps {
@@ -41,9 +36,6 @@ export default function ProductHistoryTimeline({
   chargement = false,
   erreur = '',
 }: ProductHistoryTimelineProps) {
-  const [preuvesActuelles, setPreuvesActuelles] = useState<PiecePreuveItem[]>([]);
-  const [visionneuseOuverte, setVisionneuseOuverte] = useState(false);
-
   if (chargement) return <p className="py-4 text-sm text-slate-500">Chargement de l’historique…</p>;
   if (erreur) return <p role="alert" className="py-4 text-sm text-rose-700">{erreur}</p>;
   if (evenements.length === 0) return <p className="py-4 text-sm text-slate-500">Aucun événement de traçabilité enregistré.</p>;
@@ -73,19 +65,12 @@ export default function ProductHistoryTimeline({
               <div><dt className="text-slate-500">Localisation</dt><dd>{evenement.localisation || 'Non renseignée'}</dd></div>
             </dl>
             {evenement.description && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">{evenement.description}</p>}
-            {evenement.preuves.length > 0 && <button type="button"
-              className="mt-3 rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800"
-              onClick={() => { setPreuvesActuelles(evenement.preuves); setVisionneuseOuverte(true); }}>
-              Consulter les pièces de preuve ({evenement.preuves.length})
-            </button>}
+            {evenement.preuves.length > 0 && <p className="mt-3 text-sm text-slate-600">
+              {evenement.preuves.length} pièce(s) de preuve liée(s) à cet événement.
+            </p>}
           </article>
         </li>;
       })}
     </ol>
-    <VisionneusePreuvesModal
-      ouvert={visionneuseOuverte}
-      preuves={preuvesActuelles}
-      onFermer={() => setVisionneuseOuverte(false)}
-    />
   </>;
 }

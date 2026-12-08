@@ -20,20 +20,6 @@ const CANAUX: CanalTerrainProps[] = [
     route: '/distributions/new' as Href,
     couleur: '#1d4ed8',
   },
-  {
-    titre: 'Transfert — Expédition',
-    description: 'Déclarer le départ d’un lot depuis un entrepôt source.',
-    icone: '🚚',
-    route: '/transfers/ship' as Href,
-    couleur: '#b45309',
-  },
-  {
-    titre: 'Transfert — Réception',
-    description: 'Déclarer l’arrivée et contrôler un transfert en transit.',
-    icone: '📥',
-    route: '/transfers/receive' as Href,
-    couleur: '#047857',
-  },
 ];
 
 /**

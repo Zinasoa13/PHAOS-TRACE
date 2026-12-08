@@ -26,11 +26,9 @@ import { DolibarrModule } from './modules/dolibarr/dolibarr.module';
 import { ImportsModule } from './modules/imports/imports.module';
 import { ProductsModule } from './modules/products/products.module';
 import { QrModule } from './modules/qr/qr.module';
-import { InventaireModule } from './modules/inventaire/inventaire.module';
 import { AlertesModule } from './modules/alertes/alertes.module';
 import { DistributionsModule } from './modules/all.module';
 import { MailModule } from './modules/mail/mail.module';
-import { TransfertsModule } from './modules/transferts/transferts.module';
 import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 import { CommandesExpeditionsModule } from './modules/commandes/commandes-expeditions.module';
 import { ExpeditionsModule } from './modules/expeditions/expeditions.module';
@@ -76,12 +74,8 @@ import { ExpeditionsModule } from './modules/expeditions/expeditions.module';
     // Module de génération et gestion des codes QR (Tâche 3.1)
     QrModule,
 
-    InventaireModule,
     AlertesModule,
     DistributionsModule,
-
-    // Module de gestion des transferts inter-entrepôts (Tâche 8.2)
-    TransfertsModule,
 
     // Module de gestion des abonnements clients 1 mois (Tâche 1.1 v2)
     AbonnementsModule,

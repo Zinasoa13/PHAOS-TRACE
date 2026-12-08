@@ -11,8 +11,6 @@ import ActivationQrPage from "./pages/ActivationQrPage";
 import QrCodesPage from "./pages/QrCodesPage";
 import DemoBanner from "./components/layout/DemoBanner";
 import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
-import AnomaliesInventairePage from "./pages/AnomaliesInventairePage";
-import TransfersReconciliationPage from "./pages/TransfersReconciliationPage";
 import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
 import ImportExportPage from "./pages/ImportExportPage";
@@ -225,55 +223,6 @@ export default function App() {
           }
         />
 
-        <Route
-          path="/admin/inventory/anomalies"
-          element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <AnomaliesInventairePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/inventaire/anomalies"
-          element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <Navigate to="/admin/inventory/anomalies" replace />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/anomalies-inventaire"
-          element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <Navigate to="/admin/inventory/anomalies" replace />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          path="/admin/transfers/reconciliation"
-          element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <TransfersReconciliationPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/transfers"
-          element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <Navigate to="/admin/transfers/reconciliation" replace />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/rapprochement-transferts"
-          element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
-              <Navigate to="/admin/transfers/reconciliation" replace />
-            </ProtectedRoute>
-          }
-        />
 
         <Route
           path="/admin/imports/:id/review"

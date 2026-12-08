@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -18,6 +19,7 @@ import { Organization } from '../../organizations/entities/organization.entity';
 import { OrganizationType } from '../../../common/enums';
 import { CreateEntrepotDto } from '../dto/create-entrepot.dto';
 import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
+import { User } from '../../identity/users/entities/user.entity';
 
 export interface StockEntrepotResumeDto {
   entrepotId: string | null;
@@ -45,18 +47,50 @@ export class EntrepotsService {
     private readonly dolibarrService: DolibarrService,
   ) {}
 
-  async lister(): Promise<Entrepot[]> {
-    return this.entrepotRepository.find({
-      relations: { organizations: true },
-      order: { is_default: 'DESC', nom: 'ASC' },
-    });
+  async lister(user: User): Promise<Entrepot[]> {
+    const role = typeof user.role === 'string' ? user.role : user.role?.name;
+    const estSuperAdmin =
+      String(role) === 'SUPER_ADMIN' || String(role) === 'SUPERADMIN';
+
+    if (estSuperAdmin) {
+      return this.entrepotRepository.find({
+        relations: { organizations: true },
+        order: { is_default: 'DESC', nom: 'ASC' },
+      });
+    }
+
+    if (!user.organizationId) {
+      throw new ForbiddenException(
+        'Aucune entreprise n’est associée à votre compte pour consulter les entrepôts.',
+      );
+    }
+
+    return this.entrepotRepository
+      .createQueryBuilder('entrepot')
+      .leftJoinAndSelect('entrepot.organizations', 'organization')
+      .where('organization.id = :organizationId', {
+        organizationId: user.organizationId,
+      })
+      .orderBy('entrepot.is_default', 'DESC')
+      .addOrderBy('entrepot.nom', 'ASC')
+      .getMany();
   }
 
-  async listerLotsDisponibles(): Promise<
+  async listerLotsDisponibles(user: User): Promise<
     Array<{ numero_lot: string; nombre_produits: number; unites: number }>
   > {
-    const lots = await this.produitRepository
+    const role = typeof user.role === 'string' ? user.role : user.role?.name;
+    const estSuperAdmin =
+      String(role) === 'SUPER_ADMIN' || String(role) === 'SUPERADMIN';
+    if (!estSuperAdmin && !user.organizationId) {
+      throw new ForbiddenException(
+        'Aucune entreprise n’est associée à votre compte pour consulter les lots.',
+      );
+    }
+
+    const lotQuery = this.produitRepository
       .createQueryBuilder('produit')
+      .leftJoin('produit.lotProduit', 'lotProduit')
       .select('produit.reference_lot', 'numero_lot')
       .addSelect('COUNT(produit.id)', 'nombre_produits')
       .addSelect('COALESCE(SUM(produit.unites), 0)', 'unites')
@@ -67,7 +101,15 @@ export class EntrepotsService {
         statut: StatutStock.EN_STOCK,
       })
       .andWhere('produit.en_litige_transfert = false')
-      .andWhere('produit.reference_lot IS NOT NULL')
+      .andWhere('produit.reference_lot IS NOT NULL');
+
+    if (!estSuperAdmin) {
+      lotQuery.andWhere('lotProduit.id_entreprise_ref = :organizationId', {
+        organizationId: user.organizationId,
+      });
+    }
+
+    const lots = await lotQuery
       .groupBy('produit.reference_lot')
       .orderBy('produit.reference_lot', 'ASC')
       .getRawMany<{

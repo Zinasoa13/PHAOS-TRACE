@@ -12,6 +12,8 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { CreateEntrepotDto } from '../dto/create-entrepot.dto';
 import { EntrepotsService } from './entrepots.service';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { User } from '../../identity/users/entities/user.entity';
 
 @Controller(['api/v1/entrepots', 'entrepots'])
 @RequireActiveSubscription()
@@ -20,18 +22,26 @@ export class EntrepotsController {
 
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(RoleName.SUPER_ADMIN)
-  async lister() {
-    return { success: true, data: await this.entrepotsService.lister() };
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+  )
+  async lister(@CurrentUser() user: User) {
+    return { success: true, data: await this.entrepotsService.lister(user) };
   }
 
   @Get('lots-disponibles')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(RoleName.SUPER_ADMIN)
-  async listerLotsDisponibles() {
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+  )
+  async listerLotsDisponibles(@CurrentUser() user: User) {
     return {
       success: true,
-      data: await this.entrepotsService.listerLotsDisponibles(),
+      data: await this.entrepotsService.listerLotsDisponibles(user),
     };
   }
 
@@ -46,16 +56,4 @@ export class EntrepotsController {
     };
   }
 
-  /**
-   * GET /api/v1/entrepots/transit
-   * Tâche 2.5 — Expose le compteur global et par entrepôt des unités en transit.
-   */
-  @Get('transit')
-  async obtenirCompteurTransit() {
-    const data = await this.entrepotsService.obtenirCompteurUnitesEnTransit();
-    return {
-      success: true,
-      data,
-    };
-  }
 }

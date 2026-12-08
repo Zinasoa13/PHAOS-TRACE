@@ -92,6 +92,41 @@ export interface ArbitrageActionResponse {
   };
 }
 
+export interface AlerteSystemeItem {
+  id: string;
+  type_anomalie: string;
+  gravite: string;
+  couleur: string;
+  statut: 'ouverte' | 'en_cours' | 'resolue';
+  description: string;
+  date_detection: string;
+  date_resolution?: string | null;
+  ecart_quantite?: number | null;
+  metadata?: {
+    pieces_justificatives?: {
+      gps_depart?: { latitude?: number | null; longitude?: number | null; precision?: number | null };
+      gps_arrivee?: { latitude?: number | null; longitude?: number | null; precision?: number | null };
+      photos_chargement?: unknown[];
+      photos_livraison?: unknown[];
+    };
+    bon_livraison_ref?: string | null;
+    quantite_reference_brouillon?: number | null;
+    quantite_constatee?: number | null;
+    score_risque?: number;
+    niveau_severite?: string;
+    nature_ecart?: string;
+    ecart_signe?: number;
+    reference_dolibarr?: string;
+    details_unites?: Array<{
+      numero_serie?: string;
+      produit_id?: string;
+      modele?: string;
+      quantite_reservee?: number;
+    }>;
+    [key: string]: unknown;
+  };
+}
+
 function getApiBaseUrl(): string {
   const envUrl =
     (import.meta as unknown as { env?: Record<string, string> }).env
@@ -133,6 +168,20 @@ async function httpJson<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const ordersApi = {
+  async listerAlertes(): Promise<AlerteSystemeItem[]> {
+    const res = await httpJson<{ data?: AlerteSystemeItem[] } | AlerteSystemeItem[]>(
+      '/api/v1/alertes',
+    );
+    return Array.isArray(res) ? res : (res.data ?? []);
+  },
+
+  async traiterAlerte(alertId: string): Promise<unknown> {
+    return httpJson(
+      `/api/v1/alertes/${encodeURIComponent(alertId)}/traiter`,
+      { method: 'PATCH' },
+    );
+  },
+
   async listerRapprochements(): Promise<ReconciliationItem[]> {
     const res = await httpJson<
       | { data?: Array<Record<string, unknown>> }

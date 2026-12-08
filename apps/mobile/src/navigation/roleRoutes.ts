@@ -7,11 +7,11 @@
  */
 export const RoleRoutes = {
   LOGIN: '/LoginScreen',
-  FIELD_AGENT_CHANNEL: '/canal', // choix entre Distribution et Transfert
+  FIELD_AGENT_CHANNEL: '/canal',
   DISTRIBUTOR: '/canal',
   COMPANY_MANAGER: '/ResponsableEntrepriseLookupScreen',
-  STOCK_MANAGER: '/inventaire',
-  SUPER_ADMIN: '/inventaire',
+  STOCK_MANAGER: '/ResponsableEntrepriseLookupScreen',
+  SUPER_ADMIN: '/ResponsableEntrepriseLookupScreen',
 } as const;
 
 export type RoleRoute = (typeof RoleRoutes)[keyof typeof RoleRoutes];

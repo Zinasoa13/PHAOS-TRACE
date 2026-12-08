@@ -1,17 +1,44 @@
-# Titre : Tâche 1.1 - Modélisation et persistance des utilisateurs et rôles
+# Titre : Tâche 1.1 - Suppression des modules Transfert et Inventaire, et simplification du rôle des Entrepôts
+
 # description
-Cette tâche initialise le schéma de données et la couche de persistance pour la gestion des utilisateurs, des organisations et des rôles d'accès dans PHAOS TRACE. Elle définit la structure de l'entité Utilisateur, prenant en compte les attributs d'identité, les identifiants tiers Dolibarr, l'état d'activité du compte et la hiérarchie des rôles (Superadmin, Responsable entreprise, Responsable stock, Agent terrain).
+
+Cette tâche nettoie l'architecture applicative (Backend API, Frontend Web et Mobile) en supprimant définitivement les fonctionnalités d'inventaire initial/contrôle et de transfert inter-entrepôts, les produits étant désormais directement chargés via l'importation de données. Elle redéfinit également l'usage des entrepôts qui servent uniquement de cloisonnement de visibilité afin que chaque responsable d'entreprise ne consulte que les produits et mouvements appartenant à son organisation.
+
 # taches technique
-- Créer l'entité `Utilisateur` dans l'ORM avec les colonnes `id` (UUID), `nom_utilisateur`, `email` (unique), `mot_de_passe_hash`, `role`, `sous_role`, `dolibarr_tiers_id` (nullable), `est_actif` (boolean) et `date_creation`
-- Définir l'énumération des rôles système : SUPERADMIN, RESPONSABLE_ENTREPRISE, RESPONSABLE_STOCK, AGENT_TERRAIN
-- Générer et exécuter la migration de base de données PostgreSQL / Prisma / TypeORM correspondante
-- Développer le repository et les méthodes CRUD de base pour l'accès aux utilisateurs
-- Mettre en place les index nécessaires sur `email`, `nom_utilisateur` et `dolibarr_tiers_id`
+
+- **Suppression côté Backend (NestJS)** :
+  - Supprimer ou désactiver les contrôleurs, services, DTOs et routes liés aux modules `inventaire` (initial, contrôle de réception, anomalies d'inventaire) et `transfert` (départ, transit, réception, arbitrage).
+  - Conserver les tables d'historique existantes en base si nécessaire pour la rétrocompatibilité, mais retirer toute logique d'incrémentation/décrémentation liée aux inventaires et transferts.
+  - Mettre à jour les Guards et Services du module `warehouses` (Entrepôts) pour filtrer strictement les requêtes de consultation des produits et mouvements selon l'entreprise/organisation rattachée à l'entrepôt de l'utilisateur connecté.
+
+- **Suppression côté Frontend Web & Mobile** :
+  - Retirer les entrées de menu, routes, pages et composants UI correspondant aux sections **Inventaire**, **Contrôle d'inventaire** et **Transfert entre entrepôts**.
+  - Adapter la vue **Entrepôts** pour la restreindre au paramétrage des liaisons entrepôt ↔ entreprise et à la consultation cloisonnée des mouvements.
+
+# fichiers concernés
+
+- **Backend API (`apps/api`)** :
+  - `apps/api/src/modules/inventaire/` (ou `inventory/`) — contrôleurs, services, DTOs et tests unitaires à supprimer/désactiver.
+  - `apps/api/src/modules/transferts/` (ou `transfers/`) — contrôleurs, services, DTOs et tests unitaires à supprimer/désactiver.
+  - `apps/api/src/app.module.ts` — retrait des imports de modules Inventaire et Transfert.
+  - `apps/api/src/modules/warehouses/` (contrôleur et service) — filtrage des produits et mouvements par entreprise rattachée à l'entrepôt.
+  - `apps/api/src/modules/imports/` — suppression de l'étape bloquante d'inventaire initial post-import.
+
+- **Frontend Web (`apps/web`)** :
+  - `apps/web/src/routes/` (ou `App.tsx`) — suppression des routes d'inventaire et de transfert.
+  - `apps/web/src/components/layout/Sidebar.tsx` (ou menu de navigation) — retrait des entrées de menu Inventaire et Transferts.
+  - `apps/web/src/pages/inventaire/` & `apps/web/src/pages/transferts/` — suppression des pages et composants associés.
+  - `apps/web/src/pages/entrepots/` — adaptation pour le cloisonnement par entreprise.
+
+- **Application Mobile (`apps/mobile`)** :
+  - `apps/mobile/src/navigation/` & `apps/mobile/src/screens/` — suppression des écrans et services liés aux transferts et contrôles d'inventaire.
+
 # critère d'acceptation
-- [ ] La table `utilisateurs` est créée en base de données avec tous les types et contraintes d'intégrité définis
-- [ ] L'unicité de l'email et du nom d'utilisateur est strictement garantie par des index uniques
-- [ ] Le champ `est_actif` est initialisé à `true` par défaut
-- [ ] Le champ `dolibarr_tiers_id` permet d'associer un utilisateur à une entreprise ou bailleur enregistré dans Dolibarr
+
+- [ ] Les routes API et écrans Web/Mobile de transfert et d'inventaire ne sont plus accessibles ni visibles dans la navigation.
+- [ ] L'importation de données charge directement les produits sans exiger d'étape préalable de validation d'inventaire initial.
+- [ ] Un responsable d'entreprise connecté ne visualise que les produits et mouvements rattachés aux entrepôts de sa propre entreprise.
+- [ ] Les builds Backend (`api`), Frontend (`web`) et Mobile (`mobile`) passent sans erreur de référence orpheline.
 
 ---
 

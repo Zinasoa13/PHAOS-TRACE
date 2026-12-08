@@ -238,11 +238,11 @@ export const produitsApi = {
     const query = params.toString();
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/map${query ? `?${query}` : ''}`);
   },
-  async supprimerProduitsImportes(lotId: string): Promise<{
+  async supprimerProduitsImportes(lotId?: string): Promise<{
     produits_supprimes: number;
     lots_supprimes: number;
   }> {
-    const qs = `?lotId=${encodeURIComponent(lotId)}`;
+    const qs = lotId ? `?lotId=${encodeURIComponent(lotId)}` : '';
     const response = await authenticatedFetch(`${API_BASE}/api/v1/products/imports${qs}`, {
       method: 'DELETE',
       headers: { 'x-channel': 'WEB' },
