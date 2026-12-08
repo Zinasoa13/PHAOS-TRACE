@@ -12,7 +12,11 @@ import { OrganizationType } from '../../common/enums';
 import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
 import { CreateProjetDto } from './dto/create-projet.dto';
 import { UpdateProjetDto } from './dto/update-projet.dto';
-import { Projet } from './entities/projet.entity';
+import {
+  CompteAReboursProjet,
+  Projet,
+  StatutDelaiProjet,
+} from './entities/projet.entity';
 import {
   REGIONS_MADAGASCAR,
   RegionMadagascar,
@@ -64,11 +68,105 @@ export class ProjetsService {
     }));
   }
 
+  calculerCompteARebours(
+    projet: Projet,
+    referenceDate: Date = new Date(),
+  ): CompteAReboursProjet {
+    if (projet.hors_fenetre_distribution) {
+      return {
+        statut_delai: StatutDelaiProjet.EN_RETARD,
+        couleur: 'rouge',
+        libelle: 'Enregistrée hors fenêtre prévue',
+        jours_restants: 0,
+        heures_restantes: 0,
+        jours_retard: null,
+        hors_fenetre: true,
+      };
+    }
+
+    if (projet.distribution_id) {
+      return {
+        statut_delai: StatutDelaiProjet.A_TEMPS,
+        couleur: 'vert',
+        libelle: 'Distribution enregistrée dans les temps',
+        jours_restants: 0,
+        heures_restantes: 0,
+        jours_retard: 0,
+        hors_fenetre: false,
+      };
+    }
+
+    const fin = projet.date_fin_distribution || projet.date_distribution_prevue;
+    if (!fin) {
+      return {
+        statut_delai: StatutDelaiProjet.A_TEMPS,
+        couleur: 'vert',
+        libelle: 'Aucune échéance définie',
+        jours_restants: null,
+        heures_restantes: null,
+        jours_retard: null,
+        hors_fenetre: false,
+      };
+    }
+
+    const finDate = new Date(fin);
+    const debutDate = projet.date_debut_distribution
+      ? new Date(projet.date_debut_distribution)
+      : null;
+    const diffMs = finDate.getTime() - referenceDate.getTime();
+    const MS_PAR_JOUR = 86_400_000;
+    const MS_PAR_HEURE = 3_600_000;
+
+    if (diffMs < 0) {
+      const retardAbsMs = Math.abs(diffMs);
+      const joursRetard = Math.max(1, Math.ceil(retardAbsMs / MS_PAR_JOUR));
+      return {
+        statut_delai: StatutDelaiProjet.EN_RETARD,
+        couleur: 'rouge',
+        libelle: `En retard de ${joursRetard} j`,
+        jours_restants: 0,
+        heures_restantes: 0,
+        jours_retard: joursRetard,
+        hors_fenetre: false,
+      };
+    }
+
+    const dureeTotaleMs = debutDate
+      ? Math.max(1, finDate.getTime() - debutDate.getTime())
+      : null;
+    const approche =
+      diffMs <= 3 * MS_PAR_JOUR ||
+      (dureeTotaleMs !== null && diffMs / dureeTotaleMs <= 0.2);
+
+    const joursRestants = Math.floor(diffMs / MS_PAR_JOUR);
+    const heuresRestantes = Math.floor((diffMs % MS_PAR_JOUR) / MS_PAR_HEURE);
+
+    return {
+      statut_delai: approche
+        ? StatutDelaiProjet.APPROCHE_ECHEANCE
+        : StatutDelaiProjet.A_TEMPS,
+      couleur: approche ? 'orange' : 'vert',
+      libelle: `${joursRestants}j ${heuresRestantes}h restants`,
+      jours_restants: joursRestants,
+      heures_restantes: heuresRestantes,
+      jours_retard: 0,
+      hors_fenetre: false,
+    };
+  }
+
+  private enrichirCompteARebours(projet: Projet): Projet {
+    const compte = this.calculerCompteARebours(projet);
+    projet.statut_delai = compte.statut_delai;
+    projet.compte_a_rebours = compte;
+    return projet;
+  }
+
   async lister(): Promise<Projet[]> {
-    return this.projetsRepository.find({
+    const projets = await this.projetsRepository.find({
       relations: RELATIONS,
       order: { date_creation: 'DESC' },
     });
+    return projets.map((p) => this.enrichirCompteARebours(p));
   }
 
   async trouverParId(id: string): Promise<Projet> {
@@ -79,7 +177,7 @@ export class ProjetsService {
     if (!projet) {
       throw new NotFoundException(`Projet ${id} introuvable.`);
     }
-    return projet;
+    return this.enrichirCompteARebours(projet);
   }
 
   async creer(dto: CreateProjetDto): Promise<Projet> {
@@ -279,6 +377,30 @@ export class ProjetsService {
         ? new Date(dto.date_distribution_prevue)
         : null;
     }
+    if (dto.date_debut_distribution !== undefined) {
+      projet.date_debut_distribution = dto.date_debut_distribution
+        ? new Date(dto.date_debut_distribution)
+        : null;
+    }
+    if (dto.date_fin_distribution !== undefined) {
+      projet.date_fin_distribution = dto.date_fin_distribution
+        ? new Date(dto.date_fin_distribution)
+        : null;
+    }
+
+    if (
+      projet.date_debut_distribution &&
+      projet.date_fin_distribution &&
+      projet.date_fin_distribution.getTime() <
+        projet.date_debut_distribution.getTime()
+    ) {
+      throw new BadRequestException(
+        'La date de fin de distribution doit être postérieure ou égale à la date de début.',
+      );
+    }
+
+    const compte = this.calculerCompteARebours(projet);
+    projet.statut_delai = compte.statut_delai;
 
     if (!projet.nom_ministere && references.ministere) {
       projet.nom_ministere = references.ministere.name;

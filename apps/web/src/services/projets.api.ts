@@ -15,6 +15,18 @@ export interface InstitutionOption {
   dolibarrTiersId: string | null;
 }
 
+export type StatutDelaiProjet = 'A_TEMPS' | 'APPROCHE_ECHEANCE' | 'EN_RETARD';
+
+export interface CompteAReboursProjet {
+  statut_delai: StatutDelaiProjet;
+  couleur: 'vert' | 'orange' | 'rouge';
+  libelle: string;
+  jours_restants: number | null;
+  heures_restantes: number | null;
+  jours_retard: number | null;
+  hors_fenetre: boolean;
+}
+
 export interface Projet {
   id: string;
   titre: string;
@@ -26,6 +38,11 @@ export interface Projet {
   nom_bailleur: string | null;
   distribution_id: string | null;
   date_distribution_prevue: string | null;
+  date_debut_distribution?: string | null;
+  date_fin_distribution?: string | null;
+  statut_delai?: StatutDelaiProjet;
+  hors_fenetre_distribution?: boolean;
+  compte_a_rebours?: CompteAReboursProjet;
   date_creation: string;
   date_mise_a_jour: string;
   distribution?: {
@@ -49,6 +66,8 @@ export interface ProjetPayload {
   nom_bailleur?: string;
   distribution_id?: string;
   date_distribution_prevue?: string;
+  date_debut_distribution?: string;
+  date_fin_distribution?: string;
 }
 
 function getAuthHeaders(): HeadersInit {

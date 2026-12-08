@@ -10,6 +10,22 @@ import {
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
 import { Organization } from '../../organizations/entities/organization.entity';
 
+export enum StatutDelaiProjet {
+  A_TEMPS = 'A_TEMPS',
+  APPROCHE_ECHEANCE = 'APPROCHE_ECHEANCE',
+  EN_RETARD = 'EN_RETARD',
+}
+
+export interface CompteAReboursProjet {
+  statut_delai: StatutDelaiProjet;
+  couleur: 'vert' | 'orange' | 'rouge';
+  libelle: string;
+  jours_restants: number | null;
+  heures_restantes: number | null;
+  jours_retard: number | null;
+  hors_fenetre: boolean;
+}
+
 /**
  * Projet PHAOS TRACE.
  *
@@ -66,6 +82,38 @@ export class Projet {
     nullable: true,
   })
   date_distribution_prevue!: Date | null;
+
+  @Column({
+    name: 'date_debut_distribution',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  date_debut_distribution!: Date | null;
+
+  @Column({
+    name: 'date_fin_distribution',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  date_fin_distribution!: Date | null;
+
+  @Column({
+    name: 'statut_delai',
+    type: 'enum',
+    enum: StatutDelaiProjet,
+    enumName: 'statut_delai_projet_enum',
+    default: StatutDelaiProjet.A_TEMPS,
+  })
+  statut_delai!: StatutDelaiProjet;
+
+  @Column({
+    name: 'hors_fenetre_distribution',
+    type: 'boolean',
+    default: false,
+  })
+  hors_fenetre_distribution!: boolean;
+
+  compte_a_rebours?: CompteAReboursProjet;
 
   @CreateDateColumn({ name: 'date_creation', type: 'timestamptz' })
   date_creation!: Date;

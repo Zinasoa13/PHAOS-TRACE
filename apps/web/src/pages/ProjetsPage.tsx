@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import Modal from '../components/ui/Modal';
+import DistributionCountdownBadge from '../components/common/DistributionCountdownBadge';
 import { REGIONS_MADAGASCAR, type RegionMadagascar } from '../constants/regions-madagascar';
 import {
   creerProjet,
@@ -24,6 +25,8 @@ const formulaireVide: ProjetPayload = {
   bailleur_id: '',
   nom_bailleur: '',
   date_distribution_prevue: '',
+  date_debut_distribution: '',
+  date_fin_distribution: '',
 };
 
 const inputStyle = { width: '100%' } as const;
@@ -103,6 +106,12 @@ export default function ProjetsPage() {
       date_distribution_prevue: projet.date_distribution_prevue
         ? projet.date_distribution_prevue.slice(0, 10)
         : '',
+      date_debut_distribution: projet.date_debut_distribution
+        ? projet.date_debut_distribution.slice(0, 10)
+        : '',
+      date_fin_distribution: projet.date_fin_distribution
+        ? projet.date_fin_distribution.slice(0, 10)
+        : '',
     });
     setFormError('');
     setModalOuvert(true);
@@ -130,6 +139,12 @@ export default function ProjetsPage() {
     if (form.date_distribution_prevue?.trim()) {
       payload.date_distribution_prevue = form.date_distribution_prevue.trim();
     }
+    if (form.date_debut_distribution?.trim()) {
+      payload.date_debut_distribution = form.date_debut_distribution.trim();
+    }
+    if (form.date_fin_distribution?.trim()) {
+      payload.date_fin_distribution = form.date_fin_distribution.trim();
+    }
     return payload;
   };
 
@@ -143,6 +158,16 @@ export default function ProjetsPage() {
     }
     if (form.regions.length === 0) {
       setFormError('Sélectionnez au moins une région.');
+      return;
+    }
+    if (
+      form.date_debut_distribution &&
+      form.date_fin_distribution &&
+      form.date_fin_distribution < form.date_debut_distribution
+    ) {
+      setFormError(
+        'La date de fin de distribution doit être postérieure ou égale à la date de début.',
+      );
       return;
     }
 
@@ -211,7 +236,8 @@ export default function ProjetsPage() {
                 <th>Ministère</th>
                 <th>Bailleur</th>
                 <th>Distribution</th>
-                <th>Distribution prévue</th>
+                <th>Fenêtre / Échéance</th>
+                <th>Compte à rebours</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -232,7 +258,19 @@ export default function ProjetsPage() {
                       ? projet.distribution.nom_projet ?? projet.distribution.id
                       : projet.distribution_id ?? '—'}
                   </td>
-                  <td>{formaterDate(projet.date_distribution_prevue)}</td>
+                  <td>
+                    {formaterDate(
+                      projet.date_fin_distribution ?? projet.date_distribution_prevue,
+                    )}
+                    {projet.date_debut_distribution && (
+                      <small className="cell-secondary">
+                        Début : {formaterDate(projet.date_debut_distribution)}
+                      </small>
+                    )}
+                  </td>
+                  <td>
+                    <DistributionCountdownBadge projet={projet} />
+                  </td>
                   <td>
                     <div className="row">
                       <button type="button" className="btn" onClick={() => ouvrirEdition(projet)}>
@@ -252,14 +290,14 @@ export default function ProjetsPage() {
               ))}
               {!loading && projets.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="empty-cell">
+                  <td colSpan={8} className="empty-cell">
                     Aucun projet enregistré pour le moment.
                   </td>
                 </tr>
               )}
               {loading && (
                 <tr>
-                  <td colSpan={7} className="empty-cell">
+                  <td colSpan={8} className="empty-cell">
                     Chargement des projets…
                   </td>
                 </tr>
@@ -380,12 +418,25 @@ export default function ProjetsPage() {
             </label>
 
             <label className="field">
-              Date de distribution prévue
+              Date de début de distribution
               <input
                 type="date"
                 style={inputStyle}
-                value={form.date_distribution_prevue ?? ''}
-                onChange={(e) => maj('date_distribution_prevue', e.target.value)}
+                value={form.date_debut_distribution ?? ''}
+                onChange={(e) => maj('date_debut_distribution', e.target.value)}
+              />
+            </label>
+
+            <label className="field">
+              Date de fin prévue de distribution
+              <input
+                type="date"
+                style={inputStyle}
+                value={form.date_fin_distribution ?? form.date_distribution_prevue ?? ''}
+                onChange={(e) => {
+                  maj('date_fin_distribution', e.target.value);
+                  maj('date_distribution_prevue', e.target.value);
+                }}
               />
             </label>
 

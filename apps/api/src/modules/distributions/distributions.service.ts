@@ -20,7 +20,7 @@ import {
 import { verifierAccesProduit } from '../products/product-access';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
-import { Projet } from '../projets/entities/projet.entity';
+import { Projet, StatutDelaiProjet } from '../projets/entities/projet.entity';
 import { Beneficiaire, StatutAchatMenage } from '../beneficiaires/entities/beneficiaire.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import {
@@ -507,6 +507,29 @@ export class DistributionsService {
         // un projet ne porte qu'une distribution : c'est ce lien qui matérialise
         // le chaînage Ménage → Distribution → Projet → Ministère/Bailleur.
         projetAssocie.distribution_id = distributionEnregistree.id;
+        const dateEnregistrement =
+          distributionEnregistree.date_distribution ?? new Date();
+        const debutFenetre = projetAssocie.date_debut_distribution
+          ? new Date(projetAssocie.date_debut_distribution)
+          : null;
+        const finFenetre =
+          projetAssocie.date_fin_distribution ||
+          projetAssocie.date_distribution_prevue
+            ? new Date(
+                (projetAssocie.date_fin_distribution ||
+                  projetAssocie.date_distribution_prevue)!,
+              )
+            : null;
+        const estHorsFenetre =
+          (debutFenetre !== null && dateEnregistrement < debutFenetre) ||
+          (finFenetre !== null && dateEnregistrement > finFenetre);
+        if (estHorsFenetre) {
+          projetAssocie.hors_fenetre_distribution = true;
+          projetAssocie.statut_delai = StatutDelaiProjet.EN_RETARD;
+        } else {
+          projetAssocie.hors_fenetre_distribution = false;
+          projetAssocie.statut_delai = StatutDelaiProjet.A_TEMPS;
+        }
         await manager.getRepository(Projet).save(projetAssocie);
 
         produit.codeQr = qrProduit;

@@ -67,4 +67,12 @@ export class CreateProjetDto {
   @IsDateString()
   @IsOptional()
   date_distribution_prevue?: string;
+
+  @IsDateString()
+  @IsOptional()
+  date_debut_distribution?: string;
+
+  @IsDateString()
+  @IsOptional()
+  date_fin_distribution?: string;
 }
