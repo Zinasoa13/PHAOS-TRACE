@@ -9,7 +9,6 @@ import {
   ManyToMany,
   JoinTable,
 } from 'typeorm';
-import { Transfert } from '../../transferts/entities/transfert.entity';
 import { Produit } from '../../products/entities/produit.entity';
 import { Organization } from '../../organizations/entities/organization.entity';
 
@@ -66,12 +65,6 @@ export class Entrepot {
 
   @Column({ type: 'boolean', default: true })
   est_actif!: boolean;
-
-  @OneToMany(() => Transfert, (transfert) => transfert.entrepotSource)
-  transfertsSortants?: Transfert[];
-
-  @OneToMany(() => Transfert, (transfert) => transfert.entrepotDestination)
-  transfertsEntrants?: Transfert[];
 
   @OneToMany(() => Produit, (produit) => produit.entrepot)
   produits?: Produit[];

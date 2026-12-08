@@ -36,7 +36,6 @@ import {
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { createHmac, randomUUID } from 'crypto';
 import { calculerSignatureCaracteristiques } from './lot-signature';
-import { ControleInventaire } from '../inventaire/entities/controle-inventaire.entity';
 import { CartographieQueryDto } from './dto/cartographie-query.dto';
 import { User } from '../identity/users/entities/user.entity';
 import { verifierAccesProduit } from './product-access';
@@ -122,8 +121,6 @@ export class ProductsService {
     private readonly produitsRepository: Repository<Produit>,
     @InjectRepository(LotProduit)
     private readonly lotsProduitRepository: Repository<LotProduit>,
-    @InjectRepository(ControleInventaire)
-    private readonly controleRepository: Repository<ControleInventaire>,
     private readonly dolibarrApiClient: DolibarrApiClient,
     private readonly qrCodeGeneratorService: QrCodeGeneratorService,
     private readonly qrStorageService: QrStorageService,
@@ -486,99 +483,7 @@ export class ProductsService {
       };
     }
 
-    const controles = await this.controleRepository
-      .createQueryBuilder('controle')
-      .innerJoin(
-        'controle.produits',
-        'produitLie',
-        'produitLie.id = :produitId',
-        {
-          produitId: produit.id,
-        },
-      )
-      .leftJoinAndSelect('controle.entrepot', 'entrepot')
-      .orderBy('controle.date_creation', 'ASC')
-      .getMany();
-
-    const controlesFiltres = controles.filter((controle) => {
-      const horodatage = controle.date_creation.getTime();
-      if (dateDebut && horodatage < dateDebut.getTime()) return false;
-      if (dateFinExclusive && horodatage >= dateFinExclusive.getTime())
-        return false;
-      if (dateFin && !dateFinExclusive && horodatage > dateFin.getTime())
-        return false;
-      return true;
-    });
-
     const points: PointTrajetProduit[] = [];
-    for (const controle of controlesFiltres) {
-      const lieu =
-        controle.lieu_entrepot ||
-        controle.entrepot?.libelle_lieu ||
-        controle.entrepot?.nom ||
-        null;
-      const responsable = controle.nom_responsable || null;
-      const statut = controle.statut || null;
-      const scoreRisque = controle.score_risque || null;
-      const entrepot = controle.entrepot;
-      const coordsEntrepotValides = this.coordonneesValides(
-        entrepot?.latitude,
-        entrepot?.longitude,
-      );
-      const coordsControleValides = this.coordonneesValides(
-        controle.latitude,
-        controle.longitude,
-      );
-
-      if (coordsEntrepotValides) {
-        points.push({
-          id: `entrepot:${controle.id}`,
-          produitId: produit.id,
-          horodatage: controle.date_creation,
-          nature: 'entrepot',
-          evenement: `Passage à l’entrepôt ${entrepot?.nom || ''}`.trim(),
-          latitude: entrepot!.latitude,
-          longitude: entrepot!.longitude,
-          lieu: entrepot?.libelle_lieu || entrepot?.nom || lieu,
-          responsable,
-          statut,
-          scoreRisque,
-          indicateursTerritoriaux: {
-            passagesLieu: 0,
-            anomaliesLieu: 0,
-            totalPassages: 0,
-          },
-        });
-      }
-
-      if (coordsControleValides) {
-        const mêmesCoordonneesQueEntrepot =
-          coordsEntrepotValides &&
-          controle.latitude === entrepot?.latitude &&
-          controle.longitude === entrepot?.longitude;
-        if (!mêmesCoordonneesQueEntrepot || points.length === 0) {
-          points.push({
-            id: `controle:${controle.id}`,
-            produitId: produit.id,
-            horodatage: controle.date_creation,
-            nature: points.length === 0 ? 'entrepot' : 'transit',
-            evenement: controle.type_controle,
-            latitude: controle.latitude!,
-            longitude: controle.longitude!,
-            lieu,
-            responsable,
-            statut,
-            scoreRisque,
-            indicateursTerritoriaux: {
-              passagesLieu: 0,
-              anomaliesLieu: 0,
-              totalPassages: 0,
-            },
-          });
-        }
-      }
-    }
-
     const agregats = this.calculerAgregats(points);
     for (const point of points) {
       const territoire = agregats.parTerritoire.find(

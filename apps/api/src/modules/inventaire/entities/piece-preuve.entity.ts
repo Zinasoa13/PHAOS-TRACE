@@ -6,7 +6,6 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { ControleInventaire } from './controle-inventaire.entity';
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
 import { Vente } from '../../ventes/entities/vente.entity';
 
@@ -37,21 +36,9 @@ export class PiecePreuve {
   @Column({ type: 'varchar', length: 120 })
   type_mime!: string;
 
-  // Association directe optionnelle vers un contrôle d'inventaire
   @Index()
   @Column({ type: 'uuid', nullable: true })
   controle_inventaire_id?: string;
-
-  @ManyToOne(
-    () => ControleInventaire,
-    (controle) => controle.piecesPreuve,
-    {
-      nullable: true,
-      onDelete: 'CASCADE',
-    },
-  )
-  @JoinColumn({ name: 'controle_inventaire_id' })
-  controleInventaire?: ControleInventaire;
 
   // Lien direct facultatif vers la transaction de distribution.
   @Index('IDX_pieces_preuve_distribution_id')

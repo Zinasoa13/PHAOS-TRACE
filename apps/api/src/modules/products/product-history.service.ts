@@ -1,14 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Produit } from './entities/produit.entity';
 import { LotImport } from '../imports/entities/lot-import.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
-import {
-  ControleInventaire,
-  ScoreRisqueControle,
-  StatutControleInventaire,
-} from '../inventaire/entities/controle-inventaire.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { verifierAccesProduit } from './product-access';
@@ -53,8 +48,6 @@ export class ProductHistoryService {
     private readonly lotImportRepository: Repository<LotImport>,
     @InjectRepository(CodeQR)
     private readonly codeQrRepository: Repository<CodeQR>,
-    @InjectRepository(ControleInventaire)
-    private readonly controleRepository: Repository<ControleInventaire>,
     @InjectRepository(PiecePreuve)
     private readonly piecePreuveRepository: Repository<PiecePreuve>,
   ) {}
@@ -102,20 +95,10 @@ export class ProductHistoryService {
       });
     }
 
-    const [codesQr, controles] = await Promise.all([
-      this.codeQrRepository.find({
-        where: { produit_id: produit.id },
-        order: { date_generation: 'ASC' },
-      }),
-      this.controleRepository
-        .createQueryBuilder('controle')
-        .innerJoin('controle.produits', 'produit', 'produit.id = :produitId', {
-          produitId: produit.id,
-        })
-        .distinct(true)
-        .orderBy('controle.date_creation', 'ASC')
-        .getMany(),
-    ]);
+    const codesQr = await this.codeQrRepository.find({
+      where: { produit_id: produit.id },
+      order: { date_generation: 'ASC' },
+    });
 
     for (const qr of codesQr) {
       const preuveQr: ProductHistoryProof[] = qr.url_image
@@ -156,61 +139,7 @@ export class ProductHistoryService {
       }
     }
 
-    const pieces = controles.length
-      ? await this.piecePreuveRepository.find({
-          where: { controle_inventaire_id: In(controles.map((controle) => controle.id)) },
-          order: { date_capture: 'ASC' },
-        })
-      : [];
-    const preuvesParControle = new Map<string, ProductHistoryProof[]>();
-    for (const piece of pieces) {
-      if (!piece.controle_inventaire_id) continue;
-      const preuves = preuvesParControle.get(piece.controle_inventaire_id) ?? [];
-      preuves.push(this.normaliserPreuve(piece));
-      preuvesParControle.set(piece.controle_inventaire_id, preuves);
-    }
-
-    for (const controle of controles) {
-      const preuves = preuvesParControle.get(controle.id) ?? [];
-      const localisation =
-        controle.latitude !== null &&
-        controle.latitude !== undefined &&
-        controle.longitude !== null &&
-        controle.longitude !== undefined
-          ? `${controle.lieu_entrepot} (${controle.latitude}, ${controle.longitude})`
-          : controle.lieu_entrepot || null;
-      const anomalie =
-        controle.statut === StatutControleInventaire.ANOMALIE ||
-        controle.statut === StatutControleInventaire.RESOLU ||
-        controle.score_risque === ScoreRisqueControle.ORANGE ||
-        controle.score_risque === ScoreRisqueControle.ROUGE;
-
-      evenements.push({
-        id: `controle:${controle.id}`,
-        horodatage: controle.date_creation,
-        nature_evenement: anomalie ? 'anomalie_inventaire' : 'controle_inventaire',
-        libelle: anomalie ? 'Anomalie de contrôle d’inventaire' : 'Contrôle d’inventaire',
-        acteur_responsable: controle.nom_responsable || null,
-        localisation,
-        statut_resultant: anomalie ? 'anomalie' : controle.statut,
-        description: `${controle.type_controle} — risque ${controle.score_risque}.`,
-        preuves,
-      });
-
-      if (controle.date_resolution) {
-        evenements.push({
-          id: `resolution:${controle.id}`,
-          horodatage: controle.date_resolution,
-          nature_evenement: 'resolution_anomalie',
-          libelle: 'Résolution de l’anomalie',
-          acteur_responsable: controle.resolu_par || null,
-          localisation,
-          statut_resultant: controle.decision_resolution || controle.statut,
-          description: controle.commentaire_resolution || controle.decision_resolution || undefined,
-          preuves,
-        });
-      }
-    }
+    void this.piecePreuveRepository;
 
     return evenements.sort(
       (a, b) => a.horodatage.getTime() - b.horodatage.getTime(),
