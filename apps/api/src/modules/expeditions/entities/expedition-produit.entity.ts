@@ -7,25 +7,25 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { Commande } from './commande.entity';
+import { Expedition } from './expedition.entity';
 import { Produit } from '../../products/entities/produit.entity';
 import { CodeQR } from '../../qr/entities/code-qr.entity';
 
-@Entity('commande_produits')
-@Index(['commande_id', 'produit_id'], { unique: true })
-export class CommandeProduit {
+@Entity('expedition_produits')
+@Index(['expedition_id', 'produit_id'], { unique: true })
+export class ExpeditionProduit {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   @Index()
   @Column({ type: 'uuid' })
-  commande_id!: string;
+  expedition_id!: string;
 
-  @ManyToOne(() => Commande, (commande) => commande.produitsReserves, {
+  @ManyToOne(() => Expedition, (expedition) => expedition.produits, {
     onDelete: 'CASCADE',
   })
-  @JoinColumn({ name: 'commande_id' })
-  commande?: Commande;
+  @JoinColumn({ name: 'expedition_id' })
+  expedition?: Expedition;
 
   @Index()
   @Column({ type: 'uuid' })
@@ -39,18 +39,18 @@ export class CommandeProduit {
 
   @Index()
   @Column({ type: 'uuid', nullable: true })
-  code_qr_id?: string;
+  code_qr_id?: string | null;
 
   @ManyToOne(() => CodeQR, {
     nullable: true,
     onDelete: 'SET NULL',
   })
   @JoinColumn({ name: 'code_qr_id' })
-  codeQr?: CodeQR;
+  codeQr?: CodeQR | null;
 
   @Column({ type: 'integer', default: 1 })
-  quantite_reservee!: number;
+  quantite!: number;
 
   @CreateDateColumn({ type: 'timestamptz' })
-  date_reservation!: Date;
+  date_association!: Date;
 }

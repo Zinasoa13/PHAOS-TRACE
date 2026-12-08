@@ -9,6 +9,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -21,6 +22,7 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { AgentType, RoleName } from '../../../common/enums';
 import { User } from '../../identity/users/entities/user.entity';
+import { StatutExpedition } from '../entities/expedition.entity';
 import { DepartExpeditionDto } from '../dto/depart-expedition.dto';
 import { LivraisonExpeditionDto } from '../dto/livraison-expedition.dto';
 import { CreateOrderDiscrepancyDto } from '../dto/create-order-discrepancy.dto';
@@ -71,21 +73,33 @@ export class ExpeditionsController {
     }
   }
 
-  @Get('commandes-pretes')
-  async listerCommandesPretes(@CurrentUser() user: User) {
+  @Get()
+  async listerExpeditions(
+    @CurrentUser() user: User,
+    @Query('statut') statut?: StatutExpedition,
+  ) {
     this.verifierProfilAgentPhaos(user);
     return {
       success: true,
-      data: await this.expeditionsService.listerCommandesPretesExpedition(),
+      data: await this.expeditionsService.listerExpeditions(statut),
     };
   }
 
-  @Get('commandes-en-transit')
-  async listerCommandesEnTransit(@CurrentUser() user: User) {
+  @Get('produits-disponibles')
+  async listerProduitsDisponibles(@CurrentUser() user: User) {
     this.verifierProfilAgentPhaos(user);
     return {
       success: true,
-      data: await this.expeditionsService.listerCommandesEnTransit(),
+      data: await this.expeditionsService.listerProduitsDisponiblesPourExpedition(),
+    };
+  }
+
+  @Get('en-transit')
+  async listerExpeditionsEnTransit(@CurrentUser() user: User) {
+    this.verifierProfilAgentPhaos(user);
+    return {
+      success: true,
+      data: await this.expeditionsService.listerExpeditionsEnTransit(),
     };
   }
 

@@ -15,7 +15,7 @@ import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 import {
   expeditionsApi,
-  type CommandeEnTransitMobile,
+  type ExpeditionEnTransitMobile,
   type PhotoLivraisonPayload,
 } from '../services/expeditions.api';
 import { authStorage } from '../services/auth.storage';
@@ -63,9 +63,9 @@ export default function CommandeLivraisonScreen() {
   const [verificationProfilEnCours, setVerificationProfilEnCours] = useState(true);
   const [estAutorisePhaos, setEstAutorisePhaos] = useState(false);
 
-  const [commandes, setCommandes] = useState<CommandeEnTransitMobile[]>([]);
-  const [chargementCommandes, setChargementCommandes] = useState(false);
-  const [commandeSelectionneeId, setCommandeSelectionneeId] = useState<string>('');
+  const [expeditions, setExpeditions] = useState<ExpeditionEnTransitMobile[]>([]);
+  const [chargementExpeditions, setChargementExpeditions] = useState(false);
+  const [expeditionSelectionneeId, setExpeditionSelectionneeId] = useState<string>('');
 
   const [coordonnees, setCoordonnees] = useState<{
     latitude: number;
@@ -111,29 +111,29 @@ export default function CommandeLivraisonScreen() {
     if (!estAutorisePhaos) return;
 
     let actif = true;
-    async function chargerCommandes() {
-      setChargementCommandes(true);
+    async function chargerExpeditions() {
+      setChargementExpeditions(true);
       try {
-        const liste = await expeditionsApi.listerCommandesEnTransit();
+        const liste = await expeditionsApi.listerExpeditionsEnTransit();
         if (actif) {
-          setCommandes(liste);
+          setExpeditions(liste);
           if (liste.length > 0) {
-            setCommandeSelectionneeId((prev) => prev || liste[0].id);
+            setExpeditionSelectionneeId((prev) => prev || liste[0].id);
           }
         }
       } catch (e: unknown) {
         if (actif) {
           setErreur(
             (e as Error).message ||
-              'Impossible de charger les commandes en cours de transit.',
+              'Impossible de charger les expéditions en cours de transit.',
           );
         }
       } finally {
-        if (actif) setChargementCommandes(false);
+        if (actif) setChargementExpeditions(false);
       }
     }
 
-    void chargerCommandes();
+    void chargerExpeditions();
     return () => {
       actif = false;
     };
@@ -249,8 +249,8 @@ export default function CommandeLivraisonScreen() {
   }
 
   function validerAvantEnvoi(): string | null {
-    if (!commandeSelectionneeId) {
-      return 'Sélectionnez une commande en cours de transit à livrer.';
+    if (!expeditionSelectionneeId) {
+      return 'Sélectionnez une expédition en cours de transit à livrer.';
     }
     if (photos.length === 0) {
       return 'Ajoutez au moins une photo de déchargement ou du récépissé de remise.';
@@ -272,13 +272,11 @@ export default function CommandeLivraisonScreen() {
     setSoumissionEnCours(true);
     setErreur('');
 
-    const cmd = commandes.find((c) => c.id === commandeSelectionneeId);
-    const expeditionEnCours = cmd?.expeditions?.find((e) => e.statut === 'en_cours');
+    const exp = expeditions.find((e) => e.id === expeditionSelectionneeId);
 
     try {
       const res = await expeditionsApi.declarerLivraison({
-        commande_id: commandeSelectionneeId,
-        expedition_id: expeditionEnCours?.id,
+        expedition_id: expeditionSelectionneeId,
         latitude_arrivee: coordonnees.latitude,
         longitude_arrivee: coordonnees.longitude,
         precision_gps_arrivee: coordonnees.precisionGps ?? undefined,
@@ -297,7 +295,7 @@ export default function CommandeLivraisonScreen() {
       } else {
         Alert.alert(
           'Livraison déclarée',
-          `La commande ${cmd?.reference_dolibarr ?? ''} a bien été marquée comme livrée et Dolibarr a été notifié.`,
+          `L'expédition ${exp?.reference_expedition ?? ''} a bien été marquée comme livrée et Dolibarr a été notifié.`,
         );
       }
 
@@ -337,30 +335,30 @@ export default function CommandeLivraisonScreen() {
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Déclaration de livraison</Text>
       <Text style={styles.intro}>
-        Sélectionnez la commande en transit, capturez les photos de déchargement / récépissé et
+        Sélectionnez l&apos;expédition en transit, capturez les photos de déchargement / récépissé et
         validez la réception sur site.
       </Text>
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>1. Commande en cours de transit</Text>
-        {chargementCommandes ? (
+        <Text style={styles.sectionTitle}>1. Expédition en cours de transit</Text>
+        {chargementExpeditions ? (
           <ActivityIndicator color="#0f766e" />
-        ) : commandes.length === 0 ? (
-          <Text style={styles.helper}>Aucune commande en cours d&apos;expédition disponible.</Text>
+        ) : expeditions.length === 0 ? (
+          <Text style={styles.helper}>Aucune expédition en cours de transit disponible.</Text>
         ) : (
-          commandes.map((cmd) => {
-            const active = cmd.id === commandeSelectionneeId;
+          expeditions.map((exp) => {
+            const active = exp.id === expeditionSelectionneeId;
             return (
               <Pressable
-                key={cmd.id}
-                onPress={() => setCommandeSelectionneeId(cmd.id)}
+                key={exp.id}
+                onPress={() => setExpeditionSelectionneeId(exp.id)}
                 style={[styles.orderItem, active && styles.orderItemActive]}
               >
                 <Text style={[styles.orderRef, active && styles.orderRefActive]}>
-                  {cmd.reference_dolibarr}
+                  {exp.reference_expedition}
                 </Text>
                 <Text style={styles.helper}>
-                  BC : {cmd.bon_commande_ref} • Tiers : {cmd.client_tiers_id}
+                  Quantité : {exp.quantite_expediee} unité(s) • Statut : {exp.statut}
                 </Text>
               </Pressable>
             );

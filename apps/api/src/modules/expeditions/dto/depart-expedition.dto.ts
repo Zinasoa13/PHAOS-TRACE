@@ -3,7 +3,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
-  IsNotEmpty,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -38,9 +38,42 @@ export class PhotoChargementMetaDto {
 }
 
 export class DepartExpeditionDto {
+  @IsOptional()
+  @IsString()
+  reference_expedition?: string;
+
+  @IsOptional()
   @IsUUID()
-  @IsNotEmpty()
-  commande_id!: string;
+  entrepot_source_id?: string;
+
+  @IsOptional()
+  @IsUUID()
+  entrepot_destination_id?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value === 'string') {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return value
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean);
+      }
+    }
+    return value;
+  })
+  @IsArray()
+  @IsUUID('4', { each: true })
+  produit_ids?: string[];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  quantite_expediee?: number;
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 8 })

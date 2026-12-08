@@ -3,9 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 
 export interface ExpeditionLivraisonBrouillonCreeEvent {
   expeditionId: string;
-  commandeId: string;
-  referenceDolibarr: string;
-  bonCommandeRef: string;
+  referenceExpedition: string;
   bonLivraisonRef: string | null;
   bonLivraisonUrl: string | null;
   quantiteLivree: number;
@@ -21,8 +19,7 @@ export interface NotificationSuperadminBrouillon {
   titre: string;
   message: string;
   expeditionId: string;
-  commandeId: string;
-  referenceDolibarr: string;
+  referenceExpedition: string;
   bonLivraisonRef: string | null;
   quantiteBrouillonDeduction: number;
   creeAt: Date;
@@ -40,11 +37,10 @@ export class ExpeditionsListener {
     const notification: NotificationSuperadminBrouillon = {
       id: `${payload.expeditionId}-${Date.now()}`,
       type: 'expedition.livraison.brouillon_cree',
-      titre: `Brouillon de stock à valider — ${payload.referenceDolibarr}`,
+      titre: `Brouillon de stock à valider — ${payload.referenceExpedition}`,
       message: `Livraison constatée (${payload.quantiteBrouillonDeduction} unité(s) en brouillon de déduction)${payload.bonLivraisonRef ? ` • BL ${payload.bonLivraisonRef}` : ''}. En attente de validation Superadmin.`,
       expeditionId: payload.expeditionId,
-      commandeId: payload.commandeId,
-      referenceDolibarr: payload.referenceDolibarr,
+      referenceExpedition: payload.referenceExpedition,
       bonLivraisonRef: payload.bonLivraisonRef,
       quantiteBrouillonDeduction: payload.quantiteBrouillonDeduction,
       creeAt: new Date(),

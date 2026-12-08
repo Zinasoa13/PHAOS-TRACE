@@ -324,7 +324,7 @@ Cette tâche développe l'écran mobile de vente terrain sur l'application mobil
 - Créer l'écran `VenteTerrainScreen.tsx` sur l'application mobile React Native / Expo
 - Restreindre l'accès à cet écran au profil d'intervention `Revendeur` de l'Agent terrain
 - Intégrer le scanner de code-barres / QR code pour associer rapidement les numéros de série des produits en stock
-- Implémenter le moteur de calcul réactif calculant automatiquement le montant total selon les quantités et le prix de vente unitaire
+- Implémenter le moteur de calcul réactif calcu lant automatiquement le montant total selon les quantités et le prix de vente unitaire
 - Intégrer la capture photo (caméra ou galerie) du reçu / bon de vente et du matériel remis
 - Assurer le renseignement automatique des métadonnées du terminal et de l'horodatage
 # critère d'acceptation

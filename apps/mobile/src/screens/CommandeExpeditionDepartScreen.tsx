@@ -17,7 +17,7 @@ import {
 import { useGeolocation } from '../hooks/useGeolocation';
 import {
   expeditionsApi,
-  type CommandePreteItem,
+  type ProduitDisponibleExpedition,
   type PhotoDepartUpload,
 } from '../services/expeditions.api';
 import { useAuthStore } from '../store/auth.store';
@@ -64,11 +64,10 @@ export const CommandeExpeditionDepartScreen: React.FC = () => {
     demanderPermission,
   } = useGeolocation();
 
-  const [commandes, setCommandes] = useState<CommandePreteItem[]>([]);
-  const [loadingCommandes, setLoadingCommandes] = useState<boolean>(true);
-  const [selectedCommandeId, setSelectedCommandeId] = useState<string | null>(
-    null,
-  );
+  const [produits, setProduits] = useState<ProduitDisponibleExpedition[]>([]);
+  const [loadingProduits, setLoadingProduits] = useState<boolean>(true);
+  const [selectedProduitIds, setSelectedProduitIds] = useState<string[]>([]);
+  const [referenceExpedition, setReferenceExpedition] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
 
   const [photosChargement, setPhotosChargement] = useState<PhotoPreuveItem[]>(
@@ -81,31 +80,34 @@ export const CommandeExpeditionDepartScreen: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const chargerCommandes = useCallback(async () => {
-    setLoadingCommandes(true);
+  const chargerProduits = useCallback(async () => {
+    setLoadingProduits(true);
     setErrorMessage(null);
     try {
-      const list = await expeditionsApi.getCommandesPretesExpedition();
-      setCommandes(list);
-      if (list.length > 0 && !selectedCommandeId) {
-        setSelectedCommandeId(list[0].id);
-      }
+      const list = await expeditionsApi.listerProduitsDisponibles();
+      setProduits(list);
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : 'Impossible de charger les commandes prêtes au départ.',
+          : 'Impossible de charger les produits disponibles pour expédition.',
       );
     } finally {
-      setLoadingCommandes(false);
+      setLoadingProduits(false);
     }
-  }, [selectedCommandeId]);
+  }, []);
 
   useEffect(() => {
     if (autorise) {
-      void chargerCommandes();
+      void chargerProduits();
     }
-  }, [autorise]);
+  }, [autorise, chargerProduits]);
+
+  const toggleProduit = (id: string) => {
+    setSelectedProduitIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
 
   if (!autorise) {
     return (
@@ -121,16 +123,16 @@ export const CommandeExpeditionDepartScreen: React.FC = () => {
 
   const totalPhotos = photosChargement.length + photosBon.length;
   const peutValider =
-    Boolean(selectedCommandeId) &&
+    selectedProduitIds.length > 0 &&
     totalPhotos >= 1 &&
     Boolean(coordonnees) &&
     !submitting;
 
   const handleSoumettre = async () => {
-    if (!selectedCommandeId) {
+    if (selectedProduitIds.length === 0) {
       Alert.alert(
-        'Commande requise',
-        'Veuillez sélectionner une commande validée à expédier.',
+        'Produits requis',
+        'Veuillez sélectionner au moins un produit à expédier.',
       );
       return;
     }
@@ -179,7 +181,9 @@ export const CommandeExpeditionDepartScreen: React.FC = () => {
       ];
 
       const res = await expeditionsApi.declarerDepartExpedition({
-        commande_id: selectedCommandeId,
+        reference_expedition: referenceExpedition.trim() || undefined,
+        produit_ids: selectedProduitIds,
+        quantite_expediee: selectedProduitIds.length,
         latitude_depart: coordonnees.latitude,
         longitude_depart: coordonnees.longitude,
         precision_gps_depart: coordonnees.precisionMetres,
@@ -194,8 +198,9 @@ export const CommandeExpeditionDepartScreen: React.FC = () => {
       setPhotosChargement([]);
       setPhotosBon([]);
       setNotes('');
-      setSelectedCommandeId(null);
-      await chargerCommandes();
+      setReferenceExpedition('');
+      setSelectedProduitIds([]);
+      await chargerProduits();
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof Error
@@ -212,9 +217,9 @@ export const CommandeExpeditionDepartScreen: React.FC = () => {
       <View style={styles.badge}>
         <Text style={styles.badgeText}>AGENT TERRAIN • PROFIL PHAOS</Text>
       </View>
-      <Text style={styles.title}>Début d'expédition de commande</Text>
+      <Text style={styles.title}>Début d&apos;expédition autonome</Text>
       <Text style={styles.subtitle}>
-        Sélectionnez la commande, capturez les preuves photo du chargement et
+        Sélectionnez les produits à expédier, capturez les preuves photo du chargement et
         validez avec votre position GPS certifiée.
       </Text>
 
@@ -230,44 +235,47 @@ export const CommandeExpeditionDepartScreen: React.FC = () => {
         </View>
       )}
 
-      {/* 1. Sélection de la commande */}
+      {/* 1. Sélection des produits à expédier */}
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>1. Commande validée à expédier</Text>
-          <TouchableOpacity onPress={() => void chargerCommandes()}>
+          <Text style={styles.sectionTitle}>1. Produits à expédier ({selectedProduitIds.length})</Text>
+          <TouchableOpacity onPress={() => void chargerProduits()}>
             <Text style={styles.link}>Actualiser</Text>
           </TouchableOpacity>
         </View>
 
-        {loadingCommandes ? (
+        <TextInput
+          value={referenceExpedition}
+          onChangeText={setReferenceExpedition}
+          placeholder="Référence expédition (optionnelle)"
+          style={styles.input}
+        />
+
+        {loadingProduits ? (
           <ActivityIndicator style={{ marginVertical: 12 }} />
-        ) : commandes.length === 0 ? (
+        ) : produits.length === 0 ? (
           <Text style={styles.emptyText}>
-            Aucune commande validée en attente d'expédition.
+            Aucun produit en stock disponible pour expédition.
           </Text>
         ) : (
           <View style={{ gap: 8 }}>
-            {commandes.map((cmd) => {
-              const selected = cmd.id === selectedCommandeId;
-              const nbUnites = (cmd.produitsReserves ?? []).reduce(
-                (acc, p) => acc + (p.quantite_reservee ?? 1),
-                0,
-              );
+            {produits.map((prod) => {
+              const selected = selectedProduitIds.includes(prod.id);
               return (
                 <TouchableOpacity
-                  key={cmd.id}
-                  onPress={() => setSelectedCommandeId(cmd.id)}
+                  key={prod.id}
+                  onPress={() => toggleProduit(prod.id)}
                   style={[
                     styles.orderItem,
                     selected && styles.orderItemSelected,
                   ]}
                 >
                   <View style={styles.rowBetween}>
-                    <Text style={styles.orderRef}>{cmd.reference_dolibarr}</Text>
-                    <Text style={styles.orderUnits}>{nbUnites} unité(s)</Text>
+                    <Text style={styles.orderRef}>{prod.numero_serie}</Text>
+                    <Text style={styles.orderUnits}>{selected ? 'Sélectionné' : '1 unité'}</Text>
                   </View>
                   <Text style={styles.orderMeta}>
-                    BC : {cmd.bon_commande_ref} · Tiers : {cmd.client_tiers_id}
+                    Modèle : {prod.modele} · Statut : {prod.statut_stock}
                   </Text>
                 </TouchableOpacity>
               );
@@ -431,6 +439,7 @@ const styles = StyleSheet.create({
   gpsText: { fontSize: 13, fontWeight: '600', color: '#166534' },
   gpsMeta: { fontSize: 11, color: '#15803D', marginTop: 2 },
   textArea: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, minHeight: 68, textAlignVertical: 'top', fontSize: 13 },
+  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 13 },
   submitBtn: { backgroundColor: '#EA580C', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   submitBtnDisabled: { opacity: 0.45 },
   submitBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },

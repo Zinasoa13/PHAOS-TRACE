@@ -69,7 +69,7 @@ export default function AlertesSection() {
       />
       <div style={{ marginBottom: "1.25rem", display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
         <Link
-          to="/admin/commandes/rapprochement"
+          to="/admin/expeditions/rapprochement"
           style={{
             display: "inline-flex",
             alignItems: "center",

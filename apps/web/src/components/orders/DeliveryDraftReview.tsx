@@ -40,7 +40,7 @@ export function DeliveryDraftReview({
             </span>
           </div>
           <Link
-            to="/admin/commandes/rapprochement"
+            to="/admin/expeditions/rapprochement"
             className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
           >
             Rapprochement BL
@@ -103,7 +103,7 @@ export function DeliveryDraftReview({
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to={`/admin/commandes/rapprochement?expeditionId=${encodeURIComponent(draft.expeditionId)}`}
+            to={`/admin/expeditions/rapprochement?expeditionId=${encodeURIComponent(draft.expeditionId)}`}
             className="inline-flex items-center gap-1.5 rounded-xl border border-amber-700/40 bg-white px-3 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-slate-800"
           >
             Ouvrir rapprochement BL

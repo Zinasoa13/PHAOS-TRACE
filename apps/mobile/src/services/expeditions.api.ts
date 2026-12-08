@@ -26,23 +26,12 @@ const apiRequest: ApiRequestFn =
     return (await response.json()) as T;
   });
 
-export interface CommandePreteItem {
+export interface ProduitDisponibleExpedition {
   id: string;
-  reference_dolibarr: string;
-  bon_commande_ref: string;
-  client_tiers_id: string;
-  statut_commande: string;
-  date_commande: string;
-  produitsReserves?: Array<{
-    id: string;
-    quantite_reservee: number;
-    produit?: {
-      id: string;
-      numero_serie: string;
-      modele: string;
-      statut_stock: string;
-    };
-  }>;
+  numero_serie: string;
+  modele: string;
+  statut_stock: string;
+  entrepot_id?: string | null;
 }
 
 export interface PhotoDepartUpload {
@@ -55,7 +44,11 @@ export interface PhotoDepartUpload {
 }
 
 export interface CreationDepartPayload {
-  commande_id: string;
+  reference_expedition?: string;
+  entrepot_source_id?: string;
+  entrepot_destination_id?: string;
+  produit_ids?: string[];
+  quantite_expediee?: number;
   latitude_depart: number;
   longitude_depart: number;
   precision_gps_depart?: number | null;
@@ -71,21 +64,18 @@ export interface ReponseDepartExpedition {
   dolibarr_en_file_attente?: boolean;
 }
 
-export interface CommandeEnTransitMobile {
+export interface ExpeditionEnTransitMobile {
   id: string;
-  reference_dolibarr: string;
-  bon_commande_ref: string;
-  client_tiers_id: string;
-  statut_commande: string;
-  date_commande: string;
-  expeditions?: Array<{
+  reference_expedition: string;
+  statut: string;
+  etape: string;
+  quantite_expediee: number;
+  entrepot_source_id?: string | null;
+  entrepot_destination_id?: string | null;
+  date_depart?: string | null;
+  produits?: Array<{
     id: string;
-    statut: string;
-    etape: string;
-  }>;
-  produitsReserves?: Array<{
-    id: string;
-    quantite_reservee: number;
+    quantite: number;
     produit?: {
       id: string;
       numero_serie: string;
@@ -105,8 +95,7 @@ export interface PhotoLivraisonPayload {
 }
 
 export interface CreationLivraisonPayload {
-  commande_id: string;
-  expedition_id?: string;
+  expedition_id: string;
   latitude_arrivee: number;
   longitude_arrivee: number;
   precision_gps_arrivee?: number;
@@ -131,11 +120,11 @@ export interface ReponseLivraisonExpedition {
 }
 
 export const expeditionsApi = {
-  async getCommandesPretesExpedition(): Promise<CommandePreteItem[]> {
+  async listerProduitsDisponibles(): Promise<ProduitDisponibleExpedition[]> {
     const res = await apiRequest<{
       success?: boolean;
-      data?: CommandePreteItem[];
-    }>('/api/v1/expeditions/commandes-pretes');
+      data?: ProduitDisponibleExpedition[];
+    }>('/api/v1/expeditions/produits-disponibles');
     if (Array.isArray(res)) {
       return res;
     }
@@ -146,7 +135,27 @@ export const expeditionsApi = {
     payload: CreationDepartPayload,
   ): Promise<ReponseDepartExpedition> {
     const formData = new FormData();
-    formData.append('commande_id', payload.commande_id);
+    if (payload.reference_expedition?.trim()) {
+      formData.append(
+        'reference_expedition',
+        payload.reference_expedition.trim(),
+      );
+    }
+    if (payload.entrepot_source_id) {
+      formData.append('entrepot_source_id', payload.entrepot_source_id);
+    }
+    if (payload.entrepot_destination_id) {
+      formData.append(
+        'entrepot_destination_id',
+        payload.entrepot_destination_id,
+      );
+    }
+    if (payload.produit_ids?.length) {
+      formData.append('produit_ids', JSON.stringify(payload.produit_ids));
+    }
+    if (typeof payload.quantite_expediee === 'number') {
+      formData.append('quantite_expediee', String(payload.quantite_expediee));
+    }
     formData.append('latitude_depart', String(payload.latitude_depart));
     formData.append('longitude_depart', String(payload.longitude_depart));
     if (
@@ -190,6 +199,7 @@ export const expeditionsApi = {
       data?: {
         unites_en_transit?: number;
         nombre_photos_chargement?: number;
+        nombre_photos?: number;
         dolibarr_synchronise?: boolean;
         dolibarr_en_file_attente?: boolean;
       };
@@ -204,17 +214,20 @@ export const expeditionsApi = {
     return {
       unites_en_transit: data?.unites_en_transit ?? res?.unites_en_transit ?? 0,
       nombre_photos:
-        data?.nombre_photos_chargement ?? res?.nombre_photos ?? payload.photos.length,
+        data?.nombre_photos ??
+        data?.nombre_photos_chargement ??
+        res?.nombre_photos ??
+        payload.photos.length,
       dolibarr_synchronise: data?.dolibarr_synchronise,
       dolibarr_en_file_attente: data?.dolibarr_en_file_attente,
     };
   },
 
-  async listerCommandesEnTransit(): Promise<CommandeEnTransitMobile[]> {
+  async listerExpeditionsEnTransit(): Promise<ExpeditionEnTransitMobile[]> {
     const res = await apiRequest<{
       success?: boolean;
-      data?: CommandeEnTransitMobile[];
-    }>('/api/v1/expeditions/commandes-en-transit');
+      data?: ExpeditionEnTransitMobile[];
+    }>('/api/v1/expeditions/en-transit');
     if (Array.isArray(res)) {
       return res;
     }
@@ -225,10 +238,7 @@ export const expeditionsApi = {
     payload: CreationLivraisonPayload,
   ): Promise<ReponseLivraisonExpedition> {
     const formData = new FormData();
-    formData.append('commande_id', payload.commande_id);
-    if (payload.expedition_id) {
-      formData.append('expedition_id', payload.expedition_id);
-    }
+    formData.append('expedition_id', payload.expedition_id);
     formData.append('latitude_arrivee', String(payload.latitude_arrivee));
     formData.append('longitude_arrivee', String(payload.longitude_arrivee));
     if (

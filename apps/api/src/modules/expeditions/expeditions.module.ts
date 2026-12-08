@@ -4,8 +4,7 @@ import { MulterModule } from '@nestjs/platform-express';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { memoryStorage } from 'multer';
 import { Expedition } from './entities/expedition.entity';
-import { Commande } from '../commandes/entities/commande.entity';
-import { CommandeProduit } from '../commandes/entities/commande-produit.entity';
+import { ExpeditionProduit } from './entities/expedition-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
 import { DolibarrModule } from '../dolibarr/dolibarr.module';
@@ -17,8 +16,7 @@ import { ExpeditionsListener } from './expeditions.listener';
   imports: [
     TypeOrmModule.forFeature([
       Expedition,
-      Commande,
-      CommandeProduit,
+      ExpeditionProduit,
       Produit,
       CodeQR,
     ]),

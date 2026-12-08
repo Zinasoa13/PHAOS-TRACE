@@ -5,23 +5,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 
 import {
+  EtapeExpedition,
   Expedition,
   PhotoPreuveExpedition,
-} from '../entities/expedition.entity';
-import { Commande } from '../../commandes/entities/commande.entity';
-import { CommandeProduit } from '../../commandes/entities/commande-produit.entity';
-import {
-  EtapeExpedition,
-  StatutCommande,
   StatutExpedition,
-} from '../../commandes/enums/commande-expedition.enum';
+} from '../entities/expedition.entity';
+import { ExpeditionProduit } from '../entities/expedition-produit.entity';
 import { Produit, StatutStock } from '../../products/entities/produit.entity';
 import { CodeQR } from '../../qr/entities/code-qr.entity';
 import { DepartExpeditionDto } from '../dto/depart-expedition.dto';
@@ -34,16 +30,14 @@ import {
 import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
 import { DolibarrSyncQueue } from '../../dolibarr/infrastructure/dolibarr-sync.processor';
 
-export interface AlerteEcartLivraisonCommande {
+export interface AlerteEcartLivraisonExpedition {
   id: string;
   type: 'ECART_LIVRAISON_COMMANDE';
   gravite: 'grave';
   couleur: 'rouge';
   statut_alerte: 'ouverte' | 'en_litige' | 'resolue';
   expedition_id: string;
-  commande_id: string;
   reference_dolibarr: string;
-  bon_commande_ref: string;
   bon_livraison_ref: string | null;
   motif: string;
   commentaire?: string;
@@ -60,7 +54,7 @@ export interface AlerteEcartLivraisonCommande {
     produit_id?: string;
     numero_serie?: string;
     modele?: string;
-    quantite_reservee: number;
+    quantite: number;
   }>;
   pieces_justificatives: {
     photos_chargement: PhotoPreuveExpedition[];
@@ -74,16 +68,14 @@ export interface AlerteEcartLivraisonCommande {
 export class ExpeditionsService {
   private readonly logger = new Logger(ExpeditionsService.name);
   private readonly storageDir: string;
-  private readonly alertes = new Map<string, AlerteEcartLivraisonCommande>();
+  private readonly alertes = new Map<string, AlerteEcartLivraisonExpedition>();
 
   constructor(
     private readonly dataSource: DataSource,
     @InjectRepository(Expedition)
     private readonly expeditionRepository: Repository<Expedition>,
-    @InjectRepository(Commande)
-    private readonly commandeRepository: Repository<Commande>,
-    @InjectRepository(CommandeProduit)
-    private readonly commandeProduitRepository: Repository<CommandeProduit>,
+    @InjectRepository(ExpeditionProduit)
+    private readonly expeditionProduitRepository: Repository<ExpeditionProduit>,
     @InjectRepository(Produit)
     private readonly produitRepository: Repository<Produit>,
     @InjectRepository(CodeQR)
@@ -111,16 +103,14 @@ export class ExpeditionsService {
     return `/uploads/expeditions/${nomFichier}`;
   }
 
-  private async chargerExpeditionAvecCommande(expeditionId: string) {
+  private async chargerExpeditionAvecProduits(expeditionId: string) {
     const expedition = await this.expeditionRepository.findOne({
       where: { id: expeditionId },
       relations: {
-        commande: {
-          produitsReserves: { produit: true, codeQr: true },
-        },
+        produits: { produit: true, codeQr: true },
       },
     });
-    if (!expedition || !expedition.commande) {
+    if (!expedition) {
       throw new NotFoundException(
         `Expédition introuvable avec l'identifiant "${expeditionId}".`,
       );
@@ -128,46 +118,53 @@ export class ExpeditionsService {
     return expedition;
   }
 
-  private extraireReferencesEtUnites(commande: Commande) {
+  private extraireReferencesEtUnites(expedition: Expedition) {
     const referencesProduits: string[] = [];
-    const detailsUnites = (commande.produitsReserves ?? []).map((cp) => {
-      if (cp.produit?.numero_serie) {
-        referencesProduits.push(cp.produit.numero_serie);
+    const detailsUnites = (expedition.produits ?? []).map((ep) => {
+      if (ep.produit?.numero_serie) {
+        referencesProduits.push(ep.produit.numero_serie);
       }
       return {
-        produit_id: cp.produit?.id,
-        numero_serie: cp.produit?.numero_serie,
-        modele: cp.produit?.modele,
-        quantite_reservee: cp.quantite_reservee ?? 1,
+        produit_id: ep.produit?.id,
+        numero_serie: ep.produit?.numero_serie,
+        modele: ep.produit?.modele,
+        quantite: ep.quantite ?? 1,
       };
     });
     return { referencesProduits, detailsUnites };
   }
 
-  private verifierProduitsNonVerrouilles(commande: Commande): void {
-    for (const cp of commande.produitsReserves ?? []) {
-      if (cp.produit?.peutEtreDistribueOuTransfere() === false) {
+  private verifierProduitsNonVerrouilles(produits: Produit[]): void {
+    for (const produit of produits) {
+      if (produit.peutEtreDistribueOuTransfere() === false) {
         throw new BadRequestException(
-          `Action refusée : le produit "${cp.produit.numero_serie}" est verrouillé en litige.`,
+          `Action refusée : le produit "${produit.numero_serie}" est verrouillé en litige.`,
         );
       }
     }
   }
 
-  async listerCommandesPretesExpedition(): Promise<Commande[]> {
-    return this.commandeRepository.find({
-      where: { statut_commande: StatutCommande.VALIDEE },
-      relations: { produitsReserves: { produit: true, codeQr: true } },
-      order: { date_commande: 'DESC' },
+  async listerExpeditions(statut?: StatutExpedition): Promise<Expedition[]> {
+    return this.expeditionRepository.find({
+      where: statut ? { statut } : undefined,
+      relations: { produits: { produit: true, codeQr: true } },
+      order: { date_creation: 'DESC' },
     });
   }
 
-  async listerCommandesEnTransit(): Promise<Commande[]> {
-    return this.commandeRepository.find({
-      where: { statut_commande: StatutCommande.EN_COURS_EXPEDITION },
+  async listerProduitsDisponiblesPourExpedition(): Promise<Produit[]> {
+    const produits = await this.produitRepository.find({
+      where: { statut_stock: StatutStock.EN_STOCK },
+      order: { date_creation: 'DESC' },
+    });
+    return produits.filter((p) => p.peutEtreDistribueOuTransfere() !== false);
+  }
+
+  async listerExpeditionsEnTransit(): Promise<Expedition[]> {
+    return this.expeditionRepository.find({
+      where: { statut: StatutExpedition.EN_COURS },
       relations: {
-        expeditions: true,
-        produitsReserves: { produit: true, codeQr: true },
+        produits: { produit: true, codeQr: true },
       },
       order: { date_mise_a_jour: 'DESC' },
     });
@@ -177,13 +174,13 @@ export class ExpeditionsService {
     return this.expeditionRepository.find({
       where: { statut: StatutExpedition.LIVRE },
       relations: {
-        commande: { produitsReserves: { produit: true, codeQr: true } },
+        produits: { produit: true, codeQr: true },
       },
       order: { date_livraison: 'DESC' },
     });
   }
 
-  listerAlertesEcartLivraison(): AlerteEcartLivraisonCommande[] {
+  listerAlertesEcartLivraison(): AlerteEcartLivraisonExpedition[] {
     return Array.from(this.alertes.values());
   }
 
@@ -193,7 +190,9 @@ export class ExpeditionsService {
     agentId?: string,
   ) {
     if (!fichiers?.length) {
-      throw new BadRequestException('Au moins une photo de chargement est obligatoire.');
+      throw new BadRequestException(
+        'Au moins une photo de chargement est obligatoire.',
+      );
     }
     if (
       typeof dto.latitude_depart !== 'number' ||
@@ -201,22 +200,23 @@ export class ExpeditionsService {
       Number.isNaN(dto.latitude_depart) ||
       Number.isNaN(dto.longitude_depart)
     ) {
-      throw new BadRequestException('Les coordonnées GPS de départ sont obligatoires.');
-    }
-
-    const commande = await this.commandeRepository.findOne({
-      where: { id: dto.commande_id },
-      relations: { produitsReserves: { produit: true, codeQr: true } },
-    });
-    if (!commande) {
-      throw new NotFoundException(`Commande "${dto.commande_id}" introuvable.`);
-    }
-    if (commande.statut_commande !== StatutCommande.VALIDEE) {
       throw new BadRequestException(
-        `Statut de commande invalide (${commande.statut_commande}).`,
+        'Les coordonnées GPS de départ sont obligatoires.',
       );
     }
-    this.verifierProduitsNonVerrouilles(commande);
+
+    const produitIds = Array.from(new Set(dto.produit_ids ?? []));
+    const produits =
+      produitIds.length > 0
+        ? await this.produitRepository.find({ where: { id: In(produitIds) } })
+        : [];
+
+    if (produitIds.length > 0 && produits.length !== produitIds.length) {
+      throw new NotFoundException(
+        'Un ou plusieurs produits sélectionnés sont introuvables.',
+      );
+    }
+    this.verifierProduitsNonVerrouilles(produits);
 
     const photosChargement: PhotoPreuveExpedition[] = [];
     for (let i = 0; i < fichiers.length; i += 1) {
@@ -232,18 +232,33 @@ export class ExpeditionsService {
     }
 
     const horodatageServeur = new Date();
-    const { referencesProduits } = this.extraireReferencesEtUnites(commande);
+    const referenceExpedition =
+      dto.reference_expedition?.trim() ||
+      `EXP-${horodatageServeur.getTime()}-${randomUUID().slice(0, 6).toUpperCase()}`;
+    const entrepotSourceId =
+      dto.entrepot_source_id || produits[0]?.entrepot_id || null;
+    const quantiteExpediee =
+      produits.length > 0
+        ? produits.length
+        : Math.max(1, dto.quantite_expediee ?? 1);
+    const referencesProduits = produits
+      .map((p) => p.numero_serie)
+      .filter((ref): ref is string => Boolean(ref));
 
     const tx = await this.dataSource.transaction(async (manager) => {
       const expRepo = manager.getRepository(Expedition);
-      const cmdRepo = manager.getRepository(Commande);
+      const expProdRepo = manager.getRepository(ExpeditionProduit);
       const prodRepo = manager.getRepository(Produit);
 
       const expedition = await expRepo.save(
         expRepo.create({
-          commande_id: commande.id,
+          reference_expedition: referenceExpedition,
+          agent_id: agentId ?? null,
+          entrepot_source_id: entrepotSourceId,
+          entrepot_destination_id: dto.entrepot_destination_id ?? null,
           etape: EtapeExpedition.DEBUT_EXPEDITION,
           statut: StatutExpedition.EN_COURS,
+          quantite_expediee: quantiteExpediee,
           quantite_livree: 0,
           quantite_brouillon_deduction: 0,
           photos_chargement: photosChargement,
@@ -255,25 +270,29 @@ export class ExpeditionsService {
         }),
       );
 
-      commande.statut_commande = StatutCommande.EN_COURS_EXPEDITION;
-      const commandeSauvegardee = await cmdRepo.save(commande);
-
       let totalUnitesTransit = 0;
-      const produitsMaj: Produit[] = [];
-      for (const cp of commande.produitsReserves ?? []) {
-        if (cp.produit) {
-          const unites = Math.max(1, cp.quantite_reservee ?? 1);
-          cp.produit.unites_en_transit = (cp.produit.unites_en_transit ?? 0) + unites;
-          cp.produit.statut_stock = StatutStock.EN_TRANSIT;
-          produitsMaj.push(cp.produit);
-          totalUnitesTransit += unites;
+      if (produits.length > 0) {
+        const expProduits: ExpeditionProduit[] = [];
+        for (const produit of produits) {
+          produit.unites_en_transit = (produit.unites_en_transit ?? 0) + 1;
+          produit.statut_stock = StatutStock.EN_TRANSIT;
+          totalUnitesTransit += 1;
+          expProduits.push(
+            expProdRepo.create({
+              expedition_id: expedition.id,
+              produit_id: produit.id,
+              quantite: 1,
+            }),
+          );
         }
+        await prodRepo.save(produits);
+        await expProdRepo.save(expProduits);
+      } else {
+        totalUnitesTransit = quantiteExpediee;
       }
-      if (produitsMaj.length > 0) await prodRepo.save(produitsMaj);
 
       return {
         expedition,
-        commande: commandeSauvegardee,
         unites_en_transit: totalUnitesTransit,
         nombre_photos: photosChargement.length,
         horodatage_serveur: horodatageServeur,
@@ -284,17 +303,17 @@ export class ExpeditionsService {
     let dolibarrEnFileAttente = false;
     try {
       await this.dolibarrService.passerCommandeEnExpedition(
-        commande.id,
-        commande.reference_dolibarr,
+        tx.expedition.id,
+        tx.expedition.reference_expedition,
         { unitesEnTransit: tx.unites_en_transit, referencesProduits },
       );
       dolibarrSynchronise = true;
     } catch (err: unknown) {
       this.dolibarrSyncQueue.enfilerPassageEnExpedition(
         {
-          commandeId: commande.id,
+          commandeId: tx.expedition.id,
           expeditionId: tx.expedition.id,
-          dolibarrRef: commande.reference_dolibarr,
+          dolibarrRef: tx.expedition.reference_expedition,
           unitesEnTransit: tx.unites_en_transit,
           referencesProduits,
         },
@@ -305,7 +324,7 @@ export class ExpeditionsService {
 
     this.eventEmitter.emit('expedition.depart.valide', {
       expeditionId: tx.expedition.id,
-      commandeId: commande.id,
+      referenceExpedition: tx.expedition.reference_expedition,
       unitesEnTransit: tx.unites_en_transit,
       agentId,
       dolibarrSynchronise,
@@ -325,7 +344,9 @@ export class ExpeditionsService {
     _agentId?: string,
   ) {
     if (!fichiers?.length) {
-      throw new BadRequestException('Au moins une photo de livraison est obligatoire.');
+      throw new BadRequestException(
+        'Au moins une photo de livraison est obligatoire.',
+      );
     }
     if (
       typeof dto.latitude_arrivee !== 'number' ||
@@ -333,22 +354,17 @@ export class ExpeditionsService {
       Number.isNaN(dto.latitude_arrivee) ||
       Number.isNaN(dto.longitude_arrivee)
     ) {
-      throw new BadRequestException("Les coordonnées GPS d'arrivée sont obligatoires.");
+      throw new BadRequestException(
+        "Les coordonnées GPS d'arrivée sont obligatoires.",
+      );
     }
 
-    const commande = await this.commandeRepository.findOne({
-      where: { id: dto.commande_id },
-      relations: {
-        expeditions: true,
-        produitsReserves: { produit: true, codeQr: true },
-      },
-    });
-    if (!commande) {
-      throw new NotFoundException(`Commande "${dto.commande_id}" introuvable.`);
-    }
-    if (commande.statut_commande !== StatutCommande.EN_COURS_EXPEDITION) {
+    const expedition = await this.chargerExpeditionAvecProduits(
+      dto.expedition_id,
+    );
+    if (expedition.statut !== StatutExpedition.EN_COURS) {
       throw new BadRequestException(
-        `Livraison impossible : statut actuel « ${commande.statut_commande} ».`,
+        `Livraison impossible : statut actuel « ${expedition.statut} ».`,
       );
     }
 
@@ -366,30 +382,23 @@ export class ExpeditionsService {
     }
 
     const horodatageServeur = new Date();
-    const { referencesProduits } = this.extraireReferencesEtUnites(commande);
+    const { referencesProduits } = this.extraireReferencesEtUnites(expedition);
 
     const tx = await this.dataSource.transaction(async (manager) => {
       const expRepo = manager.getRepository(Expedition);
-      const cmdRepo = manager.getRepository(Commande);
       const prodRepo = manager.getRepository(Produit);
-
-      let expedition = dto.expedition_id
-        ? await expRepo.findOne({ where: { id: dto.expedition_id } })
-        : (commande.expeditions ?? []).find(
-            (e) => e.statut === StatutExpedition.EN_COURS,
-          ) ?? null;
 
       let totalUnites = 0;
       const produitsMaj: Produit[] = [];
-      for (const cp of commande.produitsReserves ?? []) {
-        const qte = Math.max(1, cp.quantite_reservee ?? 1);
+      for (const ep of expedition.produits ?? []) {
+        const qte = Math.max(1, ep.quantite ?? 1);
         totalUnites += qte;
-        if (cp.produit) {
-          cp.produit.unites_en_transit = Math.max(
+        if (ep.produit) {
+          ep.produit.unites_en_transit = Math.max(
             0,
-            (cp.produit.unites_en_transit ?? 0) - qte,
+            (ep.produit.unites_en_transit ?? 0) - qte,
           );
-          produitsMaj.push(cp.produit);
+          produitsMaj.push(ep.produit);
         }
       }
       if (produitsMaj.length > 0) await prodRepo.save(produitsMaj);
@@ -397,21 +406,14 @@ export class ExpeditionsService {
       const qteConstatee =
         typeof dto.quantite_livree === 'number' && dto.quantite_livree > 0
           ? dto.quantite_livree
-          : totalUnites;
+          : totalUnites > 0
+            ? totalUnites
+            : expedition.quantite_expediee;
 
-      if (!expedition) {
-        expedition = expRepo.create({
-          commande_id: commande.id,
-          photos_chargement: [],
-          photos_livraison: photosLivraison,
-        });
-      } else {
-        expedition.photos_livraison = [
-          ...(expedition.photos_livraison ?? []),
-          ...photosLivraison,
-        ];
-      }
-
+      expedition.photos_livraison = [
+        ...(expedition.photos_livraison ?? []),
+        ...photosLivraison,
+      ];
       expedition.etape = EtapeExpedition.LIVRAISON;
       expedition.statut = StatutExpedition.LIVRE;
       expedition.quantite_livree = qteConstatee;
@@ -423,12 +425,9 @@ export class ExpeditionsService {
       expedition.date_livraison = horodatageServeur;
 
       const expSauvegardee = await expRepo.save(expedition);
-      commande.statut_commande = StatutCommande.DELIVREE;
-      const cmdSauvegardee = await cmdRepo.save(commande);
 
       return {
         expedition: expSauvegardee,
-        commande: cmdSauvegardee,
         quantite_livree: qteConstatee,
         quantite_brouillon_deduction: qteConstatee,
         nombre_photos_livraison: photosLivraison.length,
@@ -438,13 +437,13 @@ export class ExpeditionsService {
 
     let dolibarrNotifie = false;
     let dolibarrEnFileAttente = false;
-    let bonLivraisonRef = tx.expedition.bon_livraison_ref ?? null;
+    let bonLivraisonRef = tx.expedition.bon_livraison_dolibarr_ref ?? null;
     let bonLivraisonUrl = tx.expedition.bon_livraison_url ?? null;
 
     try {
       const bl = await this.dolibarrService.marquerCommandeDelivreeEtRecupererBL(
-        commande.id,
-        commande.reference_dolibarr,
+        tx.expedition.id,
+        tx.expedition.reference_expedition,
         {
           quantiteLivree: tx.quantite_brouillon_deduction,
           referenceRecepisse: dto.reference_recepisse,
@@ -456,14 +455,17 @@ export class ExpeditionsService {
       bonLivraisonUrl = bl.bonLivraisonUrl ?? null;
       await this.expeditionRepository.update(
         { id: tx.expedition.id },
-        { bon_livraison_ref: bonLivraisonRef, bon_livraison_url: bonLivraisonUrl },
+        {
+          bon_livraison_dolibarr_ref: bonLivraisonRef,
+          bon_livraison_url: bonLivraisonUrl,
+        },
       );
     } catch (err: unknown) {
       this.dolibarrSyncQueue.enfilerLivraisonEtBonLivraison(
         {
-          commandeId: commande.id,
+          commandeId: tx.expedition.id,
           expeditionId: tx.expedition.id,
-          dolibarrRef: commande.reference_dolibarr,
+          dolibarrRef: tx.expedition.reference_expedition,
           quantiteLivree: tx.quantite_brouillon_deduction,
           referenceRecepisse: dto.reference_recepisse,
           nomReceptionnaire: dto.nom_receptionnaire,
@@ -476,17 +478,19 @@ export class ExpeditionsService {
 
     this.eventEmitter.emit('expedition.livraison.brouillon_cree', {
       expeditionId: tx.expedition.id,
-      commandeId: commande.id,
-      referenceDolibarr: commande.reference_dolibarr,
+      referenceExpedition: tx.expedition.reference_expedition,
       bonLivraisonRef,
+      bonLivraisonUrl,
+      quantiteLivree: tx.quantite_livree,
       quantiteBrouillonDeduction: tx.quantite_brouillon_deduction,
+      dateLivraison: horodatageServeur,
       dolibarrNotifie,
       dolibarrEnFileAttente,
     });
 
     return {
       ...tx,
-      bon_livraison_ref: bonLivraisonRef,
+      bon_livraison_dolibarr_ref: bonLivraisonRef,
       bon_livraison_url: bonLivraisonUrl,
       dolibarr_notifie: dolibarrNotifie,
       dolibarr_en_file_attente: dolibarrEnFileAttente,
@@ -495,58 +499,55 @@ export class ExpeditionsService {
 
   private async finaliserStockEtDolibarr(
     expedition: Expedition,
-    commande: Commande,
     quantiteDeduite: number,
     bonLivraisonRef: string | null,
     options: {
       prochainStatutStockProduit: StatutStock;
-      prochainStatutCommande: StatutCommande;
+      prochainStatutExpedition: StatutExpedition;
       pvArbitrage?: string;
     },
   ) {
-    const { referencesProduits } = this.extraireReferencesEtUnites(commande);
+    const { referencesProduits } = this.extraireReferencesEtUnites(expedition);
 
     const tx = await this.dataSource.transaction(async (manager) => {
       const expRepo = manager.getRepository(Expedition);
-      const cmdRepo = manager.getRepository(Commande);
       const prodRepo = manager.getRepository(Produit);
       const qrRepo = manager.getRepository(CodeQR);
 
       let produitsMisAJour = 0;
       let qrCodesMisAJour = 0;
 
-      for (const cp of commande.produitsReserves ?? []) {
-        const qte = Math.max(1, cp.quantite_reservee ?? 1);
-        if (cp.produit) {
-          cp.produit.unites_en_transit = Math.max(
+      for (const ep of expedition.produits ?? []) {
+        const qte = Math.max(1, ep.quantite ?? 1);
+        if (ep.produit) {
+          ep.produit.unites_en_transit = Math.max(
             0,
-            (cp.produit.unites_en_transit ?? 0) - qte,
+            (ep.produit.unites_en_transit ?? 0) - qte,
           );
-          cp.produit.statut_stock = options.prochainStatutStockProduit;
-          if (commande.entrepot_destinataire_id) {
-            cp.produit.entrepot_id = commande.entrepot_destinataire_id;
+          ep.produit.statut_stock = options.prochainStatutStockProduit;
+          if (expedition.entrepot_destination_id) {
+            ep.produit.entrepot_id = expedition.entrepot_destination_id;
           }
-          await prodRepo.save(cp.produit);
+          await prodRepo.save(ep.produit);
           produitsMisAJour += 1;
         }
-        if (cp.codeQr) {
-          (cp.codeQr as unknown as Record<string, unknown>).statut = 'en_stock';
-          await qrRepo.save(cp.codeQr);
+        if (ep.codeQr) {
+          (ep.codeQr as unknown as Record<string, unknown>).statut = 'en_stock';
+          await qrRepo.save(ep.codeQr);
           qrCodesMisAJour += 1;
         }
       }
 
-      expedition.statut = StatutExpedition.LIVRE;
+      expedition.statut = options.prochainStatutExpedition;
       expedition.etape = EtapeExpedition.LIVRAISON;
       expedition.quantite_brouillon_deduction = 0;
-      if (bonLivraisonRef) expedition.bon_livraison_ref = bonLivraisonRef;
+      if (bonLivraisonRef) {
+        expedition.bon_livraison_dolibarr_ref = bonLivraisonRef;
+      }
       if (options.pvArbitrage) {
         expedition.motif_blocage = undefined;
       }
       await expRepo.save(expedition);
-
-      commande.statut_commande = options.prochainStatutCommande;
-      await cmdRepo.save(commande);
 
       return { produitsMisAJour, qrCodesMisAJour };
     });
@@ -555,17 +556,17 @@ export class ExpeditionsService {
     let dolibarrEnFileAttente = false;
     try {
       await this.dolibarrService.decrementerStockDefinitif(
-        commande.id,
-        commande.reference_dolibarr,
+        expedition.id,
+        expedition.reference_expedition,
         { bonLivraisonRef, quantiteDeduite, referencesProduits },
       );
       dolibarrStockDecremente = true;
     } catch (err: unknown) {
       this.dolibarrSyncQueue.enfilerDecrementStockDefinitif(
         {
-          commandeId: commande.id,
+          commandeId: expedition.id,
           expeditionId: expedition.id,
-          dolibarrRef: commande.reference_dolibarr,
+          dolibarrRef: expedition.reference_expedition,
           bonLivraisonRef,
           quantiteDeduite,
           referencesProduits,
@@ -583,7 +584,7 @@ export class ExpeditionsService {
     payload: { quantiteBlDolibarr?: number; bonLivraisonRef?: string | null },
     superadminId?: string,
   ) {
-    const expedition = await this.chargerExpeditionAvecCommande(expeditionId);
+    const expedition = await this.chargerExpeditionAvecProduits(expeditionId);
     const brouillon = Number(expedition.quantite_brouillon_deduction ?? 0);
     const quantiteBl =
       typeof payload.quantiteBlDolibarr === 'number'
@@ -598,18 +599,17 @@ export class ExpeditionsService {
 
     const res = await this.finaliserStockEtDolibarr(
       expedition,
-      expedition.commande!,
       quantiteBl,
-      payload.bonLivraisonRef ?? expedition.bon_livraison_ref ?? null,
+      payload.bonLivraisonRef ?? expedition.bon_livraison_dolibarr_ref ?? null,
       {
         prochainStatutStockProduit: StatutStock.EN_STOCK,
-        prochainStatutCommande: StatutCommande.DELIVREE,
+        prochainStatutExpedition: StatutExpedition.VALIDE,
       },
     );
 
     this.eventEmitter.emit('expedition.livraison.validee', {
       expeditionId: expedition.id,
-      commandeId: expedition.commande!.id,
+      referenceExpedition: expedition.reference_expedition,
       quantiteValidee: quantiteBl,
       valideePar: superadminId,
       ...res,
@@ -617,8 +617,7 @@ export class ExpeditionsService {
 
     return {
       expeditionId: expedition.id,
-      commandeId: expedition.commande!.id,
-      statutExpedition: StatutExpedition.LIVRE,
+      statutExpedition: StatutExpedition.VALIDE,
       quantiteBrouillonDeduction: 0 as const,
       unitesEnTransit: 0 as const,
       ...res,
@@ -630,8 +629,7 @@ export class ExpeditionsService {
     dto: CreateOrderDiscrepancyDto,
     _superadminId?: string,
   ) {
-    const expedition = await this.chargerExpeditionAvecCommande(expeditionId);
-    const commande = expedition.commande!;
+    const expedition = await this.chargerExpeditionAvecProduits(expeditionId);
     const refQte = Number(
       expedition.quantite_brouillon_deduction || expedition.quantite_livree || 0,
     );
@@ -649,19 +647,17 @@ export class ExpeditionsService {
     const niveauSeverite: 'CRITIQUE' | 'ELEVE' | 'MOYEN' =
       scoreRisque >= 75 || natureEcart === 'manquant' ? 'CRITIQUE' : 'ELEVE';
 
-    const { detailsUnites } = this.extraireReferencesEtUnites(commande);
+    const { detailsUnites } = this.extraireReferencesEtUnites(expedition);
 
-    const alerte: AlerteEcartLivraisonCommande = {
+    const alerte: AlerteEcartLivraisonExpedition = {
       id: randomUUID(),
       type: 'ECART_LIVRAISON_COMMANDE',
       gravite: 'grave',
       couleur: 'rouge',
       statut_alerte: 'ouverte',
       expedition_id: expedition.id,
-      commande_id: commande.id,
-      reference_dolibarr: commande.reference_dolibarr,
-      bon_commande_ref: commande.bon_commande_ref,
-      bon_livraison_ref: expedition.bon_livraison_ref ?? null,
+      reference_dolibarr: expedition.reference_expedition,
+      bon_livraison_ref: expedition.bon_livraison_dolibarr_ref ?? null,
       motif: dto.motif.trim(),
       commentaire: dto.commentaire?.trim() || undefined,
       quantite_reference_brouillon: refQte,
@@ -679,7 +675,6 @@ export class ExpeditionsService {
       date_creation: new Date(),
     };
 
-    // Aucun mouvement de stock automatique tant que le litige n'est pas instruit
     expedition.motif_blocage = `[ECART_LIVRAISON_COMMANDE | ${natureEcart.toUpperCase()} | Risque ${scoreRisque}/100] ${dto.motif.trim()}`;
     await this.expeditionRepository.save(expedition);
     this.alertes.set(expedition.id, alerte);
@@ -689,25 +684,18 @@ export class ExpeditionsService {
 
     return {
       expeditionId: expedition.id,
-      commandeId: commande.id,
       alerte,
       stock_physique_modifie: false as const,
       horodatage_serveur: new Date(),
     };
   }
 
-  /**
-   * Tâche 2.10 — Arbitrage « Traiter » : régularisation avec PV d'arbitrage,
-   * diminution du stock Dolibarr, solde brouillon/transit à 0, passage à `valide`
-   * et clôture de l'alerte (`resolue`).
-   */
   async traiterExpeditionArbitrage(
     expeditionId: string,
     dto: TraiterExpeditionDto,
     superadminId?: string,
   ) {
-    const expedition = await this.chargerExpeditionAvecCommande(expeditionId);
-    const commande = expedition.commande!;
+    const expedition = await this.chargerExpeditionAvecProduits(expeditionId);
     const quantiteDeduite =
       typeof dto.quantite_validee === 'number'
         ? dto.quantite_validee
@@ -719,12 +707,11 @@ export class ExpeditionsService {
 
     const res = await this.finaliserStockEtDolibarr(
       expedition,
-      commande,
       quantiteDeduite,
-      expedition.bon_livraison_ref ?? null,
+      expedition.bon_livraison_dolibarr_ref ?? null,
       {
         prochainStatutStockProduit: StatutStock.EN_STOCK,
-        prochainStatutCommande: StatutCommande.DELIVREE,
+        prochainStatutExpedition: StatutExpedition.VALIDE,
         pvArbitrage: dto.pv_arbitrage.trim(),
       },
     );
@@ -744,8 +731,7 @@ export class ExpeditionsService {
 
     this.eventEmitter.emit('expedition.arbitrage.traitee', {
       expeditionId: expedition.id,
-      commandeId: commande.id,
-      statutExpedition: 'valide',
+      statutExpedition: StatutExpedition.VALIDE,
       pvArbitrage: dto.pv_arbitrage.trim(),
       quantiteDeduite,
       alerteResolue: Boolean(alerte),
@@ -754,8 +740,7 @@ export class ExpeditionsService {
 
     return {
       expeditionId: expedition.id,
-      commandeId: commande.id,
-      statutExpedition: 'valide' as const,
+      statutExpedition: StatutExpedition.VALIDE,
       pvArbitrage: dto.pv_arbitrage.trim(),
       quantiteBrouillonDeduction: 0 as const,
       unitesEnTransit: 0 as const,
@@ -764,18 +749,12 @@ export class ExpeditionsService {
     };
   }
 
-  /**
-   * Tâche 2.10 — Arbitrage « Bloquer » : passage immédiat à `bloque`,
-   * verrouillage des produits en litige (`verrouillerEnLitigeTransfert`),
-   * et maintien de l'alerte active (`en_litige`) au registre des contentieux.
-   */
   async bloquerExpeditionArbitrage(
     expeditionId: string,
     dto: BloquerExpeditionDto,
     superadminId?: string,
   ) {
-    const expedition = await this.chargerExpeditionAvecCommande(expeditionId);
-    const commande = expedition.commande!;
+    const expedition = await this.chargerExpeditionAvecProduits(expeditionId);
     const justification = dto.justification.trim();
     const motifComplet = dto.commentaire?.trim()
       ? `${justification} — ${dto.commentaire.trim()}`
@@ -787,10 +766,10 @@ export class ExpeditionsService {
       const expRepo = manager.getRepository(Expedition);
       const prodRepo = manager.getRepository(Produit);
 
-      for (const cp of commande.produitsReserves ?? []) {
-        if (cp.produit) {
-          cp.produit.verrouillerEnLitigeTransfert(motifComplet);
-          await prodRepo.save(cp.produit);
+      for (const ep of expedition.produits ?? []) {
+        if (ep.produit) {
+          ep.produit.verrouillerEnLitigeTransfert(motifComplet);
+          await prodRepo.save(ep.produit);
           produitsVerrouilles += 1;
         }
       }
@@ -814,7 +793,6 @@ export class ExpeditionsService {
 
     this.eventEmitter.emit('expedition.arbitrage.bloquee', {
       expeditionId: expedition.id,
-      commandeId: commande.id,
       statutExpedition: StatutExpedition.BLOQUE,
       justification,
       produitsVerrouilles,
@@ -823,7 +801,6 @@ export class ExpeditionsService {
 
     return {
       expeditionId: expedition.id,
-      commandeId: commande.id,
       statutExpedition: StatutExpedition.BLOQUE,
       justification,
       produitsVerrouilles,

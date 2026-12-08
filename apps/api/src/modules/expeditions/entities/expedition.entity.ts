@@ -4,17 +4,22 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  ManyToOne,
-  JoinColumn,
+  OneToMany,
   Index,
 } from 'typeorm';
-import { Commande } from '../../commandes/entities/commande.entity';
-import {
-  EtapeExpedition,
-  StatutExpedition,
-} from '../../commandes/enums/commande-expedition.enum';
+import { ExpeditionProduit } from './expedition-produit.entity';
 
-export { EtapeExpedition, StatutExpedition };
+export enum EtapeExpedition {
+  DEBUT_EXPEDITION = 'debut_expedition',
+  LIVRAISON = 'livraison',
+}
+
+export enum StatutExpedition {
+  EN_COURS = 'en_cours',
+  LIVRE = 'livre',
+  VALIDE = 'valide',
+  BLOQUE = 'bloque',
+}
 
 export interface PhotoPreuveExpedition {
   id?: string;
@@ -30,15 +35,21 @@ export class Expedition {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
-  @Column({ type: 'uuid' })
-  commande_id!: string;
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 120 })
+  reference_expedition!: string;
 
-  @ManyToOne(() => Commande, (commande) => commande.expeditions, {
-    onDelete: 'CASCADE',
-  })
-  @JoinColumn({ name: 'commande_id' })
-  commande?: Commande;
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  agent_id?: string | null;
+
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  entrepot_source_id?: string | null;
+
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  entrepot_destination_id?: string | null;
 
   @Index()
   @Column({
@@ -59,13 +70,16 @@ export class Expedition {
   statut!: StatutExpedition;
 
   @Column({ type: 'integer', default: 0 })
+  quantite_expediee!: number;
+
+  @Column({ type: 'integer', default: 0 })
   quantite_livree!: number;
 
   @Column({ type: 'integer', default: 0 })
   quantite_brouillon_deduction!: number;
 
   @Column({ type: 'varchar', length: 120, nullable: true })
-  bon_livraison_ref?: string | null;
+  bon_livraison_dolibarr_ref?: string | null;
 
   @Column({ type: 'text', nullable: true })
   bon_livraison_url?: string | null;
@@ -105,6 +119,9 @@ export class Expedition {
 
   @Column({ type: 'text', nullable: true })
   motif_blocage?: string;
+
+  @OneToMany(() => ExpeditionProduit, (item) => item.expedition)
+  produits?: ExpeditionProduit[];
 
   @CreateDateColumn({ type: 'timestamptz' })
   date_creation!: Date;

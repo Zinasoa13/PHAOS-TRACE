@@ -112,7 +112,7 @@ export class AlertesService {
   async handleAlerteEcartLivraison(payload: {
     id?: string;
     expedition_id: string;
-    commande_id: string;
+    commande_id?: string;
     reference_dolibarr: string;
     bon_commande_ref?: string;
     bon_livraison_ref?: string | null;

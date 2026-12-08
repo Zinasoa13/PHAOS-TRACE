@@ -247,11 +247,11 @@ export default function OrdersReconciliationPage() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Link
-            to="/admin/commandes"
+            to="/admin/dashboard"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Retour à la gestion des commandes
+            Retour au tableau de bord
           </Link>
           <h1 className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">
             Rapprochement BL Dolibarr vs Brouillon PHAOS

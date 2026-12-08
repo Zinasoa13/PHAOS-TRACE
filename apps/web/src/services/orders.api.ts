@@ -195,29 +195,33 @@ export const ordersApi = {
         : [];
 
     return rawList.map((row: Record<string, unknown>) => {
-      const commande = (row.commande ?? {}) as Record<string, unknown>;
-      const reserves = Array.isArray(commande.produitsReserves)
-        ? (commande.produitsReserves as Array<Record<string, unknown>>)
+      const produits = Array.isArray(row.produits)
+        ? (row.produits as Array<Record<string, unknown>>)
         : [];
-      const qteCmd = reserves.reduce(
-        (acc, it) => acc + (Number(it.quantite_reservee ?? 1) || 1),
-        0,
-      );
+      const qteExpediee =
+        Number(row.quantite_expediee ?? 0) ||
+        produits.reduce((acc, it) => acc + (Number(it.quantite ?? 1) || 1), 0);
       const brouillon = Number(
         row.quantite_brouillon_deduction ?? row.quantite_livree ?? 0,
       );
-      const qteBl = Number(row.quantite_bl_dolibarr ?? row.quantite_livree ?? brouillon);
+      const qteBl = Number(
+        row.quantite_bl_dolibarr ?? row.quantite_livree ?? brouillon,
+      );
+      const refExp = String(row.reference_expedition ?? row.id ?? '');
 
       return {
         expeditionId: String(row.id ?? ''),
-        commandeId: String(row.commande_id ?? ''),
-        referenceDolibarr: String(commande.reference_dolibarr ?? row.commande_id ?? ''),
-        bonCommandeRef: String(commande.bon_commande_ref ?? ''),
-        bonLivraisonRef: (row.bon_livraison_ref as string | null) ?? null,
+        commandeId: String(row.id ?? ''),
+        referenceDolibarr: refExp,
+        bonCommandeRef: refExp,
+        bonLivraisonRef:
+          (row.bon_livraison_dolibarr_ref as string | null) ??
+          (row.bon_livraison_ref as string | null) ??
+          null,
         bonLivraisonUrl: (row.bon_livraison_url as string | null) ?? null,
-        clientNom: (commande.client_nom as string | null) ?? null,
-        clientTiersId: (commande.client_tiers_id as string | null) ?? null,
-        quantiteCommandee: qteCmd > 0 ? qteCmd : brouillon,
+        clientNom: null,
+        clientTiersId: (row.entrepot_destination_id as string | null) ?? null,
+        quantiteCommandee: qteExpediee > 0 ? qteExpediee : brouillon,
         quantiteBlDolibarr: Number.isFinite(qteBl) ? qteBl : 0,
         quantiteBrouillonPhaos: Number.isFinite(brouillon) ? brouillon : 0,
         statutExpedition: String(row.statut ?? 'livre'),

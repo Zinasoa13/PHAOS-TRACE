@@ -39,13 +39,9 @@ export class PhotoLivraisonMetaDto {
 }
 
 export class LivraisonExpeditionDto {
-  @IsOptional()
-  @IsUUID()
-  expedition_id?: string;
-
   @IsUUID()
   @IsNotEmpty()
-  commande_id!: string;
+  expedition_id!: string;
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 8 })
