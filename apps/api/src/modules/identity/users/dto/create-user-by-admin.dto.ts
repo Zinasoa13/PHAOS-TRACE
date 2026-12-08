@@ -7,6 +7,7 @@ import {
   IsString,
   IsUUID,
   Length,
+  Matches,
 } from 'class-validator';
 import { AgentType } from '../../../../common/enums';
 
@@ -16,18 +17,18 @@ import { AgentType } from '../../../../common/enums';
  * une seule fois dans la réponse HTTP 201 — il n'est jamais stocké en clair.
  */
 export class CreateUserByAdminDto {
-  /** Nom d'utilisateur unique (identifiant de connexion) */
+  /** Nom d'utilisateur unique (optionnel si téléphone fourni pour Agent terrain) */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: "Le nom d'utilisateur est obligatoire." })
   @Length(3, 50, {
     message: "Le nom d'utilisateur doit contenir entre 3 et 50 caractères.",
   })
-  username!: string;
+  username?: string;
 
-  /** Adresse email principale de l'utilisateur */
+  /** Adresse email principale de l'utilisateur (optionnelle si téléphone fourni pour Agent terrain) */
+  @IsOptional()
   @IsEmail({}, { message: 'Adresse email invalide.' })
-  @IsNotEmpty({ message: "L'adresse email est obligatoire." })
-  email!: string;
+  email?: string;
 
   /** Prénom de l'utilisateur */
   @IsString()
@@ -48,6 +49,19 @@ export class CreateUserByAdminDto {
   @IsString()
   @IsOptional()
   phoneNumber?: string;
+
+  /** Numéro de téléphone normalisé (authentification PIN mobile) */
+  @IsString()
+  @IsOptional()
+  telephone?: string;
+
+  /** Code PIN mobile (4 à 8 chiffres, stocké uniquement sous forme de hash) */
+  @IsString()
+  @IsOptional()
+  @Matches(/^\d{4,8}$/, {
+    message: 'Le code PIN doit contenir entre 4 et 8 chiffres.',
+  })
+  code_pin?: string;
 
   /** Adresse du responsable (siège social de l'entreprise le cas échéant) */
   @IsString()

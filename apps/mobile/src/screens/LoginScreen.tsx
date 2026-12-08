@@ -15,12 +15,17 @@ import { router } from 'expo-router';
 import { useAuthStore } from '../store/auth.store';
 import { useColorScheme } from '@/components/useColorScheme';
 
+type LoginMode = 'pin' | 'password';
+
 export default function LoginScreen() {
+  const [mode, setMode] = useState<LoginMode>('pin');
+  const [telephone, setTelephone] = useState('');
+  const [codePin, setCodePin] = useState('');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
 
-  const { login, isLoading, error, clearError } = useAuthStore();
+  const { login, loginWithPin, isLoading, error, clearError } = useAuthStore();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
 
@@ -28,6 +33,25 @@ export default function LoginScreen() {
     Keyboard.dismiss();
     setLocalError(null);
     clearError();
+
+    if (mode === 'pin') {
+      if (!telephone.trim()) {
+        setLocalError('Veuillez saisir votre numéro de téléphone.');
+        return;
+      }
+      if (!codePin.trim()) {
+        setLocalError('Veuillez saisir votre code PIN.');
+        return;
+      }
+
+      try {
+        const nextRoute = await loginWithPin(telephone.trim(), codePin.trim());
+        router.replace(nextRoute as any);
+      } catch (err: any) {
+        setLocalError(err.message || 'Échec de connexion.');
+      }
+      return;
+    }
 
     if (!identifier.trim()) {
       setLocalError("Veuillez saisir votre email ou votre nom d'utilisateur.");
@@ -40,7 +64,6 @@ export default function LoginScreen() {
 
     try {
       const nextRoute = await login(identifier.trim(), password);
-      // Redirection automatique vers l'écran correspondant au rôle
       router.replace(nextRoute as any);
     } catch (err: any) {
       setLocalError(err.message || 'Échec de connexion.');
@@ -48,6 +71,12 @@ export default function LoginScreen() {
   };
 
   const displayedError = localError || error;
+
+  const switchMode = (nextMode: LoginMode) => {
+    setMode(nextMode);
+    setLocalError(null);
+    clearError();
+  };
 
   return (
     <KeyboardAvoidingView
@@ -67,6 +96,25 @@ export default function LoginScreen() {
               <Text style={styles.subtitle}>Opérations et traçabilité sur le terrain</Text>
             </View>
 
+            <View style={styles.modeTabs}>
+              <TouchableOpacity
+                style={[styles.modeTab, mode === 'pin' && styles.modeTabActive]}
+                onPress={() => switchMode('pin')}
+              >
+                <Text style={[styles.modeTabText, mode === 'pin' && styles.modeTabTextActive]}>
+                  Téléphone + PIN
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeTab, mode === 'password' && styles.modeTabActive]}
+                onPress={() => switchMode('password')}
+              >
+                <Text style={[styles.modeTabText, mode === 'password' && styles.modeTabTextActive]}>
+                  Email / Mot de passe
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             {displayedError ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorIcon}>⚠️</Text>
@@ -75,49 +123,102 @@ export default function LoginScreen() {
             ) : null}
 
             <View style={styles.form}>
-              <Text style={[styles.label, isDark ? styles.labelDark : styles.labelLight]}>
-                Identifiant (Email ou Nom d'utilisateur)
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  isDark ? styles.inputDark : styles.inputLight,
-                ]}
-                placeholder="ex: agent.terrain ou agent@phaos.mg"
-                placeholderTextColor="#8892a4"
-                value={identifier}
-                onChangeText={(text) => {
-                  setIdentifier(text);
-                  if (displayedError) {
-                    setLocalError(null);
-                    clearError();
-                  }
-                }}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
+              {mode === 'pin' ? (
+                <>
+                  <Text style={[styles.label, isDark ? styles.labelDark : styles.labelLight]}>
+                    Numéro de téléphone
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      isDark ? styles.inputDark : styles.inputLight,
+                    ]}
+                    placeholder="ex: 0341234567"
+                    placeholderTextColor="#8892a4"
+                    keyboardType="phone-pad"
+                    value={telephone}
+                    onChangeText={(text) => {
+                      setTelephone(text);
+                      if (displayedError) {
+                        setLocalError(null);
+                        clearError();
+                      }
+                    }}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
 
-              <Text style={[styles.label, isDark ? styles.labelDark : styles.labelLight, { marginTop: 16 }]}>
-                Mot de passe
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  isDark ? styles.inputDark : styles.inputLight,
-                ]}
-                placeholder="••••••••"
-                placeholderTextColor="#8892a4"
-                value={password}
-                onChangeText={(text) => {
-                  setPassword(text);
-                  if (displayedError) {
-                    setLocalError(null);
-                    clearError();
-                  }
-                }}
-                secureTextEntry
-                autoCapitalize="none"
-              />
+                  <Text style={[styles.label, isDark ? styles.labelDark : styles.labelLight, { marginTop: 16 }]}>
+                    Code PIN
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      isDark ? styles.inputDark : styles.inputLight,
+                    ]}
+                    placeholder="••••"
+                    placeholderTextColor="#8892a4"
+                    keyboardType="number-pad"
+                    maxLength={8}
+                    value={codePin}
+                    onChangeText={(text) => {
+                      setCodePin(text);
+                      if (displayedError) {
+                        setLocalError(null);
+                        clearError();
+                      }
+                    }}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.label, isDark ? styles.labelDark : styles.labelLight]}>
+                    Identifiant (Email ou Nom d&apos;utilisateur)
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      isDark ? styles.inputDark : styles.inputLight,
+                    ]}
+                    placeholder="ex: responsable@phaos.mg"
+                    placeholderTextColor="#8892a4"
+                    value={identifier}
+                    onChangeText={(text) => {
+                      setIdentifier(text);
+                      if (displayedError) {
+                        setLocalError(null);
+                        clearError();
+                      }
+                    }}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+
+                  <Text style={[styles.label, isDark ? styles.labelDark : styles.labelLight, { marginTop: 16 }]}>
+                    Mot de passe
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      isDark ? styles.inputDark : styles.inputLight,
+                    ]}
+                    placeholder="••••••••"
+                    placeholderTextColor="#8892a4"
+                    value={password}
+                    onChangeText={(text) => {
+                      setPassword(text);
+                      if (displayedError) {
+                        setLocalError(null);
+                        clearError();
+                      }
+                    }}
+                    secureTextEntry
+                    autoCapitalize="none"
+                  />
+                </>
+              )}
 
               <TouchableOpacity
                 style={[styles.button, isLoading && styles.buttonDisabled]}
@@ -145,7 +246,7 @@ const styles = StyleSheet.create({
   bgLight: { backgroundColor: '#f8fafc' },
   bgDark: { backgroundColor: '#0f172a' },
   content: { maxWidth: 420, width: '100%', alignSelf: 'center' },
-  header: { alignItems: 'center', marginBottom: 28 },
+  header: { alignItems: 'center', marginBottom: 24 },
   badgeContainer: {
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -161,6 +262,30 @@ const styles = StyleSheet.create({
   textDark: { color: '#f8fafc' },
   accentText: { color: '#f97316' },
   subtitle: { fontSize: 14, color: '#8892a4', marginTop: 4 },
+  modeTabs: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(148, 163, 184, 0.15)',
+    borderRadius: 10,
+    padding: 4,
+    marginBottom: 20,
+  },
+  modeTab: {
+    flex: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  modeTabActive: {
+    backgroundColor: '#f97316',
+  },
+  modeTabText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  modeTabTextActive: {
+    color: '#ffffff',
+  },
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',

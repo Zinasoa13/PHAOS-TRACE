@@ -23,7 +23,6 @@ import ProjetsPage from "./pages/ProjetsPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
 import DonorMinistryDashboardPage from "./pages/DonorMinistryDashboardPage";
-import OrdersReconciliationPage from "./pages/OrdersReconciliationPage";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
@@ -97,7 +96,6 @@ export default function App() {
         <Route path="/products/:id" element={<ProtectedRoute><ProduitDetailPage /></ProtectedRoute>} />
 
         <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
-        <Route path="/admin/expeditions/rapprochement" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><OrdersReconciliationPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/bailleurs-ministeres" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><BailleursMinisteresPage /></ProtectedRoute>} />
         <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />

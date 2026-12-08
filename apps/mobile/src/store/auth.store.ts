@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { authStorage } from '../services/auth.storage';
 import { logoutApi, refreshMobileSession } from '../services/auth.api';
-import { loginMobile } from '../services/auth.service';
+import { loginMobile, loginMobileByPin } from '../services/auth.service';
 import { registerAuthSessionBridge } from '../services/auth-session';
 import type { MobileUserProfile } from '../types/auth';
 
@@ -22,6 +22,7 @@ interface MobileAuthState {
 
   // Actions
   login: (identifier: string, password: string) => Promise<string>;
+  loginWithPin: (telephone: string, codePin: string) => Promise<string>;
   logout: () => Promise<void>;
   checkAuth: () => Promise<boolean>;
   clearError: () => void;
@@ -44,6 +45,31 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
 
     try {
       const result = await loginMobile(identifier, password);
+
+      set({
+        user: result.user,
+        role: result.roleName,
+        token: result.accessToken,
+        isAuthenticated: true,
+        isLoading: false,
+        error: null,
+        subscriptionBlocked: false,
+        subscriptionBlockedMessage: null,
+      });
+
+      return result.initialRoute;
+    } catch (err: any) {
+      const message = err.message || 'Impossible de se connecter.';
+      set({ isLoading: false, error: message });
+      throw err;
+    }
+  },
+
+  loginWithPin: async (telephone: string, codePin: string) => {
+    set({ isLoading: true, error: null });
+
+    try {
+      const result = await loginMobileByPin(telephone, codePin);
 
       set({
         user: result.user,

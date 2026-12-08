@@ -1,9 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { DolibarrService } from '../dolibarr/dolibarr.service';
-import { Expedition } from '../../expeditions/entities/expedition.entity';
 
 export type DolibarrSyncJobType =
   | 'PASSER_COMMANDE_EN_EXPEDITION'
@@ -43,8 +40,6 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly dolibarrService: DolibarrService,
-    @InjectRepository(Expedition)
-    private readonly expeditionRepository: Repository<Expedition>,
   ) {}
 
   onModuleInit(): void {
@@ -161,26 +156,15 @@ export class DolibarrSyncQueue implements OnModuleInit, OnModuleDestroy {
               },
             );
           } else if (job.type === 'MARQUER_COMMANDE_DELIVREE_BL') {
-            const blResultat =
-              await this.dolibarrService.marquerCommandeDelivreeEtRecupererBL(
-                job.payload.commandeId,
-                job.payload.dolibarrRef,
-                {
-                  quantiteLivree: job.payload.quantiteLivree,
-                  referenceRecepisse: job.payload.referenceRecepisse,
-                  nomReceptionnaire: job.payload.nomReceptionnaire,
-                },
-              );
-
-            if (job.payload.expeditionId && blResultat.bonLivraisonRef) {
-              await this.expeditionRepository.update(
-                { id: job.payload.expeditionId },
-                {
-                  bon_livraison_ref: blResultat.bonLivraisonRef,
-                  bon_livraison_url: blResultat.bonLivraisonUrl ?? null,
-                },
-              );
-            }
+            await this.dolibarrService.marquerCommandeDelivreeEtRecupererBL(
+              job.payload.commandeId,
+              job.payload.dolibarrRef,
+              {
+                quantiteLivree: job.payload.quantiteLivree,
+                referenceRecepisse: job.payload.referenceRecepisse,
+                nomReceptionnaire: job.payload.nomReceptionnaire,
+              },
+            );
           } else if (job.type === 'DECREMENTER_STOCK_DEFINITIF') {
             await this.dolibarrService.decrementerStockDefinitif(
               job.payload.commandeId,

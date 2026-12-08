@@ -108,6 +108,67 @@ export async function loginMobile(
   };
 }
 
+export async function loginMobileByPin(
+  telephone: string,
+  codePin: string,
+): Promise<MobileLoginResult> {
+  const response = await fetch(`${API_BASE}/api/v1/auth/login-pin`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-channel': 'MOBILE',
+    },
+    body: JSON.stringify({
+      telephone: telephone.trim(),
+      code_pin: codePin.trim(),
+    }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    if (response.status === 429) {
+      throw new Error(data.message || 'Trop de tentatives. Réessayez plus tard.');
+    }
+    if (response.status === 401) {
+      throw new Error(data.message || 'Numéro de téléphone ou code PIN incorrect.');
+    }
+    if (response.status === 403) {
+      throw new Error(
+        data.message || "Accès refusé : votre profil n'est pas autorisé sur l'application mobile.",
+      );
+    }
+    throw new Error(data.message || `Erreur serveur (${response.status}).`);
+  }
+
+  const accessToken = data.access_token || data.accessToken || data.data?.accessToken;
+  const refreshToken = data.refresh_token || data.refreshToken || data.data?.refreshToken;
+  const user: MobileUserProfile | undefined = data.user || data.profil || data.data?.user;
+
+  if (typeof accessToken !== 'string' || typeof refreshToken !== 'string' || !user) {
+    throw new Error('Réponse invalide du serveur.');
+  }
+
+  try {
+    await authStorage.setAccessToken(accessToken);
+    await authStorage.setRefreshToken(refreshToken);
+    await authStorage.setUser(user);
+  } catch (storageError) {
+    await authStorage.clearAuth();
+    throw storageError;
+  }
+
+  const roleName = user.role?.name || null;
+
+  return {
+    accessToken,
+    refreshToken,
+    user,
+    roleName,
+    initialRoute: getRoleInitialRoute(roleName || undefined),
+  };
+}
+
 export async function fetchCurrentMobileUser(): Promise<MobileUserProfile | null> {
   const token = await authStorage.getAccessToken();
   if (!token) return null;

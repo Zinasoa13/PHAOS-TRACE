@@ -17,14 +17,13 @@ const ROLES_LABEL: Record<string, string> = {
   SUPER_ADMIN: "Superadmin",
   COMPANY_MANAGER: "Responsable d'entreprise",
   STOCK_MANAGER: "Responsable de stock",
-  FIELD_AGENT: "Agent terrain",
+  FIELD_AGENT: "Agent terrain simple",
   MINISTRY: "Ministère",
   DONOR: "Bailleur de fonds",
 };
 
 const AGENT_TYPES: { value: AgentType; label: string }[] = [
   { value: "INTERNAL", label: "Interne (PHAOS)" },
-  { value: "RESELLER", label: "Revendeur" },
   { value: "DISTRIBUTOR", label: "Distributeur" },
 ];
 
@@ -45,6 +44,8 @@ export default function CreateUserPage() {
     lastName: "",
     roleId: "",
     phoneNumber: "",
+    telephone: "",
+    code_pin: "",
     subRole: "",
     organizationId: "",
     projet_ids: [],
@@ -66,10 +67,12 @@ export default function CreateUserPage() {
   const [loading, setLoading] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
-  // ── Modale mot de passe ──
+  // ── Modale mot de passe / identifiants ──
   const [modalOuverte, setModalOuverte] = useState(false);
   const [motDePasseGenere, setMotDePasseGenere] = useState("");
   const [usernameCreated, setUsernameCreated] = useState("");
+  const [telephoneCreated, setTelephoneCreated] = useState<string | undefined>(undefined);
+  const [codePinCreated, setCodePinCreated] = useState<string | undefined>(undefined);
 
   // Charger les rôles au montage
   useEffect(() => {
@@ -123,9 +126,27 @@ export default function CreateUserPage() {
     }
 
     const estFieldAgent = roleName === "FIELD_AGENT";
+    const telephoneSaisi = (form.telephone || form.phoneNumber || "").trim();
+    const codePinSaisi = (form.code_pin || "").trim();
+
+    if (estFieldAgent && !telephoneSaisi) {
+      setErreur("Le numéro de téléphone est obligatoire pour un Agent terrain simple.");
+      setLoading(false);
+      return;
+    }
+    if (estFieldAgent && !/^\d{4,8}$/.test(codePinSaisi)) {
+      setErreur("Le code PIN doit contenir entre 4 et 8 chiffres.");
+      setLoading(false);
+      return;
+    }
+
     // Les champs vides (« ») sont supprimés avant l'envoi à l'API.
     const payload: CreateUserPayload = {
       ...form,
+      telephone: telephoneSaisi || undefined,
+      phoneNumber: telephoneSaisi || undefined,
+      code_pin: estFieldAgent ? codePinSaisi : undefined,
+      agentType: estFieldAgent ? (form.agentType || "INTERNAL") : form.agentType,
       dolibarrTiersId: estFieldAgent ? undefined : form.dolibarrTiersId,
       nomTiers: !estFieldAgent && showDolibarr ? form.nomTiers : undefined,
       typeClient: !estFieldAgent && showDolibarr ? form.typeClient : undefined,
@@ -140,12 +161,14 @@ export default function CreateUserPage() {
       const res = await createUser(payload);
       setMotDePasseGenere(res.data.mot_de_passe_temporaire);
       setUsernameCreated(res.data.utilisateur.username);
+      setTelephoneCreated(estFieldAgent ? telephoneSaisi : undefined);
+      setCodePinCreated(estFieldAgent ? codePinSaisi : undefined);
       setModalOuverte(true);
 
       // Réinitialiser le formulaire
       setForm({
         username: "", email: "", firstName: "", lastName: "",
-        roleId: "", phoneNumber: "", subRole: "", organizationId: "",
+        roleId: "", phoneNumber: "", telephone: "", code_pin: "", subRole: "", organizationId: "",
         projet_ids: [],
         agentType: undefined, nomTiers: "", dolibarrTiersId: "", typeClient: "client",
         adresse: "", codePostal: "", ville: "", emailTiers: "", phoneTiers: "",
@@ -263,13 +286,14 @@ export default function CreateUserPage() {
           </div>
         </div>
 
+        {roleName !== "FIELD_AGENT" && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
           <div>
             <label style={labelStyle}>Nom d'utilisateur *</label>
             <input
               style={fieldStyle}
               required
-              value={form.username}
+              value={form.username ?? ""}
               onChange={(e) => updateForm("username", e.target.value)}
               placeholder="ex: jean.dupont"
               minLength={3}
@@ -281,32 +305,56 @@ export default function CreateUserPage() {
               style={fieldStyle}
               type="email"
               required
-              value={form.email}
+              value={form.email ?? ""}
               onChange={(e) => updateForm("email", e.target.value)}
               placeholder="ex: jean@example.com"
             />
           </div>
         </div>
+        )}
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
           <div>
-            <label style={labelStyle}>Téléphone</label>
+            <label style={labelStyle}>
+              Numéro de téléphone {roleName === "FIELD_AGENT" ? "*" : ""}
+            </label>
             <input
               style={fieldStyle}
+              required={roleName === "FIELD_AGENT"}
               value={form.phoneNumber ?? ""}
-              onChange={(e) => updateForm("phoneNumber", e.target.value)}
-              placeholder="+261 34 00 000 00"
+              onChange={(e) => {
+                updateForm("phoneNumber", e.target.value);
+                updateForm("telephone", e.target.value);
+              }}
+              placeholder="0341234567"
             />
           </div>
-          <div>
-            <label style={labelStyle}>Sous-rôle / Spécialité</label>
-            <input
-              style={fieldStyle}
-              value={form.subRole ?? ""}
-              onChange={(e) => updateForm("subRole", e.target.value)}
-              placeholder="ex: Comptabilité"
-            />
-          </div>
+          {roleName === "FIELD_AGENT" ? (
+            <div>
+              <label style={labelStyle}>Code PIN (4 à 8 chiffres) *</label>
+              <input
+                style={fieldStyle}
+                type="password"
+                inputMode="numeric"
+                pattern="\d{4,8}"
+                required
+                value={form.code_pin ?? ""}
+                onChange={(e) => updateForm("code_pin", e.target.value)}
+                placeholder="ex: 2584"
+                maxLength={8}
+              />
+            </div>
+          ) : (
+            <div>
+              <label style={labelStyle}>Sous-rôle / Spécialité</label>
+              <input
+                style={fieldStyle}
+                value={form.subRole ?? ""}
+                onChange={(e) => updateForm("subRole", e.target.value)}
+                placeholder="ex: Comptabilité"
+              />
+            </div>
+          )}
         </div>
 
         {/* ── Rôle & organisation ── */}
@@ -322,7 +370,7 @@ export default function CreateUserPage() {
           >
             <option value="">— Sélectionner un rôle —</option>
             {roles
-              .filter((r) => r.name !== "MINISTRY" && r.name !== "DONOR")
+              .filter((r) => r.name !== "MINISTRY" && r.name !== "DONOR" && r.name !== "REVENDEUR")
               .map((r) => (
               <option key={r.id} value={r.id}>
                 {ROLES_LABEL[r.name] ?? r.name}
@@ -557,11 +605,13 @@ export default function CreateUserPage() {
         </div>
       </form>
 
-      {/* Modale mot de passe */}
+      {/* Modale mot de passe / identifiants */}
       <MotDePasseModal
         isOpen={modalOuverte}
         motDePasse={motDePasseGenere}
         nomUtilisateur={usernameCreated}
+        telephone={telephoneCreated}
+        codePin={codePinCreated}
         onClose={() => setModalOuverte(false)}
       />
     </div>

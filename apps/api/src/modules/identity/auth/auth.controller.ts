@@ -3,6 +3,7 @@ import type { Request, Response, CookieOptions } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { LoginPinDto } from './dto/login-pin.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreateUserByAdminDto } from '../users/dto/create-user-by-admin.dto';
@@ -85,6 +86,50 @@ export class AuthController {
     return {
       success: true,
       message: 'Authentification réussie.',
+      access_token: result.accessToken,
+      accessToken: result.accessToken,
+      ...mobileTokens,
+      user: result.user,
+      profil: result.user,
+      data,
+    };
+  }
+
+  /**
+   * POST /api/v1/auth/login-pin
+   * Authentification mobile par téléphone + code PIN (Agent terrain & Revendeur).
+   */
+  @Public()
+  @Post('login-pin')
+  @HttpCode(HttpStatus.OK)
+  async loginPin(
+    @Body() dto: LoginPinDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const ipAddress = req.ip || req.socket.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+    const rawHeader = req.headers['x-channel'];
+    if (Array.isArray(rawHeader)) {
+      throw new ForbiddenException('Multiple x-channel headers are not allowed.');
+    }
+    const channelHeader = typeof rawHeader === 'string' ? rawHeader : 'MOBILE';
+    const channel: UserChannel = this.channelService.parseHeader(channelHeader);
+    const result = await this.authService.loginByPin(dto, channel, ipAddress, userAgent);
+    if (channel === UserChannel.WEB) {
+      response.cookie(REFRESH_COOKIE_NAME, result.refreshToken, {
+        ...this.refreshCookieOptions(),
+        expires: result.refreshExpiresAt,
+      });
+    }
+    const mobileTokens =
+      channel === UserChannel.MOBILE
+        ? { refresh_token: result.refreshToken, refreshToken: result.refreshToken }
+        : {};
+    const data = { accessToken: result.accessToken, user: result.user, ...mobileTokens };
+    return {
+      success: true,
+      message: 'Authentification PIN réussie.',
       access_token: result.accessToken,
       accessToken: result.accessToken,
       ...mobileTokens,

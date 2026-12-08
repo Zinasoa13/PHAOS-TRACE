@@ -21,6 +21,17 @@ import { UserSession } from '../../sessions/entities/user-session.entity';
 import { AuditLog } from '../../../audit/entities/audit-log.entity';
 import { Abonnement } from '../../../abonnements/entities/abonnement.entity';
 
+export enum RoleUtilisateur {
+  SUPER_ADMIN = 'SUPER_ADMIN',
+  COMPANY_MANAGER = 'COMPANY_MANAGER',
+  STOCK_MANAGER = 'STOCK_MANAGER',
+  FIELD_AGENT = 'FIELD_AGENT',
+  AGENT_TERRAIN = 'AGENT_TERRAIN',
+  REVENDEUR = 'REVENDEUR',
+  MINISTRY = 'MINISTRY',
+  DONOR = 'DONOR',
+}
+
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
@@ -45,6 +56,13 @@ export class User {
 
   @Column({ type: 'varchar', length: 50, nullable: true })
   phoneNumber?: string;
+
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 30, unique: true, nullable: true })
+  telephone?: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  code_pin_hash?: string | null;
 
   /** Adresse du responsable (le siège social de l'entreprise lors d'une création couplée). */
   @Column({ type: 'text', nullable: true })

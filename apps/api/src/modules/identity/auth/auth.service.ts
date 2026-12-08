@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import { RolesService } from '../roles/roles.service';
 import { PasswordHasherService } from '../../../infrastructure/security/password-hasher.service';
@@ -6,9 +6,10 @@ import { TokenService } from './token.service';
 import { SessionsService } from '../sessions/sessions.service';
 import { AuditService } from '../../audit/audit.service';
 import { LoginDto } from './dto/login.dto';
+import { LoginPinDto } from './dto/login-pin.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
-import { AuditAction } from '../../../common/enums';
+import { AgentType, AuditAction, RoleName } from '../../../common/enums';
 import { User } from '../users/entities/user.entity';
 import { ChannelService } from '../../../common/services/channel.service';
 import { UserChannel } from '../../../common/enums/user-channel.enum';
@@ -16,6 +17,10 @@ import { randomUUID } from 'crypto';
 
 @Injectable()
 export class AuthService {
+  private readonly pinAttempts = new Map<string, { count: number; resetAt: number }>();
+  private readonly MAX_PIN_ATTEMPTS = 5;
+  private readonly PIN_WINDOW_MS = 15 * 60 * 1000;
+
   constructor(
     private readonly usersService: UsersService,
     private readonly rolesService: RolesService,
@@ -138,6 +143,144 @@ export class AuthService {
       mot_de_passe,
     };
     return this.login(dto, UserChannel.WEB, ipAddress, userAgent);
+  }
+
+  private assertPinRateLimit(key: string): void {
+    const now = Date.now();
+    const record = this.pinAttempts.get(key);
+    if (!record) return;
+    if (now > record.resetAt) {
+      this.pinAttempts.delete(key);
+      return;
+    }
+    if (record.count >= this.MAX_PIN_ATTEMPTS) {
+      throw new HttpException(
+        'Trop de tentatives de connexion PIN. Veuillez réessayer dans 15 minutes.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  private recordPinFailure(key: string): void {
+    const now = Date.now();
+    const record = this.pinAttempts.get(key);
+    if (!record || now > record.resetAt) {
+      this.pinAttempts.set(key, { count: 1, resetAt: now + this.PIN_WINDOW_MS });
+      return;
+    }
+    record.count += 1;
+    this.pinAttempts.set(key, record);
+  }
+
+  /**
+   * Authentification mobile par numéro de téléphone + code PIN (hashé)
+   * réservée aux rôles AGENT_TERRAIN (FIELD_AGENT) et REVENDEUR.
+   */
+  async loginByPin(
+    dto: LoginPinDto,
+    channel: UserChannel = UserChannel.MOBILE,
+    ipAddress?: string,
+    userAgent?: string,
+  ) {
+    const telephone = (dto.telephone || dto.phoneNumber || '').trim();
+    const codePin = (dto.code_pin || '').trim();
+
+    if (!telephone || !codePin) {
+      throw new UnauthorizedException('Numéro de téléphone et code PIN obligatoires.');
+    }
+
+    const rateKey = `${telephone}:${ipAddress || 'unknown'}`;
+    this.assertPinRateLimit(rateKey);
+
+    const user = await this.usersService.findByTelephone(telephone);
+    if (!user || !user.code_pin_hash) {
+      this.recordPinFailure(rateKey);
+      await this.auditService.log({
+        action: AuditAction.LOGIN_FAILED,
+        entity: 'User',
+        ipAddress,
+        userAgent,
+        details: { telephone, reason: 'Compte ou PIN introuvable' },
+      });
+      throw new UnauthorizedException('Identifiants PIN incorrects.');
+    }
+
+    const roleName = String(user.role?.name || '').toUpperCase();
+    const estRoleMobilePin =
+      roleName === RoleName.FIELD_AGENT ||
+      roleName === 'AGENT_TERRAIN' ||
+      roleName === 'REVENDEUR' ||
+      user.agentType === AgentType.RESELLER;
+
+    if (!estRoleMobilePin) {
+      throw new UnauthorizedException(
+        "L'authentification par code PIN est réservée aux Agents terrain et Revendeurs.",
+      );
+    }
+
+    this.channelService.ensureUserChannel(user, channel);
+
+    const isMatch = await this.passwordHasher.compare(user.code_pin_hash, codePin);
+    if (!isMatch) {
+      this.recordPinFailure(rateKey);
+      await this.auditService.log({
+        userId: user.id,
+        action: AuditAction.LOGIN_FAILED,
+        entity: 'User',
+        entityId: user.id,
+        organizationId: user.organizationId,
+        ipAddress,
+        userAgent,
+        details: { telephone, reason: 'Code PIN erroné' },
+      });
+      throw new UnauthorizedException('Identifiants PIN incorrects.');
+    }
+
+    this.pinAttempts.delete(rateKey);
+
+    if (!user.isActive) {
+      throw new UnauthorizedException('Ce compte utilisateur a été désactivé.');
+    }
+    if (user.isSuspended) {
+      throw new UnauthorizedException('Ce compte utilisateur a été suspendu.');
+    }
+
+    const permissions = await this.rolesService.getRolePermissions(user.roleId);
+    const { token: refreshToken, expiresAt } = await this.tokenService.generateRefreshToken(user.id);
+    const sessionId = randomUUID();
+    const accessToken = await this.tokenService.generateAccessToken(user, permissions, sessionId);
+    const session = await this.sessionsService.createSession(
+      user.id,
+      refreshToken,
+      expiresAt,
+      ipAddress,
+      userAgent,
+      sessionId,
+    );
+
+    await this.usersService.updateLastLogin(user.id);
+
+    await this.auditService.log({
+      userId: user.id,
+      action: AuditAction.LOGIN_SUCCESS,
+      entity: 'User',
+      entityId: user.id,
+      organizationId: user.organizationId,
+      ipAddress,
+      userAgent,
+      details: { sessionId: session.id, authMode: 'PIN' },
+    });
+
+    const sanitizedUser = this.sanitizeUser(user, permissions);
+    return {
+      accessToken,
+      access_token: accessToken,
+      refreshToken,
+      refresh_token: refreshToken,
+      refreshExpiresAt: session.expiresAt,
+      user: sanitizedUser,
+      profil: sanitizedUser,
+    };
   }
 
   async refresh(

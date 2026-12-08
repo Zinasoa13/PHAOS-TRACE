@@ -21,12 +21,14 @@ export type AgentType = 'INTERNAL' | 'RESELLER' | 'DISTRIBUTOR';
 export type StatutValidationCompte = 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
 
 export interface CreateUserPayload {
-  username: string;
-  email: string;
+  username?: string;
+  email?: string;
   firstName: string;
   lastName: string;
   roleId: string;
   phoneNumber?: string;
+  telephone?: string;
+  code_pin?: string;
   address?: string;
   subRole?: string;
   organizationId?: string | null;

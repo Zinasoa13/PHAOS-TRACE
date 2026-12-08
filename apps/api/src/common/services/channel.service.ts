@@ -25,6 +25,7 @@ export class ChannelService {
     switch (normalized) {
       case RoleName.FIELD_AGENT:
       case 'AGENT_TERRAIN':
+      case 'REVENDEUR':
         return channel === UserChannel.MOBILE;
       case RoleName.COMPANY_MANAGER:
       case 'RESPONSABLE_ENTREPRISE':

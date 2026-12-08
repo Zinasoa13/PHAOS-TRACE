@@ -13,7 +13,6 @@ import { StockModule } from './stock/stock.module';
 import { EntrepotsModule } from './entrepots/entrepots.module';
 import { RiskModule } from './risk/risk.module';
 import { AbonnementsModule } from './abonnements/abonnements.module';
-import { ExpeditionsModule } from './expeditions/expeditions.module';
 import { DolibarrModule } from './dolibarr/dolibarr.module';
 
 @Module({
@@ -29,7 +28,6 @@ import { DolibarrModule } from './dolibarr/dolibarr.module';
     EntrepotsModule,
     RiskModule,
     AbonnementsModule,
-    ExpeditionsModule,
     forwardRef(() => DolibarrModule),
   ],
   controllers: [DistributionsController],

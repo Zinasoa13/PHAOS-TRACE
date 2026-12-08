@@ -30,7 +30,6 @@ import { AlertesModule } from './modules/alertes/alertes.module';
 import { DistributionsModule } from './modules/all.module';
 import { MailModule } from './modules/mail/mail.module';
 import { AbonnementsModule } from './modules/abonnements/abonnements.module';
-import { ExpeditionsModule } from './modules/expeditions/expeditions.module';
 
 @Module({
   imports: [
@@ -78,9 +77,6 @@ import { ExpeditionsModule } from './modules/expeditions/expeditions.module';
 
     // Module de gestion des abonnements clients 1 mois (Tâche 1.1 v2)
     AbonnementsModule,
-
-    // Module Expéditions autonomes Dolibarr (Tâche 2.1 v3)
-    ExpeditionsModule,
 
 	// Sender mail
 	MailModule,

@@ -175,25 +175,45 @@ export class UsersService {
     dto: CreateUserByAdminDto,
     authorId: string,
   ): Promise<{ utilisateur: User; motDePasseTemporaire: string }> {
-    // 1. Unicité username & email
-    const existingUsername = await this.userRepository.findOne({ where: { username: dto.username } });
-    if (existingUsername) {
-      throw new ConflictException(`Le nom d'utilisateur "${dto.username}" est déjà utilisé.`);
-    }
-    const existingEmail = await this.userRepository.findOne({ where: { email: dto.email } });
-    if (existingEmail) {
-      throw new ConflictException(`L'adresse email "${dto.email}" est déjà utilisée.`);
+    const role = await this.rolesService.findById(dto.roleId);
+    const telephone = (dto.telephone || dto.phoneNumber)?.trim() || undefined;
+
+    if (telephone) {
+      const existingTel = await this.userRepository.findOne({
+        where: [{ telephone }, { phoneNumber: telephone }],
+      });
+      if (existingTel) {
+        throw new ConflictException(`Le numéro de téléphone "${telephone}" est déjà utilisé.`);
+      }
     }
 
-    // 2. Validation du rôle
-    const role = await this.rolesService.findById(dto.roleId);
+    const baseDigits = telephone ? telephone.replace(/\D/g, '') : '';
+    const username =
+      dto.username?.trim() ||
+      (baseDigits ? `agent_${baseDigits}` : `user_${Date.now()}`);
+    const email = dto.email?.trim() || `${username}@phaos.local`;
+
+    // 1. Unicité username & email
+    const existingUsername = await this.userRepository.findOne({ where: { username } });
+    if (existingUsername) {
+      throw new ConflictException(`Le nom d'utilisateur "${username}" est déjà utilisé.`);
+    }
+    const existingEmail = await this.userRepository.findOne({ where: { email } });
+    if (existingEmail) {
+      throw new ConflictException(`L'adresse email "${email}" est déjà utilisée.`);
+    }
+
+    const agentType =
+      role.name === RoleName.FIELD_AGENT && !dto.agentType
+        ? AgentType.INTERNAL
+        : dto.agentType;
 
     // 3. Validation de l'organisation et cohérence métier
     let organization: Organization | null = null;
     if (dto.organizationId) {
       organization = await this.organizationsService.findById(dto.organizationId);
     }
-    this.validateRoleAndOrganizationCoherence(role.name, organization, dto.agentType);
+    this.validateRoleAndOrganizationCoherence(role.name, organization, agentType);
 
     // 4. Synchronisation Dolibarr (non bloquante).
     // Pour un Ministère/Bailleur, la liaison institutionnelle est privilégiée et
@@ -274,20 +294,25 @@ export class UsersService {
 
     // 6. Hachage bcrypt ($2b$12$...)
     const passwordHash = await this.passwordHashService.hacherMotDePasse(motDePasseTemporaire);
+    const codePinHash = dto.code_pin
+      ? await this.passwordHashService.hacherMotDePasse(dto.code_pin.trim())
+      : null;
 
     // 7. Création atomique de l'utilisateur + activation abonnement 1 mois si rôle éligible
     const utilisateur = await this.persisterUtilisateurAvecAbonnement({
       userData: {
-        username: dto.username,
-        email: dto.email,
+        username,
+        email,
         passwordHash,
         firstName: dto.firstName,
         lastName: dto.lastName,
-        phoneNumber: dto.phoneNumber,
+        phoneNumber: telephone ?? dto.phoneNumber,
+        telephone: telephone ?? null,
+        code_pin_hash: codePinHash,
         address: dto.address,
         roleId: dto.roleId,
         organizationId: dto.organizationId || undefined,
-        agentType: dto.agentType,
+        agentType,
         subRole: dto.subRole,
         dolibarrTiersId: estAgentTerrain ? null : dolibarrTiersId || undefined,
         isActive: true,
@@ -296,10 +321,11 @@ export class UsersService {
       roleName: role.name,
       authorId,
       auditDetails: {
-        username: dto.username,
-        email: dto.email,
+        username,
+        email,
+        telephone,
         roleName: role.name,
-        agentType: dto.agentType,
+        agentType,
         dolibarrTiersId: estAgentTerrain ? null : dolibarrTiersId || undefined,
         createdBySuperAdmin: true,
       },
@@ -680,6 +706,21 @@ export class UsersService {
   async findByEmail(email: string): Promise<User | null> {
     return this.userRepository.findOne({
       where: { email },
+      relations: {
+        role: {
+          rolePermissions: {
+            permission: true,
+          },
+        },
+        organization: true,
+      },
+    });
+  }
+
+  async findByTelephone(telephone: string): Promise<User | null> {
+    const clean = telephone.trim();
+    return this.userRepository.findOne({
+      where: [{ telephone: clean }, { phoneNumber: clean }],
       relations: {
         role: {
           rolePermissions: {
