@@ -155,9 +155,15 @@ export class VentesService {
     });
   }
 
-  async listerVentes(): Promise<Vente[]> {
+  async listerVentes(typeVente?: TypeVente): Promise<Vente[]> {
     return this.venteRepository.find({
-      relations: { produits: { produit: true }, piecesPreuve: true },
+      where: typeVente ? { type_vente: typeVente } : undefined,
+      relations: {
+        produits: { produit: true },
+        piecesPreuve: true,
+        vendeurAgent: true,
+        revendeurCree: true,
+      },
       order: { date_vente: 'DESC' },
     });
   }

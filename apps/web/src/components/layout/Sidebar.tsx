@@ -86,6 +86,15 @@ export default function Sidebar({
           <Package size={14} />Distributions
         </NavLink>
       )}
+      {(isSuperAdmin || role === "COMPANY_MANAGER" || role === "RESPONSABLE_ENTREPRISE") && (
+        <NavLink
+          to={`${basePath}/ventes`}
+          onClick={onNavigate}
+          className={({ isActive }) => `nav ${isActive ? "on" : ""}`}
+        >
+          <FileText size={14} />Ventes
+        </NavLink>
+      )}
       <NavLink to="/products/search" onClick={onNavigate} className={({ isActive }) => `nav ${isActive || location.pathname.startsWith('/products/') ? "on" : ""}`}><Search size={14} />Produits / traçabilité</NavLink>
     </nav>
   );

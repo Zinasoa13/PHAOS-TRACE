@@ -5,6 +5,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -14,6 +15,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RoleName } from '../../common/enums';
 import { User } from '../identity/users/entities/user.entity';
 import { VentesService } from './ventes.service';
+import { TypeVente } from './entities/vente.entity';
 import { CreateVenteRevendeurDto } from './dto/create-vente-revendeur.dto';
 import { CreateVenteMenageAgentDto } from './dto/create-vente-menage-agent.dto';
 import { CreateVenteMenageRevendeurDto } from './dto/create-vente-menage-revendeur.dto';
@@ -24,11 +26,11 @@ export class VentesController {
   constructor(private readonly ventesService: VentesService) {}
 
   @Get()
-  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
-  async listerVentes() {
+  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.FIELD_AGENT)
+  async listerVentes(@Query('type_vente') typeVente?: TypeVente) {
     return {
       success: true,
-      data: await this.ventesService.listerVentes(),
+      data: await this.ventesService.listerVentes(typeVente),
     };
   }
 
