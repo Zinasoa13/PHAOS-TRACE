@@ -55,6 +55,40 @@ function getAuthHeaders(): HeadersInit {
 }
 
 export const qrcodesApi = {
+  async activerQrPhysique(payload: {
+    qrCode?: string;
+    produitId?: string;
+    numeroSerie: string;
+    photo: File;
+  }): Promise<{
+    qr_id: string;
+    code: string;
+    produit_id: string;
+    numero_serie: string;
+    statut_qr: string;
+    statut_produit: string;
+    date_activation: string;
+    preuve_photo: string;
+  }> {
+    const formData = new FormData();
+    if (payload.qrCode) formData.append('qr_code', payload.qrCode);
+    if (payload.produitId) formData.append('produit_id', payload.produitId);
+    formData.append('numero_serie', payload.numeroSerie);
+    formData.append('photo', payload.photo);
+
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/qr-codes/activate`,
+      { method: 'POST', body: formData },
+    );
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message = Array.isArray(json.message)
+        ? json.message.join(', ')
+        : json.message;
+      throw new Error(message || `Erreur activation QR : ${res.statusText}`);
+    }
+    return json.data ?? json;
+  },
   /**
    * Génère les payloads signés nécessaires à l'aperçu, sans persistance.
    */

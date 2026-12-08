@@ -15,20 +15,51 @@ Cette tâche initialise la structure de données et la couche de persistance pou
 
 ---
 
-# Titre : Tâche 1.2 - Activation automatique de l'abonnement à la création de compte client
+# Titre : Tâche 1.2 - Refonte de la vue Responsable Produit et Stock et flux d'activation QR Code (Web & Mobile)
+
 # description
-Cette tâche intègre la logique de création et d'activation immédiate d'un abonnement lors de la création d'un utilisateur par le Superadmin. Les rôles concernés sont exclusivement `Responsable entreprise` (Web & Mobile), `Bailleur` (Web) et `Ministère` (Web). L'Agent terrain, acteur indépendant sans rattachement organisationnel, n'est pas soumis au système d'abonnement.
+Cette tâche remplace l'ancien espace du rôle `RESPONSABLE_PRODUIT_STOCK` par une vue dédiée à l'activation physique et numérique des QR codes. Après avoir collé physiquement les QR codes papier sur chaque produit importé, le responsable utilise soit le scanner mobile, soit la page dédiée « Activation QR code » sur le Web pour soumettre un formulaire d'activation (produit, numéro de série, photo). La validation fait basculer automatiquement le statut du QR code à « Activé » et place simultanément le produit au statut « En stock ».
+
 # taches technique
-- Mettre à jour `UsersService` et la méthode de création d'utilisateurs pour intercepter les rôles éligibles (`COMPANY_MANAGER`, `DONOR`, `MINISTRY`)
-- Implémenter la méthode `activerAbonnementInitial(utilisateurId: string)` au sein d'un service dédié `AbonnementsService`
-- Initialiser l'abonnement avec `statut = 'actif'`, `date_debut = new Date()` (jour 1 = date de création du compte) et `date_expiration = date_debut + 1 mois`
-- Envelopper la création de l'utilisateur et de son abonnement au sein d'une transaction TypeORM atomique (`DataSource.transaction`)
-- Ajouter un listener d'événement interne NestJS `user.client.created` déclenchant la journalisation d'audit de l'abonnement
+
+- **Backend API (NestJS)** :
+  - Créer ou mettre à jour l'endpoint dédié `POST /api/v1/qr-codes/activate` (acceptant `qr_code` / `produit_id`, `numero_serie` et pièce jointe `photo`).
+  - Vérifier dans une transaction atomique : l'existence du produit importé, la correspondance et l'unicité du `numero_serie`, et l'état non déjà activé/bloqué du QR code.
+  - À la validation, mettre à jour simultanément : `qr_code.statut = 'ACTIVE'` et `produit.statut = 'EN_STOCK'`, enregistrer la preuve photo, l'horodatage et l'identifiant du responsable, puis déclencher la synchronisation de mise en stock vers Dolibarr si applicable.
+
+- **Frontend Web (Vue Responsable Produit et Stock)** :
+  - Remplacer le tableau de bord du responsable produit/stock par la page dédiée « Activation QR code ».
+  - Implémenter le formulaire d'activation comprenant : sélecteur/scan du Produit (ou code QR), champ Numéro de série, et upload/capture de Photo du produit étiqueté.
+  - Afficher la liste des activations récentes avec le statut actualisé (`QR Activé` / `En stock`) et la photo justificative.
+
+- **Application Mobile (Parcours Responsable Produit et Stock)** :
+  - Adapter l'écran d'accueil du profil responsable produit/stock pour ouvrir directement le scanner de QR code ou le canal « Activation QR code ».
+  - Permettre le scan du QR code papier collé sur le produit, le pré-remplissage du produit, la saisie/scan du numéro de série, la prise de photo via la caméra et la soumission vers `POST /api/v1/qr-codes/activate`.
+
+# fichiers concernés
+
+- **Backend API (`apps/api`)** :
+  - `apps/api/src/modules/qr-codes/qr-codes.controller.ts` — ajout de la route `POST /api/v1/qr-codes/activate` avec support multipart/photo.
+  - `apps/api/src/modules/qr-codes/qr-codes.service.ts` — transaction atomique de passage du QR code à `ACTIVE` et du produit à `EN_STOCK`.
+  - `apps/api/src/modules/qr-codes/dto/activate-qr-code.dto.ts` — validation des champs `produit_id` / `qr_code`, `numero_serie` et `photo`.
+  - `apps/api/src/modules/products/products.service.ts` — mise à jour du statut produit (`EN_STOCK`) et éligibilité distribution.
+  - `apps/api/src/modules/dolibarr/` — synchronisation du mouvement d'entrée en stock lors de l'activation QR.
+
+- **Frontend Web (`apps/web`)** :
+  - `apps/web/src/pages/qr-codes/ActivationQrCodePage.tsx` — page dédiée « Activation QR code » avec formulaire et historique.
+  - `apps/web/src/components/layout/Sidebar.tsx` & `apps/web/src/routes/` — redirection du rôle `RESPONSABLE_PRODUIT_STOCK` vers la page « Activation QR code ».
+  - `apps/web/src/services/qr-codes.api.ts` — appel API multipart vers `POST /api/v1/qr-codes/activate`.
+
+- **Application Mobile (`apps/mobile`)** :
+  - `apps/mobile/src/screens/ActivationQrCodeScreen.tsx` — écran de scan QR, numéro de série et capture photo caméra.
+  - `apps/mobile/src/navigation/` — routage d'accueil dédié au rôle `RESPONSABLE_PRODUIT_STOCK`.
+  - `apps/mobile/src/services/qr-codes.api.ts` — envoi du formulaire d'activation et de la photo vers l'API.
+
 # critère d'acceptation
-- [ ] Tout compte créé avec le rôle Responsable entreprise, Bailleur ou Ministère se voit automatiquement affecter un abonnement au statut `Actif`
-- [ ] La date de début correspond exactement à l'horodatage serveur de création du compte
-- [ ] Aucun abonnement n'est créé pour les rôles Superadmin ou Agent terrain (acteur indépendant)
-- [ ] En cas d'échec de la création de l'abonnement, la transaction est annulée et aucun utilisateur n'est persisté
+- [ ] Le responsable produit et stock accède directement au canal « Activation QR code » sur Web et au scan d'activation sur Mobile.
+- [ ] Le formulaire exige obligatoirement le produit (ou QR), le numéro de série et une photo avant soumission.
+- [ ] La validation fait passer automatiquement et atomiquement le statut du QR code à « ACTIVE » et celui du produit à « EN_STOCK ».
+- [ ] Un produit activé devient immédiatement éligible dans la liste des produits disponibles pour la distribution.
 
 ---
 

@@ -29,6 +29,7 @@ import {
   AnomalieDoublonItem,
   CodeQrValideItem,
 } from './dto/verification-doublon-result.dto';
+import { ActivateQrCodeDto } from './dto/activate-qr-code.dto';
 
 /**
  * Résultat de la génération par lot des QR codes.
@@ -763,6 +764,200 @@ export class QrService {
       nouveauCodeQr: nouveauCodeQrSauvegarde,
       alerte,
     };
+  }
+
+  /**
+   * Active physiquement un produit à partir d'un QR, d'un numéro de série
+   * et d'une preuve photographique.
+   */
+  async activerQrPhysique(
+    dto: ActivateQrCodeDto,
+    photo: Express.Multer.File,
+    userId: string,
+  ): Promise<{
+    qr_id: string;
+    code: string;
+    produit_id: string;
+    numero_serie: string;
+    statut_qr: StatutCodeQr.ACTIVE;
+    statut_produit: StatutStock.EN_STOCK;
+    date_activation: Date;
+    preuve_photo: string;
+  }> {
+    const numeroSerie = String(dto.numero_serie ?? '').trim();
+    const qrCode = String(dto.qr_code ?? '').trim();
+    const produitId = String(dto.produit_id ?? '').trim();
+    if (!numeroSerie) {
+      throw new BadRequestException('Le numéro de série est obligatoire.');
+    }
+    if (!qrCode && !produitId) {
+      throw new BadRequestException('Le produit ou le code QR est obligatoire.');
+    }
+
+    let produitConnuId = produitId;
+    if (!produitConnuId && qrCode) {
+      const qrTemporaire = await this.codeQrRepository.findOne({
+        where: { code: qrCode },
+        select: { produit_id: true },
+      });
+      produitConnuId = qrTemporaire?.produit_id ?? '';
+    }
+    if (!produitConnuId) {
+      throw new NotFoundException('Produit associé au QR code introuvable.');
+    }
+
+    const produitAttendu = await this.produitRepository.findOne({
+      where: { id: produitConnuId },
+      select: {
+        id: true,
+        numero_serie: true,
+        entrepot_id: true,
+        unites: true,
+        statut_stock: true,
+      },
+    });
+    if (!produitAttendu) {
+      throw new NotFoundException('Produit introuvable.');
+    }
+    if (produitAttendu.numero_serie !== numeroSerie) {
+      throw new ConflictException(
+        'Le numéro de série ne correspond pas au produit ou au code QR scanné.',
+      );
+    }
+
+    const preuveUrl = await this.qrStorageService.sauvegarderPreuveActivation(
+      photo.buffer,
+      produitAttendu.id,
+      numeroSerie,
+    );
+    const dateActivation = new Date();
+
+    try {
+      const resultat = await this.dataSource.transaction(async (manager) => {
+        const codeQrRepo = manager.getRepository(CodeQR);
+        const produitRepo = manager.getRepository(Produit);
+        const codeQr = qrCode
+          ? await codeQrRepo.findOne({
+              where: { code: qrCode },
+              relations: { produit: true },
+            })
+          : await codeQrRepo.findOne({
+              where: { produit_id: produitAttendu.id },
+            });
+
+        if (!codeQr) {
+          throw new NotFoundException('Code QR introuvable.');
+        }
+        if (codeQr.statut === StatutCodeQr.BLOQUE) {
+          throw new ConflictException(
+            'Ce QR code est bloqué et ne peut pas être activé.',
+          );
+        }
+        if (codeQr.statut === StatutCodeQr.ACTIVE) {
+          throw new ConflictException('Ce QR code est déjà activé.');
+        }
+        if (!codeQr.produit_id || codeQr.produit_id !== produitAttendu.id) {
+          throw new ConflictException(
+            'Le QR code ne correspond pas au produit sélectionné.',
+          );
+        }
+
+        const produit = await produitRepo.findOne({
+          where: { id: codeQr.produit_id },
+          select: {
+            id: true,
+            numero_serie: true,
+            statut_stock: true,
+            statut_conformite: true,
+            en_litige_transfert: true,
+            entrepot_id: true,
+            unites: true,
+          },
+        });
+        if (!produit) {
+          throw new NotFoundException('Produit introuvable.');
+        }
+        if (produit.numero_serie !== numeroSerie) {
+          throw new ConflictException(
+            'Le numéro de série ne correspond pas au produit associé.',
+          );
+        }
+        if (produit.en_litige_transfert) {
+          throw new ConflictException(
+            'Le produit est verrouillé et ne peut pas être activé.',
+          );
+        }
+        if (
+          produit.statut_conformite === StatutConformite.NON_CONFORME ||
+          produit.statut_conformite === StatutConformite.NON_CONFORME_MINEUR ||
+          produit.statut_conformite === StatutConformite.NON_CONFORME_MAJEUR
+        ) {
+          throw new ConflictException('Le produit est non conforme.');
+        }
+
+        const qrUpdate = await codeQrRepo.update(
+          { id: codeQr.id, statut: StatutCodeQr.NON_ATTRIBUE },
+          { statut: StatutCodeQr.ACTIVE, date_activation: dateActivation },
+        );
+        if (qrUpdate.affected !== 1) {
+          throw new ConflictException(
+            'Le QR code a changé d’état pendant l’activation.',
+          );
+        }
+
+        if (produit.statut_stock !== StatutStock.EN_STOCK) {
+          const entrepotId = produit.entrepot_id || ENTREPOT_DEFAUT_ID;
+          const unites = produit.unites ?? 1;
+          if (!Number.isInteger(unites) || unites <= 0) {
+            throw new ConflictException('La quantité du produit est invalide.');
+          }
+          const stockUpdate = await manager
+            .getRepository(Entrepot)
+            .increment({ id: entrepotId }, 'stock_disponible', unites);
+          if (stockUpdate.affected !== 1) {
+            throw new NotFoundException('Entrepôt du produit introuvable.');
+          }
+        }
+
+        await produitRepo.update(
+          { id: produit.id },
+          {
+            statut_stock: StatutStock.EN_STOCK,
+            statut_conformite: StatutConformite.VALIDE,
+          },
+        );
+
+        return { codeQr, produit };
+      });
+
+      await this.alerteAnomalieService.enregistrerAudit({
+        nombreActives: 1,
+        userId,
+        details: {
+          mode: 'activation_physique',
+          qr_id: resultat.codeQr.id,
+          code: resultat.codeQr.code,
+          produit_id: resultat.produit.id,
+          numero_serie: numeroSerie,
+          preuve_photo: preuveUrl,
+          date_activation: dateActivation.toISOString(),
+        },
+      });
+
+      return {
+        qr_id: resultat.codeQr.id,
+        code: resultat.codeQr.code,
+        produit_id: resultat.produit.id,
+        numero_serie: numeroSerie,
+        statut_qr: StatutCodeQr.ACTIVE,
+        statut_produit: StatutStock.EN_STOCK,
+        date_activation: dateActivation,
+        preuve_photo: preuveUrl,
+      };
+    } catch (error) {
+      await this.qrStorageService.supprimerPreuveActivation(preuveUrl);
+      throw error;
+    }
   }
 
   /**

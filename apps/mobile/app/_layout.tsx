@@ -150,6 +150,7 @@ function RootLayoutNav() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="LoginScreen" options={{ headerShown: false }} />
         <Stack.Screen name="canal" options={{ title: 'Espace Terrain' }} />
+        <Stack.Screen name="activation-qr" options={{ title: 'Activation QR code' }} />
         <Stack.Screen name="ResponsableEntrepriseLookupScreen" options={{ headerShown: false }} />
       </Stack>
     </ThemeProvider>

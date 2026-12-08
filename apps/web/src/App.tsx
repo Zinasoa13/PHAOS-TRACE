@@ -200,7 +200,7 @@ export default function App() {
         <Route
           path="/admin/users/new"
           element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}>
               <CreateUserPage />
             </ProtectedRoute>
           }

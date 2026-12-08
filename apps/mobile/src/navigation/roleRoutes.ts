@@ -10,7 +10,7 @@ export const RoleRoutes = {
   FIELD_AGENT_CHANNEL: '/canal',
   DISTRIBUTOR: '/canal',
   COMPANY_MANAGER: '/ResponsableEntrepriseLookupScreen',
-  STOCK_MANAGER: '/ResponsableEntrepriseLookupScreen',
+  STOCK_MANAGER: '/activation-qr',
   SUPER_ADMIN: '/ResponsableEntrepriseLookupScreen',
 } as const;
 

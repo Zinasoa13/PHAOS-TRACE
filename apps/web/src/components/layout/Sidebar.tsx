@@ -69,6 +69,15 @@ export default function Sidebar({
           <Boxes size={14} />STOCK
         </NavLink>
       )}
+      {(role === "STOCK_MANAGER" || role === "RESPONSABLE_STOCK") && (
+        <NavLink
+          to="/admin/qrcodes/activation"
+          onClick={onNavigate}
+          className={({ isActive }) => `nav ${isActive ? "on" : ""}`}
+        >
+          <ScanLine size={14} />Activation QR code
+        </NavLink>
+      )}
       {(isSuperAdmin || role === "COMPANY_MANAGER" || role === "RESPONSABLE_ENTREPRISE" || role === "STOCK_MANAGER" || role === "RESPONSABLE_STOCK") && (
         <NavLink
           to={`${basePath}/distributions`}

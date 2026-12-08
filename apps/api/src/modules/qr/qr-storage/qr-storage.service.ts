@@ -72,6 +72,31 @@ export class QrStorageService {
     }
   }
 
+  async sauvegarderPreuveActivation(
+    photo: Buffer,
+    produitId: string,
+    numeroSerie: string,
+  ): Promise<string> {
+    const preuvesDir = path.resolve(process.cwd(), 'uploads', 'qr-activations');
+    await fs.promises.mkdir(preuvesDir, { recursive: true });
+    const fichier =
+      `${produitId}_${numeroSerie}_${Date.now()}`
+        .replace(/[^A-Za-z0-9_-]/g, '_') + '.jpg';
+    const chemin = path.join(preuvesDir, fichier);
+    await fs.promises.writeFile(chemin, photo);
+    return `/uploads/qr-activations/${fichier}`;
+  }
+
+  async supprimerPreuveActivation(url: string): Promise<void> {
+    const nom = path.basename(url);
+    const chemin = path.resolve(process.cwd(), 'uploads', 'qr-activations', nom);
+    try {
+      await fs.promises.unlink(chemin);
+    } catch {
+      // Idempotent : l'absence du fichier ne doit pas provoquer d'erreur.
+    }
+  }
+
   /** Supprime l'image associée (libération des ressources après usage). */
   async supprimerImage(code: string): Promise<void> {
     const filePath = this.getCheminFichier(code);

@@ -38,6 +38,11 @@ export const ActivationQrPage: React.FC = () => {
   const [enCoursActivation, setEnCoursActivation] = useState(false);
   const [progression, setProgression] = useState<number | null>(null);
   const [confirmationActivationOuverte, setConfirmationActivationOuverte] = useState(false);
+  const [qrPhysique, setQrPhysique] = useState('');
+  const [produitPhysique, setProduitPhysique] = useState('');
+  const [numeroSeriePhysique, setNumeroSeriePhysique] = useState('');
+  const [photoPhysique, setPhotoPhysique] = useState<File | null>(null);
+  const [activationPhysiqueEnCours, setActivationPhysiqueEnCours] = useState(false);
 
   // Régénération unitaire
   const [enCoursRegenerationId, setEnCoursRegenerationId] = useState<string | null>(null);
@@ -235,6 +240,46 @@ export const ActivationQrPage: React.FC = () => {
     }
   };
 
+  const activerProduitPhysique = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if ((!qrPhysique.trim() && !produitPhysique.trim()) ||
+        !numeroSeriePhysique.trim() ||
+        !photoPhysique) {
+      setNotification({
+        type: 'erreur',
+        message: 'Le QR ou le produit, le numéro de série et la photo sont obligatoires.',
+      });
+      return;
+    }
+
+    setActivationPhysiqueEnCours(true);
+    setNotification(null);
+    try {
+      const resultat = await qrcodesApi.activerQrPhysique({
+        qrCode: qrPhysique.trim() || undefined,
+        produitId: produitPhysique.trim() || undefined,
+        numeroSerie: numeroSeriePhysique.trim(),
+        photo: photoPhysique,
+      });
+      setNotification({
+        type: 'succes',
+        message: `QR ${resultat.code} activé et produit ${resultat.numero_serie} passé en stock.`,
+      });
+      setQrPhysique('');
+      setProduitPhysique('');
+      setNumeroSeriePhysique('');
+      setPhotoPhysique(null);
+      await chargerQrCodes();
+    } catch (err: any) {
+      setNotification({
+        type: 'erreur',
+        message: err.message || 'Échec de l’activation physique du QR code.',
+      });
+    } finally {
+      setActivationPhysiqueEnCours(false);
+    }
+  };
+
   // ---------------------------------------------------------------------------
   // Régénération unitaire sans rechargement de page
   // ---------------------------------------------------------------------------
@@ -330,6 +375,65 @@ export const ActivationQrPage: React.FC = () => {
       </div>
 
       {/* 2. Notification toast */}
+      <form
+        onSubmit={(event) => void activerProduitPhysique(event)}
+        className="rounded-xl border border-blue-200 bg-blue-50 p-5"
+      >
+        <h2 className="text-lg font-bold text-gray-900">
+          Activation physique d'un produit
+        </h2>
+        <p className="mt-1 text-sm text-gray-600">
+          Renseignez le QR scanné ou le produit, vérifiez le numéro de série et ajoutez la photo du produit étiqueté.
+        </p>
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          <label className="text-sm font-semibold text-gray-700">
+            Code QR
+            <input
+              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              value={qrPhysique}
+              onChange={(event) => setQrPhysique(event.target.value)}
+              placeholder="QR-..."
+            />
+          </label>
+          <label className="text-sm font-semibold text-gray-700">
+            Produit (UUID)
+            <input
+              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              value={produitPhysique}
+              onChange={(event) => setProduitPhysique(event.target.value)}
+              placeholder="Identifiant du produit"
+            />
+          </label>
+          <label className="text-sm font-semibold text-gray-700">
+            Numéro de série
+            <input
+              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              value={numeroSeriePhysique}
+              onChange={(event) => setNumeroSeriePhysique(event.target.value)}
+              required
+            />
+          </label>
+          <label className="text-sm font-semibold text-gray-700">
+            Photo du produit étiqueté
+            <input
+              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              type="file"
+              accept="image/*"
+              capture="environment"
+              required
+              onChange={(event) => setPhotoPhysique(event.target.files?.[0] ?? null)}
+            />
+          </label>
+        </div>
+        <button
+          type="submit"
+          disabled={activationPhysiqueEnCours}
+          className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+        >
+          {activationPhysiqueEnCours ? 'Activation en cours...' : 'Activer le QR code'}
+        </button>
+      </form>
+
       {notification && (
         <div
           className={`flex items-center justify-between rounded-xl p-4 text-sm font-medium shadow-sm transition ${

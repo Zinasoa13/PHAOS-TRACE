@@ -9,7 +9,15 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  UploadedFile,
+  UseInterceptors,
+  BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import type { Request } from 'express';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { User } from '../identity/users/entities/user.entity';
 
 import type { Response } from 'express';
 
@@ -21,8 +29,9 @@ import { QrService } from './qr.service';
 import { QrStorageService } from './qr-storage/qr-storage.service';
 import { GenerateBatchDto } from './dto/generate-batch.dto';
 import { ActivateBatchDto } from './dto/activate-batch.dto/activate-batch.dto';
+import { ActivateQrCodeDto } from './dto/activate-qr-code.dto';
 
-@Controller(['api/v1/qrcodes', 'api/v1/qr'])
+@Controller(['api/v1/qrcodes', 'api/v1/qr-codes', 'api/v1/qr'])
 @RequireActiveSubscription()
 export class QrController {
   constructor(
@@ -171,6 +180,50 @@ export class QrController {
     return {
       success: true,
       message: `${resultat.nombre_actives} QR code(s) activé(s) avec succès et passés en stock disponible.`,
+      data: resultat,
+    };
+  }
+
+  @Post('activate')
+  @HttpCode(HttpStatus.OK)
+  @Roles(RoleName.SUPER_ADMIN, RoleName.STOCK_MANAGER)
+  @UseInterceptors(
+    FileInterceptor('photo', {
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+      fileFilter: (_request, file, callback) => {
+        if (!file.mimetype.startsWith('image/')) {
+          callback(new BadRequestException('La preuve doit être une image.'), false);
+          return;
+        }
+        callback(null, true);
+      },
+    }),
+  )
+  async activerQrPhysique(
+    @Body() dto: ActivateQrCodeDto,
+    @UploadedFile() photo: Express.Multer.File,
+    @CurrentUser() user: User,
+  ) {
+    if (!dto.atLeastOneTarget()) {
+      throw new BadRequestException(
+        'Le produit ou le code QR est obligatoire.',
+      );
+    }
+    if (!photo?.buffer?.length) {
+      throw new BadRequestException(
+        'Une photo du produit étiqueté est obligatoire.',
+      );
+    }
+
+    const resultat = await this.qrService.activerQrPhysique(
+      dto,
+      photo,
+      user.id,
+    );
+    return {
+      success: true,
+      message: 'QR code activé et produit mis en stock.',
       data: resultat,
     };
   }
