@@ -8,11 +8,13 @@ import {
 } from 'typeorm';
 import { ControleInventaire } from './controle-inventaire.entity';
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
+import { Vente } from '../../ventes/entities/vente.entity';
 
 export enum TypeSourcePiecePreuve {
   INVENTAIRE = 'inventaire',
   TRANSFERT = 'transfert',
   DISTRIBUTION = 'distribution',
+  VENTE = 'vente',
 }
 
 @Entity('pieces_preuve')
@@ -62,6 +64,17 @@ export class PiecePreuve {
   })
   @JoinColumn({ name: 'distribution_id' })
   distribution?: Distribution;
+
+  @Index('IDX_pieces_preuve_vente_id')
+  @Column({ type: 'uuid', nullable: true })
+  vente_id?: string | null;
+
+  @ManyToOne(() => Vente, (vente) => vente.piecesPreuve, {
+    nullable: true,
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({ name: 'vente_id' })
+  vente?: Vente;
 
   // Association polymorphique générique (inventaire, transfert, distribution)
   @Column({ type: 'varchar', length: 50, nullable: true })

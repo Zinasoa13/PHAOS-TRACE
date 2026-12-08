@@ -30,6 +30,7 @@ import { AlertesModule } from './modules/alertes/alertes.module';
 import { DistributionsModule } from './modules/all.module';
 import { MailModule } from './modules/mail/mail.module';
 import { AbonnementsModule } from './modules/abonnements/abonnements.module';
+import { VentesModule } from './modules/ventes/ventes.module';
 
 @Module({
   imports: [
@@ -77,6 +78,9 @@ import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 
     // Module de gestion des abonnements clients 1 mois (Tâche 1.1 v2)
     AbonnementsModule,
+
+    // Module des ventes (3 canaux : Revendeur, Ménage Agent, Ménage Revendeur)
+    VentesModule,
 
 	// Sender mail
 	MailModule,

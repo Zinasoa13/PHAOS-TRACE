@@ -17,6 +17,11 @@ export enum StatutAchatMenage {
   NON_VALIDEE = 'non_validee',
 }
 
+export enum StatutVenteMenage {
+  NON_VALIDEE = 'NON_VALIDEE',
+  VALIDEE = 'VALIDEE',
+}
+
 export enum SourceEnergieMenage {
   CHARBON = 'charbon',
   BOIS_DE_CHAUFFE = 'bois_de_chauffe',
@@ -202,6 +207,15 @@ export class Beneficiaire {
     default: StatutAchatMenage.NON_VALIDEE,
   })
   statut_achat!: StatutAchatMenage;
+
+  @Index('IDX_beneficiaires_statut_vente')
+  @Column({
+    type: 'enum',
+    enum: StatutVenteMenage,
+    enumName: 'statut_vente_menage_enum',
+    default: StatutVenteMenage.NON_VALIDEE,
+  })
+  statut_vente!: StatutVenteMenage;
 
   @Index()
   @Column({ type: 'uuid', nullable: true })
