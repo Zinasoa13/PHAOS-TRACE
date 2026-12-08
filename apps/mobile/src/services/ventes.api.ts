@@ -1,0 +1,147 @@
+import { authenticatedFetch } from './api-client';
+
+const API_BASE = (
+  process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000'
+).replace(/\/+$/, '');
+
+export type MoyenPaiementVente = 'ESPECES' | 'MOBILE_MONEY' | 'VIREMENT' | 'AUTRE';
+
+export interface MenageNonValideItem {
+  id: string;
+  nom_chef_menage?: string;
+  anarana_sy_fanampiny_loham_pianakaviana?: string | null;
+  nom?: string | null;
+  telephone?: string | null;
+  laharana_telefaonina?: string | null;
+  fokontany?: string | null;
+  village?: string | null;
+  commune?: string | null;
+  adresse?: string | null;
+  nombre_personnes?: number | null;
+  isan_ny_ao_an_trano?: number | null;
+  statut_vente: 'NON_VALIDEE' | 'VALIDEE';
+}
+
+export interface CreateVenteRevendeurPayload {
+  nom_acheteur: string;
+  telephone_acheteur: string;
+  adresse_village_fokontany: string;
+  produit_ids?: string[];
+  numeros_serie?: string[];
+  prix_unitaire: number;
+  montant_total?: number;
+  moyen_paiement?: MoyenPaiementVente;
+  latitude: number;
+  longitude: number;
+  photos_urls?: string[];
+}
+
+export interface CreateVenteRevendeurResponse {
+  vente: { id: string; montant_total: string };
+  revendeur_cree_id: string;
+  compte_cree: boolean;
+  identifiant_telephone: string;
+  code_pin_genere?: string;
+  dolibarr_synchronise: boolean;
+}
+
+export interface CreateVenteMenageAgentPayload {
+  menage_id: string;
+  produit_ids?: string[];
+  numeros_serie?: string[];
+  qr_code_foyer?: string;
+  prix_unitaire: number;
+  montant_total?: number;
+  moyen_paiement?: MoyenPaiementVente;
+  latitude: number;
+  longitude: number;
+  photos_urls?: string[];
+}
+
+export interface CreateVenteMenageRevendeurPayload {
+  qr_code_foyer: string;
+  nom_acheteur: string;
+  telephone_acheteur: string;
+  adresse_village_fokontany: string;
+  taille_menage?: number;
+  produit_ids?: string[];
+  numeros_serie?: string[];
+  prix_unitaire: number;
+  montant_total?: number;
+  moyen_paiement?: MoyenPaiementVente;
+  latitude: number;
+  longitude: number;
+  photos_urls?: string[];
+}
+
+let menagesNonValidesCache: MenageNonValideItem[] = [];
+
+async function postVente<T>(path: string, body: unknown): Promise<T> {
+  const response = await authenticatedFetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-channel': 'MOBILE',
+    },
+    body: JSON.stringify(body),
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const msg = Array.isArray(payload.message)
+      ? payload.message.join(' | ')
+      : payload.message;
+    throw new Error(msg || `Erreur serveur (${response.status}).`);
+  }
+  return (payload.data ?? payload) as T;
+}
+
+export const ventesApi = {
+  async listerMenagesNonValides(): Promise<MenageNonValideItem[]> {
+    try {
+      const response = await authenticatedFetch(
+        `${API_BASE}/api/v1/ventes/menages-non-valides`,
+        {
+          headers: { 'x-channel': 'MOBILE' },
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          payload.message || `Erreur chargement ménages (${response.status}).`,
+        );
+      }
+      const list = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload.data)
+          ? payload.data
+          : [];
+      menagesNonValidesCache = list as MenageNonValideItem[];
+      return menagesNonValidesCache;
+    } catch (err) {
+      if (menagesNonValidesCache.length > 0) {
+        return menagesNonValidesCache;
+      }
+      throw err;
+    }
+  },
+
+  creerVenteRevendeur(
+    payload: CreateVenteRevendeurPayload,
+  ): Promise<CreateVenteRevendeurResponse> {
+    return postVente<CreateVenteRevendeurResponse>(
+      '/api/v1/ventes/revendeur',
+      payload,
+    );
+  },
+
+  creerVenteMenageAgent(payload: CreateVenteMenageAgentPayload): Promise<unknown> {
+    return postVente('/api/v1/ventes/menage-agent', payload);
+  },
+
+  creerVenteMenageRevendeur(
+    payload: CreateVenteMenageRevendeurPayload,
+  ): Promise<unknown> {
+    return postVente('/api/v1/ventes/menage-revendeur', payload);
+  },
+};

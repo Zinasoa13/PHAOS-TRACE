@@ -104,7 +104,11 @@ export async function loginMobile(
     refreshToken,
     user,
     roleName,
-    initialRoute: getRoleInitialRoute(roleName || undefined),
+    initialRoute: getRoleInitialRoute(
+      roleName || undefined,
+      user.agentType,
+      user.subRole || user.sous_role,
+    ),
   };
 }
 
@@ -165,7 +169,11 @@ export async function loginMobileByPin(
     refreshToken,
     user,
     roleName,
-    initialRoute: getRoleInitialRoute(roleName || undefined),
+    initialRoute: getRoleInitialRoute(
+      roleName || undefined,
+      user.agentType,
+      user.subRole || user.sous_role,
+    ),
   };
 }
 

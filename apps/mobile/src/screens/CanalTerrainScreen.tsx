@@ -1,7 +1,9 @@
+import { useEffect } from 'react';
 import { useRouter, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { getAgentTypeLabel } from '../services/auth.service';
+import { estProfilRevendeur } from '../navigation/roleRoutes';
 import { useAuthStore } from '../store/auth.store';
 
 interface CanalTerrainProps {
@@ -12,7 +14,23 @@ interface CanalTerrainProps {
   couleur: string;
 }
 
-const CANAUX: CanalTerrainProps[] = [
+const CANAUX_AGENT_TERRAIN: CanalTerrainProps[] = [
+  {
+    titre: 'Vente à revendeur',
+    description:
+      'Enregistrer une vente à un revendeur et générer automatiquement son compte et code PIN.',
+    icone: '🏪',
+    route: '/ventes/revendeur' as Href,
+    couleur: '#ea580c',
+  },
+  {
+    titre: 'Vente à un client final (ménage)',
+    description:
+      'Sélectionner un ménage au statut « Non validée » et finaliser la vente.',
+    icone: '🏠',
+    route: '/ventes/menage-agent' as Href,
+    couleur: '#0f766e',
+  },
   {
     titre: 'Distribution',
     description: 'Scanner un équipement et enregistrer une remise au bénéficiaire.',
@@ -23,13 +41,25 @@ const CANAUX: CanalTerrainProps[] = [
 ];
 
 /**
- * Écran de choix de canal pour les Agents Terrain / Distributeurs.
- * Cible de redirection après connexion (RoleRoutes.FIELD_AGENT_CHANNEL).
+ * Écran de choix de canal pour les Agents Terrain simples.
+ * Les profils Revendeur sont redirigés directement vers /ventes/client-final.
  */
 export function CanalTerrainScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
+
+  const estRevendeur = estProfilRevendeur(
+    user?.role?.name,
+    user?.agentType,
+    user?.subRole || user?.sous_role,
+  );
+
+  useEffect(() => {
+    if (estRevendeur) {
+      router.replace('/ventes/client-final' as Href);
+    }
+  }, [estRevendeur, router]);
 
   const nomComplet =
     [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
@@ -67,7 +97,7 @@ export function CanalTerrainScreen() {
           Sélectionnez le flux à exécuter. Vous pourrez revenir à cet écran pour changer de canal.
         </Text>
 
-        {CANAUX.map((canal) => (
+        {CANAUX_AGENT_TERRAIN.map((canal) => (
           <Pressable
             key={canal.titre}
             accessibilityRole="button"

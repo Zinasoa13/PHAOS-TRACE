@@ -1,13 +1,10 @@
 /**
  * Routes Expo Router cibles par rôle.
- *
- * Les valeurs sont des chemins réels exposés par le dossier `app/`.
- * Ne jamais y remettre des noms de routes React Navigation (ex. « CanalTerrain »),
- * car Expo Router les interpréterait comme des URL inexistantes.
  */
 export const RoleRoutes = {
   LOGIN: '/LoginScreen',
   FIELD_AGENT_CHANNEL: '/canal',
+  RESELLER_SALE: '/ventes/client-final',
   DISTRIBUTOR: '/canal',
   COMPANY_MANAGER: '/ResponsableEntrepriseLookupScreen',
   STOCK_MANAGER: '/activation-qr',
@@ -16,8 +13,26 @@ export const RoleRoutes = {
 
 export type RoleRoute = (typeof RoleRoutes)[keyof typeof RoleRoutes];
 
-export function getRoleInitialRoute(roleName?: string | null): RoleRoute {
+export function estProfilRevendeur(
+  roleName?: string | null,
+  agentType?: string | null,
+  subRole?: string | null,
+): boolean {
+  const r = (roleName || '').trim().toUpperCase();
+  const a = (agentType || '').trim().toUpperCase();
+  const s = (subRole || '').trim().toUpperCase();
+  return r === 'REVENDEUR' || a === 'RESELLER' || s === 'REVENDEUR';
+}
+
+export function getRoleInitialRoute(
+  roleName?: string | null,
+  agentType?: string | null,
+  subRole?: string | null,
+): RoleRoute {
   if (!roleName) return RoleRoutes.LOGIN;
+  if (estProfilRevendeur(roleName, agentType, subRole)) {
+    return RoleRoutes.RESELLER_SALE;
+  }
 
   switch (roleName.trim().toUpperCase()) {
     case 'COMPANY_MANAGER':
