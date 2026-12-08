@@ -1,0 +1,553 @@
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, In, Repository } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { randomInt, randomUUID } from 'crypto';
+
+import {
+  MoyenPaiementVente,
+  StatutPaiementVente,
+  TypeVente,
+  Vente,
+} from './entities/vente.entity';
+import { VenteProduit } from './entities/vente-produit.entity';
+import {
+  Beneficiaire,
+  StatutAchatMenage,
+  StatutVenteMenage,
+} from '../beneficiaires/entities/beneficiaire.entity';
+import { Produit, StatutStock } from '../products/entities/produit.entity';
+import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
+import {
+  PiecePreuve,
+  TypeSourcePiecePreuve,
+} from '../inventaire/entities/piece-preuve.entity';
+import { User } from '../identity/users/entities/user.entity';
+import { Role } from '../identity/roles/entities/role.entity';
+import { AgentType, RoleName } from '../../common/enums';
+import { PasswordHasherService } from '../../infrastructure/security/password-hasher.service';
+import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
+import { CreateVenteRevendeurDto } from './dto/create-vente-revendeur.dto';
+import { CreateVenteMenageAgentDto } from './dto/create-vente-menage-agent.dto';
+import { CreateVenteMenageRevendeurDto } from './dto/create-vente-menage-revendeur.dto';
+
+@Injectable()
+export class VentesService {
+  private readonly logger = new Logger(VentesService.name);
+
+  constructor(
+    private readonly dataSource: DataSource,
+    @InjectRepository(Vente)
+    private readonly venteRepository: Repository<Vente>,
+    @InjectRepository(Beneficiaire)
+    private readonly beneficiaireRepository: Repository<Beneficiaire>,
+    @InjectRepository(Produit)
+    private readonly produitRepository: Repository<Produit>,
+    @InjectRepository(CodeQR)
+    private readonly codeQrRepository: Repository<CodeQR>,
+    private readonly passwordHasher: PasswordHasherService,
+    private readonly eventEmitter: EventEmitter2,
+    private readonly dolibarrService: DolibarrService,
+  ) {}
+
+  private genererPinSecurise(): string {
+    return String(randomInt(100000, 999999));
+  }
+
+  private async resoudreProduits(
+    produitIds?: string[],
+    numerosSerie?: string[],
+    qrCode?: string,
+  ): Promise<Produit[]> {
+    const ids = Array.from(new Set(produitIds ?? []));
+    const series = Array.from(new Set(numerosSerie ?? []));
+    const produits: Produit[] = [];
+
+    if (ids.length > 0) {
+      const found = await this.produitRepository.find({
+        where: { id: In(ids) },
+      });
+      if (found.length !== ids.length) {
+        throw new NotFoundException(
+          'Un ou plusieurs produits sélectionnés sont introuvables.',
+        );
+      }
+      produits.push(...found);
+    }
+
+    if (series.length > 0) {
+      const found = await this.produitRepository.find({
+        where: { numero_serie: In(series) },
+      });
+      if (found.length !== series.length) {
+        throw new NotFoundException(
+          'Un ou plusieurs numéros de série sont introuvables.',
+        );
+      }
+      for (const p of found) {
+        if (!produits.some((existing) => existing.id === p.id)) {
+          produits.push(p);
+        }
+      }
+    }
+
+    if (produits.length === 0 && qrCode?.trim()) {
+      const code = await this.codeQrRepository.findOne({
+        where: { code: qrCode.trim() },
+      });
+      if (code?.produit_id) {
+        const p = await this.produitRepository.findOne({
+          where: { id: code.produit_id },
+        });
+        if (p) produits.push(p);
+      }
+    }
+
+    for (const p of produits) {
+      if (p.peutEtreDistribueOuTransfere() === false) {
+        throw new BadRequestException(
+          `Produit "${p.numero_serie}" verrouillé ou indisponible à la vente.`,
+        );
+      }
+    }
+
+    return produits;
+  }
+
+  private async synchroniserVersDolibarr(
+    vente: Vente,
+    produits: Produit[],
+  ): Promise<boolean> {
+    try {
+      await this.dolibarrService.synchroniserVenteDolibarr({
+        venteId: vente.id,
+        typeVente: vente.type_vente,
+        nomAcheteur: vente.nom_acheteur,
+        telephoneAcheteur: vente.telephone_acheteur,
+        montantTotal: Number(vente.montant_total),
+        produits,
+      });
+      return true;
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `Synchronisation Dolibarr non bloquante échouée pour vente ${vente.id} : ${message}`,
+      );
+      return false;
+    }
+  }
+
+  private emettreEvenementVenteValidee(vente: Vente, produits: Produit[]): void {
+    this.eventEmitter.emit('vente.validee', {
+      venteId: vente.id,
+      typeVente: vente.type_vente,
+      vendeurAgentId: vente.vendeur_agent_id,
+      revendeurCreeId: vente.revendeur_cree_id ?? null,
+      menageId: vente.menage_id ?? null,
+      produitIds: produits.map((p) => p.id),
+      montantTotal: Number(vente.montant_total),
+      dateVente: vente.date_vente,
+    });
+  }
+
+  async listerVentes(): Promise<Vente[]> {
+    return this.venteRepository.find({
+      relations: { produits: { produit: true }, piecesPreuve: true },
+      order: { date_vente: 'DESC' },
+    });
+  }
+
+  /**
+   * Canal 2 — Expose les ménages ayant statut_vente = 'NON_VALIDEE'
+   * sans filtre ni exigence de bailleur, ministère ou projet.
+   */
+  async listerMenagesNonValides(): Promise<Beneficiaire[]> {
+    return this.beneficiaireRepository.find({
+      where: { statut_vente: StatutVenteMenage.NON_VALIDEE },
+      order: { date_creation: 'DESC' },
+    });
+  }
+
+  /**
+   * Canal 1 — Vente à Revendeur (Agent terrain → Revendeur) :
+   * Vérifie l'unicité du téléphone, génère un PIN aléatoire sécurisé stocké
+   * uniquement sous forme de hash, crée le compte REVENDEUR à la validation
+   * de la vente, et retourne le PIN généré une seule fois.
+   */
+  async creerVenteRevendeur(dto: CreateVenteRevendeurDto, agentId: string) {
+    const telephone = dto.telephone_acheteur.trim();
+    const produits = await this.resoudreProduits(
+      dto.produit_ids,
+      dto.numeros_serie,
+    );
+    const quantite = Math.max(1, produits.length);
+    const montantTotal =
+      typeof dto.montant_total === 'number'
+        ? dto.montant_total
+        : dto.prix_unitaire * quantite;
+    const dateVente = dto.date_vente ? new Date(dto.date_vente) : new Date();
+
+    const codePinEnClair = this.genererPinSecurise();
+    const codePinHash = await this.passwordHasher.hash(codePinEnClair);
+    const passwordHash = await this.passwordHasher.hash(randomUUID());
+
+    const tx = await this.dataSource.transaction(async (manager) => {
+      const userRepo = manager.getRepository(User);
+      const roleRepo = manager.getRepository(Role);
+      const venteRepo = manager.getRepository(Vente);
+      const vpRepo = manager.getRepository(VenteProduit);
+      const prodRepo = manager.getRepository(Produit);
+      const qrRepo = manager.getRepository(CodeQR);
+      const preuveRepo = manager.getRepository(PiecePreuve);
+
+      let revendeur = await userRepo.findOne({
+        where: [{ telephone }, { phoneNumber: telephone }],
+      });
+      let compteCree = false;
+
+      if (!revendeur) {
+        const role =
+          (await roleRepo.findOne({ where: { name: 'REVENDEUR' as RoleName } })) ||
+          (await roleRepo.findOne({ where: { name: RoleName.FIELD_AGENT } }));
+
+        if (!role) {
+          throw new BadRequestException(
+            'Aucun rôle REVENDEUR ou FIELD_AGENT configuré en base.',
+          );
+        }
+
+        const digits = telephone.replace(/\D/g, '') || randomUUID().slice(0, 8);
+        const username = `revendeur_${digits}_${randomUUID().slice(0, 4)}`;
+        const nameParts = dto.nom_acheteur.trim().split(/\s+/);
+        const firstName = nameParts[0] || 'Revendeur';
+        const lastName = nameParts.slice(1).join(' ') || firstName;
+
+        revendeur = await userRepo.save(
+          userRepo.create({
+            username,
+            email: `${username}@phaos.local`,
+            passwordHash,
+            firstName,
+            lastName,
+            phoneNumber: telephone,
+            telephone,
+            code_pin_hash: codePinHash,
+            address: dto.adresse_village_fokontany.trim(),
+            roleId: role.id,
+            agentType: AgentType.RESELLER,
+            subRole: 'REVENDEUR',
+            isActive: true,
+            isSuspended: false,
+          }),
+        );
+        compteCree = true;
+      }
+
+      const vente = await venteRepo.save(
+        venteRepo.create({
+          type_vente: TypeVente.VENTE_REVENDEUR,
+          vendeur_agent_id: agentId,
+          revendeur_cree_id: revendeur.id,
+          menage_id: null,
+          qr_code_foyer: null,
+          nom_acheteur: dto.nom_acheteur.trim(),
+          telephone_acheteur: telephone,
+          adresse_village_fokontany: dto.adresse_village_fokontany.trim(),
+          taille_menage: null,
+          prix_unitaire: dto.prix_unitaire.toFixed(2),
+          montant_total: montantTotal.toFixed(2),
+          moyen_paiement: dto.moyen_paiement ?? MoyenPaiementVente.ESPECES,
+          statut_paiement: StatutPaiementVente.PAYE,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          date_vente: dateVente,
+        }),
+      );
+
+      for (const produit of produits) {
+        await vpRepo.save(
+          vpRepo.create({
+            vente_id: vente.id,
+            produit_id: produit.id,
+            code_qr_id: produit.code_qr_id ?? null,
+            numero_serie: produit.numero_serie,
+            quantite: 1,
+            prix_unitaire: dto.prix_unitaire.toFixed(2),
+          }),
+        );
+        produit.statut_stock = StatutStock.DISTRIBUE;
+        await prodRepo.save(produit);
+        if (produit.code_qr_id) {
+          await qrRepo.update(
+            { id: produit.code_qr_id },
+            { statut: StatutCodeQr.DISTRIBUE },
+          );
+        }
+      }
+
+      for (const url of dto.photos_urls ?? []) {
+        await preuveRepo.save(
+          preuveRepo.create({
+            type_source: TypeSourcePiecePreuve.VENTE,
+            vente_id: vente.id,
+            source_type: 'vente',
+            source_id: vente.id,
+            url_fichier: url,
+            type_mime: 'image/jpeg',
+            date_capture: dateVente,
+          }),
+        );
+      }
+
+      return { vente, revendeur, compteCree };
+    });
+
+    const dolibarrSynchronise = await this.synchroniserVersDolibarr(
+      tx.vente,
+      produits,
+    );
+    this.emettreEvenementVenteValidee(tx.vente, produits);
+
+    return {
+      vente: tx.vente,
+      revendeur_cree_id: tx.revendeur.id,
+      compte_cree: tx.compteCree,
+      identifiant_telephone: telephone,
+      code_pin_genere: tx.compteCree ? codePinEnClair : undefined,
+      dolibarr_synchronise: dolibarrSynchronise,
+    };
+  }
+
+  /**
+   * Canal 2 — Vente à un Ménage par l'Agent terrain :
+   * Valide la vente pour un ménage dont statut_vente = 'NON_VALIDEE',
+   * bascule le ménage à 'VALIDEE', marque payé et synchronise Dolibarr.
+   */
+  async creerVenteMenageAgent(dto: CreateVenteMenageAgentDto, agentId: string) {
+    const produits = await this.resoudreProduits(
+      dto.produit_ids,
+      dto.numeros_serie,
+      dto.qr_code_foyer,
+    );
+    const quantite = Math.max(1, produits.length);
+    const montantTotal =
+      typeof dto.montant_total === 'number'
+        ? dto.montant_total
+        : dto.prix_unitaire * quantite;
+    const dateVente = dto.date_vente ? new Date(dto.date_vente) : new Date();
+
+    const tx = await this.dataSource.transaction(async (manager) => {
+      const menageRepo = manager.getRepository(Beneficiaire);
+      const venteRepo = manager.getRepository(Vente);
+      const vpRepo = manager.getRepository(VenteProduit);
+      const prodRepo = manager.getRepository(Produit);
+      const qrRepo = manager.getRepository(CodeQR);
+      const preuveRepo = manager.getRepository(PiecePreuve);
+
+      const menage = await menageRepo.findOne({ where: { id: dto.menage_id } });
+      if (!menage) {
+        throw new NotFoundException(`Ménage "${dto.menage_id}" introuvable.`);
+      }
+      if (menage.statut_vente === StatutVenteMenage.VALIDEE) {
+        throw new BadRequestException(
+          'Ce ménage a déjà une vente validée.',
+        );
+      }
+
+      const nomAcheteur =
+        menage.nom_chef_menage ||
+        menage.anarana_sy_fanampiny_loham_pianakaviana ||
+        menage.nom ||
+        'Ménage';
+      const telephoneAcheteur =
+        menage.telephone || menage.laharana_telefaonina || 'N/A';
+      const adresse =
+        menage.fokontany ||
+        menage.village ||
+        menage.adresse ||
+        menage.adiresy_mazava ||
+        'N/A';
+      const tailleMenage =
+        menage.nombre_personnes ?? menage.isan_ny_ao_an_trano ?? null;
+
+      const vente = await venteRepo.save(
+        venteRepo.create({
+          type_vente: TypeVente.VENTE_MENAGE_AGENT,
+          vendeur_agent_id: agentId,
+          revendeur_cree_id: null,
+          menage_id: menage.id,
+          qr_code_foyer: dto.qr_code_foyer?.trim() || null,
+          nom_acheteur: nomAcheteur,
+          telephone_acheteur: telephoneAcheteur,
+          adresse_village_fokontany: adresse,
+          taille_menage: tailleMenage,
+          prix_unitaire: dto.prix_unitaire.toFixed(2),
+          montant_total: montantTotal.toFixed(2),
+          moyen_paiement: dto.moyen_paiement ?? MoyenPaiementVente.ESPECES,
+          statut_paiement: StatutPaiementVente.PAYE,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          date_vente: dateVente,
+        }),
+      );
+
+      menage.statut_vente = StatutVenteMenage.VALIDEE;
+      menage.statut_achat = StatutAchatMenage.VALIDEE;
+      menage.achat_validee = true;
+      await menageRepo.save(menage);
+
+      for (const produit of produits) {
+        await vpRepo.save(
+          vpRepo.create({
+            vente_id: vente.id,
+            produit_id: produit.id,
+            code_qr_id: produit.code_qr_id ?? null,
+            numero_serie: produit.numero_serie,
+            quantite: 1,
+            prix_unitaire: dto.prix_unitaire.toFixed(2),
+          }),
+        );
+        produit.statut_stock = StatutStock.DISTRIBUE;
+        await prodRepo.save(produit);
+        if (produit.code_qr_id) {
+          await qrRepo.update(
+            { id: produit.code_qr_id },
+            { statut: StatutCodeQr.DISTRIBUE },
+          );
+        }
+      }
+
+      for (const url of dto.photos_urls ?? []) {
+        await preuveRepo.save(
+          preuveRepo.create({
+            type_source: TypeSourcePiecePreuve.VENTE,
+            vente_id: vente.id,
+            source_type: 'vente',
+            source_id: vente.id,
+            url_fichier: url,
+            type_mime: 'image/jpeg',
+            date_capture: dateVente,
+          }),
+        );
+      }
+
+      return { vente, menage };
+    });
+
+    const dolibarrSynchronise = await this.synchroniserVersDolibarr(
+      tx.vente,
+      produits,
+    );
+    this.emettreEvenementVenteValidee(tx.vente, produits);
+
+    return {
+      vente: tx.vente,
+      menage: tx.menage,
+      dolibarr_synchronise: dolibarrSynchronise,
+    };
+  }
+
+  /**
+   * Canal 3 — Vente à un Client final (Ménage) par le Revendeur :
+   * Enregistre QR code du foyer, informations acheteur, GPS, paiement payé,
+   * produits vendus et synchronise Dolibarr.
+   */
+  async creerVenteMenageRevendeur(
+    dto: CreateVenteMenageRevendeurDto,
+    revendeurId: string,
+  ) {
+    const produits = await this.resoudreProduits(
+      dto.produit_ids,
+      dto.numeros_serie,
+      dto.qr_code_foyer,
+    );
+    const quantite = Math.max(1, produits.length);
+    const montantTotal =
+      typeof dto.montant_total === 'number'
+        ? dto.montant_total
+        : dto.prix_unitaire * quantite;
+    const dateVente = dto.date_vente ? new Date(dto.date_vente) : new Date();
+
+    const vente = await this.dataSource.transaction(async (manager) => {
+      const venteRepo = manager.getRepository(Vente);
+      const vpRepo = manager.getRepository(VenteProduit);
+      const prodRepo = manager.getRepository(Produit);
+      const qrRepo = manager.getRepository(CodeQR);
+      const preuveRepo = manager.getRepository(PiecePreuve);
+
+      const savedVente = await venteRepo.save(
+        venteRepo.create({
+          type_vente: TypeVente.VENTE_MENAGE_REVENDEUR,
+          vendeur_agent_id: revendeurId,
+          revendeur_cree_id: null,
+          menage_id: null,
+          qr_code_foyer: dto.qr_code_foyer.trim(),
+          nom_acheteur: dto.nom_acheteur.trim(),
+          telephone_acheteur: dto.telephone_acheteur.trim(),
+          adresse_village_fokontany: dto.adresse_village_fokontany.trim(),
+          taille_menage: dto.taille_menage ?? null,
+          prix_unitaire: dto.prix_unitaire.toFixed(2),
+          montant_total: montantTotal.toFixed(2),
+          moyen_paiement: dto.moyen_paiement ?? MoyenPaiementVente.ESPECES,
+          statut_paiement: StatutPaiementVente.PAYE,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          date_vente: dateVente,
+        }),
+      );
+
+      for (const produit of produits) {
+        await vpRepo.save(
+          vpRepo.create({
+            vente_id: savedVente.id,
+            produit_id: produit.id,
+            code_qr_id: produit.code_qr_id ?? null,
+            numero_serie: produit.numero_serie,
+            quantite: 1,
+            prix_unitaire: dto.prix_unitaire.toFixed(2),
+          }),
+        );
+        produit.statut_stock = StatutStock.DISTRIBUE;
+        await prodRepo.save(produit);
+        if (produit.code_qr_id) {
+          await qrRepo.update(
+            { id: produit.code_qr_id },
+            { statut: StatutCodeQr.DISTRIBUE },
+          );
+        }
+      }
+
+      for (const url of dto.photos_urls ?? []) {
+        await preuveRepo.save(
+          preuveRepo.create({
+            type_source: TypeSourcePiecePreuve.VENTE,
+            vente_id: savedVente.id,
+            source_type: 'vente',
+            source_id: savedVente.id,
+            url_fichier: url,
+            type_mime: 'image/jpeg',
+            date_capture: dateVente,
+          }),
+        );
+      }
+
+      return savedVente;
+    });
+
+    const dolibarrSynchronise = await this.synchroniserVersDolibarr(
+      vente,
+      produits,
+    );
+    this.emettreEvenementVenteValidee(vente, produits);
+
+    return {
+      vente,
+      dolibarr_synchronise: dolibarrSynchronise,
+    };
+  }
+}

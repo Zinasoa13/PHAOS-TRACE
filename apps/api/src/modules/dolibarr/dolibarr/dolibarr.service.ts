@@ -1054,6 +1054,118 @@ export class DolibarrService {
     await this.dolibarrApiClient.supprimerEntrepot(id);
   }
 
+  /**
+   * Tâche 3.3 — Synchronise une vente validée vers Dolibarr :
+   * décrémente le stock, crée la facture payée et met à jour la fiche produit.
+   */
+  async synchroniserVenteDolibarr(params: {
+    venteId: string;
+    typeVente: string;
+    nomAcheteur: string;
+    telephoneAcheteur: string;
+    montantTotal: number;
+    produits: Array<Pick<Produit, 'id' | 'id_produit_dolibarr' | 'numero_serie' | 'unites'>>;
+  }): Promise<{
+    stockDecremente: boolean;
+    facturePayeeCree: boolean;
+    factureId?: string;
+    fichesMisesAJour: number;
+  }> {
+    const baseUrl = this.obtenirBaseUrl();
+    const apiKey = this.obtenirApiKey();
+    const warehouseId = Number(
+      this.configService.get<string>('dolibarr.warehouseId') ??
+        process.env.DOLIBARR_WAREHOUSE_ID,
+    );
+    const requestConfig = {
+      headers: {
+        'Content-Type': 'application/json',
+        DOLAPIKEY: apiKey,
+      },
+      timeout: 15_000,
+    };
+
+    let stockDecremente = false;
+    let fichesMisesAJour = 0;
+
+    for (const produit of params.produits) {
+      const productId = Number(produit.id_produit_dolibarr);
+      if (!Number.isInteger(productId) || productId <= 0) continue;
+
+      const qty = Math.max(1, produit.unites ?? 1);
+      const movementCode = `PHAOS-VENTE-${params.venteId.slice(0, 8)}-${produit.id.slice(0, 8)}`;
+
+      if (Number.isInteger(warehouseId) && warehouseId > 0) {
+        await firstValueFrom(
+          this.httpService.post(
+            `${baseUrl}/api/index.php/stockmovements`,
+            {
+              product_id: productId,
+              warehouse_id: warehouseId,
+              qty: -qty,
+              type: 2,
+              movementcode: movementCode,
+              label: `Vente PHAOS (${params.typeVente}) ${produit.numero_serie}`,
+            },
+            requestConfig,
+          ),
+        );
+        stockDecremente = true;
+      }
+
+      await firstValueFrom(
+        this.httpService.put(
+          `${baseUrl}/api/index.php/products/${productId}`,
+          {
+            array_options: {
+              options_statut_stock_phaos: 'distribue',
+            },
+          },
+          requestConfig,
+        ),
+      );
+      fichesMisesAJour += 1;
+    }
+
+    let facturePayeeCree = false;
+    let factureId: string | undefined;
+    try {
+      const socid = Number(
+        this.configService.get<string>('dolibarr.defaultThirdPartyId') ??
+          process.env.DOLIBARR_DEFAULT_THIRDPARTY_ID ??
+          1,
+      );
+      const invoiceRes = await firstValueFrom(
+        this.httpService.post<string | number>(
+          `${baseUrl}/api/index.php/invoices`,
+          {
+            socid: Number.isInteger(socid) && socid > 0 ? socid : 1,
+            type: 0,
+            paye: 1,
+            statut: 2,
+            ref_ext: `PHAOS-VENTE-${params.venteId}`,
+            note_public: `Vente PHAOS (${params.typeVente}) — Acheteur: ${params.nomAcheteur} (${params.telephoneAcheteur}) — Total: ${params.montantTotal}`,
+          },
+          requestConfig,
+        ),
+      );
+      factureId = String(invoiceRes.data ?? '');
+      facturePayeeCree = true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `[Dolibarr] Facture vente ${params.venteId} non créée dans Dolibarr : ${msg}`,
+      );
+    }
+
+    return {
+      stockDecremente,
+      facturePayeeCree,
+      factureId,
+      fichesMisesAJour,
+    };
+  }
+
   private etatStockEffectif(
     produit: Produit | null,
     fiche: FicheProduitDolibarr | null,

@@ -1,0 +1,91 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RoleName } from '../../common/enums';
+import { User } from '../identity/users/entities/user.entity';
+import { VentesService } from './ventes.service';
+import { CreateVenteRevendeurDto } from './dto/create-vente-revendeur.dto';
+import { CreateVenteMenageAgentDto } from './dto/create-vente-menage-agent.dto';
+import { CreateVenteMenageRevendeurDto } from './dto/create-vente-menage-revendeur.dto';
+
+@Controller('api/v1/ventes')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class VentesController {
+  constructor(private readonly ventesService: VentesService) {}
+
+  @Get()
+  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  async listerVentes() {
+    return {
+      success: true,
+      data: await this.ventesService.listerVentes(),
+    };
+  }
+
+  @Get('menages-non-valides')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  async listerMenagesNonValides() {
+    return {
+      success: true,
+      data: await this.ventesService.listerMenagesNonValides(),
+    };
+  }
+
+  @Post('revendeur')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  @HttpCode(HttpStatus.CREATED)
+  async creerVenteRevendeur(
+    @Body() dto: CreateVenteRevendeurDto,
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.ventesService.creerVenteRevendeur(dto, user.id);
+    return {
+      success: true,
+      message: 'Vente à revendeur validée avec succès.',
+      data,
+    };
+  }
+
+  @Post('menage-agent')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  @HttpCode(HttpStatus.CREATED)
+  async creerVenteMenageAgent(
+    @Body() dto: CreateVenteMenageAgentDto,
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.ventesService.creerVenteMenageAgent(dto, user.id);
+    return {
+      success: true,
+      message: 'Vente ménage (Agent terrain) validée avec succès.',
+      data,
+    };
+  }
+
+  @Post('menage-revendeur')
+  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT, 'REVENDEUR' as RoleName)
+  @HttpCode(HttpStatus.CREATED)
+  async creerVenteMenageRevendeur(
+    @Body() dto: CreateVenteMenageRevendeurDto,
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.ventesService.creerVenteMenageRevendeur(
+      dto,
+      user.id,
+    );
+    return {
+      success: true,
+      message: 'Vente ménage (Revendeur) validée avec succès.',
+      data,
+    };
+  }
+}
