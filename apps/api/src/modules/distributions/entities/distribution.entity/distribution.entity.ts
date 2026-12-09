@@ -10,7 +10,7 @@ import {
   OneToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { PiecePreuve } from '../../../inventaire/entities/piece-preuve.entity';
+import { PiecePreuve } from '../../../proofs/entities/piece-preuve.entity';
 import { Produit } from '../../../products/entities/produit.entity';
 import { Beneficiaire } from '../../../beneficiaires/entities/beneficiaire.entity';
 

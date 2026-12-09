@@ -19,7 +19,7 @@ import {
 } from '../products/entities/produit.entity';
 import { verifierAccesProduit } from '../products/product-access';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
-import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { PiecePreuve, TypeSourcePiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { Projet, StatutDelaiProjet } from '../projets/entities/projet.entity';
 import { ProjetRegion } from '../projets/entities/projet-region.entity';
 import {
@@ -90,7 +90,9 @@ export class DistributionsService {
   private readonly logger = new Logger(DistributionsService.name);
   private readonly repertoireStockage = path.resolve(
     process.cwd(),
-    process.env.INVENTAIRE_STORAGE_PATH || 'uploads/preuves',
+    process.env.PROOF_STORAGE_PATH ||
+      process.env.INVENTAIRE_STORAGE_PATH ||
+      'uploads/preuves',
   );
 
   constructor(

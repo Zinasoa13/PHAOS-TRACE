@@ -12,8 +12,6 @@ import { Retour } from '../../sav/entities/retour.entity';
 import { Rebut } from '../../sav/entities/rebut.entity';
 
 export enum TypeSourcePiecePreuve {
-  INVENTAIRE = 'inventaire',
-  TRANSFERT = 'transfert',
   DISTRIBUTION = 'distribution',
   VENTE = 'vente',
   RETOUR = 'retour',
@@ -40,11 +38,7 @@ export class PiecePreuve {
   @Column({ type: 'varchar', length: 120 })
   type_mime!: string;
 
-  @Index()
-  @Column({ type: 'uuid', nullable: true })
-  controle_inventaire_id?: string;
-
-  // Lien direct facultatif vers la transaction de distribution.
+  // Lien facultatif vers la transaction de distribution.
   @Index('IDX_pieces_preuve_distribution_id')
   @Column({ type: 'uuid', nullable: true })
   distribution_id?: string | null;
@@ -89,7 +83,7 @@ export class PiecePreuve {
   @JoinColumn({ name: 'rebut_id' })
   rebut?: Rebut;
 
-  // Association polymorphique générique (inventaire, transfert, distribution)
+  // Association polymorphique générique (distribution, vente, retour, rebut)
   @Column({ type: 'varchar', length: 50, nullable: true })
   source_type?: string;
 

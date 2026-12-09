@@ -1,5 +1,5 @@
 /**
- * DTOs de transfert vers l'API Dolibarr — Tâche 3.3
+ * DTOs de synchronisation des fiches produit vers Dolibarr — Tâche 3.3
  *
  * IMPORTANT : ces objets ne contiennent AUCUNE donnée liée au QR code
  * (ni url_image, ni code brut, ni signature HMAC, ni hash).

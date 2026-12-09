@@ -181,7 +181,7 @@ describe('DolibarrApiClient', () => {
         qty: -3,
         type: 2,
         movementcode: 'PHAOS-WH-NORD-0-OUT',
-        label: 'Transfert sortant',
+        label: 'Mouvement sortant',
       });
 
       expect(mockPost).not.toHaveBeenCalled();

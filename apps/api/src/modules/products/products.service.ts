@@ -26,7 +26,7 @@ import { QrCodeGeneratorService } from '../qr/qr-code-generator.service';
 import { QrStorageService } from '../qr/qr-storage/qr-storage.service';
 import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
-import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
 import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 import {
@@ -54,7 +54,7 @@ interface EntreeCacheDolibarr {
   fiche: FicheProduitDolibarr;
 }
 
-export type NaturePointTrajet = 'entrepot' | 'transit' | 'distribution';
+export type NaturePointTrajet = 'entrepot' | 'distribution';
 
 export interface PointTrajetProduit {
   id: string;
@@ -553,8 +553,6 @@ export class ProductsService {
     return {
       nombrePoints: points.length,
       nombreEntrepots: points.filter((point) => point.nature === 'entrepot')
-        .length,
-      nombreTransits: points.filter((point) => point.nature === 'transit')
         .length,
       nombreAnomalies: points.filter(
         (point) =>
@@ -1065,7 +1063,6 @@ export class ProductsService {
 
         if (
           qrPourProduit.statut === StatutCodeQr.BLOQUE ||
-          qrPourProduit.statut === StatutCodeQr.RESERVE ||
           qrPourProduit.statut === StatutCodeQr.DISTRIBUE
         ) {
           throw new BadRequestException(
@@ -1223,13 +1220,11 @@ export class ProductsService {
   async marquerProduitEtQrRebuteDefinitif(
     manager: import('typeorm').EntityManager,
     produit: Produit,
-    motif: string,
   ): Promise<void> {
     const prodRepo = manager.getRepository(Produit);
     const qrRepo = manager.getRepository(CodeQR);
 
     produit.statut_stock = StatutStock.REFORME;
-    produit.verrouillerEnLitigeTransfert(`Matériel rebuté : ${motif.trim()}`);
     await prodRepo.save(produit);
 
     if (produit.code_qr_id) {

@@ -60,9 +60,6 @@ export class Entrepot {
   @Column({ type: 'integer', default: 0 })
   stock_disponible!: number;
 
-  @Column({ type: 'integer', default: 0 })
-  unites_en_transit!: number;
-
   @Column({ type: 'boolean', default: true })
   est_actif!: boolean;
 
@@ -86,29 +83,14 @@ export class Entrepot {
   @UpdateDateColumn({ type: 'timestamptz' })
   date_mise_a_jour!: Date;
 
-  /**
-   * Ajuste le stock disponible et le compteur d'unités en transit en garantissant
-   * qu'aucun des deux compteurs ne devienne négatif.
-   */
-  ajusterStockEtTransit(params: {
-    deltaStock?: number;
-    deltaTransit?: number;
-  }): void {
-    const prochainStock = this.stock_disponible + (params.deltaStock ?? 0);
+  ajusterStock(deltaStock: number): void {
+    const prochainStock = this.stock_disponible + deltaStock;
     if (prochainStock < 0) {
       throw new Error(
-        `Stock insuffisant dans l'entrepôt "${this.nom}" (${this.id}) : stock actuel ${this.stock_disponible}, variation ${params.deltaStock ?? 0}.`,
-      );
-    }
-
-    const prochainTransit = this.unites_en_transit + (params.deltaTransit ?? 0);
-    if (prochainTransit < 0) {
-      throw new Error(
-        `Compteur unites_en_transit négatif interdit pour l'entrepôt "${this.nom}" (${this.id}) : transit actuel ${this.unites_en_transit}, variation ${params.deltaTransit ?? 0}.`,
+        `Stock insuffisant dans l'entrepôt "${this.nom}" (${this.id}) : stock actuel ${this.stock_disponible}, variation ${deltaStock}.`,
       );
     }
 
     this.stock_disponible = prochainStock;
-    this.unites_en_transit = prochainTransit;
   }
 }

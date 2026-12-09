@@ -74,7 +74,6 @@ async function main(): Promise<void> {
       .andWhere('produit.statut_stock IN (:...statutsStock)', {
         statutsStock: [StatutStock.EN_ATTENTE, StatutStock.EN_STOCK],
       })
-      .andWhere('produit.en_litige_transfert = false')
       .getMany();
 
     if (produits.length === 0) {

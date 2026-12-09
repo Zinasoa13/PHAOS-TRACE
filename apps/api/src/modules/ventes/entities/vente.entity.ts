@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import { User } from '../../identity/users/entities/user.entity';
 import { Beneficiaire } from '../../beneficiaires/entities/beneficiaire.entity';
-import { PiecePreuve } from '../../inventaire/entities/piece-preuve.entity';
+import { PiecePreuve } from '../../proofs/entities/piece-preuve.entity';
 import { VenteProduit } from './vente-produit.entity';
 
 export enum TypeVente {

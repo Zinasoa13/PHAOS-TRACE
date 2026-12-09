@@ -1,5 +1,5 @@
 import type { Distribution } from './entities/distribution.entity/distribution.entity';
-import type { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import type { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { serialiserDistribution } from './distributions-response';
 
 describe('serialiserDistribution', () => {

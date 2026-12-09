@@ -55,7 +55,7 @@ import { UserSession } from '../identity/sessions/entities/user-session.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
 import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
-import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 import { OrganizationType, RoleName, StatutValidationCompte } from '../../common/enums';

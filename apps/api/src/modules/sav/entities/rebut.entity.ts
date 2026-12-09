@@ -12,7 +12,7 @@ import {
 import { Produit } from '../../products/entities/produit.entity';
 import { User } from '../../identity/users/entities/user.entity';
 import { Entrepot } from '../../entrepots/entities/entrepot.entity';
-import { PiecePreuve } from '../../inventaire/entities/piece-preuve.entity';
+import { PiecePreuve } from '../../proofs/entities/piece-preuve.entity';
 
 @Entity('rebuts')
 export class Rebut {

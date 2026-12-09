@@ -1,9 +1,9 @@
 # Rapport des tests unitaires PHAOS TRACE
 
-- Exécution : 2026-12-04T14:51:59.899Z
-- État global : **OK**
-- Modules exécutés : 21
-- Tests : 31 — 31 OK, 0 KO, 0 ignoré(s)
+- Exécution : 2026-12-09T12:46:43.394Z
+- État global : **ÉCHEC**
+- Modules exécutés : 16
+- Tests : 33 — 30 OK, 3 KO, 0 ignoré(s)
 
 ## Résultats détaillés
 
@@ -13,7 +13,6 @@
 
 ### alertes
 - test 1 : OK clôture une alerte en conservant les données d’arbitrage
-- test 2 : OK maintient un transfert bloqué en litige actif
 
 ### audit
 - test 1 : OK enregistre un événement d’audit avec son contexte
@@ -22,22 +21,43 @@
 - test 1 : OK relie le ménage à son projet et à sa distribution
 - test 2 : OK expose des statuts explicites de validation d’achat
 
-### commandes
-- test 1 : OK calcule les unités mises en transit sans double comptage
-
 ### distributions
 - test 1 : OK exige une preuve valide avant toute écriture
 - test 2 : OK retourne les mouvements avec produit et preuves associés
-- test 3 : OK enregistre le mouvement, la preuve GPS et le rattachement au ménage
+- test 3 : KO enregistre le mouvement, la preuve GPS et le rattachement au ménage
+  Erreur :
+  TypeError: Cannot read properties of undefined (reading 'createQueryBuilder')
+      at E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\src\modules\distributions\distributions.service.ts:416:21
+      at DistributionsService.creer (E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\src\modules\distributions\distributions.service.ts:284:39)
+      at E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\unit-tests\distributions.spec.ts:287:22
+      at Object.<anonymous> (E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\unit-tests\test-case.ts:13:7)
+- test 4 : OK ne propose que les produits conformes en stock avec un QR actif
+- test 5 : OK charge les ménages et leurs informations d’affichage
+- test 6 : OK refuse un produit dont la conformité n’est pas validée
+- test 7 : OK refuse un produit qui n’est plus en stock
+- test 8 : OK refuse un produit dont le QR code n’est pas actif
+- test 9 : OK refuse un produit déjà distribué
+- test 10 : KO un QR scanné identifie et sélectionne le même produit éligible
+  Erreur :
+  TypeError: manager.getRepository(...).createQueryBuilder is not a function
+      at E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\src\modules\distributions\distributions.service.ts:518:12
+      at DistributionsService.creer (E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\src\modules\distributions\distributions.service.ts:284:39)
+      at E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\unit-tests\distributions.spec.ts:452:22
+      at Object.<anonymous> (E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\unit-tests\test-case.ts:13:7)
+- test 11 : OK exige latitude et longitude GPS valides pour enregistrer le mouvement
+- test 12 : KO enregistre une distribution par produit tout en gardant le même ménage lié
+  Erreur :
+  TypeError: manager.getRepository(...).createQueryBuilder is not a function
+      at E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\src\modules\distributions\distributions.service.ts:518:12
+      at DistributionsService.creer (E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\src\modules\distributions\distributions.service.ts:284:39)
+      at E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\unit-tests\distributions.spec.ts:565:5
+      at Object.<anonymous> (E:\PHAOS\SOUTENANCE\developpement_phaos_trace\phaos_trace\apps\api\unit-tests\test-case.ts:13:7)
 
 ### dolibarr
 - test 1 : OK retrouve une fiche produit à partir du numéro de série scanné
 
 ### entrepots
-- test 1 : OK agrège le stock et les unités en transit par entrepôt
-
-### expeditions
-- test 1 : OK crée une notification traçable pour un brouillon de livraison
+- test 1 : OK ajuste le stock en préservant le plancher zéro
 
 ### identity
 - test 1 : OK émet un jeton d’accès lié au rôle et à la session
@@ -45,9 +65,6 @@
 ### imports
 - test 1 : OK analyse les colonnes françaises et valide une ligne conforme
 - test 2 : OK signale les colonnes obligatoires absentes sans persister
-
-### inventaire
-- test 1 : OK calcule une distance GPS et traite les coordonnées identiques
 
 ### mail
 - test 1 : OK échappe les données du courriel dans le modèle de réinitialisation
@@ -65,17 +82,10 @@
 
 ### qr
 - test 1 : OK génère et vérifie une charge QR unique par numéro de série
-
-### risk
-- test 1 : OK évalue un écart manquant important comme un risque rouge
-- test 2 : OK retourne un risque nul lorsque les quantités sont conformes
+- test 2 : OK ne liste dans la section QR que les produits conformes ou validés
 
 ### stock
 - test 1 : OK calcule le stock local par lot en excluant les produits distribués
 
 ### subscriptions
 - test 1 : OK vérifie l’accès à une fonctionnalité du forfait actif
-
-### transferts
-- test 1 : OK détecte le volume et le sens d’un écart réceptionné
-- test 2 : OK respecte la machine à états du transfert

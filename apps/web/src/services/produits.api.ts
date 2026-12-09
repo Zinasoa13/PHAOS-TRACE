@@ -35,7 +35,6 @@ export interface Produit {
   statut_conformite?: string;
   statut_stock?: string;
   unites?: number;
-  unites_en_transit?: number;
   id_produit_dolibarr?: string;
   codeQr?: { id: string; code: string; statut: string };
   lotProduit?: { id: string; code_lot: string; signature_caracteristiques?: string };
@@ -123,7 +122,7 @@ export interface PointTrajetProduit {
   id: string;
   produitId: string;
   horodatage: string;
-  nature: 'entrepot' | 'transit' | 'distribution';
+  nature: 'entrepot' | 'distribution';
   evenement: string;
   latitude: number;
   longitude: number;
@@ -145,7 +144,6 @@ export interface TrajetProduit {
   agregats: {
     nombrePoints: number;
     nombreEntrepots: number;
-    nombreTransits: number;
     nombreAnomalies: number;
     distanceKm: number;
     premierPassage: string | null;

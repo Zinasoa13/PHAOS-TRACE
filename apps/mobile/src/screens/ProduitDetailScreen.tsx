@@ -66,8 +66,9 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
   if (!produit) return <View style={styles.center}><ActivityIndicator /><Text>Chargement de la fiche produit…</Text></View>;
 
   const statut = (produit.statut_stock || 'Non renseigné').toLowerCase();
-  const actionLabel = statut === 'en_transit' ? 'Scanner pour vérifier l’équipement' :
-      statut === 'distribue' ? 'Scanner un autre produit' : 'Scanner pour vérifier le stock';
+  const actionLabel = statut === 'distribue'
+    ? 'Scanner un autre produit'
+    : 'Scanner pour vérifier le stock';
 
   return <ScrollView contentContainerStyle={styles.container}>
     <Text style={styles.title}>Fiche équipement</Text>

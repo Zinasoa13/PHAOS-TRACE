@@ -1,11 +1,4 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ClipboardCheck,
-  Package,
-  QrCode,
-  Truck,
-} from 'lucide-react';
+import { Package, QrCode } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ProductHistoryEvent } from '../../services/produits.api';
 
@@ -20,16 +13,8 @@ const icones: Record<string, LucideIcon> = {
   importation: Package,
   generation_qr: QrCode,
   activation_qr: QrCode,
-  controle_inventaire: ClipboardCheck,
-  anomalie_inventaire: AlertTriangle,
-  resolution_anomalie: CheckCircle2,
-  transfert: Truck,
   distribution: Package,
 };
-
-function estAnomalie(evenement: ProductHistoryEvent) {
-  return evenement.nature_evenement === 'anomalie_inventaire';
-}
 
 export default function ProductHistoryTimeline({
   evenements,
@@ -43,17 +28,15 @@ export default function ProductHistoryTimeline({
   return <>
     <ol className="relative ml-4 border-l-2 border-slate-200">
       {evenements.map((evenement) => {
-        const Icone = icones[evenement.nature_evenement] ?? ClipboardCheck;
-        const anomalie = estAnomalie(evenement);
-        const resolution = evenement.nature_evenement === 'resolution_anomalie';
+        const Icone = icones[evenement.nature_evenement] ?? Package;
         return <li key={evenement.id} className="relative pb-7 pl-8 last:pb-0">
-          <span className={`absolute -left-[17px] top-0 flex h-8 w-8 items-center justify-center rounded-full border-2 bg-white ${anomalie ? 'border-rose-500 text-rose-600' : resolution ? 'border-emerald-500 text-emerald-600' : 'border-blue-500 text-blue-700'}`}>
+          <span className="absolute -left-[17px] top-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-blue-500 bg-white text-blue-700">
             <Icone size={16} aria-hidden="true" />
           </span>
-          <article className={`rounded-xl border p-4 ${anomalie ? 'border-rose-300 bg-rose-50' : resolution ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'}`}>
+          <article className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <h3 className="font-semibold">{evenement.libelle}</h3>
-              {evenement.statut_resultant && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${anomalie ? 'bg-rose-200 text-rose-900' : resolution ? 'bg-emerald-200 text-emerald-900' : 'bg-slate-100 text-slate-700'}`}>
+              {evenement.statut_resultant && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                 {evenement.statut_resultant}
               </span>}
             </div>

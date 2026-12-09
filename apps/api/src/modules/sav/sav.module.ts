@@ -9,7 +9,7 @@ import { SuiviUsageSAV } from './entities/suivi-usage-sav.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
-import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
 import { Garantie } from '../garanties/entities/garantie.entity';

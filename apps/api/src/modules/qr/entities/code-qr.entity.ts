@@ -12,7 +12,6 @@ import { Produit } from '../../products/entities/produit.entity';
 export enum StatutCodeQr {
   NON_ATTRIBUE = 'non-attribue',
   ACTIVE = 'active',
-  RESERVE = 'reserve',
   BLOQUE = 'bloque',
   DISTRIBUE = 'distribue',
 }
@@ -87,10 +86,6 @@ export class CodeQR {
 
   estActive(): boolean {
     return this.statut === StatutCodeQr.ACTIVE;
-  }
-
-  estReserve(): boolean {
-    return this.statut === StatutCodeQr.RESERVE;
   }
 
   estBloque(): boolean {

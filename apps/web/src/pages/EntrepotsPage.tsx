@@ -125,7 +125,7 @@ export default function EntrepotsPage() {
         entrepriseIds,
         lots: lotsSelectionnes,
       });
-      setSuccess('Entrepôt créé et stock synchronisé avec Dolibarr.');
+      setSuccess('Entrepôt créé et affectations de stock synchronisées avec Dolibarr.');
       setNom('');
       setCode('');
       setAdresse('');
@@ -149,8 +149,8 @@ export default function EntrepotsPage() {
         <div>
           <h1>ENTREPÔTS</h1>
           <p className="sub">
-            Créez un dépôt, associez les entreprises et transférez des lots
-            depuis l’entrepôt par défaut.
+            Créez un dépôt, associez les entreprises et affectez les lots
+            disponibles depuis l’entrepôt par défaut.
           </p>
         </div>
         <button type="button" className="btn" onClick={() => void actualiser()} disabled={loading}>
@@ -198,7 +198,7 @@ export default function EntrepotsPage() {
             </select>
           </label>
           <div className="field">
-            Lots à transférer — facultatif
+            Lots à affecter — facultatif
             <input
               type="search"
               value={rechercheLot}
@@ -224,7 +224,7 @@ export default function EntrepotsPage() {
         </div>
 
         <div className="card" aria-live="polite" style={{ padding: 14, marginTop: 16 }}>
-          <strong>Récapitulatif du transfert</strong>
+          <strong>Récapitulatif des affectations</strong>
           <p className="sub" style={{ marginBottom: 0 }}>
             {lotsSelectionnes.length} lot(s) · {resumeLots.produits} produit(s) · {resumeLots.unites} unité(s)
             <br />

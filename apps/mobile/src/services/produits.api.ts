@@ -18,7 +18,6 @@ export interface Produit {
   economie_combustible?: number;
   statut_conformite?: string;
   statut_stock?: string;
-  unites_en_transit?: number;
   codeQr?: { id: string; code: string; statut: string };
   lotProduit?: { id: string; code_lot: string; signature_caracteristiques?: string };
   lotImport?: { id: string; nom_fichier: string; statut: string; empreinte_fichier: string };

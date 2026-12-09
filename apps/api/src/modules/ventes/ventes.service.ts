@@ -28,7 +28,7 @@ import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import {
   PiecePreuve,
   TypeSourcePiecePreuve,
-} from '../inventaire/entities/piece-preuve.entity';
+} from '../proofs/entities/piece-preuve.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { Role } from '../identity/roles/entities/role.entity';
 import { AgentType, RoleName } from '../../common/enums';
@@ -111,7 +111,7 @@ export class VentesService {
     }
 
     for (const p of produits) {
-      if (p.peutEtreDistribueOuTransfere() === false) {
+      if (p.peutEtreDistribue() === false) {
         throw new BadRequestException(
           `Produit "${p.numero_serie}" verrouillé ou indisponible à la vente.`,
         );

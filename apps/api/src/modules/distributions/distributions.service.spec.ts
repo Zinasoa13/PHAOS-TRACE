@@ -10,7 +10,7 @@ import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
 import { Projet } from '../projets/entities/projet.entity';
-import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
+import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import {
   CanalDistribution,
   Distribution,

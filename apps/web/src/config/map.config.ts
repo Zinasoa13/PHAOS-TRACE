@@ -11,7 +11,6 @@ export const MAP_CONFIG = {
   zoomMax: 19,
   couleursMarqueurs: {
     entrepot: '#2563eb',
-    transit: '#d97706',
     distribution: '#059669',
   },
   couleurTrajet: '#7c3aed',

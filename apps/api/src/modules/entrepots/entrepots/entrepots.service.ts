@@ -21,19 +21,6 @@ import { CreateEntrepotDto } from '../dto/create-entrepot.dto';
 import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
 import { User } from '../../identity/users/entities/user.entity';
 
-export interface StockEntrepotResumeDto {
-  entrepotId: string | null;
-  entrepotNom: string;
-  unitesEnTransit: number;
-  unitesEnStock: number;
-  unitesReservees: number;
-}
-
-export interface ResumeStockTransitDto {
-  totalUnitesEnTransit: number;
-  parEntrepot: StockEntrepotResumeDto[];
-}
-
 @Injectable()
 export class EntrepotsService {
   private readonly logger = new Logger(EntrepotsService.name);
@@ -100,7 +87,6 @@ export class EntrepotsService {
       .andWhere('produit.statut_stock = :statut', {
         statut: StatutStock.EN_STOCK,
       })
-      .andWhere('produit.en_litige_transfert = false')
       .andWhere('produit.reference_lot IS NOT NULL');
 
     if (!estSuperAdmin) {
@@ -197,7 +183,6 @@ export class EntrepotsService {
               .andWhere('produit.statut_stock = :statut', {
                 statut: StatutStock.EN_STOCK,
               })
-              .andWhere('produit.en_litige_transfert = false')
               .setLock('pessimistic_write')
               .getMany()
           : [];
@@ -286,14 +271,14 @@ export class EntrepotsService {
               warehouseId: Number(dolibarrWarehouseSourceId),
               qty: -quantite,
               movementcode: `${prefix}-OUT`,
-              label: `Transfert vers ${code} (${produit.numero_serie})`,
+              label: `Affectation vers ${code} (${produit.numero_serie})`,
             },
             {
               productId,
               warehouseId: Number(entrepotDolibarrId),
               qty: quantite,
               movementcode: `${prefix}-IN`,
-              label: `Transfert depuis ${ENTREPOT_DEFAUT_ID} (${produit.numero_serie})`,
+              label: `Affectation depuis ${ENTREPOT_DEFAUT_ID} (${produit.numero_serie})`,
             },
           ];
           for (const movement of movements) {
@@ -334,7 +319,6 @@ export class EntrepotsService {
           is_default: false,
           dolibarr_warehouse_id: entrepotDolibarrId,
           stock_disponible: quantiteTotale,
-          unites_en_transit: 0,
           est_actif: true,
           organizations: organisations,
         });
@@ -351,7 +335,7 @@ export class EntrepotsService {
           );
           if (result.affected !== produits.length) {
             throw new ConflictException(
-              'Des produits ont changé d’entrepôt pendant l’opération. Aucun transfert local n’a été validé.',
+              'Des produits ont changé d’entrepôt pendant l’opération. Aucune affectation locale n’a été validée.',
             );
           }
 
@@ -380,7 +364,7 @@ export class EntrepotsService {
               qty: -movement.qty,
               type: 2,
               movementcode: `PHAOS-RB-${code}-${index}`,
-              label: `Annulation du transfert ${code}`,
+              label: `Annulation de l’affectation initiale ${code}`,
             });
           } catch (compensationError) {
             const message =
@@ -419,74 +403,5 @@ export class EntrepotsService {
       if (error instanceof BadGatewayException) throw error;
       throw error;
     }
-  }
-
-  /**
-   * Tâche 2.5 — Calcule et retourne le compteur d'unités en transit par entrepôt source
-   * et sur le stock global PHAOS.
-   */
-  async obtenirCompteurUnitesEnTransit(): Promise<ResumeStockTransitDto> {
-    const [entrepots, produits] = await Promise.all([
-      this.entrepotRepository.find({ order: { nom: 'ASC' } }),
-      this.produitRepository.find(),
-    ]);
-
-    const resumeParEntrepot = new Map<string, StockEntrepotResumeDto>();
-
-    for (const ent of entrepots) {
-      resumeParEntrepot.set(ent.id, {
-        entrepotId: ent.id,
-        entrepotNom: ent.nom,
-        unitesEnTransit: 0,
-        unitesEnStock: 0,
-        unitesReservees: 0,
-      });
-    }
-
-    const sansEntrepot: StockEntrepotResumeDto = {
-      entrepotId: null,
-      entrepotNom: 'Entrepôt non affecté',
-      unitesEnTransit: 0,
-      unitesEnStock: 0,
-      unitesReservees: 0,
-    };
-
-    let totalUnitesEnTransit = 0;
-
-    for (const p of produits) {
-      const qte = Math.max(1, p.unites ?? 1);
-      const transitProduit =
-        p.statut_stock === StatutStock.EN_TRANSIT
-          ? Math.max(p.unites_en_transit ?? 0, qte)
-          : p.unites_en_transit ?? 0;
-
-      totalUnitesEnTransit += transitProduit;
-
-      const cible = p.entrepot_id
-        ? resumeParEntrepot.get(p.entrepot_id) ?? sansEntrepot
-        : sansEntrepot;
-
-      cible.unitesEnTransit += transitProduit;
-
-      if (p.statut_stock === StatutStock.EN_STOCK) {
-        cible.unitesEnStock += qte;
-      } else if (p.statut_stock === StatutStock.RESERVE) {
-        cible.unitesReservees += qte;
-      }
-    }
-
-    const parEntrepot = Array.from(resumeParEntrepot.values());
-    if (
-      sansEntrepot.unitesEnTransit > 0 ||
-      sansEntrepot.unitesEnStock > 0 ||
-      sansEntrepot.unitesReservees > 0
-    ) {
-      parEntrepot.push(sansEntrepot);
-    }
-
-    return {
-      totalUnitesEnTransit,
-      parEntrepot,
-    };
   }
 }

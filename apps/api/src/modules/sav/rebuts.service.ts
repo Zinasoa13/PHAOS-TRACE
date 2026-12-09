@@ -20,7 +20,7 @@ import {
 import {
   PiecePreuve,
   TypeSourcePiecePreuve,
-} from '../inventaire/entities/piece-preuve.entity';
+} from '../proofs/entities/piece-preuve.entity';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../../common/enums';
 import { CreateScrapDto } from './dto/create-scrap.dto';
@@ -152,7 +152,6 @@ export class RebutsService {
         await this.productsService.marquerProduitEtQrRebuteDefinitif(
           manager,
           produit,
-          dto.motif,
         );
 
         const preuves: PiecePreuve[] = [];

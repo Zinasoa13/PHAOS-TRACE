@@ -4,7 +4,6 @@ import { Repository } from 'typeorm';
 import { Produit } from './entities/produit.entity';
 import { LotImport } from '../imports/entities/lot-import.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
-import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { verifierAccesProduit } from './product-access';
 
@@ -13,10 +12,6 @@ export type NatureEvenementProduit =
   | 'importation'
   | 'generation_qr'
   | 'activation_qr'
-  | 'controle_inventaire'
-  | 'anomalie_inventaire'
-  | 'resolution_anomalie'
-  | 'transfert'
   | 'distribution';
 
 export interface ProductHistoryProof {
@@ -48,8 +43,6 @@ export class ProductHistoryService {
     private readonly lotImportRepository: Repository<LotImport>,
     @InjectRepository(CodeQR)
     private readonly codeQrRepository: Repository<CodeQR>,
-    @InjectRepository(PiecePreuve)
-    private readonly piecePreuveRepository: Repository<PiecePreuve>,
   ) {}
 
   async obtenirHistorique(produitId: string, user: User): Promise<ProductHistoryEvent[]> {
@@ -139,20 +132,8 @@ export class ProductHistoryService {
       }
     }
 
-    void this.piecePreuveRepository;
-
     return evenements.sort(
       (a, b) => a.horodatage.getTime() - b.horodatage.getTime(),
     );
-  }
-
-  private normaliserPreuve(piece: PiecePreuve): ProductHistoryProof {
-    return {
-      id: piece.id,
-      url_fichier: piece.url_fichier,
-      type_mime: piece.type_mime,
-      date_capture: piece.date_capture,
-      type_source: piece.type_source || piece.source_type || 'inventaire',
-    };
   }
 }

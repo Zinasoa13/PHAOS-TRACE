@@ -12,15 +12,8 @@ const icones: Record<string, string> = {
   importation: '⬇️',
   generation_qr: '▦',
   activation_qr: '✓',
-  controle_inventaire: '☑',
-  anomalie_inventaire: '⚠',
-  resolution_anomalie: '✔',
-  transfert: '⇄',
   distribution: '➜',
 };
-
-const estAnomalie = (evenement: ProductHistoryEvent) =>
-  evenement.nature_evenement === 'anomalie_inventaire';
 
 export default function ProductHistoryTimeline({
   evenements,
@@ -33,19 +26,17 @@ export default function ProductHistoryTimeline({
 
   return <View style={styles.timeline}>
     {evenements.map((evenement, index) => {
-      const anomalie = estAnomalie(evenement);
-      const resolution = evenement.nature_evenement === 'resolution_anomalie';
       return <View key={evenement.id} style={styles.item}>
         <View style={styles.axe}>
-          <View style={[styles.icone, anomalie ? styles.iconeAnomalie : resolution ? styles.iconeResolution : null]}>
+          <View style={styles.icone}>
             <Text style={styles.glyphe}>{icones[evenement.nature_evenement] || '•'}</Text>
           </View>
           {index < evenements.length - 1 && <View style={styles.ligne} />}
         </View>
-        <View style={[styles.carte, anomalie ? styles.carteAnomalie : resolution ? styles.carteResolution : null]}>
+        <View style={styles.carte}>
           <View style={styles.titreLigne}>
             <Text style={styles.titre}>{evenement.libelle}</Text>
-            {!!evenement.statut_resultant && <Text style={[styles.badge, anomalie ? styles.badgeAnomalie : resolution ? styles.badgeResolution : null]}>{evenement.statut_resultant}</Text>}
+            {!!evenement.statut_resultant && <Text style={styles.badge}>{evenement.statut_resultant}</Text>}
           </View>
           <Text style={styles.date}>{new Date(evenement.horodatage).toLocaleString('fr-FR')}</Text>
           <Text style={styles.meta}>Acteur : {evenement.acteur_responsable || 'Non renseigné'}</Text>
@@ -72,18 +63,12 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', alignItems: 'stretch', gap: 12 },
   axe: { width: 34, alignItems: 'center' },
   icone: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: '#2563eb', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', zIndex: 1 },
-  iconeAnomalie: { borderColor: '#dc2626', backgroundColor: '#fef2f2' },
-  iconeResolution: { borderColor: '#059669', backgroundColor: '#ecfdf5' },
   glyphe: { fontSize: 15, color: '#1e3a8a', fontWeight: '700' },
   ligne: { position: 'absolute', top: 30, bottom: -4, width: 2, backgroundColor: '#cbd5e1' },
   carte: { flex: 1, marginBottom: 16, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 12, padding: 14, backgroundColor: '#fff' },
-  carteAnomalie: { borderColor: '#fca5a5', backgroundColor: '#fff7f7' },
-  carteResolution: { borderColor: '#6ee7b7', backgroundColor: '#f0fdf4' },
   titreLigne: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
   titre: { flex: 1, fontSize: 15, fontWeight: '700', color: '#0f172a' },
   badge: { overflow: 'hidden', borderRadius: 99, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: '#e2e8f0', color: '#334155', fontSize: 11, fontWeight: '700' },
-  badgeAnomalie: { backgroundColor: '#fecaca', color: '#7f1d1d' },
-  badgeResolution: { backgroundColor: '#a7f3d0', color: '#064e3b' },
   date: { marginTop: 6, marginBottom: 8, color: '#475569', fontSize: 12 },
   meta: { marginTop: 3, color: '#334155', fontSize: 13 },
   description: { marginTop: 9, color: '#334155', fontSize: 13, lineHeight: 18 },

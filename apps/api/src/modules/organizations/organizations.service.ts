@@ -333,7 +333,7 @@ export class OrganizationsService {
   /**
    * Charge et valide les lots de produits sélectionnés dans le formulaire
    * entreprise. Un lot déjà rattaché à une autre entreprise est refusé afin
-   * d'éviter tout transfert silencieux de propriété.
+   * d'éviter tout changement silencieux de propriétaire.
    */
   private async chargerLotsRattachables(
     ids?: string[],

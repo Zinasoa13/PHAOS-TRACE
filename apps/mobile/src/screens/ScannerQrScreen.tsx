@@ -6,7 +6,7 @@ import { distributionsApi } from '../services/distributions.api';
 
 /**
  * Écran de scan QR réservé aux AGENTS TERRAINS qui enregistrent les mouvements
- * des produits (distribution, réception, expédition).
+ * des produits (distribution, réception).
  * Les agents terrains ne sont pas soumis au verrouillage d'abonnement client.
  */
 

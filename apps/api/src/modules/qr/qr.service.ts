@@ -556,7 +556,7 @@ export class QrService {
    *
    * 1. Bascule immédiatement le statut du CodeQR ciblé à 'bloque'.
    * 2. Déclenche une alerte anomalie rouge de gravité maximale ('grave', DOUBLON_QR).
-   * 3. Met à jour le produit rattaché pour le rendre inaccessible à toute distribution ou transfert.
+   * 3. Met à jour le produit rattaché pour le rendre inaccessible à toute distribution.
    * 4. Journalise l'incident de sécurité dans les logs d'audit.
    * 5. Émet l'alerte en temps réel via WebSocket vers l'interface Superadmin.
    *
@@ -869,7 +869,6 @@ export class QrService {
             numero_serie: true,
             statut_stock: true,
             statut_conformite: true,
-            en_litige_transfert: true,
             entrepot_id: true,
             unites: true,
           },
@@ -880,11 +879,6 @@ export class QrService {
         if (produit.numero_serie !== numeroSerie) {
           throw new ConflictException(
             'Le numéro de série ne correspond pas au produit associé.',
-          );
-        }
-        if (produit.en_litige_transfert) {
-          throw new ConflictException(
-            'Le produit est verrouillé et ne peut pas être activé.',
           );
         }
         if (
@@ -1047,7 +1041,6 @@ export class QrService {
           id: true,
           statut_stock: true,
           statut_conformite: true,
-          en_litige_transfert: true,
           entrepot_id: true,
           unites: true,
         },
@@ -1063,7 +1056,6 @@ export class QrService {
       if (
         produits.some(
           (produit) =>
-            produit.en_litige_transfert ||
             (produit.statut_stock !== StatutStock.EN_ATTENTE &&
               produit.statut_stock !== StatutStock.EN_STOCK) ||
             produit.statut_conformite === StatutConformite.NON_CONFORME ||
@@ -1081,7 +1073,7 @@ export class QrService {
         })
       ) {
         throw new ConflictException(
-          'Les produits non conformes, en litige ou déjà régularisés ne peuvent pas être activés.',
+          'Les produits non conformes ou déjà régularisés ne peuvent pas être activés.',
         );
       }
 

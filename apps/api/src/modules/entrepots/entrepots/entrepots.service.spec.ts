@@ -97,7 +97,7 @@ describe('EntrepotsService', () => {
     };
   }
 
-  it('transfère les produits du lot et synchronise les deux mouvements Dolibarr', async () => {
+  it('affecte les produits du lot au nouvel entrepôt et ajuste les stocks Dolibarr', async () => {
     const {
       service,
       txEntrepotRepo,
@@ -163,5 +163,21 @@ describe('EntrepotsService', () => {
     );
     expect(dolibarrService.supprimerEntrepotDolibarr).toHaveBeenCalledWith('9');
     expect(txEntrepotRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('ajuste le stock d’un entrepôt sans autoriser une quantité négative', () => {
+    const entrepot = Object.assign(new Entrepot(), {
+      id: 'entrepot-1',
+      nom: 'Dépôt test',
+      stock_disponible: 4,
+    });
+
+    entrepot.ajusterStock(-3);
+
+    expect(entrepot.stock_disponible).toBe(1);
+    expect(() => entrepot.ajusterStock(-2)).toThrow(
+      'Stock insuffisant dans l\'entrepôt "Dépôt test"',
+    );
+    expect(entrepot.stock_disponible).toBe(1);
   });
 });

@@ -45,8 +45,6 @@ export enum StatutConformite {
 export enum StatutStock {
   EN_ATTENTE = 'en_attente',
   EN_STOCK = 'en_stock',
-  RESERVE = 'reserve',
-  EN_TRANSIT = 'en_transit',
   BLOQUE = 'bloque',
   DISTRIBUE = 'distribue',
   SOUS_GARANTIE = 'sous_garantie',
@@ -160,18 +158,6 @@ export class Produit {
   })
   statut_stock!: StatutStock;
 
-  @Column({ type: 'integer', default: 0 })
-  unites_en_transit!: number;
-
-  /** Indique si le produit est verrouillé suite à un transfert bloqué en litige. */
-  @Index()
-  @Column({ type: 'boolean', default: false })
-  en_litige_transfert!: boolean;
-
-  /** Motif ou référence du litige de transfert verrouillant le produit. */
-  @Column({ type: 'text', nullable: true })
-  motif_litige_transfert?: string;
-
   // Entrepôt courant auquel le produit est rattaché
   @Index()
   @Column({ type: 'uuid', default: ENTREPOT_DEFAUT_ID })
@@ -230,38 +216,19 @@ export class Produit {
   rattacherAEntrepotEnStock(entrepotId: string): void {
     this.entrepot_id = entrepotId;
     this.statut_stock = StatutStock.EN_STOCK;
-    this.unites_en_transit = 0;
-  }
-
-  verrouillerEnLitigeTransfert(motif?: string): void {
-    this.en_litige_transfert = true;
-    this.statut_stock = StatutStock.BLOQUE;
-    this.unites_en_transit = 0;
-    if (motif?.trim()) {
-      this.motif_litige_transfert = motif.trim();
-    }
-  }
-
-  leverLitigeTransfert(prochainStatutStock: StatutStock = StatutStock.EN_STOCK): void {
-    this.en_litige_transfert = false;
-    this.motif_litige_transfert = undefined;
-    if (this.statut_stock === StatutStock.BLOQUE) {
-      this.statut_stock = prochainStatutStock;
-    }
   }
 
   get estBloque(): boolean {
     return (
       this.codeQr?.statut === StatutCodeQr.BLOQUE ||
-      this.en_litige_transfert === true ||
       this.statut_stock === StatutStock.BLOQUE
     );
   }
 
-  verifierEligibiliteDistributionOuTransfert(): boolean {
-    if (this.en_litige_transfert || this.statut_stock === StatutStock.BLOQUE) {
+  verifierEligibiliteDistribution(): boolean {
+    if (this.statut_stock === StatutStock.BLOQUE) {
       throw new Error(
-        `Opération interdite : le produit "${this.numero_serie}" est verrouillé suite à un transfert bloqué en litige${this.motif_litige_transfert ? ` (${this.motif_litige_transfert})` : ''}.`,
+        `Opération interdite : le produit "${this.numero_serie}" est verrouillé.`,
       );
     }
 
@@ -274,9 +241,8 @@ export class Produit {
     return true;
   }
 
-  peutEtreDistribueOuTransfere(): boolean {
+  peutEtreDistribue(): boolean {
     if (
-      this.en_litige_transfert ||
       this.statut_stock === StatutStock.BLOQUE ||
       this.codeQr?.statut === StatutCodeQr.BLOQUE
     ) {
@@ -338,13 +304,6 @@ export class Produit {
   }
   set statutStock(value: StatutStock) {
     this.statut_stock = value;
-  }
-
-  get unitesEnTransit(): number {
-    return this.unites_en_transit;
-  }
-  set unitesEnTransit(value: number) {
-    this.unites_en_transit = value;
   }
 
   get lotImportId(): string | undefined {

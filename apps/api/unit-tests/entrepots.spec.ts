@@ -1,40 +1,20 @@
-import { EntrepotsService } from '../src/modules/entrepots/entrepots/entrepots.service';
-import { StatutStock } from '../src/modules/products/entities/produit.entity';
+import { Entrepot } from '../src/modules/entrepots/entities/entrepot.entity';
 import { testCase } from './test-case';
 
 describe('Module entrepots', () => {
-  testCase('entrepots', 'agrège le stock et les unités en transit par entrepôt', async () => {
-    const entrepots = [{ id: 'ent-1', nom: 'Dépôt central' }];
-    const produits = [
-      {
-        entrepot_id: 'ent-1',
-        statut_stock: StatutStock.EN_TRANSIT,
-        unites: 3,
-        unites_en_transit: 2,
-      },
-      {
-        entrepot_id: 'ent-1',
-        statut_stock: StatutStock.EN_STOCK,
-        unites: 4,
-        unites_en_transit: 0,
-      },
-    ];
-    const service = new EntrepotsService(
-      { find: jest.fn().mockResolvedValue(entrepots) } as never,
-      { find: jest.fn().mockResolvedValue(produits) } as never,
+  testCase('entrepots', 'ajuste le stock en préservant le plancher zéro', async () => {
+    const entrepot = Object.assign(new Entrepot(), {
+      id: 'ent-1',
+      nom: 'Dépôt central',
+      stock_disponible: 4,
+    });
+
+    entrepot.ajusterStock(-3);
+
+    expect(entrepot.stock_disponible).toBe(1);
+    expect(() => entrepot.ajusterStock(-2)).toThrow(
+      'Stock insuffisant dans l\'entrepôt "Dépôt central"',
     );
-
-    const resultat = await service.obtenirCompteurUnitesEnTransit();
-
-    expect(resultat.totalUnitesEnTransit).toBe(3);
-    expect(resultat.parEntrepot).toEqual([
-      {
-        entrepotId: 'ent-1',
-        entrepotNom: 'Dépôt central',
-        unitesEnTransit: 3,
-        unitesEnStock: 4,
-        unitesReservees: 0,
-      },
-    ]);
+    expect(entrepot.stock_disponible).toBe(1);
   });
 });

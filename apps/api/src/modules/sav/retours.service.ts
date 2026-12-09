@@ -20,7 +20,7 @@ import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import {
   PiecePreuve,
   TypeSourcePiecePreuve,
-} from '../inventaire/entities/piece-preuve.entity';
+} from '../proofs/entities/piece-preuve.entity';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../../common/enums';
 import { CreateReturnDto } from './dto/create-return.dto';
@@ -146,11 +146,9 @@ export class RetoursService {
         entrepot.stock_disponible = (entrepot.stock_disponible ?? 0) + 1;
         await entrepotRepo.save(entrepot);
 
-        // Remise en stock du produit et levée de tout verrouillage antérieur
+        // Remise en stock du produit
         produit.statut_stock = StatutStock.EN_STOCK;
         produit.entrepot_id = entrepot.id;
-        produit.en_litige_transfert = false;
-        produit.motif_litige_transfert = undefined;
         await prodRepo.save(produit);
 
         // Réactivation du QR code associé

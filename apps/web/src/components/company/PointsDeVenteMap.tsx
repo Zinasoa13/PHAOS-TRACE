@@ -17,7 +17,6 @@ export interface PointDeVenteItem {
   latitude?: number | null;
   longitude?: number | null;
   stock_disponible: number;
-  unites_en_transit: number;
   nom_contact?: string | null;
   telephone_contact?: string | null;
   est_actif?: boolean;
@@ -42,7 +41,7 @@ export const PointsDeVenteMap: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await authenticatedFetch(`${API_BASE}/api/v1/inventory/entrepots`, {
+      const res = await authenticatedFetch(`${API_BASE}/api/v1/entrepots`, {
         method: 'GET',
       });
       if (!res.ok) {
@@ -101,11 +100,6 @@ export const PointsDeVenteMap: React.FC = () => {
 
   const totalStock = useMemo(
     () => pointsFiltres.reduce((acc, p) => acc + Number(p.stock_disponible ?? 0), 0),
-    [pointsFiltres],
-  );
-
-  const totalTransit = useMemo(
-    () => pointsFiltres.reduce((acc, p) => acc + Number(p.unites_en_transit ?? 0), 0),
     [pointsFiltres],
   );
 
@@ -170,7 +164,7 @@ export const PointsDeVenteMap: React.FC = () => {
       </div>
 
       {/* Synthèse rapide des stocks */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             Points de vente / Sites
@@ -185,14 +179,6 @@ export const PointsDeVenteMap: React.FC = () => {
           </div>
           <div className="mt-1 text-xl font-bold text-emerald-900">
             {totalStock} unité(s)
-          </div>
-        </div>
-        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 shadow-2xs">
-          <div className="text-xs font-semibold uppercase tracking-wider text-amber-700">
-            Unités en transit
-          </div>
-          <div className="mt-1 text-xl font-bold text-amber-900">
-            {totalTransit} unité(s)
           </div>
         </div>
       </div>
@@ -235,9 +221,6 @@ export const PointsDeVenteMap: React.FC = () => {
                       <div>
                         Stock disponible : <strong>{stock}</strong>
                       </div>
-                      <div>
-                        En transit : <strong>{p.unites_en_transit ?? 0}</strong>
-                      </div>
                     </div>
                   </Popup>
                 </CircleMarker>
@@ -261,17 +244,11 @@ export const PointsDeVenteMap: React.FC = () => {
                   {selected.libelle_lieu ?? selected.region ?? 'Localisation enregistrée'}
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 border border-slate-200/70">
+              <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-200/70">
                 <div>
                   <span className="text-slate-500">Disponible</span>
                   <div className="text-base font-bold text-emerald-700">
                     {selected.stock_disponible ?? 0}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-slate-500">En transit</span>
-                  <div className="text-base font-bold text-amber-700">
-                    {selected.unites_en_transit ?? 0}
                   </div>
                 </div>
               </div>

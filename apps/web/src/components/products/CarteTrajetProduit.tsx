@@ -15,7 +15,6 @@ interface CarteTrajetProduitProps {
 
 const stylesMarqueurs = {
   entrepot: { couleur: MAP_CONFIG.couleursMarqueurs.entrepot, symbole: 'E', nom: 'Entrepôt d’origine' },
-  transit: { couleur: MAP_CONFIG.couleursMarqueurs.transit, symbole: 'T', nom: 'Point de transit' },
   distribution: { couleur: MAP_CONFIG.couleursMarqueurs.distribution, symbole: 'D', nom: 'Distribution finale' },
 } as const;
 
@@ -100,7 +99,7 @@ export default function CarteTrajetProduit({ produitId }: CarteTrajetProduitProp
       <label className="text-sm font-medium">Statut
         <select value={formulaire.statut} onChange={(e) => setFormulaire({ ...formulaire, statut: e.target.value })} className="mt-1 w-full rounded-md border bg-white px-3 py-2 font-normal">
           <option value="">Tous</option><option value="en_attente">En attente</option><option value="en_stock">En stock</option>
-          <option value="en_transit">En transit</option><option value="distribue">Distribué</option><option value="reforme">Réformé</option>
+          <option value="distribue">Distribué</option><option value="reforme">Réformé</option>
         </select>
       </label>
       <label className="text-sm font-medium">Modèle

@@ -36,7 +36,7 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
       name: RoleName.STOCK_MANAGER,
       label: 'Gestionnaire de Stock',
       description:
-        'Gestion et validation des entrées, sorties, transferts et ajustements de stock. Interne PHAOS.',
+        'Gestion et validation des entrées, sorties et ajustements de stock. Interne PHAOS.',
       isSystem: true,
     },
     {
@@ -100,7 +100,6 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
     { name: 'products:manage', resource: 'products', action: 'manage', description: 'Créer et administrer les produits' },
     { name: 'stocks:manage', resource: 'stocks', action: 'manage', description: 'Gérer les stocks' },
     { name: 'stocks:validate', resource: 'stocks', action: 'validate', description: 'Valider les mouvements de stock' },
-    { name: 'stocks:transfer', resource: 'stocks', action: 'transfer', description: 'Effectuer des transferts de stock' },
 
     // Terrain et Scan
     { name: 'qr:scan', resource: 'qr', action: 'scan', description: 'Scanner les codes QR sur le terrain' },
@@ -154,7 +153,6 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
       'products:manage',
       'stocks:manage',
       'stocks:validate',
-      'stocks:transfer',
       'movements:declare',
       'qr:scan',
       'excel:import',

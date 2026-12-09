@@ -10,7 +10,7 @@ import {
 } from '../src/modules/distributions/entities/distribution.entity/distribution.entity';
 import { Beneficiaire } from '../src/modules/beneficiaires/entities/beneficiaire.entity';
 import { Entrepot } from '../src/modules/entrepots/entities/entrepot.entity';
-import { PiecePreuve } from '../src/modules/inventaire/entities/piece-preuve.entity';
+import { PiecePreuve } from '../src/modules/proofs/entities/piece-preuve.entity';
 import {
   Produit,
   StatutConformite,

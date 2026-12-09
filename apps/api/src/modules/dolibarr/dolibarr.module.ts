@@ -10,7 +10,6 @@ import { TestApiController } from './infrastructure/test-api.controller';
 import { DOLIBARR_GATEWAY } from './domain/dolibarr-gateway.interface';
 import { dolibarrConfig } from '../../config/configuration';
 import { DolibarrService } from './dolibarr/dolibarr.service';
-import { DolibarrSyncQueue } from './infrastructure/dolibarr-sync.processor';
 import { Produit } from '../products/entities/produit.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
 
@@ -23,7 +22,6 @@ import { CodeQR } from '../qr/entities/code-qr.entity';
  * - TiersDolibarrService : service de synchronisation des tiers
  * - DolibarrController : contrôleur REST d'exposition de synchronisation des tiers
  * - TestApiController : contrôleur de test pour vérifier la connexion
- * - DolibarrSyncQueue : file de resynchronisation avec accès au repository Expedition
  */
 @Module({
   imports: [
@@ -43,14 +41,12 @@ import { CodeQR } from '../qr/entities/code-qr.entity';
       useExisting: TiersDolibarrService,
     },
     DolibarrService,
-    DolibarrSyncQueue,
   ],
   exports: [
     DolibarrApiClient,
     TiersDolibarrService,
     DOLIBARR_GATEWAY,
     DolibarrService,
-    DolibarrSyncQueue,
   ],
 })
 export class DolibarrModule {}
