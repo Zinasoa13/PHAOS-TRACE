@@ -32,6 +32,7 @@ import { MailModule } from './modules/mail/mail.module';
 import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 import { VentesModule } from './modules/ventes/ventes.module';
 import { SavModule } from './modules/sav/sav.module';
+import { GarantiesModule } from './modules/garanties/garanties.module';
 
 @Module({
   imports: [
@@ -85,6 +86,7 @@ import { SavModule } from './modules/sav/sav.module';
 
     // Module SAV (Retours / Rebuts / Garantie)
     SavModule,
+    GarantiesModule,
 
 	// Sender mail
 	MailModule,

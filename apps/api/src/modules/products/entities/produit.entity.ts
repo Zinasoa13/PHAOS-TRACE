@@ -49,6 +49,7 @@ export enum StatutStock {
   EN_TRANSIT = 'en_transit',
   BLOQUE = 'bloque',
   DISTRIBUE = 'distribue',
+  SOUS_GARANTIE = 'sous_garantie',
   REFORME = 'reforme',
 }
 
