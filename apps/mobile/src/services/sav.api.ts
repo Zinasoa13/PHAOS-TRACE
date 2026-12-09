@@ -36,6 +36,40 @@ export interface CreateRetourResponse {
   data?: unknown;
 }
 
+export interface MenageBeneficiaireOption {
+  id_menage: string;
+  nom_menage: string;
+  produit_id?: string | null;
+  numero_serie?: string | null;
+}
+
+export type CategorieSuiviUsage = 'utilisation' | 'incident';
+export type DetailUtilisationSAV =
+  | 'mauvaises_pratiques'
+  | 'jamais_utilise'
+  | 'utilise_regulierement_partiellement';
+export type DetailIncidentSAV =
+  | 'casse'
+  | 'defaut_fabrication'
+  | 'inadaptation_marmites_locales'
+  | 'poignee_desserree'
+  | 'allumage_difficile';
+
+export interface CreateUsageFollowupPayload {
+  produit_id?: string;
+  numero_serie?: string;
+  id_menage: string;
+  nom_menage: string;
+  sensibilisation_realisee: boolean;
+  categorie_suivi: CategorieSuiviUsage;
+  detail_utilisation?: DetailUtilisationSAV;
+  detail_incident?: DetailIncidentSAV;
+  satisfaction_etoiles: number;
+  latitude: number;
+  longitude: number;
+  date_suivi?: string;
+}
+
 export const savApi = {
   async listerEntrepots(): Promise<EntrepotSavItem[]> {
     try {
@@ -169,6 +203,73 @@ export const savApi = {
           enAttenteSync: true,
           message:
             'Rebut enregistré localement en attente de synchronisation réseau.',
+        };
+      }
+      throw err;
+    }
+  },
+
+  async listerMenagesBeneficiaires(): Promise<MenageBeneficiaireOption[]> {
+    try {
+      const response = await authenticatedFetch(
+        `${API_BASE}/api/v1/sav/menages-beneficiaires`,
+        {
+          headers: { 'x-channel': 'MOBILE' },
+        },
+      );
+      if (!response.ok) return [];
+      const body = await response.json().catch(() => ({}));
+      const list = Array.isArray(body)
+        ? body
+        : Array.isArray(body.data)
+          ? body.data
+          : [];
+      return list as MenageBeneficiaireOption[];
+    } catch {
+      return [];
+    }
+  },
+
+  async creerSuiviUsage(
+    payload: CreateUsageFollowupPayload,
+  ): Promise<CreateRetourResponse> {
+    try {
+      const response = await authenticatedFetch(
+        `${API_BASE}/api/v1/sav/suivi-usage`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-channel': 'MOBILE',
+          },
+          body: JSON.stringify(payload),
+        },
+      );
+
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const msg = Array.isArray(body.message)
+          ? body.message.join(' | ')
+          : body.message;
+        throw new Error(msg || `Erreur serveur (${response.status}).`);
+      }
+      return {
+        success: true,
+        message: body.message || "Suivi d'usage enregistré.",
+        data: body.data,
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isNetworkError =
+        msg.toLowerCase().includes('network') ||
+        msg.toLowerCase().includes('fetch') ||
+        msg.toLowerCase().includes('timeout');
+      if (isNetworkError) {
+        return {
+          success: true,
+          enAttenteSync: true,
+          message:
+            "Suivi d'usage enregistré localement en attente de synchronisation réseau.",
         };
       }
       throw err;

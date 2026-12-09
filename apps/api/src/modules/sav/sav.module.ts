@@ -11,12 +11,15 @@ import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { User } from '../identity/users/entities/user.entity';
+import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ProductsModule } from '../products/products.module';
 import { RetoursController } from './retours.controller';
 import { RetoursService } from './retours.service';
 import { RebutsController } from './rebuts.controller';
 import { RebutsService } from './rebuts.service';
+import { SuiviUsageController } from './suivi-usage.controller';
+import { SuiviUsageService } from './suivi-usage.service';
 
 @Module({
   imports: [
@@ -29,14 +32,15 @@ import { RebutsService } from './rebuts.service';
       CodeQR,
       PiecePreuve,
       User,
+      Beneficiaire,
     ]),
     MulterModule.register({ storage: memoryStorage() }),
     EventEmitterModule,
     AuditModule,
     ProductsModule,
   ],
-  controllers: [RetoursController, RebutsController],
-  providers: [RetoursService, RebutsService],
-  exports: [TypeOrmModule, RetoursService, RebutsService],
+  controllers: [RetoursController, RebutsController, SuiviUsageController],
+  providers: [RetoursService, RebutsService, SuiviUsageService],
+  exports: [TypeOrmModule, RetoursService, RebutsService, SuiviUsageService],
 })
 export class SavModule {}

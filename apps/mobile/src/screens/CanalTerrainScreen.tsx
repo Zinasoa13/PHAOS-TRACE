@@ -81,6 +81,14 @@ export function CanalTerrainScreen() {
           route: '/sav/rebut' as Href,
           couleur: '#7f1d1d',
         },
+        {
+          titre: "Suivi d'usage SAV",
+          description:
+            'Évaluer la sensibilisation, l’utilisation/incident et la satisfaction client.',
+          icone: '⭐',
+          route: '/sav/suivi-usage' as Href,
+          couleur: '#2563eb',
+        },
       ]
     : CANAUX_AGENT_TERRAIN;
 
