@@ -9,6 +9,7 @@ import {
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
 import { Vente } from '../../ventes/entities/vente.entity';
 import { Retour } from '../../sav/entities/retour.entity';
+import { Rebut } from '../../sav/entities/rebut.entity';
 
 export enum TypeSourcePiecePreuve {
   INVENTAIRE = 'inventaire',
@@ -16,6 +17,7 @@ export enum TypeSourcePiecePreuve {
   DISTRIBUTION = 'distribution',
   VENTE = 'vente',
   RETOUR = 'retour',
+  REBUT = 'rebut',
 }
 
 @Entity('pieces_preuve')
@@ -75,6 +77,17 @@ export class PiecePreuve {
   })
   @JoinColumn({ name: 'retour_id' })
   retour?: Retour;
+
+  @Index('IDX_pieces_preuve_rebut_id')
+  @Column({ type: 'uuid', nullable: true })
+  rebut_id?: string | null;
+
+  @ManyToOne(() => Rebut, (rebut) => rebut.piecesPreuve, {
+    nullable: true,
+    onDelete: 'CASCADE',
+  })
+  @JoinColumn({ name: 'rebut_id' })
+  rebut?: Rebut;
 
   // Association polymorphique générique (inventaire, transfert, distribution)
   @Column({ type: 'varchar', length: 50, nullable: true })

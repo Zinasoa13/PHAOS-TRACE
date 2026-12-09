@@ -4,6 +4,7 @@ import { MulterModule } from '@nestjs/platform-express';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { memoryStorage } from 'multer';
 import { Retour } from './entities/retour.entity';
+import { Rebut } from './entities/rebut.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
@@ -17,6 +18,7 @@ import { RetoursService } from './retours.service';
   imports: [
     TypeOrmModule.forFeature([
       Retour,
+      Rebut,
       Produit,
       Entrepot,
       CodeQR,
