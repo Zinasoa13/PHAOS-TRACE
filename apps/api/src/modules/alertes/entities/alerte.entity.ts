@@ -13,6 +13,7 @@ export type StatutAlerte = 'ouverte' | 'en_cours' | 'resolue';
 export enum TypeAnomalie {
   ECART_TRANSFERT_STOCK = 'ECART_TRANSFERT_STOCK',
   ECART_LIVRAISON_COMMANDE = 'ECART_LIVRAISON_COMMANDE',
+  INCIDENT_SUIVI_USAGE = 'INCIDENT_SUIVI_USAGE',
 }
 
 export interface CreerAlerteEcartTransfertParams {

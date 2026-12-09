@@ -12,6 +12,8 @@ import { CodeQR } from '../qr/entities/code-qr.entity';
 import { PiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
+import { Garantie } from '../garanties/entities/garantie.entity';
+import { Alerte } from '../alertes/entities/alerte.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ProductsModule } from '../products/products.module';
 import { RetoursController } from './retours.controller';
@@ -33,6 +35,8 @@ import { SuiviUsageService } from './suivi-usage.service';
       PiecePreuve,
       User,
       Beneficiaire,
+      Garantie,
+      Alerte,
     ]),
     MulterModule.register({ storage: memoryStorage() }),
     EventEmitterModule,

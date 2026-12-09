@@ -49,11 +49,29 @@ export class SuiviUsageController {
   }
 
   @Get('suivi-usage')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.STOCK_MANAGER, RoleName.FIELD_AGENT)
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+    RoleName.FIELD_AGENT,
+  )
   async listerSuivis() {
     return {
       success: true,
       data: await this.suiviUsageService.listerSuivis(),
+    };
+  }
+
+  @Get('suivi-usage/statistiques')
+  @Roles(
+    RoleName.SUPER_ADMIN,
+    RoleName.COMPANY_MANAGER,
+    RoleName.STOCK_MANAGER,
+  )
+  async obtenirStatistiques() {
+    return {
+      success: true,
+      data: await this.suiviUsageService.obtenirStatistiques(),
     };
   }
 
