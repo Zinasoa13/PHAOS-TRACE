@@ -58,6 +58,7 @@ export default function Sidebar({
         <NavLink to="/admin/entrepots" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Boxes size={14} />Entrepôts</NavLink>
         <NavLink to="/admin/imports" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Upload size={14} />Import / Export</NavLink>
         <NavLink to="/admin/projets" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><FolderOpen size={14} />Projets</NavLink>
+        <NavLink to="/admin/rapports/objectifs-distribution" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><FolderOpen size={14} />Objectifs Régions</NavLink>
         <NavLink end to="/admin/qrcodes" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />QR Code</NavLink>
         <NavLink to="/admin/qrcodes/activation" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />Activation QR</NavLink>
       </>}

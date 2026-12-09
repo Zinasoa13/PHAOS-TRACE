@@ -21,6 +21,7 @@ import { verifierAccesProduit } from '../products/product-access';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { Projet, StatutDelaiProjet } from '../projets/entities/projet.entity';
+import { ProjetRegion } from '../projets/entities/projet-region.entity';
 import { Beneficiaire, StatutAchatMenage } from '../beneficiaires/entities/beneficiaire.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import {
@@ -502,6 +503,24 @@ export class DistributionsService {
         menageCible.distribution_id = distributionEnregistree.id;
         menageCible.projet_id = projetAssocie.id;
         await beneficiaireRepo.save(menageCible);
+
+        const projetRegion = await manager
+          .getRepository(ProjetRegion)
+          .createQueryBuilder('pr')
+          .where('pr.projet_id = :projetId', { projetId: projetAssocie.id })
+          .andWhere('LOWER(TRIM(pr.region)) = LOWER(TRIM(:region))', {
+            region: regionMenage,
+          })
+          .setLock('pessimistic_write')
+          .getOne();
+
+        if (projetRegion) {
+          projetRegion.foyers_distribues =
+            (projetRegion.foyers_distribues ?? 0) + 1;
+          projetRegion.quota_atteint =
+            projetRegion.foyers_distribues >= projetRegion.quota_foyers;
+          await manager.getRepository(ProjetRegion).save(projetRegion);
+        }
 
         // Rattache le projet à la distribution créée. Dans le modèle actuel,
         // un projet ne porte qu'une distribution : c'est ce lien qui matérialise

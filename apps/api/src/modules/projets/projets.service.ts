@@ -89,7 +89,23 @@ export class ProjetsService {
       };
     }
 
-    if (projet.distribution_id) {
+    const quotas = projet.regionsQuotas ?? [];
+    if (quotas.length > 0) {
+      const tousQuotasAtteints = quotas.every(
+        (r) => r.quota_atteint || r.foyers_distribues >= r.quota_foyers,
+      );
+      if (tousQuotasAtteints) {
+        return {
+          statut_delai: StatutDelaiProjet.A_TEMPS,
+          couleur: 'vert',
+          libelle: 'Objectifs de distribution atteints (100 %)',
+          jours_restants: 0,
+          heures_restantes: 0,
+          jours_retard: 0,
+          hors_fenetre: false,
+        };
+      }
+    } else if (projet.distribution_id) {
       return {
         statut_delai: StatutDelaiProjet.A_TEMPS,
         couleur: 'vert',
@@ -100,6 +116,36 @@ export class ProjetsService {
         hors_fenetre: false,
       };
     }
+
+    return this.evaluerEcheance(projet, referenceDate);
+  }
+
+  evaluerStatutQuotaRegion(
+    regionQuota: ProjetRegion,
+    projet: Projet,
+    referenceDate: Date = new Date(),
+  ): CompteAReboursProjet {
+    if (
+      regionQuota.quota_atteint ||
+      regionQuota.foyers_distribues >= regionQuota.quota_foyers
+    ) {
+      return {
+        statut_delai: StatutDelaiProjet.A_TEMPS,
+        couleur: 'vert',
+        libelle: 'Quota atteint (100 %)',
+        jours_restants: 0,
+        heures_restantes: 0,
+        jours_retard: 0,
+        hors_fenetre: false,
+      };
+    }
+    return this.evaluerEcheance(projet, referenceDate);
+  }
+
+  private evaluerEcheance(
+    projet: Projet,
+    referenceDate: Date = new Date(),
+  ): CompteAReboursProjet {
 
     const fin = projet.date_fin_distribution || projet.date_distribution_prevue;
     if (!fin) {
