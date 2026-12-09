@@ -27,13 +27,16 @@ import SalesHistoryPage from "./pages/ventes/SalesHistoryPage";
 import WarrantySupervisionPage from "./pages/admin/WarrantySupervisionPage";
 import SavArbitrationPage from "./pages/admin/SavArbitrationPage";
 import SuperadminReportPage from "./pages/admin/SuperadminReportPage";
+import UnifiedReportsPage from "./pages/reports/UnifiedReportsPage";
+import EnterpriseDashboardPage from "./pages/dashboard/EnterpriseDashboardPage";
+import MinistryDashboardPage from "./pages/dashboard/MinistryDashboardPage";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
 export type Space = "home" | "company" | "admin" | "institution";
 
 const ADMIN_SECTIONS: SectionId[] = [
-  "dashboard", "entreprises", "fiches", "menages", "verif", "alertes", "carte", "rapports", "demo",
+  "dashboard", "entreprises", "fiches", "menages", "verif", "alertes", "carte", "demo",
 ];
 
 function ProtectedRoute({
@@ -76,6 +79,7 @@ export default function App() {
   const subscriptionExpiredInfo = useAuthStore((state) => state.subscriptionExpiredInfo);
   const clearSubscriptionExpired = useAuthStore((state) => state.clearSubscriptionExpired);
   const logout = useAuthStore((state) => state.logout);
+  const role = useAuthStore((state) => state.role);
 
   useEffect(() => { void restoreSession(); }, [restoreSession]);
   return (
@@ -112,6 +116,7 @@ export default function App() {
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/projets" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProjetsPage /></ProtectedRoute>} />
         <Route path="/admin/rapports/objectifs-distribution" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><SuperadminReportPage /></ProtectedRoute>} />
+        <Route path="/admin/rapports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}><UnifiedReportsPage /></ProtectedRoute>} />
         <Route path="/admin/qrcodes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><QrCodesPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>} />
@@ -134,10 +139,14 @@ export default function App() {
                 "RESPONSABLE_STOCK",
               ]}
             >
-              <AdminPage />
+              {(role || '').toUpperCase() === 'COMPANY_MANAGER' || (role || '').toUpperCase() === 'RESPONSABLE_ENTREPRISE'
+                ? <EnterpriseDashboardPage />
+                : <AdminPage />}
             </ProtectedRoute>
           }
         />
+        <Route path="/company/dashboard" element={<ProtectedRoute allowedRoles={["COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}><EnterpriseDashboardPage /></ProtectedRoute>} />
+        <Route path="/company/rapports" element={<ProtectedRoute allowedRoles={["COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}><UnifiedReportsPage /></ProtectedRoute>} />
         <Route
           path="/company/stock"
           element={
@@ -195,10 +204,11 @@ export default function App() {
             <ProtectedRoute
               allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}
             >
-              <DonorMinistryDashboardPage />
+              <MinistryDashboardPage />
             </ProtectedRoute>
           }
         />
+        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}><UnifiedReportsPage /></ProtectedRoute>} />
         <Route
           path="/institution/:sectionId"
           element={

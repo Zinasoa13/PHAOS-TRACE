@@ -64,7 +64,7 @@ export const savService = {
       },
     );
     if (!response.ok) {
-      throw new Error(await readApiError(response));
+      throw await readApiError(response);
     }
     const payload = (await response.json().catch(() => ({}))) as {
       data?: SuiviUsageItem[];
@@ -88,7 +88,7 @@ export const savService = {
       },
     );
     if (!response.ok) {
-      throw new Error(await readApiError(response));
+      throw await readApiError(response);
     }
     const payload = (await response.json().catch(() => ({}))) as {
       data: ArbitrageSavResponse;

@@ -33,9 +33,12 @@ export default function Sidebar({
   const role = useAuthStore((state) => state.role)?.toUpperCase();
   const location = useLocation();
   const isSuperAdmin = role === "SUPER_ADMIN" || role === "SUPERADMIN";
+  const canViewReports = isSuperAdmin ||
+    role === "COMPANY_MANAGER" || role === "RESPONSABLE_ENTREPRISE" ||
+    role === "MINISTRY" || role === "DONOR" || role === "MINISTERE" || role === "BAILLEUR";
   return (
     <nav className={className ?? "sidebar"} aria-label="Navigation principale">
-      {NAV.map((n) => (
+      {NAV.filter((n) => n.id !== "rapports" || canViewReports).map((n) => (
         <NavLink
           key={n.id}
           to={`${basePath}/${n.id}`}
