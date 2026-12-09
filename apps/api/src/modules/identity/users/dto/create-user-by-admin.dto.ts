@@ -89,9 +89,9 @@ export class CreateUserByAdminDto {
   @IsOptional()
   projet_ids?: string[];
 
-  /** Type d'agent terrain (optionnel, requis si rôle FIELD_AGENT) */
+  /** Type d'agent terrain (optionnel, requis si rôle AGENT_TERRAIN) */
   @IsEnum(AgentType, {
-    message: "Type d'agent invalide (INTERNAL, RESELLER, DISTRIBUTOR).",
+    message: "Type d'agent invalide (INTERNE, REVENDEUR, DISTRIBUTEUR).",
   })
   @IsOptional()
   agentType?: AgentType;

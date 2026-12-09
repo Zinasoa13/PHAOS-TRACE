@@ -12,9 +12,9 @@ import {
 
 /**
  * Guard NestJS vérifiant la validité de l'abonnement d'un mois pour les rôles clients
- * (`COMPANY_MANAGER`, `DONOR`, `MINISTRY`).
+ * (`RESPONSABLE_ENTREPRISE`, `BAILLEUR`, `MINISTERE`).
  *
- * Laisse passer `SUPER_ADMIN`, `STOCK_MANAGER` et les `FIELD_AGENT` (acteurs indépendants).
+ * Laisse passer `SUPERADMIN`, `RESPONSABLE_STOCK` et les `AGENT_TERRAIN` (acteurs indépendants).
  * Lève HTTP 403 Forbidden avec `code: 'SUBSCRIPTION_EXPIRED'` si l'abonnement est expiré ou inactif.
  */
 @Injectable()

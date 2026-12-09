@@ -174,7 +174,7 @@ export class AuthService {
 
   /**
    * Authentification mobile par numéro de téléphone + code PIN (hashé)
-   * réservée aux rôles AGENT_TERRAIN (FIELD_AGENT) et REVENDEUR.
+   * réservée aux rôles AGENT_TERRAIN et REVENDEUR.
    */
   async loginByPin(
     dto: LoginPinDto,
@@ -207,10 +207,9 @@ export class AuthService {
 
     const roleName = String(user.role?.name || '').toUpperCase();
     const estRoleMobilePin =
-      roleName === RoleName.FIELD_AGENT ||
-      roleName === 'AGENT_TERRAIN' ||
-      roleName === 'REVENDEUR' ||
-      user.agentType === AgentType.RESELLER;
+      roleName === RoleName.AGENT_TERRAIN ||
+      roleName === RoleName.REVENDEUR ||
+      user.agentType === AgentType.REVENDEUR;
 
     if (!estRoleMobilePin) {
       throw new UnauthorizedException(

@@ -56,7 +56,7 @@ export class ProjetsController {
   }
 
   @Post()
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async creer(@Body() dto: CreateProjetDto) {
     return {
       success: true,
@@ -66,7 +66,7 @@ export class ProjetsController {
   }
 
   @Put(':id')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async modifier(@Param('id') id: string, @Body() dto: UpdateProjetDto) {
     return {
       success: true,
@@ -76,7 +76,7 @@ export class ProjetsController {
   }
 
   @Delete(':id')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async supprimer(@Param('id') id: string) {
     await this.projetsService.supprimer(id);

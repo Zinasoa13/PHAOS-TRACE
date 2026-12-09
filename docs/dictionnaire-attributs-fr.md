@@ -2,8 +2,8 @@
 
 ## Règle générale
 
-- Les valeurs métier exposées par l'API, stockées en base et utilisées dans les interfaces sont en français.
-- Les anciennes valeurs restent temporairement acceptées à l'entrée pour assurer la compatibilité des clients historiques.
+- Les valeurs métier exposées par l'API, stockées en base et utilisées dans les interfaces sont exclusivement en français.
+- Les anciennes valeurs anglaises ne sont plus acceptées par l'API ni par les guards d'autorisation.
 - Les noms techniques internes qui décrivent le framework (TypeScript, TypeORM, HTTP) ne sont pas concernés.
 
 ## Rôles

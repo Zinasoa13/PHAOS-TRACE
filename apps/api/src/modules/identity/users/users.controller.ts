@@ -26,7 +26,7 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async create(@Body() dto: CreateUserDto, @CurrentUser() user: User) {
     const newUser = await this.usersService.create(dto, user.id);
     return {
@@ -42,7 +42,7 @@ export class UsersController {
    * et déclenche l'envoi des identifiants par e-mail via MailService.
    */
   @Post('institutions/generate-passwords')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async generateInstitutionalPasswordsBulk(
     @Body() body: { type?: 'ALL' | 'BAILLEUR' | 'MINISTERE'; userIds?: string[] },
     @CurrentUser() user: User,
@@ -60,7 +60,7 @@ export class UsersController {
 
   @Get()
   async findAll(@Query('organizationId') organizationId: string, @CurrentUser() user: User) {
-    if (user.role.name === RoleName.SUPER_ADMIN) {
+    if (user.role.name === RoleName.SUPERADMIN) {
       const users = await this.usersService.findAll(organizationId);
       return {
         success: true,
@@ -85,7 +85,7 @@ export class UsersController {
 
   @Get(':id')
   async findById(@Param('id') id: string, @CurrentUser() user: User) {
-    if (user.role.name !== RoleName.SUPER_ADMIN && user.id !== id) {
+    if (user.role.name !== RoleName.SUPERADMIN && user.id !== id) {
       const targetUser = await this.usersService.findById(id);
       if (targetUser.organizationId !== user.organizationId) {
         throw new ForbiddenException(
@@ -106,7 +106,7 @@ export class UsersController {
   }
 
   @Put(':id')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
@@ -121,7 +121,7 @@ export class UsersController {
   }
 
   @Delete('institutions/imported')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async deleteImportedInstitutionalAccounts() {
     const data = await this.usersService.supprimerComptesInstitutionnelsImportes();
     return {
@@ -132,7 +132,7 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async delete(@Param('id') id: string, @CurrentUser() user: User) {
     await this.usersService.delete(id, user.id);
     return {

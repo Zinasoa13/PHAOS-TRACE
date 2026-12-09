@@ -27,10 +27,10 @@ export class ReportsController {
 
   @Get('unified')
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.MINISTRY,
-    RoleName.DONOR,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.MINISTERE,
+    RoleName.BAILLEUR,
   )
   async obtenirRapportUnifie(
     @Query() filtres: UnifiedReportFilterDto,
@@ -47,10 +47,10 @@ export class ReportsController {
 
   @Get('unified/export')
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.MINISTRY,
-    RoleName.DONOR,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.MINISTERE,
+    RoleName.BAILLEUR,
   )
   async exporterRapportUnifie(
     @Query() filtres: UnifiedReportFilterDto,
@@ -78,7 +78,7 @@ export class ReportsController {
   }
 
   @Get('superadmin/objectifs-distribution')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async obtenirObjectifsDistribution(
     @Res({ passthrough: true }) res: Response,
     @Query('includeCompleted') includeCompleted?: string,

@@ -21,7 +21,7 @@ describe('EntrepotsService', () => {
   const organization = {
     id: 'organization-uuid',
     name: 'Entreprise test',
-    type: OrganizationType.COMPANY,
+    type: OrganizationType.ENTREPRISE,
     isActive: true,
   };
   const product = {

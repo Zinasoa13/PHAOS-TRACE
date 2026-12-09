@@ -215,7 +215,7 @@ describe('DistributionsService - ménages disponibles', () => {
     ];
     const utilisateur = {
       id: 'agent-1',
-      role: 'SUPER_ADMIN',
+      role: 'SUPERADMIN',
       firstName: 'Agent',
       lastName: 'Terrain',
     } as User;

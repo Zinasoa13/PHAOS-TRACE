@@ -26,7 +26,7 @@ export class VentesController {
   constructor(private readonly ventesService: VentesService) {}
 
   @Get()
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.FIELD_AGENT)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.AGENT_TERRAIN)
   async listerVentes(@Query('type_vente') typeVente?: TypeVente) {
     return {
       success: true,
@@ -35,7 +35,7 @@ export class VentesController {
   }
 
   @Get('menages-non-valides')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
   async listerMenagesNonValides() {
     return {
       success: true,
@@ -44,7 +44,7 @@ export class VentesController {
   }
 
   @Post('revendeur')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
   @HttpCode(HttpStatus.CREATED)
   async creerVenteRevendeur(
     @Body() dto: CreateVenteRevendeurDto,
@@ -59,7 +59,7 @@ export class VentesController {
   }
 
   @Post('menage-agent')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
   @HttpCode(HttpStatus.CREATED)
   async creerVenteMenageAgent(
     @Body() dto: CreateVenteMenageAgentDto,
@@ -74,7 +74,7 @@ export class VentesController {
   }
 
   @Post('menage-revendeur')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT, 'REVENDEUR' as RoleName)
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN, RoleName.REVENDEUR)
   @HttpCode(HttpStatus.CREATED)
   async creerVenteMenageRevendeur(
     @Body() dto: CreateVenteMenageRevendeurDto,

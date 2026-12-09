@@ -16,7 +16,7 @@ import {
 } from '../entities/entrepot.entity';
 import { Produit, StatutStock } from '../../products/entities/produit.entity';
 import { Organization } from '../../organizations/entities/organization.entity';
-import { OrganizationType } from '../../../common/enums';
+import { OrganizationType, RoleName } from '../../../common/enums';
 import { CreateEntrepotDto } from '../dto/create-entrepot.dto';
 import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
 import { User } from '../../identity/users/entities/user.entity';
@@ -36,8 +36,7 @@ export class EntrepotsService {
 
   async lister(user: User): Promise<Entrepot[]> {
     const role = typeof user.role === 'string' ? user.role : user.role?.name;
-    const estSuperAdmin =
-      String(role) === 'SUPER_ADMIN' || String(role) === 'SUPERADMIN';
+    const estSuperAdmin = String(role) === RoleName.SUPERADMIN;
 
     if (estSuperAdmin) {
       return this.entrepotRepository.find({
@@ -67,8 +66,7 @@ export class EntrepotsService {
     Array<{ numero_lot: string; nombre_produits: number; unites: number }>
   > {
     const role = typeof user.role === 'string' ? user.role : user.role?.name;
-    const estSuperAdmin =
-      String(role) === 'SUPER_ADMIN' || String(role) === 'SUPERADMIN';
+    const estSuperAdmin = String(role) === RoleName.SUPERADMIN;
     if (!estSuperAdmin && !user.organizationId) {
       throw new ForbiddenException(
         'Aucune entreprise n’est associée à votre compte pour consulter les lots.',
@@ -161,7 +159,7 @@ export class EntrepotsService {
         const organisations = await organisationRepo.find({
           where: {
             id: In([...new Set(dto.entrepriseIds)]),
-            type: OrganizationType.COMPANY,
+            type: OrganizationType.ENTREPRISE,
             isActive: true,
           },
         });

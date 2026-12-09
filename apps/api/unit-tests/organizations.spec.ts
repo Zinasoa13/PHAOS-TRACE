@@ -7,7 +7,7 @@ describe('Module organizations', () => {
     const organisation = {
       id: 'org-1',
       name: 'PHAOS',
-      type: OrganizationType.COMPANY,
+      type: OrganizationType.ENTREPRISE,
     };
     const queryBuilder = {
       leftJoinAndSelect: jest.fn().mockReturnThis(),
@@ -27,10 +27,10 @@ describe('Module organizations', () => {
       null!,
     );
 
-    const result = await service.findAll(OrganizationType.COMPANY);
+    const result = await service.findAll(OrganizationType.ENTREPRISE);
 
     expect(queryBuilder.where).toHaveBeenCalledWith('org.type = :type', {
-      type: OrganizationType.COMPANY,
+      type: OrganizationType.ENTREPRISE,
     });
     expect(result).toEqual([organisation]);
   });

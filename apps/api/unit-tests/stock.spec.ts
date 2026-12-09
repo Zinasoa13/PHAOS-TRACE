@@ -34,7 +34,7 @@ describe('Module stock', () => {
     );
 
     const resultat = await service.obtenirStockEntreprise({
-      role: 'COMPANY_MANAGER',
+      role: 'RESPONSABLE_ENTREPRISE',
       organizationId: 'org-1',
     } as never);
 

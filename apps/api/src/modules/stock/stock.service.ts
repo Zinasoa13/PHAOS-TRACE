@@ -8,7 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Organization } from '../organizations/entities/organization.entity';
-import { OrganizationType } from '../../common/enums';
+import { OrganizationType, RoleName } from '../../common/enums';
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { User } from '../identity/users/entities/user.entity';
 
@@ -25,7 +25,7 @@ export class StockService {
 
   async obtenirStockEntreprise(user: User, organizationIdParam?: string) {
     const role = typeof user.role === 'string' ? user.role : user.role?.name;
-    const estSuperAdmin = String(role) === 'SUPER_ADMIN' || String(role) === 'SUPERADMIN';
+    const estSuperAdmin = String(role) === RoleName.SUPERADMIN;
 
     const entrepriseCible = estSuperAdmin
       ? organizationIdParam
@@ -39,7 +39,7 @@ export class StockService {
 
     if (estSuperAdmin && organizationIdParam) {
       const organisation = await this.organizationsRepository.findOne({
-        where: { id: organizationIdParam, type: OrganizationType.COMPANY },
+        where: { id: organizationIdParam, type: OrganizationType.ENTREPRISE },
       });
       if (!organisation) {
         throw new NotFoundException(

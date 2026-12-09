@@ -61,7 +61,7 @@ export class ProjetsService {
   /** Liste tous les ministères et bailleurs en base (nom + ID) pour les listes déroulantes. */
   async listerInstitutions() {
     const orgs = await this.organizationsRepository.find({
-      where: { type: In([OrganizationType.MINISTRY, OrganizationType.DONOR]) },
+      where: { type: In([OrganizationType.MINISTERE, OrganizationType.BAILLEUR]) },
       order: { name: 'ASC' },
     });
     return orgs.map((org) => ({
@@ -360,14 +360,14 @@ export class ProjetsService {
   private champInstitution(
     type: OrganizationType,
   ): 'ministere_id' | 'bailleur_id' {
-    return type === OrganizationType.MINISTRY ? 'ministere_id' : 'bailleur_id';
+    return type === OrganizationType.MINISTERE ? 'ministere_id' : 'bailleur_id';
   }
 
   /** Colonne du nom d'institution dénormalisé selon le type. */
   private champNomInstitution(
     type: OrganizationType,
   ): 'nom_ministere' | 'nom_bailleur' {
-    return type === OrganizationType.MINISTRY ? 'nom_ministere' : 'nom_bailleur';
+    return type === OrganizationType.MINISTERE ? 'nom_ministere' : 'nom_bailleur';
   }
 
   /**
@@ -380,8 +380,8 @@ export class ProjetsService {
     type: OrganizationType,
   ): Promise<Projet[]> {
     if (
-      type !== OrganizationType.MINISTRY &&
-      type !== OrganizationType.DONOR
+      type !== OrganizationType.MINISTERE &&
+      type !== OrganizationType.BAILLEUR
     ) {
       return [];
     }
@@ -446,8 +446,8 @@ export class ProjetsService {
     nomOrganisation: string,
   ): Promise<Projet[]> {
     if (
-      type !== OrganizationType.MINISTRY &&
-      type !== OrganizationType.DONOR
+      type !== OrganizationType.MINISTERE &&
+      type !== OrganizationType.BAILLEUR
     ) {
       throw new BadRequestException(
         'Seuls les comptes Ministère et Bailleur peuvent porter des projets.',
@@ -593,7 +593,7 @@ export class ProjetsService {
       const institution = await this.organizationsRepository.findOne({
         where: {
           id: idInstitutionUnifie,
-          type: In([OrganizationType.MINISTRY, OrganizationType.DONOR]),
+          type: In([OrganizationType.MINISTERE, OrganizationType.BAILLEUR]),
         },
       });
       if (!institution) {
@@ -601,7 +601,7 @@ export class ProjetsService {
           `Le bailleur ou ministère ${idInstitutionUnifie} est introuvable.`,
         );
       }
-      if (institution.type === OrganizationType.MINISTRY) {
+      if (institution.type === OrganizationType.MINISTERE) {
         references.ministere = institution;
       } else {
         references.bailleur = institution;
@@ -610,7 +610,7 @@ export class ProjetsService {
 
     if (dto.ministere_id && !references.ministere) {
       references.ministere = await this.organizationsRepository.findOne({
-        where: { id: dto.ministere_id, type: OrganizationType.MINISTRY },
+        where: { id: dto.ministere_id, type: OrganizationType.MINISTERE },
       });
       if (!references.ministere) {
         throw new BadRequestException(
@@ -621,7 +621,7 @@ export class ProjetsService {
 
     if (dto.bailleur_id && !references.bailleur) {
       references.bailleur = await this.organizationsRepository.findOne({
-        where: { id: dto.bailleur_id, type: OrganizationType.DONOR },
+        where: { id: dto.bailleur_id, type: OrganizationType.BAILLEUR },
       });
       if (!references.bailleur) {
         throw new BadRequestException(
@@ -648,8 +648,8 @@ export class ProjetsService {
     ) => {
       const orgType =
         typeTiers === 'ministere'
-          ? OrganizationType.MINISTRY
-          : OrganizationType.DONOR;
+          ? OrganizationType.MINISTERE
+          : OrganizationType.BAILLEUR;
       const org = orgId
         ? await this.organizationsRepository.findOne({ where: { id: orgId } })
         : null;

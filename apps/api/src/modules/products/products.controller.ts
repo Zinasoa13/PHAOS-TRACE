@@ -23,7 +23,7 @@ export class ProductsController {
   }
 
   @Post('validate-import')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.CREATED)
   async validerImportProduits(
     @Body()
@@ -74,7 +74,7 @@ export class ProductsController {
   }
 
   @Delete('imports')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async supprimerProduitsImportes(@Query('lotId') lotId: string) {
     const data = await this.productsService.supprimerProduitsImportes(lotId);

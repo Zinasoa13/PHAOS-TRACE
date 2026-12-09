@@ -300,9 +300,9 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
   const adminFirstName = process.env.SUPER_ADMIN_FIRSTNAME || 'Phaos';
   const adminLastName = process.env.SUPER_ADMIN_LASTNAME || 'Admin';
 
-  const superAdminRole = createdRoles.get(RoleName.SUPER_ADMIN);
+  const superAdminRole = createdRoles.get(RoleName.SUPERADMIN);
   if (!superAdminRole) {
-    throw new Error('Rôle SUPER_ADMIN introuvable.');
+    throw new Error('Rôle SUPERADMIN introuvable.');
   }
 
   let superAdminUser = await userRepo.findOne({

@@ -22,14 +22,13 @@ import { AuditLog } from '../../../audit/entities/audit-log.entity';
 import { Abonnement } from '../../../abonnements/entities/abonnement.entity';
 
 export enum RoleUtilisateur {
-  SUPER_ADMIN = 'SUPER_ADMIN',
-  COMPANY_MANAGER = 'COMPANY_MANAGER',
-  STOCK_MANAGER = 'STOCK_MANAGER',
-  FIELD_AGENT = 'FIELD_AGENT',
+  SUPERADMIN = 'SUPERADMIN',
+  RESPONSABLE_ENTREPRISE = 'RESPONSABLE_ENTREPRISE',
+  RESPONSABLE_STOCK = 'RESPONSABLE_STOCK',
   AGENT_TERRAIN = 'AGENT_TERRAIN',
   REVENDEUR = 'REVENDEUR',
-  MINISTRY = 'MINISTRY',
-  DONOR = 'DONOR',
+  MINISTERE = 'MINISTERE',
+  BAILLEUR = 'BAILLEUR',
 }
 
 @Entity('users')

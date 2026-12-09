@@ -46,10 +46,10 @@ export class AbonnementsController {
 
   /**
    * GET /api/v1/abonnements
-   * Liste l'ensemble des abonnements clients (réservé SUPER_ADMIN).
+   * Liste l'ensemble des abonnements clients (réservé SUPERADMIN).
    */
   @Get()
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async listerAbonnements(@Query('statut') statut?: StatutAbonnement) {
     const abonnements = await this.abonnementsService.listerAbonnements(statut);
     return {
@@ -60,10 +60,10 @@ export class AbonnementsController {
 
   /**
    * POST /api/v1/abonnements/:id/reactiver
-   * Réactive un abonnement pour une nouvelle période de 30 jours (réservé SUPER_ADMIN).
+   * Réactive un abonnement pour une nouvelle période de 30 jours (réservé SUPERADMIN).
    */
   @Post(':id/reactiver')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async reactiverAbonnement(@Param('id', new ParseUUIDPipe()) id: string) {
     const abonnement = await this.abonnementsService.reactiverAbonnement(id);

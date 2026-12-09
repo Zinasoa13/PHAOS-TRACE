@@ -11,12 +11,12 @@ export enum StatutAbonnement {
 
 /**
  * Rôles soumis au système d'abonnement client d'un mois (Tâche 1.2).
- * Exclut notamment SUPERADMIN, STOCK_MANAGER et FIELD_AGENT (acteur indépendant).
+ * Exclut notamment SUPERADMIN, RESPONSABLE_STOCK et AGENT_TERRAIN (acteur indépendant).
  */
 export const ROLES_ELIGIBLES_ABONNEMENT: readonly RoleName[] = [
-  RoleName.COMPANY_MANAGER,
-  RoleName.DONOR,
-  RoleName.MINISTRY,
+  RoleName.RESPONSABLE_ENTREPRISE,
+  RoleName.BAILLEUR,
+  RoleName.MINISTERE,
 ];
 
 /**

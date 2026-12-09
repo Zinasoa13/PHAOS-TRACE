@@ -31,8 +31,8 @@ export class SubscriptionGuard implements CanActivate {
       throw new ForbiddenException('Accès refusé : utilisateur non authentifié.');
     }
 
-    // Le SUPER_ADMIN et les collaborateurs de l'organisation interne PHAOS ne dépendent pas d'un abonnement client
-    if (user.role?.name === RoleName.SUPER_ADMIN) {
+    // Le SUPERADMIN et les collaborateurs de l'organisation interne PHAOS ne dépendent pas d'un abonnement client
+    if (user.role?.name === RoleName.SUPERADMIN) {
       return true;
     }
 

@@ -28,8 +28,13 @@ import {
   StatutPaiementVente,
   Vente,
 } from '../ventes/entities/vente.entity';
+import { RoleName } from '../../common/enums';
 
-type RapportRole = 'SUPER_ADMIN' | 'COMPANY_MANAGER' | 'MINISTRY' | 'DONOR';
+type RapportRole =
+  | RoleName.SUPERADMIN
+  | RoleName.RESPONSABLE_ENTREPRISE
+  | RoleName.MINISTERE
+  | RoleName.BAILLEUR;
 type ExportFormat = 'csv' | 'xlsx' | 'pdf';
 
 export interface UnifiedReportData {
@@ -78,7 +83,7 @@ export class UnifiedReportService {
     this.verifierVueAutorisee(filtres.type_rapport, role);
 
     const organizationId = utilisateur.organizationId;
-    if (role !== 'SUPER_ADMIN' && !organizationId) {
+    if (role !== RoleName.SUPERADMIN && !organizationId) {
       throw new ForbiddenException(
         'Aucune organisation n’est rattachée à ce compte.',
       );
@@ -86,7 +91,7 @@ export class UnifiedReportService {
 
     if (
       filtres.entreprise_id &&
-      role !== 'SUPER_ADMIN' &&
+      role !== RoleName.SUPERADMIN &&
       filtres.entreprise_id !== organizationId
     ) {
       throw new ForbiddenException(
@@ -96,7 +101,7 @@ export class UnifiedReportService {
 
     if (filtres.type_rapport === TypeRapport.ENTREPRISE) {
       const entrepriseId =
-        role === 'SUPER_ADMIN' ? filtres.entreprise_id : organizationId;
+        role === RoleName.SUPERADMIN ? filtres.entreprise_id : organizationId;
       return this.rapportEntreprise(filtres, entrepriseId);
     }
 
@@ -107,7 +112,7 @@ export class UnifiedReportService {
     }
     return this.rapportMinistere(
       filtres,
-      role === 'SUPER_ADMIN' ? undefined : organizationId,
+      role === RoleName.SUPERADMIN ? undefined : organizationId,
       role,
     );
   }
@@ -385,9 +390,11 @@ export class UnifiedReportService {
         projetId: filtres.projet_id,
       });
     }
-    if (organizationId && role !== 'SUPER_ADMIN') {
+    if (organizationId && role !== RoleName.SUPERADMIN) {
       const champOrganisation =
-        role === 'MINISTRY' ? 'projet.ministere_id' : 'projet.bailleur_id';
+        role === RoleName.MINISTERE
+          ? 'projet.ministere_id'
+          : 'projet.bailleur_id';
       projetsQb.andWhere(`${champOrganisation} = :organizationId`, {
         organizationId,
       });
@@ -401,7 +408,7 @@ export class UnifiedReportService {
     if (projetIds.length) {
       quotasQb.andWhere('pr.projet_id IN (:...projetIds)', { projetIds });
     } else if (
-      (organizationId && role !== 'SUPER_ADMIN') ||
+      (organizationId && role !== RoleName.SUPERADMIN) ||
       filtres.projet_id
     ) {
       quotasQb.andWhere('1 = 0');
@@ -436,7 +443,7 @@ export class UnifiedReportService {
         { projetIds, titresProjet },
       );
     } else if (
-      (organizationId && role !== 'SUPER_ADMIN') ||
+      (organizationId && role !== RoleName.SUPERADMIN) ||
       filtres.projet_id
     ) {
       qb.andWhere('1 = 0');
@@ -685,25 +692,28 @@ export class UnifiedReportService {
         ? utilisateur.role
         : utilisateur.role?.name;
     const role = (raw ?? '').toUpperCase();
-    if (role === 'SUPER_ADMIN' || role === 'SUPERADMIN') return 'SUPER_ADMIN';
-    if (role === 'COMPANY_MANAGER' || role === 'RESPONSABLE_ENTREPRISE')
-      return 'COMPANY_MANAGER';
-    if (role === 'MINISTRY' || role === 'MINISTERE') return 'MINISTRY';
-    if (role === 'DONOR' || role === 'BAILLEUR') return 'DONOR';
+    if (role === RoleName.SUPERADMIN) return RoleName.SUPERADMIN;
+    if (role === RoleName.RESPONSABLE_ENTREPRISE)
+      return RoleName.RESPONSABLE_ENTREPRISE;
+    if (role === RoleName.MINISTERE) return RoleName.MINISTERE;
+    if (role === RoleName.BAILLEUR) return RoleName.BAILLEUR;
     throw new ForbiddenException(
       'Ce rôle ne peut pas consulter le rapport unifié.',
     );
   }
 
   private verifierVueAutorisee(type: TypeRapport, role: RapportRole): void {
-    if (role === 'SUPER_ADMIN') return;
-    if (role === 'COMPANY_MANAGER' && type !== TypeRapport.ENTREPRISE) {
+    if (role === RoleName.SUPERADMIN) return;
+    if (
+      role === RoleName.RESPONSABLE_ENTREPRISE &&
+      type !== TypeRapport.ENTREPRISE
+    ) {
       throw new ForbiddenException(
         'Le rôle Responsable Entreprise est limité à la vue ENTREPRISE.',
       );
     }
     if (
-      (role === 'MINISTRY' || role === 'DONOR') &&
+      (role === RoleName.MINISTERE || role === RoleName.BAILLEUR) &&
       type !== TypeRapport.MINISTERE
     ) {
       throw new ForbiddenException(

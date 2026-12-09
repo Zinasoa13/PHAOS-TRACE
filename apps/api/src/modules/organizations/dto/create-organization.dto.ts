@@ -97,19 +97,19 @@ export class CreateOrganizationDto {
   @IsOptional()
   synchroniserDolibarr?: boolean;
 
-  @ValidateIf((o) => o.type === OrganizationType.COMPANY)
+  @ValidateIf((o) => o.type === OrganizationType.ENTREPRISE)
   @ValidateNested()
   @Type(() => CreateCompanyProfileDto)
   @IsOptional()
   companyProfile?: CreateCompanyProfileDto;
 
-  @ValidateIf((o) => o.type === OrganizationType.MINISTRY)
+  @ValidateIf((o) => o.type === OrganizationType.MINISTERE)
   @ValidateNested()
   @Type(() => CreateMinistryProfileDto)
   @IsOptional()
   ministryProfile?: CreateMinistryProfileDto;
 
-  @ValidateIf((o) => o.type === OrganizationType.DONOR)
+  @ValidateIf((o) => o.type === OrganizationType.BAILLEUR)
   @ValidateNested()
   @Type(() => CreateDonorProfileDto)
   @IsOptional()

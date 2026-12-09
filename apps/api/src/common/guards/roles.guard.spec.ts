@@ -27,21 +27,21 @@ describe('RolesGuard', () => {
     } as unknown as ExecutionContext;
   }
 
-  it('autorise AGENT_TERRAIN (alias FIELD_AGENT) sur une route FIELD_AGENT', () => {
-    const ctx = createContext('AGENT_TERRAIN', [RoleName.FIELD_AGENT]);
+  it('autorise AGENT_TERRAIN sur une route AGENT_TERRAIN', () => {
+    const ctx = createContext('AGENT_TERRAIN', [RoleName.AGENT_TERRAIN]);
     expect(guard.canActivate(ctx)).toBe(true);
   });
 
-  it('autorise RESPONSABLE_ENTREPRISE (alias COMPANY_MANAGER) sur une route COMPANY_MANAGER', () => {
-    const ctx = createContext('RESPONSABLE_ENTREPRISE', [RoleName.COMPANY_MANAGER]);
+  it('autorise RESPONSABLE_ENTREPRISE sur une route RESPONSABLE_ENTREPRISE', () => {
+    const ctx = createContext('RESPONSABLE_ENTREPRISE', [RoleName.RESPONSABLE_ENTREPRISE]);
     expect(guard.canActivate(ctx)).toBe(true);
   });
 
-  it('refuse COMPANY_MANAGER sur une route réservée aux mouvements terrain', () => {
-    const ctx = createContext(RoleName.COMPANY_MANAGER, [
-      RoleName.SUPER_ADMIN,
-      RoleName.STOCK_MANAGER,
-      RoleName.FIELD_AGENT,
+  it('refuse RESPONSABLE_ENTREPRISE sur une route réservée aux mouvements terrain', () => {
+    const ctx = createContext(RoleName.RESPONSABLE_ENTREPRISE, [
+      RoleName.SUPERADMIN,
+      RoleName.RESPONSABLE_STOCK,
+      RoleName.AGENT_TERRAIN,
     ]);
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
   });

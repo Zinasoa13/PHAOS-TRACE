@@ -35,19 +35,19 @@ describe('SubscriptionActiveGuard - Tâche 1.4', () => {
     guard = new SubscriptionActiveGuard(mockAbonnementsService as any);
   });
 
-  it('laisse passer SUPER_ADMIN et FIELD_AGENT sans contrôle d’abonnement', async () => {
+  it('laisse passer SUPERADMIN et AGENT_TERRAIN sans contrôle d’abonnement', async () => {
     await expect(
-      guard.canActivate(mockContext({ id: 'sa-1', role: { name: 'SUPER_ADMIN' } })),
+      guard.canActivate(mockContext({ id: 'sa-1', role: { name: 'SUPERADMIN' } })),
     ).resolves.toBe(true);
 
     await expect(
-      guard.canActivate(mockContext({ id: 'fa-1', role: { name: 'FIELD_AGENT' } })),
+      guard.canActivate(mockContext({ id: 'fa-1', role: { name: 'AGENT_TERRAIN' } })),
     ).resolves.toBe(true);
 
     expect(mockAbonnementsService.findByUtilisateurId).not.toHaveBeenCalled();
   });
 
-  it('autorise COMPANY_MANAGER / DONOR / MINISTRY avec un abonnement actif et non expiré', async () => {
+  it('autorise RESPONSABLE_ENTREPRISE / BAILLEUR / MINISTERE avec un abonnement actif et non expiré', async () => {
     const abo = new Abonnement();
     abo.utilisateur_id = 'cm-1';
     abo.activerCycle30Jours(new Date());
@@ -55,7 +55,7 @@ describe('SubscriptionActiveGuard - Tâche 1.4', () => {
     mockAbonnementsService.findByUtilisateurId.mockResolvedValue(abo);
 
     await expect(
-      guard.canActivate(mockContext({ id: 'cm-1', role: { name: 'COMPANY_MANAGER' } })),
+      guard.canActivate(mockContext({ id: 'cm-1', role: { name: 'RESPONSABLE_ENTREPRISE' } })),
     ).resolves.toBe(true);
   });
 
@@ -63,7 +63,7 @@ describe('SubscriptionActiveGuard - Tâche 1.4', () => {
     mockAbonnementsService.findByUtilisateurId.mockResolvedValue(null);
 
     try {
-      await guard.canActivate(mockContext({ id: 'donor-1', role: { name: 'DONOR' } }));
+      await guard.canActivate(mockContext({ id: 'donor-1', role: { name: 'BAILLEUR' } }));
       fail('Devrait lever ForbiddenException');
     } catch (err) {
       expect(err).toBeInstanceOf(ForbiddenException);
@@ -87,7 +87,7 @@ describe('SubscriptionActiveGuard - Tâche 1.4', () => {
     mockAbonnementsService.save.mockResolvedValue(abo);
 
     try {
-      await guard.canActivate(mockContext({ id: 'min-1', role: { name: 'MINISTRY' } }));
+      await guard.canActivate(mockContext({ id: 'min-1', role: { name: 'MINISTERE' } }));
       fail('Devrait lever ForbiddenException');
     } catch (err) {
       expect(err).toBeInstanceOf(ForbiddenException);
@@ -111,7 +111,7 @@ describe('SubscriptionActiveGuard - Tâche 1.4', () => {
     mockAbonnementsService.findByUtilisateurId.mockResolvedValue(abo);
 
     await expect(
-      guard.canActivate(mockContext({ id: 'cm-2', role: { name: 'COMPANY_MANAGER' } })),
+      guard.canActivate(mockContext({ id: 'cm-2', role: { name: 'RESPONSABLE_ENTREPRISE' } })),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

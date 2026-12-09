@@ -55,7 +55,7 @@ describe('UnifiedReportService', () => {
       { type_rapport: TypeRapport.ENTREPRISE },
       {
         organizationId: 'company-1',
-        role: { name: 'COMPANY_MANAGER' },
+        role: { name: 'RESPONSABLE_ENTREPRISE' },
       } as never,
     );
 
@@ -134,7 +134,7 @@ describe('UnifiedReportService', () => {
 
     const rapport = await service.obtenirRapport(
       { type_rapport: TypeRapport.MINISTERE },
-      { organizationId: 'ministry-1', role: { name: 'MINISTRY' } } as never,
+      { organizationId: 'ministry-1', role: { name: 'MINISTERE' } } as never,
     );
 
     expect(rapport.kpis).toMatchObject({
@@ -167,7 +167,7 @@ describe('UnifiedReportService', () => {
     await expect(
       service.obtenirRapport({ type_rapport: TypeRapport.MINISTERE }, {
         organizationId: 'company-1',
-        role: { name: 'COMPANY_MANAGER' },
+        role: { name: 'RESPONSABLE_ENTREPRISE' },
       } as never),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });

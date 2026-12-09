@@ -44,7 +44,7 @@ export class QrController {
    */
   @Post('preview-batch')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async previsualiserBatch(@Body() dto: GenerateBatchDto) {
     const resultat = await this.qrService.previsualiserBatch(
       dto?.qrcodes ?? [],
@@ -74,7 +74,7 @@ export class QrController {
    */
   @Post('generate-batch')
   @HttpCode(HttpStatus.CREATED)
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async genererBatch(@Body() dto: GenerateBatchDto) {
     const resultat = await this.qrService.genererBatch(
       dto?.qrcodes ?? [],
@@ -101,7 +101,7 @@ export class QrController {
    */
   @Post('verify-duplicates')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
   async verifierDoublons(@Body('ids') ids: string[]) {
     return this.qrService.verifierDoublon(ids ?? []);
   }
@@ -113,7 +113,7 @@ export class QrController {
    */
   @Post(':id/bloquer')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async bloquerQrCode(
     @Param('id') id: string,
     @Body('motif') motif: string,
@@ -134,7 +134,7 @@ export class QrController {
    */
   @Post(':id/regenerate')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async regenererQrCode(@Param('id') id: string) {
     const resultat = await this.qrService.regenerer(id);
     return {
@@ -150,7 +150,7 @@ export class QrController {
    * Tâche 4.5 — Liste les QR codes et statuts produits pour la page d'activation Superadmin.
    */
   @Get()
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
   async listerPourActivation(@Query('lotId') lotId?: string) {
     const items = await this.qrService.listerPourActivation(lotId);
     return {
@@ -171,7 +171,7 @@ export class QrController {
    */
   @Post('activate-batch')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
   async activerEnMasse(
     @Body() dto: ActivateBatchDto,
   ) {
@@ -186,7 +186,7 @@ export class QrController {
 
   @Post('activate')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPER_ADMIN, RoleName.STOCK_MANAGER)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_STOCK)
   @UseInterceptors(
     FileInterceptor('photo', {
       storage: memoryStorage(),
@@ -241,7 +241,7 @@ export class QrController {
    *   et l'en-tête Content-Disposition pour le téléchargement.
    */
   @Get('export-pdf')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
   async exporterPlanchePdf(
     @Query('lotId') lotId: string,
     @Res({ passthrough: true }) res: Response,

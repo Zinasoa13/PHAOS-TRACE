@@ -13,9 +13,9 @@ export class MenagesController {
 
   @Get()
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
   )
   async lister(@Query() filtres: FilterMenagesDto) {
     const data = await this.menagesService.lister(filtres);

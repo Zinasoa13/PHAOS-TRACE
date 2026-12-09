@@ -73,7 +73,7 @@ export class UsersService {
     responsableNom: string,
     lotId?: string,
   ): Promise<void> {
-    if (roleName !== RoleName.COMPANY_MANAGER || !organization || !lotId) return;
+    if (roleName !== RoleName.RESPONSABLE_ENTREPRISE || !organization || !lotId) return;
     const lotRepo = this.dataSource.getRepository(LotProduit);
     const lot = await lotRepo.findOne({ where: { id: lotId } });
     if (!lot) return;
@@ -99,7 +99,7 @@ export class UsersService {
   }
 
   /**
-   * Persiste un utilisateur et, si son rôle est éligible (COMPANY_MANAGER, DONOR, MINISTRY),
+   * Persiste un utilisateur et, si son rôle est éligible (RESPONSABLE_ENTREPRISE, BAILLEUR, MINISTERE),
    * active automatiquement son abonnement initial d'un mois dans une transaction atomique.
    * Si l'activation de l'abonnement échoue, la création de l'utilisateur est annulée (rollback).
    */
@@ -204,8 +204,8 @@ export class UsersService {
     }
 
     const agentType =
-      role.name === RoleName.FIELD_AGENT && !dto.agentType
-        ? AgentType.INTERNAL
+      role.name === RoleName.AGENT_TERRAIN && !dto.agentType
+        ? AgentType.INTERNE
         : dto.agentType;
 
     // 3. Validation de l'organisation et cohérence métier
@@ -219,7 +219,7 @@ export class UsersService {
     // Pour un Ministère/Bailleur, la liaison institutionnelle est privilégiée et
     // le nom de l'organisation sert de raison sociale par défaut.
     const estInstitution =
-      role.name === RoleName.MINISTRY || role.name === RoleName.DONOR;
+      role.name === RoleName.MINISTERE || role.name === RoleName.BAILLEUR;
     // Validation anticipée : aucun utilisateur n'est créé si un projet
     // sélectionné n'existe pas.
     if (estInstitution && dto.projet_ids !== undefined) {
@@ -227,7 +227,7 @@ export class UsersService {
     }
     // Un agent terrain n'est ni un client ni un prospect : aucune
     // synchronisation Dolibarr et aucun ID tiers, quel que soit son type.
-    const estAgentTerrain = role.name === RoleName.FIELD_AGENT;
+    const estAgentTerrain = role.name === RoleName.AGENT_TERRAIN;
     const nomTiers = estAgentTerrain
       ? undefined
       : dto.nomTiers?.trim() ||
@@ -241,7 +241,7 @@ export class UsersService {
         if (estInstitution) {
           const tiers = await this.tiersDolibarrService.recupererOuLierTiersProjet({
             typeTiers:
-              role.name === RoleName.MINISTRY ? 'ministere' : 'bailleur',
+              role.name === RoleName.MINISTERE ? 'ministere' : 'bailleur',
             nom: nomTiers,
             identifiantPhaos: organization?.id,
             projetIds: dto.projet_ids,
@@ -334,9 +334,9 @@ export class UsersService {
     // 8. Rattachement des projets au compte Ministère/Bailleur.
     if (estInstitution && organization && dto.projet_ids !== undefined) {
       const typeOrganisation =
-        role.name === RoleName.MINISTRY
-          ? OrganizationType.MINISTRY
-          : OrganizationType.DONOR;
+        role.name === RoleName.MINISTERE
+          ? OrganizationType.MINISTERE
+          : OrganizationType.BAILLEUR;
       await this.projetsService.lierProjetsAOrganisation(
         organization.id,
         typeOrganisation,
@@ -394,16 +394,16 @@ export class UsersService {
 
     const role = dto.responsable.roleId
       ? await this.rolesService.findById(dto.responsable.roleId)
-      : await this.rolesService.findByName(RoleName.COMPANY_MANAGER);
-    if (!role || role.name !== RoleName.COMPANY_MANAGER) {
+      : await this.rolesService.findByName(RoleName.RESPONSABLE_ENTREPRISE);
+    if (!role || role.name !== RoleName.RESPONSABLE_ENTREPRISE) {
       throw new BadRequestException(
-        "Le responsable d'une entreprise doit impérativement avoir le rôle COMPANY_MANAGER.",
+        "Le responsable d'une entreprise doit impérativement avoir le rôle RESPONSABLE_ENTREPRISE.",
       );
     }
 
-    if (dto.type !== OrganizationType.COMPANY) {
+    if (dto.type !== OrganizationType.ENTREPRISE) {
       throw new BadRequestException(
-        "Une entreprise doit être créée avec le type d'organisation COMPANY.",
+        "Une entreprise doit être créée avec le type d'organisation ENTREPRISE.",
       );
     }
 
@@ -492,7 +492,7 @@ export class UsersService {
         agentType: dto.agentType,
         subRole: dto.subRole || dto.sous_role,
         dolibarrTiersId:
-          role.name === RoleName.FIELD_AGENT
+          role.name === RoleName.AGENT_TERRAIN
             ? null
             : dto.dolibarrTiersId || dto.dolibarr_tiers_id,
         isActive: true,
@@ -515,66 +515,66 @@ export class UsersService {
     agentType?: AgentType,
   ) {
     switch (roleName) {
-      case RoleName.SUPER_ADMIN:
+      case RoleName.SUPERADMIN:
         break;
 
-      case RoleName.COMPANY_MANAGER:
+      case RoleName.RESPONSABLE_ENTREPRISE:
         if (!organization) {
           throw new BadRequestException(
-            "Un responsable d'entreprise (COMPANY_MANAGER) doit obligatoirement être rattaché à une organisation.",
+            "Un responsable d'entreprise (RESPONSABLE_ENTREPRISE) doit obligatoirement être rattaché à une organisation.",
           );
         }
-        if (organization.type !== OrganizationType.COMPANY) {
+        if (organization.type !== OrganizationType.ENTREPRISE) {
           throw new BadRequestException(
-            `Un COMPANY_MANAGER ne peut être rattaché qu'à une organisation de type COMPANY (actuel : ${organization.type}).`,
+            `Un RESPONSABLE_ENTREPRISE ne peut être rattaché qu'à une organisation de type ENTREPRISE (actuel : ${organization.type}).`,
           );
         }
         break;
 
-      case RoleName.STOCK_MANAGER:
+      case RoleName.RESPONSABLE_STOCK:
         if (!organization) {
           throw new BadRequestException(
-            "Le gestionnaire de stock (STOCK_MANAGER) doit être rattaché à l'organisation interne PHAOS.",
+            "Le gestionnaire de stock (RESPONSABLE_STOCK) doit être rattaché à l'organisation interne PHAOS.",
           );
         }
         if (organization.type !== OrganizationType.PHAOS) {
           throw new BadRequestException(
-            `Le rôle STOCK_MANAGER est réservé à l'organisation interne PHAOS (actuel : ${organization.type}).`,
+            `Le rôle RESPONSABLE_STOCK est réservé à l'organisation interne PHAOS (actuel : ${organization.type}).`,
           );
         }
         break;
 
-      case RoleName.FIELD_AGENT:
+      case RoleName.AGENT_TERRAIN:
         if (!agentType) {
           throw new BadRequestException(
-            "Un agent terrain (FIELD_AGENT) doit spécifier son type d'agent (INTERNAL, RESELLER, DISTRIBUTOR).",
+            "Un agent terrain (AGENT_TERRAIN) doit spécifier son type d'agent (INTERNE, REVENDEUR, DISTRIBUTEUR).",
           );
         }
-        // L'organisation est facultative pour tout agent terrain (INTERNAL, RESELLER, DISTRIBUTOR).
+        // L'organisation est facultative pour tout agent terrain (INTERNE, REVENDEUR, DISTRIBUTEUR).
         break;
 
-      case RoleName.MINISTRY:
+      case RoleName.MINISTERE:
         if (!organization) {
           throw new BadRequestException(
-            "Un représentant ministériel (MINISTRY) doit être rattaché à une organisation.",
+            "Un représentant ministériel (MINISTERE) doit être rattaché à une organisation.",
           );
         }
-        if (organization.type !== OrganizationType.MINISTRY) {
+        if (organization.type !== OrganizationType.MINISTERE) {
           throw new BadRequestException(
-            `Un représentant ministériel doit appartenir à une organisation de type MINISTRY (actuel : ${organization.type}).`,
+            `Un représentant ministériel doit appartenir à une organisation de type MINISTERE (actuel : ${organization.type}).`,
           );
         }
         break;
 
-      case RoleName.DONOR:
+      case RoleName.BAILLEUR:
         if (!organization) {
           throw new BadRequestException(
-            "Un bailleur de fonds (DONOR) doit être rattaché à une organisation.",
+            "Un bailleur de fonds (BAILLEUR) doit être rattaché à une organisation.",
           );
         }
-        if (organization.type !== OrganizationType.DONOR) {
+        if (organization.type !== OrganizationType.BAILLEUR) {
           throw new BadRequestException(
-            `Un bailleur de fonds doit appartenir à une organisation de type DONOR (actuel : ${organization.type}).`,
+            `Un bailleur de fonds doit appartenir à une organisation de type BAILLEUR (actuel : ${organization.type}).`,
           );
         }
         break;
@@ -638,7 +638,7 @@ export class UsersService {
     const roleName = user.role?.name;
     if (
       !roleName ||
-      (roleName !== RoleName.MINISTRY && roleName !== RoleName.DONOR)
+      (roleName !== RoleName.MINISTERE && roleName !== RoleName.BAILLEUR)
     ) {
       return user;
     }
@@ -653,9 +653,9 @@ export class UsersService {
     }
 
     const typeOrganisation =
-      roleName === RoleName.MINISTRY
-        ? OrganizationType.MINISTRY
-        : OrganizationType.DONOR;
+      roleName === RoleName.MINISTERE
+        ? OrganizationType.MINISTERE
+        : OrganizationType.BAILLEUR;
 
     try {
       const projets = await this.projetsService.listerParOrganisation(
@@ -676,7 +676,7 @@ export class UsersService {
     }
 
     const metadata =
-      (typeOrganisation === OrganizationType.MINISTRY
+      (typeOrganisation === OrganizationType.MINISTERE
         ? user.organization?.ministryProfile?.metadata
         : user.organization?.donorProfile?.metadata) ?? {};
     user.statut_validation =
@@ -768,7 +768,7 @@ export class UsersService {
       user.subRole = dto.subRole ?? dto.sous_role;
     }
 
-    if (user.role?.name === RoleName.FIELD_AGENT) {
+    if (user.role?.name === RoleName.AGENT_TERRAIN) {
       user.dolibarrTiersId = null;
     } else if (dto.dolibarrTiersId !== undefined || dto.dolibarr_tiers_id !== undefined) {
       user.dolibarrTiersId = dto.dolibarrTiersId ?? dto.dolibarr_tiers_id;
@@ -822,7 +822,7 @@ export class UsersService {
     // Validation anticipée des projets institutionnels avant toute écriture.
     if (
       dto.projet_ids !== undefined &&
-      (roleName === RoleName.MINISTRY || roleName === RoleName.DONOR)
+      (roleName === RoleName.MINISTERE || roleName === RoleName.BAILLEUR)
     ) {
       await this.projetsService.verifierProjetsExistants(dto.projet_ids);
     }
@@ -833,16 +833,16 @@ export class UsersService {
     if (
       dto.projet_ids !== undefined &&
       user.organizationId &&
-      (roleName === RoleName.MINISTRY || roleName === RoleName.DONOR)
+      (roleName === RoleName.MINISTERE || roleName === RoleName.BAILLEUR)
     ) {
       const organisation = await this.organizationsService.findById(
         user.organizationId,
       );
       await this.projetsService.lierProjetsAOrganisation(
         organisation.id,
-        roleName === RoleName.MINISTRY
-          ? OrganizationType.MINISTRY
-          : OrganizationType.DONOR,
+        roleName === RoleName.MINISTERE
+          ? OrganizationType.MINISTERE
+          : OrganizationType.BAILLEUR,
         dto.projet_ids,
         organisation.name,
       );
@@ -894,10 +894,10 @@ export class UsersService {
   ) {
     const rolesCibles: RoleName[] =
       options?.type === 'BAILLEUR'
-        ? [RoleName.DONOR]
+        ? [RoleName.BAILLEUR]
         : options?.type === 'MINISTERE'
-          ? [RoleName.MINISTRY]
-          : [RoleName.MINISTRY, RoleName.DONOR];
+          ? [RoleName.MINISTERE]
+          : [RoleName.MINISTERE, RoleName.BAILLEUR];
 
     const qb = this.userRepository
       .createQueryBuilder('user')
@@ -950,7 +950,7 @@ export class UsersService {
         }
       }
 
-      const estBailleur = user.role?.name === RoleName.DONOR;
+      const estBailleur = user.role?.name === RoleName.BAILLEUR;
       const roleLabel = estBailleur ? 'Bailleur' : 'Ministère';
       const nomOrganisation = user.organization?.name || `${user.firstName} ${user.lastName}`.trim();
       const dolibarrTiersId = user.dolibarrTiersId || user.organization?.dolibarrTiersId || null;
@@ -1033,7 +1033,7 @@ export class UsersService {
       const projetRepo = manager.getRepository(Projet);
 
       const orgs = await orgRepo.find({
-        where: { type: In([OrganizationType.MINISTRY, OrganizationType.DONOR]) },
+        where: { type: In([OrganizationType.MINISTERE, OrganizationType.BAILLEUR]) },
       });
       const orgIds = orgs.map((o) => o.id);
 
@@ -1055,7 +1055,7 @@ export class UsersService {
       const users = await userRepo
         .createQueryBuilder('user')
         .leftJoin('user.role', 'role')
-        .where('role.name IN (:...roles)', { roles: [RoleName.MINISTRY, RoleName.DONOR] })
+        .where('role.name IN (:...roles)', { roles: [RoleName.MINISTERE, RoleName.BAILLEUR] })
         .orWhere(orgIds.length > 0 ? 'user.organizationId IN (:...orgIds)' : '1 = 0', { orgIds })
         .getMany();
       const userIds = users.map((u) => u.id);

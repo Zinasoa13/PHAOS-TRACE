@@ -21,7 +21,7 @@ describe('Module identity', () => {
     user.id = 'user-1';
     user.username = 'agent';
     user.email = 'agent@example.test';
-    user.role = { name: RoleName.FIELD_AGENT } as never;
+    user.role = { name: RoleName.AGENT_TERRAIN } as never;
     user.organizationId = 'org-1';
 
     const token = await service.generateAccessToken(user, ['distribution:create'], 'session-1');
@@ -32,7 +32,7 @@ describe('Module identity', () => {
         sub: 'user-1',
         sid: 'session-1',
         token_use: 'access',
-        role: RoleName.FIELD_AGENT,
+        role: RoleName.AGENT_TERRAIN,
         permissions: ['distribution:create'],
       }),
       expect.objectContaining({ issuer: JWT_ISSUER, audience: JWT_AUDIENCE }),

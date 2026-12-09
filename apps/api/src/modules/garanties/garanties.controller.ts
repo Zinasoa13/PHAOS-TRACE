@@ -18,10 +18,10 @@ export class GarantiesController {
 
   @Get()
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
-    RoleName.FIELD_AGENT,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
+    RoleName.AGENT_TERRAIN,
   )
   async listerGaranties() {
     return {
@@ -32,10 +32,10 @@ export class GarantiesController {
 
   @Get('produit/:produitId')
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
-    RoleName.FIELD_AGENT,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
+    RoleName.AGENT_TERRAIN,
   )
   async obtenirParProduit(
     @Param('produitId', ParseUUIDPipe) produitId: string,

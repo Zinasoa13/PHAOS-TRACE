@@ -244,7 +244,7 @@ describe('ProductsService - recherche', () => {
     };
   };
 
-  const user = { role: { name: 'SUPER_ADMIN' } } as User;
+  const user = { role: { name: 'SUPERADMIN' } } as User;
 
   async function getSearchConditions(query: string, serialOnly = false) {
     const { service, getWhereCondition } = creerRecherche();
@@ -327,7 +327,7 @@ describe('ProductsService - recherche', () => {
 
     const resultat = await service.rechercher(
       'SERIE-1',
-      { role: { name: 'FIELD_AGENT' } } as User,
+      { role: { name: 'AGENT_TERRAIN' } } as User,
       true,
     );
 
@@ -352,7 +352,7 @@ describe('ProductsService - recherche', () => {
 describe('Accès aux produits non rattachés', () => {
   it('autorise la lecture des produits sans organisation, sans ouvrir l’accès aux autres entreprises', () => {
     const utilisateur = {
-      role: 'COMPANY_MANAGER',
+      role: 'RESPONSABLE_ENTREPRISE',
       organizationId: 'entreprise-1',
     };
 

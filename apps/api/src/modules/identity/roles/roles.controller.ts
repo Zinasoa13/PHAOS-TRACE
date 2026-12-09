@@ -11,7 +11,7 @@ export class RolesController {
   constructor(private readonly rolesService: RolesService) {}
 
   @Get()
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async findAll() {
     const roles = await this.rolesService.findAll();
     return {
@@ -21,7 +21,7 @@ export class RolesController {
   }
 
   @Get('permissions')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async findAllPermissions() {
     const permissions = await this.rolesService.findAllPermissions();
     return {
@@ -31,7 +31,7 @@ export class RolesController {
   }
 
   @Get(':id')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async findById(@Param('id') id: string) {
     const role = await this.rolesService.findById(id);
     return {

@@ -58,7 +58,7 @@ export class ImportsController {
    * brouillon depuis la section Produits est la seule étape de persistance.
    */
   @Post('excel/preview')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -86,7 +86,7 @@ export class ImportsController {
   }
 
   @Post('excel')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -150,7 +150,7 @@ export class ImportsController {
    * Isan'ny ao an-trano, Lehibe, Ankizy, Sonia).
    */
   @Post('excel-menages')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -217,13 +217,13 @@ export class ImportsController {
   }
 
   @Get()
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async listerImports() {
     return { success: true, data: await this.importsService.listerImports() };
   }
 
   @Get('menages')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
   async listerMenages() {
     return { success: true, data: await this.importsService.listerMenages() };
   }
@@ -234,7 +234,7 @@ export class ImportsController {
    * crée les comptes actifs rattachés au suivi d'abonnement et synchronise vers Dolibarr.
    */
   @Post('clients-institutionnels')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(
     FileInterceptor('file', {
@@ -286,7 +286,7 @@ export class ImportsController {
    * Liste les Bailleurs et Ministères avec filtre optionnel (ALL | BAILLEUR | MINISTERE).
    */
   @Get('clients-institutionnels')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.MINISTRY, RoleName.DONOR)
+  @Roles(RoleName.SUPERADMIN, RoleName.MINISTERE, RoleName.BAILLEUR)
   async listerClientsInstitutionnels(
     @Query('type') type?: 'ALL' | 'BAILLEUR' | 'MINISTERE',
   ) {
@@ -303,7 +303,7 @@ export class ImportsController {
    * Exporte le tableau Excel consolidé des Bailleurs / Ministères (nom_projet, description, régions).
    */
   @Get('clients-institutionnels/export')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.MINISTRY, RoleName.DONOR)
+  @Roles(RoleName.SUPERADMIN, RoleName.MINISTERE, RoleName.BAILLEUR)
   async exporterClientsInstitutionnels(
     @Res() res: Response,
     @Query('type') type?: 'ALL' | 'BAILLEUR' | 'MINISTERE',
@@ -326,7 +326,7 @@ export class ImportsController {
    * Tâche 2.5 — Purge transactionnelle des données importées (BAILLEURS_MINISTERES | MENAGES | PRODUITS).
    */
   @Delete('purge/:categorie')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async purgerDonneesImportees(
     @Param('categorie') categorie: 'BAILLEURS_MINISTERES' | 'MENAGES' | 'PRODUITS',
@@ -351,7 +351,7 @@ export class ImportsController {
    * Purge transactionnelle des ménages importés.
    */
   @Delete('menages')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async supprimerMenagesImportes(@Query('lotId') lotId?: string) {
     const data = await this.importsService.purgerDonneesImportees('MENAGES', lotId);
@@ -367,7 +367,7 @@ export class ImportsController {
    * Purge transactionnelle des comptes Bailleur / Ministère importés.
    */
   @Delete('clients-institutionnels')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async supprimerClientsInstitutionnelsImportes() {
     const data = await this.importsService.purgerDonneesImportees('BAILLEURS_MINISTERES');
@@ -383,7 +383,7 @@ export class ImportsController {
    * Supprime un import Excel (ménages ou produits) et les lignes associées.
    */
   @Delete(':id')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async supprimerImport(@Param('id', ParseUUIDPipe) id: string) {
     const data = await this.importsService.supprimerImport(id);
@@ -400,7 +400,7 @@ export class ImportsController {
    * Recalcule immédiatement le statut de conformité et le score de risque.
    */
   @Patch(':id/rows/:rowId')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async mettreAJourLigne(
     @Param('id') id: string,
     @Param('rowId') rowId: string,
@@ -423,7 +423,7 @@ export class ImportsController {
    * Récupère la collection complète des lignes associées à un import pour revue tabulaire (Tâche 2.6).
    */
   @Get(':id/rows')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async obtenirLignesImport(@Param('id') id: string) {
     const rows = await this.importsService.obtenirProduitsParLot(id);
     return {
@@ -438,7 +438,7 @@ export class ImportsController {
    */
   @Post(':id/sync-dolibarr')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async synchroniserDolibarr(@Param('id') id: string) {
     const resultat = await this.importsService.synchroniserProduitsDolibarr(id);
     return {

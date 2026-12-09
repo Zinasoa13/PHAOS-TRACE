@@ -43,10 +43,10 @@ export class DolibarrController {
   @Get('products/lookup')
   @RequireActiveSubscription()
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
-    RoleName.FIELD_AGENT,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
+    RoleName.AGENT_TERRAIN,
   )
   async consulterFicheProduit(
     @Query('q') q?: string,
@@ -72,7 +72,7 @@ export class DolibarrController {
   }
 
   @Post('tiers/sync')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async synchroniserTiers(@Body() body: SynchroniserTiersDto) {
     try {
       const id_tiers = await this.tiersDolibarrService.synchroniserTiers(

@@ -1265,16 +1265,16 @@ export class ImportsService {
       );
     }
 
-    const roleMinistry = this.rolesService
-      ? await this.rolesService.findByName(RoleName.MINISTRY)
+    const roleMinistere = this.rolesService
+      ? await this.rolesService.findByName(RoleName.MINISTERE)
       : null;
-    const roleDonor = this.rolesService
-      ? await this.rolesService.findByName(RoleName.DONOR)
+    const roleBailleur = this.rolesService
+      ? await this.rolesService.findByName(RoleName.BAILLEUR)
       : null;
 
-    if (!roleMinistry || !roleDonor) {
+    if (!roleMinistere || !roleBailleur) {
       throw new BadRequestException(
-        'Les rôles MINISTRY / DONOR doivent être configurés pour importer des comptes institutionnels.',
+        'Les rôles MINISTERE / BAILLEUR doivent être configurés pour importer des comptes institutionnels.',
       );
     }
 
@@ -1406,8 +1406,8 @@ export class ImportsService {
 
           const orgType =
             typeClient === 'BAILLEUR'
-              ? OrganizationType.DONOR
-              : OrganizationType.MINISTRY;
+              ? OrganizationType.BAILLEUR
+              : OrganizationType.MINISTERE;
 
           const existingOrg = await orgRepo.findOne({
             where: { name: nom },
@@ -1445,7 +1445,7 @@ export class ImportsService {
               }),
             );
 
-            if (orgType === OrganizationType.MINISTRY) {
+            if (orgType === OrganizationType.MINISTERE) {
               await ministryProfileRepo.save(
                 ministryProfileRepo.create({
                   organizationId: org.id,
@@ -1473,9 +1473,9 @@ export class ImportsService {
           const username = `${usernameBase}_${crypto.randomUUID().slice(0, 4)}`;
 
           const roleId =
-            typeClient === 'BAILLEUR' ? roleDonor.id : roleMinistry.id;
+            typeClient === 'BAILLEUR' ? roleBailleur.id : roleMinistere.id;
           const roleName =
-            typeClient === 'BAILLEUR' ? RoleName.DONOR : RoleName.MINISTRY;
+            typeClient === 'BAILLEUR' ? RoleName.BAILLEUR : RoleName.MINISTERE;
 
           const user = await userRepo.save(
             userRepo.create({
@@ -1588,10 +1588,10 @@ export class ImportsService {
   ) {
     const typesCibles: OrganizationType[] =
       typeFiltre === 'BAILLEUR'
-        ? [OrganizationType.DONOR]
+        ? [OrganizationType.BAILLEUR]
         : typeFiltre === 'MINISTERE'
-          ? [OrganizationType.MINISTRY]
-          : [OrganizationType.MINISTRY, OrganizationType.DONOR];
+          ? [OrganizationType.MINISTERE]
+          : [OrganizationType.MINISTERE, OrganizationType.BAILLEUR];
 
     const orgRepo = this.dataSource.getRepository(Organization);
     const organisations = await orgRepo.find({
@@ -1654,7 +1654,7 @@ export class ImportsService {
         id: org.id,
         id_ministere: org.dolibarrTiersId || org.code,
         dolibarr_tiers_id: org.dolibarrTiersId ?? null,
-        type: org.type === OrganizationType.DONOR ? 'BAILLEUR' : 'MINISTERE',
+        type: org.type === OrganizationType.BAILLEUR ? 'BAILLEUR' : 'MINISTERE',
         nom: org.name,
         nom_responsable: nomResponsable,
         contact: org.contactResponsable || org.phone || utilisateurPrincipal?.phoneNumber || null,
@@ -1773,7 +1773,7 @@ export class ImportsService {
         const projetRepo = manager.getRepository(Projet);
 
         const orgs = await orgRepo.find({
-          where: { type: In([OrganizationType.MINISTRY, OrganizationType.DONOR]) },
+          where: { type: In([OrganizationType.MINISTERE, OrganizationType.BAILLEUR]) },
         });
         const orgIds = orgs.map((o) => o.id);
 
@@ -1796,7 +1796,7 @@ export class ImportsService {
         const users = await userRepo
           .createQueryBuilder('user')
           .leftJoin('user.role', 'role')
-          .where('role.name IN (:...roles)', { roles: [RoleName.MINISTRY, RoleName.DONOR] })
+          .where('role.name IN (:...roles)', { roles: [RoleName.MINISTERE, RoleName.BAILLEUR] })
           .orWhere(orgIds.length > 0 ? 'user.organizationId IN (:...orgIds)' : '1 = 0', { orgIds })
           .getMany();
         const userIds = users.map((u) => u.id);

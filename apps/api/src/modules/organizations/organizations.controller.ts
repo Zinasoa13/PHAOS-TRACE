@@ -25,7 +25,7 @@ export class OrganizationsController {
   constructor(private readonly orgService: OrganizationsService) {}
 
   @Post()
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async create(@Body() dto: CreateOrganizationDto, @CurrentUser() user: User) {
     const org = await this.orgService.create(dto, user.id);
     return {
@@ -37,7 +37,7 @@ export class OrganizationsController {
 
   @Get()
   async findAll(@Query('type') type: OrganizationType, @CurrentUser() user: User) {
-    if (user.role.name === RoleName.SUPER_ADMIN) {
+    if (user.role.name === RoleName.SUPERADMIN) {
       const orgs = await this.orgService.findAll(type);
       return {
         success: true,
@@ -61,7 +61,7 @@ export class OrganizationsController {
 
   @Get(':id')
   async findById(@Param('id') id: string, @CurrentUser() user: User) {
-    if (user.role.name !== RoleName.SUPER_ADMIN && user.organizationId !== id) {
+    if (user.role.name !== RoleName.SUPERADMIN && user.organizationId !== id) {
       throw new ForbiddenException(
         "Accès refusé : vous n'avez pas l'autorisation d'accéder aux informations d'une autre organisation.",
       );
@@ -74,7 +74,7 @@ export class OrganizationsController {
   }
 
   @Put(':id')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateOrganizationDto,
@@ -93,7 +93,7 @@ export class OrganizationsController {
    * Décision finale du Superadmin sur un compte Ministère ou Bailleur.
    */
   @Put(':id/validation')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async validerCompteInstitutionnel(
     @Param('id') id: string,
     @Body() dto: ValiderCompteInstitutionnelDto,

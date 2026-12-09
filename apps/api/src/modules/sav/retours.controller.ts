@@ -52,12 +52,12 @@ export class RetoursController {
   private verifierAgentTerrainSimplePhaos(user: User): void {
     const roleName =
       typeof user.role === 'string' ? user.role : user.role?.name ?? '';
-    if (roleName === RoleName.SUPER_ADMIN) return;
+    if (roleName === RoleName.SUPERADMIN) return;
 
     const subRole = (user.subRole || '').trim().toUpperCase();
     if (
-      roleName !== RoleName.FIELD_AGENT ||
-      (user.agentType !== AgentType.INTERNAL && subRole !== 'PHAOS')
+      roleName !== RoleName.AGENT_TERRAIN ||
+      (user.agentType !== AgentType.INTERNE && subRole !== 'PHAOS')
     ) {
       throw new ForbiddenException(
         'Accès refusé : canal Retour SAV réservé à l’Agent terrain simple (PHAOS).',
@@ -66,7 +66,7 @@ export class RetoursController {
   }
 
   @Get('retours')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.STOCK_MANAGER, RoleName.FIELD_AGENT)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_STOCK, RoleName.AGENT_TERRAIN)
   async listerRetours() {
     return {
       success: true,
@@ -75,7 +75,7 @@ export class RetoursController {
   }
 
   @Post('retours')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
   @HttpCode(HttpStatus.CREATED)
   @UseInterceptors(FilesInterceptor('photos', MAX_PHOTOS, imageMulterOptions))
   async creerRetour(

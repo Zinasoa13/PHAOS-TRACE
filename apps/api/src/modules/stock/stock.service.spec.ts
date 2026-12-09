@@ -52,7 +52,7 @@ describe('StockService', () => {
     ]);
     dolibarrService.recupererStockProduit.mockResolvedValue(7);
     const user = {
-      role: { name: 'COMPANY_MANAGER' },
+      role: { name: 'RESPONSABLE_ENTREPRISE' },
       organizationId: 'org-1',
     } as User;
 
@@ -81,7 +81,7 @@ describe('StockService', () => {
       new Error('Dolibarr indisponible'),
     );
     const user = {
-      role: { name: 'COMPANY_MANAGER' },
+      role: { name: 'RESPONSABLE_ENTREPRISE' },
       organizationId: 'org-1',
     } as User;
 
@@ -106,7 +106,7 @@ describe('StockService', () => {
       } as Produit,
     ]);
     const user = {
-      role: { name: 'COMPANY_MANAGER' },
+      role: { name: 'RESPONSABLE_ENTREPRISE' },
       organizationId: 'org-1',
     } as User;
 
@@ -118,7 +118,7 @@ describe('StockService', () => {
   });
 
   it('refuses to show all companies to a non-superadmin without an organization', async () => {
-    const user = { role: { name: 'STOCK_MANAGER' } } as User;
+    const user = { role: { name: 'RESPONSABLE_STOCK' } } as User;
 
     await expect(service.obtenirStockEntreprise(user)).rejects.toBeInstanceOf(
       ForbiddenException,

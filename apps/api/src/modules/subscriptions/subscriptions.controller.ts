@@ -26,7 +26,7 @@ export class SubscriptionsController {
   constructor(private readonly subscriptionsService: SubscriptionsService) {}
 
   @Post('plans')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async createPlan(@Body() dto: CreateSubscriptionPlanDto) {
     const plan = await this.subscriptionsService.createPlan(dto);
     return {
@@ -46,7 +46,7 @@ export class SubscriptionsController {
   }
 
   @Post('features')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async createFeature(@Body() dto: CreateFeatureDto) {
     const feature = await this.subscriptionsService.createFeature(dto);
     return {
@@ -57,7 +57,7 @@ export class SubscriptionsController {
   }
 
   @Get('features')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async findAllFeatures() {
     const features = await this.subscriptionsService.findAllFeatures();
     return {
@@ -67,7 +67,7 @@ export class SubscriptionsController {
   }
 
   @Post()
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async createSubscription(
     @Body() dto: CreateSubscriptionDto,
     @CurrentUser() user: User,
@@ -81,7 +81,7 @@ export class SubscriptionsController {
   }
 
   @Post(':id/renew')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async renew(
     @Param('id') id: string,
     @Body() dto: RenewSubscriptionDto,
@@ -100,7 +100,7 @@ export class SubscriptionsController {
   }
 
   @Patch(':id/status')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async updateStatus(
     @Param('id') id: string,
     @Body('status') status: SubscriptionStatus,
@@ -119,7 +119,7 @@ export class SubscriptionsController {
     @Param('orgId') orgId: string,
     @CurrentUser() user: User,
   ) {
-    if (user.role.name !== RoleName.SUPER_ADMIN && user.organizationId !== orgId) {
+    if (user.role.name !== RoleName.SUPERADMIN && user.organizationId !== orgId) {
       throw new ForbiddenException(
         "Accès refusé : vous ne pouvez consulter que les abonnements de votre organisation.",
       );

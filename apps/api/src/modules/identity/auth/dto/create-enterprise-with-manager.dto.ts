@@ -42,7 +42,7 @@ export class CreateResponsableEntrepriseDto {
   @IsOptional()
   address?: string;
 
-  /** Rôle COMPANY_MANAGER ; résolu côté serveur s'il est absent. */
+  /** Rôle RESPONSABLE_ENTREPRISE ; résolu côté serveur s'il est absent. */
   @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
   @IsOptional()
   roleId?: string;

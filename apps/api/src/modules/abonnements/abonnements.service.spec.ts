@@ -174,13 +174,13 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       expect(res.pourcentage_restant).toBe(100);
     });
 
-    it('estRoleEligible n’autorise que COMPANY_MANAGER, DONOR et MINISTRY', () => {
-      expect(service.estRoleEligible('COMPANY_MANAGER')).toBe(true);
-      expect(service.estRoleEligible('DONOR')).toBe(true);
-      expect(service.estRoleEligible('MINISTRY')).toBe(true);
-      expect(service.estRoleEligible('SUPER_ADMIN')).toBe(false);
-      expect(service.estRoleEligible('FIELD_AGENT')).toBe(false);
-      expect(service.estRoleEligible('STOCK_MANAGER')).toBe(false);
+    it('estRoleEligible n’autorise que RESPONSABLE_ENTREPRISE, BAILLEUR et MINISTERE', () => {
+      expect(service.estRoleEligible('RESPONSABLE_ENTREPRISE')).toBe(true);
+      expect(service.estRoleEligible('BAILLEUR')).toBe(true);
+      expect(service.estRoleEligible('MINISTERE')).toBe(true);
+      expect(service.estRoleEligible('SUPERADMIN')).toBe(false);
+      expect(service.estRoleEligible('AGENT_TERRAIN')).toBe(false);
+      expect(service.estRoleEligible('RESPONSABLE_STOCK')).toBe(false);
     });
 
     it('verifierEtExpirerAbonnements bascule les abonnements échus en EXPIRE', async () => {
@@ -215,8 +215,8 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
         firstName: 'Marc',
         lastName: 'Rabe',
         dolibarrTiersId: '42',
-        role: { name: 'COMPANY_MANAGER' },
-        organization: { id: 'org-1', name: 'Phaos Partner', code: 'PP-01', type: 'COMPANY' },
+        role: { name: 'RESPONSABLE_ENTREPRISE' },
+        organization: { id: 'org-1', name: 'Phaos Partner', code: 'PP-01', type: 'ENTREPRISE' },
       } as any;
 
       mockRepo.findExpiringBefore.mockResolvedValue([]);
@@ -226,7 +226,7 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       expect(liste).toHaveLength(1);
       expect(liste[0].pourcentage_restant).toBe(50);
       expect(liste[0].jours_restants).toBe(15);
-      expect(liste[0].utilisateur?.role).toBe('COMPANY_MANAGER');
+      expect(liste[0].utilisateur?.role).toBe('RESPONSABLE_ENTREPRISE');
       expect(liste[0].utilisateur?.organization?.name).toBe('Phaos Partner');
     });
 

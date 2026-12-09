@@ -45,9 +45,9 @@ export class DistributionsController {
    */
   @Get()
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
   )
   async lister(
     @Query('canal') canal?: 'gratuit' | 'subventionne',
@@ -66,10 +66,10 @@ export class DistributionsController {
   /** Projets disponibles pour la liste déroulante du formulaire de distribution. */
   @Get('projets-disponibles')
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
-    RoleName.FIELD_AGENT,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
+    RoleName.AGENT_TERRAIN,
   )
   async listerProjetsDisponibles() {
     return {
@@ -81,10 +81,10 @@ export class DistributionsController {
   /** Équipements disponibles pour une nouvelle distribution. */
   @Get('produits-disponibles')
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
-    RoleName.FIELD_AGENT,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
+    RoleName.AGENT_TERRAIN,
   )
   async listerProduitsDisponibles() {
     return {
@@ -96,10 +96,10 @@ export class DistributionsController {
   /** Ménages importés disponibles, éventuellement filtrés par projet. */
   @Get('menages-disponibles')
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
-    RoleName.FIELD_AGENT,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
+    RoleName.AGENT_TERRAIN,
   )
   async listerMenagesDisponibles(@Query('projet_id') projetId?: string) {
     return {
@@ -111,9 +111,9 @@ export class DistributionsController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.STOCK_MANAGER,
-    RoleName.FIELD_AGENT,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_STOCK,
+    RoleName.AGENT_TERRAIN,
   )
   @UseInterceptors(FilesInterceptor('photos', MAX_PHOTOS, {
     storage: memoryStorage(),

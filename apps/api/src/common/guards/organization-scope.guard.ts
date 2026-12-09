@@ -16,8 +16,8 @@ export class OrganizationScopeGuard implements CanActivate {
       throw new ForbiddenException('Accès refusé : utilisateur non authentifié.');
     }
 
-    // Le SUPER_ADMIN a un accès transversal complet
-    if (user.role?.name === RoleName.SUPER_ADMIN) {
+    // Le SUPERADMIN a un accès transversal complet
+    if (user.role?.name === RoleName.SUPERADMIN) {
       return true;
     }
 

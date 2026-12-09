@@ -68,7 +68,7 @@ export class CreateUserDto {
   organizationId?: string | null;
 
   @IsEnum(AgentType, {
-    message: "Type d'agent invalide (INTERNAL, RESELLER, DISTRIBUTOR).",
+    message: "Type d'agent invalide (INTERNE, REVENDEUR, DISTRIBUTEUR).",
   })
   @IsOptional()
   agentType?: AgentType;

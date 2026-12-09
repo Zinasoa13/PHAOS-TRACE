@@ -22,7 +22,7 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException('Accès refusé : utilisateur non authentifié.');
     }
 
-    if (user.role?.name === RoleName.SUPER_ADMIN) {
+    if (user.role?.name === RoleName.SUPERADMIN) {
       return true;
     }
 

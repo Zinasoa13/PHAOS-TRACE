@@ -28,6 +28,7 @@ import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
+import { RoleName } from '../../common/enums';
 import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 import {
   DolibarrApiClient,
@@ -155,7 +156,7 @@ export class ProductsService {
   ): Promise<LotProduitOption[]> {
     const role: string | undefined =
       typeof user.role === 'string' ? user.role : user.role?.name;
-    const estSuperAdmin = role === 'SUPER_ADMIN' || role === 'SUPERADMIN';
+    const estSuperAdmin = role === RoleName.SUPERADMIN;
 
     let filtreEntreprise = entrepriseId?.trim() || undefined;
     if (!estSuperAdmin) {
@@ -341,7 +342,7 @@ export class ProductsService {
 
     const role: string | undefined =
       typeof user.role === 'string' ? user.role : user.role?.name;
-    if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
+    if (role !== RoleName.SUPERADMIN) {
       const entrepriseUtilisateur =
         user.organizationId ||
         (user as User & { entrepriseId?: string }).entrepriseId;
@@ -365,7 +366,7 @@ export class ProductsService {
     if (produits.length) return produits;
 
     // Distingue un identifiant valide appartenant à une autre structure d'un code inexistant.
-    if (role !== 'SUPER_ADMIN' && role !== 'SUPERADMIN') {
+    if (role !== RoleName.SUPERADMIN) {
       const requeteCorrespondanceExacte = this.produitsRepository
         .createQueryBuilder('produit')
         .leftJoin('produit.codeQr', 'codeQr')
@@ -773,7 +774,7 @@ export class ProductsService {
       .orderBy('produit.date_creation', 'DESC')
       .take(500);
 
-    if (String(role) !== 'SUPER_ADMIN' && String(role) !== 'SUPERADMIN') {
+    if (String(role) !== RoleName.SUPERADMIN) {
       const entrepriseId =
         user.organizationId ||
         (user as User & { entrepriseId?: string }).entrepriseId;
@@ -796,7 +797,7 @@ export class ProductsService {
       .leftJoinAndSelect('lot.produits', 'produit')
       .orderBy('lot.date_creation', 'DESC');
 
-    if (String(role) !== 'SUPER_ADMIN' && String(role) !== 'SUPERADMIN') {
+    if (String(role) !== RoleName.SUPERADMIN) {
       const entrepriseId =
         user.organizationId ||
         (user as User & { entrepriseId?: string }).entrepriseId;

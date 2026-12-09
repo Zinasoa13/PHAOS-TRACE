@@ -220,12 +220,12 @@ export class VentesService {
 
       if (!revendeur) {
         const role =
-          (await roleRepo.findOne({ where: { name: 'REVENDEUR' as RoleName } })) ||
-          (await roleRepo.findOne({ where: { name: RoleName.FIELD_AGENT } }));
+          (await roleRepo.findOne({ where: { name: RoleName.REVENDEUR } })) ||
+          (await roleRepo.findOne({ where: { name: RoleName.AGENT_TERRAIN } }));
 
         if (!role) {
           throw new BadRequestException(
-            'Aucun rôle REVENDEUR ou FIELD_AGENT configuré en base.',
+            'Aucun rôle REVENDEUR ou AGENT_TERRAIN configuré en base.',
           );
         }
 
@@ -247,7 +247,7 @@ export class VentesService {
             code_pin_hash: codePinHash,
             address: dto.adresse_village_fokontany.trim(),
             roleId: role.id,
-            agentType: AgentType.RESELLER,
+            agentType: AgentType.REVENDEUR,
             subRole: 'REVENDEUR',
             isActive: true,
             isSuspended: false,

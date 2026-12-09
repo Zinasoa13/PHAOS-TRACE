@@ -237,7 +237,7 @@ export class AuthController {
    */
   @Post('users')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.CREATED)
   async createUser(
     @Body() dto: CreateUserByAdminDto,
@@ -261,7 +261,7 @@ export class AuthController {
    */
   @Post('entreprises')
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.CREATED)
   async createEnterpriseWithManager(
     @Body() dto: CreateEnterpriseWithManagerDto,

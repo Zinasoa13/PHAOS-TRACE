@@ -7,7 +7,7 @@ describe('Module products', () => {
   testCase('products', 'autorise un agent de l’entreprise propriétaire du produit', () => {
     expect(() =>
       verifierAccesProduit(
-        { role: RoleName.COMPANY_MANAGER, organizationId: 'org-1' },
+        { role: RoleName.RESPONSABLE_ENTREPRISE, organizationId: 'org-1' },
         'org-1',
       ),
     ).not.toThrow();
@@ -16,12 +16,12 @@ describe('Module products', () => {
   testCase('products', 'bloque l’accès d’une autre entreprise et autorise le superadmin', () => {
     expect(() =>
       verifierAccesProduit(
-        { role: RoleName.COMPANY_MANAGER, organizationId: 'org-2' },
+        { role: RoleName.RESPONSABLE_ENTREPRISE, organizationId: 'org-2' },
         'org-1',
       ),
     ).toThrow(ForbiddenException);
     expect(() =>
-      verifierAccesProduit({ role: RoleName.SUPER_ADMIN }, 'org-1'),
+      verifierAccesProduit({ role: RoleName.SUPERADMIN }, 'org-1'),
     ).not.toThrow();
   });
 });

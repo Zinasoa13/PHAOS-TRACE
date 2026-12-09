@@ -126,9 +126,9 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
   };
 
   it.each([
-    [RoleName.COMPANY_MANAGER, OrganizationType.COMPANY],
-    [RoleName.DONOR, OrganizationType.DONOR],
-    [RoleName.MINISTRY, OrganizationType.MINISTRY],
+    [RoleName.RESPONSABLE_ENTREPRISE, OrganizationType.ENTREPRISE],
+    [RoleName.BAILLEUR, OrganizationType.BAILLEUR],
+    [RoleName.MINISTERE, OrganizationType.MINISTERE],
   ])(
     'active automatiquement un abonnement Actif (30j) et émet user.client.created pour %s',
     async (roleName, orgType) => {
@@ -171,8 +171,8 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
   );
 
   it.each([
-    [RoleName.SUPER_ADMIN, undefined, undefined],
-    [RoleName.FIELD_AGENT, OrganizationType.PHAOS, AgentType.INTERNAL],
+    [RoleName.SUPERADMIN, undefined, undefined],
+    [RoleName.AGENT_TERRAIN, OrganizationType.PHAOS, AgentType.INTERNE],
   ])(
     'ne crée aucun abonnement pour %s (exclu du système d’abonnement)',
     async (roleName, orgType, agentType) => {
@@ -216,8 +216,8 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
       eventEmitter,
     } = buildUsersService({ failAbonnement: true });
 
-    rolesService.findById.mockResolvedValue({ id: 'role-id', name: RoleName.DONOR });
-    organizationsService.findById.mockResolvedValue({ id: 'org-id', type: OrganizationType.DONOR });
+    rolesService.findById.mockResolvedValue({ id: 'role-id', name: RoleName.BAILLEUR });
+    organizationsService.findById.mockResolvedValue({ id: 'org-id', type: OrganizationType.BAILLEUR });
 
     await expect(
       service.createByAdmin(
@@ -237,7 +237,7 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 
-  it('crée un FIELD_AGENT DISTRIBUTOR sans organisation et force l’ID tiers Dolibarr à null', async () => {
+  it('crée un AGENT_TERRAIN DISTRIBUTEUR sans organisation et force l’ID tiers Dolibarr à null', async () => {
     const {
       service,
       savedUsers,
@@ -245,7 +245,7 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
       tiersDolibarrService,
     } = buildUsersService();
 
-    rolesService.findById.mockResolvedValue({ id: 'role-id', name: RoleName.FIELD_AGENT });
+    rolesService.findById.mockResolvedValue({ id: 'role-id', name: RoleName.AGENT_TERRAIN });
 
     await service.createByAdmin(
       {
@@ -254,7 +254,7 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
         firstName: 'Agent',
         lastName: 'Terrain',
         roleId: 'role-id',
-        agentType: AgentType.DISTRIBUTOR,
+        agentType: AgentType.DISTRIBUTEUR,
         organizationId: null,
         dolibarrTiersId: '42',
         nomTiers: 'Tiers interdit pour un agent terrain',
@@ -281,7 +281,7 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
     await auditService.handleUserClientCreated({
       utilisateurId: 'user-1',
       abonnementId: 'abo-1',
-      role: RoleName.MINISTRY,
+      role: RoleName.MINISTERE,
       organizationId: 'org-1',
       authorId: 'superadmin-1',
       dateDebut: debut,
@@ -298,7 +298,7 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
         details: expect.objectContaining({
           utilisateurId: 'user-1',
           abonnementId: 'abo-1',
-          role: RoleName.MINISTRY,
+          role: RoleName.MINISTERE,
           dateDebut: debut,
           dateExpiration: expiration,
         }),

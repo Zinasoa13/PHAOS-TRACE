@@ -23,9 +23,9 @@ export class EntrepotsController {
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
   )
   async lister(@CurrentUser() user: User) {
     return { success: true, data: await this.entrepotsService.lister(user) };
@@ -34,9 +34,9 @@ export class EntrepotsController {
   @Get('lots-disponibles')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
   )
   async listerLotsDisponibles(@CurrentUser() user: User) {
     return {
@@ -47,7 +47,7 @@ export class EntrepotsController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async creer(@Body() dto: CreateEntrepotDto) {
     return {
       success: true,

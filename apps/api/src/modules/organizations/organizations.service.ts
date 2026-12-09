@@ -83,8 +83,8 @@ export class OrganizationsService {
     }
 
     const estInstitution =
-      dto.type === OrganizationType.MINISTRY ||
-      dto.type === OrganizationType.DONOR;
+      dto.type === OrganizationType.MINISTERE ||
+      dto.type === OrganizationType.BAILLEUR;
 
     // Validation anticipée : aucun compte n'est créé si un projet sélectionné
     // n'existe pas, afin d'éviter une organisation orpheline.
@@ -130,7 +130,7 @@ export class OrganizationsService {
     }
 
     if (
-      dto.type === OrganizationType.COMPANY &&
+      dto.type === OrganizationType.ENTREPRISE &&
       lotsProduit.length > 0 &&
       !dolibarrTiersId
     ) {
@@ -156,19 +156,19 @@ export class OrganizationsService {
     const savedOrg = await this.orgRepository.save(org);
 
     // Création conditionnelle des profils selon le type
-    if (dto.type === OrganizationType.COMPANY && dto.companyProfile) {
+    if (dto.type === OrganizationType.ENTREPRISE && dto.companyProfile) {
       const profile = this.companyProfileRepository.create({
         ...dto.companyProfile,
         organizationId: savedOrg.id,
       });
       await this.companyProfileRepository.save(profile);
-    } else if (dto.type === OrganizationType.MINISTRY && dto.ministryProfile) {
+    } else if (dto.type === OrganizationType.MINISTERE && dto.ministryProfile) {
       const profile = this.ministryProfileRepository.create({
         ...dto.ministryProfile,
         organizationId: savedOrg.id,
       });
       await this.ministryProfileRepository.save(profile);
-    } else if (dto.type === OrganizationType.DONOR && dto.donorProfile) {
+    } else if (dto.type === OrganizationType.BAILLEUR && dto.donorProfile) {
       const profile = this.donorProfileRepository.create({
         ...dto.donorProfile,
         organizationId: savedOrg.id,
@@ -178,15 +178,15 @@ export class OrganizationsService {
 
     // Rattachement des lots de produits sélectionnés : l'ID de l'entreprise est
     // propagé sur les lots et sur le code entreprise des produits concernés.
-    if (dto.type === OrganizationType.COMPANY && lotsProduit.length > 0) {
+    if (dto.type === OrganizationType.ENTREPRISE && lotsProduit.length > 0) {
       await this.rattacherLotsProduit(savedOrg, lotsProduit);
     }
 
     // Rattachement des projets au compte Ministère/Bailleur. La relation est
     // portée par les colonnes `projets.ministere_id` / `projets.bailleur_id`.
     if (
-      (dto.type === OrganizationType.MINISTRY ||
-        dto.type === OrganizationType.DONOR) &&
+      (dto.type === OrganizationType.MINISTERE ||
+        dto.type === OrganizationType.BAILLEUR) &&
       dto.projet_ids !== undefined
     ) {
       await this.projetsService.lierProjetsAOrganisation(
@@ -266,8 +266,8 @@ export class OrganizationsService {
     org: Organization,
   ): Promise<Organization> {
     if (
-      org.type !== OrganizationType.MINISTRY &&
-      org.type !== OrganizationType.DONOR
+      org.type !== OrganizationType.MINISTERE &&
+      org.type !== OrganizationType.BAILLEUR
     ) {
       return org;
     }
@@ -291,7 +291,7 @@ export class OrganizationsService {
     }
 
     const metadata =
-      (org.type === OrganizationType.MINISTRY
+      (org.type === OrganizationType.MINISTERE
         ? org.ministryProfile?.metadata
         : org.donorProfile?.metadata) ?? {};
 
@@ -421,18 +421,18 @@ export class OrganizationsService {
     // Validation anticipée des projets avant toute écriture.
     if (
       dto.projet_ids !== undefined &&
-      (org.type === OrganizationType.MINISTRY ||
-        org.type === OrganizationType.DONOR)
+      (org.type === OrganizationType.MINISTERE ||
+        org.type === OrganizationType.BAILLEUR)
     ) {
       await this.projetsService.verifierProjetsExistants(dto.projet_ids);
     }
 
     const lotsProduit =
-      org.type === OrganizationType.COMPANY
+      org.type === OrganizationType.ENTREPRISE
         ? await this.chargerLotsRattachables(dto.lot_produit_ids, org.id)
         : [];
     if (
-      org.type === OrganizationType.COMPANY &&
+      org.type === OrganizationType.ENTREPRISE &&
       lotsProduit.length > 0 &&
       !(dto.dolibarrTiersId ?? org.dolibarrTiersId)
     ) {
@@ -461,12 +461,12 @@ export class OrganizationsService {
 
     await this.orgRepository.save(org);
 
-    if (org.type === OrganizationType.COMPANY && lotsProduit.length > 0) {
+    if (org.type === OrganizationType.ENTREPRISE && lotsProduit.length > 0) {
       await this.rattacherLotsProduit(org, lotsProduit);
     }
 
     // Mise à jour des profils liés
-    if (org.type === OrganizationType.COMPANY && dto.companyProfile) {
+    if (org.type === OrganizationType.ENTREPRISE && dto.companyProfile) {
       let profile = await this.companyProfileRepository.findOne({ where: { organizationId: id } });
       if (!profile) {
         profile = this.companyProfileRepository.create({ ...dto.companyProfile, organizationId: id });
@@ -474,7 +474,7 @@ export class OrganizationsService {
         Object.assign(profile, dto.companyProfile);
       }
       await this.companyProfileRepository.save(profile);
-    } else if (org.type === OrganizationType.MINISTRY && dto.ministryProfile) {
+    } else if (org.type === OrganizationType.MINISTERE && dto.ministryProfile) {
       let profile = await this.ministryProfileRepository.findOne({ where: { organizationId: id } });
       if (!profile) {
         profile = this.ministryProfileRepository.create({ ...dto.ministryProfile, organizationId: id });
@@ -482,7 +482,7 @@ export class OrganizationsService {
         Object.assign(profile, dto.ministryProfile);
       }
       await this.ministryProfileRepository.save(profile);
-    } else if (org.type === OrganizationType.DONOR && dto.donorProfile) {
+    } else if (org.type === OrganizationType.BAILLEUR && dto.donorProfile) {
       let profile = await this.donorProfileRepository.findOne({ where: { organizationId: id } });
       if (!profile) {
         profile = this.donorProfileRepository.create({ ...dto.donorProfile, organizationId: id });
@@ -493,8 +493,8 @@ export class OrganizationsService {
     }
 
     if (
-      (org.type === OrganizationType.MINISTRY ||
-        org.type === OrganizationType.DONOR) &&
+      (org.type === OrganizationType.MINISTERE ||
+        org.type === OrganizationType.BAILLEUR) &&
       dto.projet_ids !== undefined
     ) {
       await this.projetsService.lierProjetsAOrganisation(
@@ -544,8 +544,8 @@ export class OrganizationsService {
     org: Organization,
   ): Promise<void> {
     if (
-      org.type !== OrganizationType.MINISTRY &&
-      org.type !== OrganizationType.DONOR
+      org.type !== OrganizationType.MINISTERE &&
+      org.type !== OrganizationType.BAILLEUR
     ) {
       return;
     }
@@ -557,7 +557,7 @@ export class OrganizationsService {
       );
       const tiers = await this.tiersDolibarrService.recupererOuLierTiersProjet({
         typeTiers:
-          org.type === OrganizationType.MINISTRY ? 'ministere' : 'bailleur',
+          org.type === OrganizationType.MINISTERE ? 'ministere' : 'bailleur',
         nom: org.name,
         identifiantPhaos: org.id,
         identifiantDolibarr: org.dolibarrTiersId,
@@ -590,8 +590,8 @@ export class OrganizationsService {
   ): Promise<Organization> {
     const org = await this.findById(id);
     if (
-      org.type !== OrganizationType.MINISTRY &&
-      org.type !== OrganizationType.DONOR
+      org.type !== OrganizationType.MINISTERE &&
+      org.type !== OrganizationType.BAILLEUR
     ) {
       throw new BadRequestException(
         'Seuls les comptes Ministère et Bailleur sont soumis à validation Superadmin.',
@@ -599,7 +599,7 @@ export class OrganizationsService {
     }
 
     const metadata = {
-      ...(org.type === OrganizationType.MINISTRY
+      ...(org.type === OrganizationType.MINISTERE
         ? org.ministryProfile?.metadata
         : org.donorProfile?.metadata),
       statutValidation: dto.statut,
@@ -611,7 +611,7 @@ export class OrganizationsService {
           : null,
     };
 
-    if (org.type === OrganizationType.MINISTRY) {
+    if (org.type === OrganizationType.MINISTERE) {
       let profile = await this.ministryProfileRepository.findOne({
         where: { organizationId: id },
       });

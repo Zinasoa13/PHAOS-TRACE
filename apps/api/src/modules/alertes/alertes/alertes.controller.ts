@@ -16,7 +16,7 @@ import type { CouleurAlerte, StatutAlerte } from '../entities/alerte.entity';
 
 @Controller('api/v1/alertes')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+@Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
 export class AlertesController {
   constructor(private readonly alertesService: AlertesService) {}
 
@@ -38,7 +38,7 @@ export class AlertesController {
   }
 
   @Patch(':id/traiter')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async traiterAlerte(@Param('id', ParseUUIDPipe) id: string) {
     const data = await this.alertesService.changerStatut(id, 'resolue');
     return {

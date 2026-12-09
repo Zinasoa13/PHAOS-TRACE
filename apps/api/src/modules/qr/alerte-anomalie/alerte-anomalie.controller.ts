@@ -31,7 +31,7 @@ export class AlerteAnomalieController {
    * Récupère la liste des alertes filtrées par statut ou couleur.
    */
   @Get()
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER, RoleName.STOCK_MANAGER)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
   async obtenirAlertes(
     @Query('statut') statut?: StatutAlerte,
     @Query('couleur') couleur?: CouleurAlerte,
@@ -50,7 +50,7 @@ export class AlerteAnomalieController {
    * GET /api/v1/alertes/:id
    */
   @Get(':id')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.COMPANY_MANAGER)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE)
   async obtenirAlerteParId(@Param('id') id: string) {
     const alerte = await this.alerteAnomalieService.obtenirAlerteParId(id);
     return {
@@ -64,7 +64,7 @@ export class AlerteAnomalieController {
    * Met à jour le statut d'une anomalie ('ouverte', 'en_cours', 'resolue').
    */
   @Patch(':id/statut')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   async changerStatut(
     @Param('id') id: string,
     @Body('statut') statut: StatutAlerte,

@@ -27,12 +27,12 @@ export class SuiviUsageController {
   private verifierAgentTerrainSimplePhaos(user: User): void {
     const roleName =
       typeof user.role === 'string' ? user.role : user.role?.name ?? '';
-    if (roleName === RoleName.SUPER_ADMIN) return;
+    if (roleName === RoleName.SUPERADMIN) return;
 
     const subRole = (user.subRole || '').trim().toUpperCase();
     if (
-      roleName !== RoleName.FIELD_AGENT ||
-      (user.agentType !== AgentType.INTERNAL && subRole !== 'PHAOS')
+      roleName !== RoleName.AGENT_TERRAIN ||
+      (user.agentType !== AgentType.INTERNE && subRole !== 'PHAOS')
     ) {
       throw new ForbiddenException(
         'Accès refusé : Suivi d’usage SAV réservé à l’Agent terrain simple (PHAOS).',
@@ -41,7 +41,7 @@ export class SuiviUsageController {
   }
 
   @Get('menages-beneficiaires')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
   async listerMenagesBeneficiaires(@CurrentUser() user: User) {
     this.verifierAgentTerrainSimplePhaos(user);
     return {
@@ -52,10 +52,10 @@ export class SuiviUsageController {
 
   @Get('suivi-usage')
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
-    RoleName.FIELD_AGENT,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
+    RoleName.AGENT_TERRAIN,
   )
   async listerSuivis() {
     return {
@@ -66,9 +66,9 @@ export class SuiviUsageController {
 
   @Get('suivi-usage/statistiques')
   @Roles(
-    RoleName.SUPER_ADMIN,
-    RoleName.COMPANY_MANAGER,
-    RoleName.STOCK_MANAGER,
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
   )
   async obtenirStatistiques() {
     return {
@@ -78,7 +78,7 @@ export class SuiviUsageController {
   }
 
   @Post('suivi-usage')
-  @Roles(RoleName.SUPER_ADMIN, RoleName.FIELD_AGENT)
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
   @HttpCode(HttpStatus.CREATED)
   async creerSuiviUsage(
     @Body() dto: CreateUsageFollowupDto,
@@ -94,7 +94,7 @@ export class SuiviUsageController {
   }
 
   @Post('suivi-usage/:id/arbitrer')
-  @Roles(RoleName.SUPER_ADMIN)
+  @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async arbitrerSuiviUsage(
     @Param('id', ParseUUIDPipe) id: string,
