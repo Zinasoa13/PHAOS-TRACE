@@ -24,6 +24,7 @@ import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
 import DonorMinistryDashboardPage from "./pages/DonorMinistryDashboardPage";
 import SalesHistoryPage from "./pages/ventes/SalesHistoryPage";
+import WarrantySupervisionPage from "./pages/admin/WarrantySupervisionPage";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
@@ -104,6 +105,7 @@ export default function App() {
         <Route path="/admin/entrepots" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><EntrepotsPage /></ProtectedRoute>} />
         <Route path="/admin/distributions" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}><DistributionsPage /></ProtectedRoute>} />
         <Route path="/admin/ventes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}><SalesHistoryPage /></ProtectedRoute>} />
+        <Route path="/admin/garantie" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><WarrantySupervisionPage /></ProtectedRoute>} />
         <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
         <Route path="/admin/projets" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProjetsPage /></ProtectedRoute>} />
         <Route path="/admin/qrcodes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><QrCodesPage /></ProtectedRoute>} />

@@ -50,6 +50,7 @@ export default function Sidebar({
       <div style={{ borderTop: '1px solid var(--line)', margin: '10px 0' }} />
       {isSuperAdmin && <>
         <NavLink to="/admin/abonnements" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><CreditCard size={14} />Abonnement</NavLink>
+        <NavLink to="/admin/garantie" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ShieldCheck size={14} />GARANTIE</NavLink>
         <NavLink to="/admin/users" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Users size={14} />Utilisateurs</NavLink>
         <NavLink to="/admin/bailleurs-ministeres" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Landmark size={14} />Bailleurs / Ministères</NavLink>
         <NavLink to="/admin/produits" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Package size={14} />Produits</NavLink>
