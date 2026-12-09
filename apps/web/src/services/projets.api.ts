@@ -27,11 +27,29 @@ export interface CompteAReboursProjet {
   hors_fenetre: boolean;
 }
 
+export interface RegionQuotaPayload {
+  region: string;
+  quota_foyers: number;
+}
+
+export interface ProjetRegion {
+  id: string;
+  projet_id: string;
+  region: string;
+  quota_foyers: number;
+  foyers_distribues: number;
+  quota_atteint: boolean;
+  taux_realisation?: number;
+}
+
 export interface Projet {
   id: string;
   titre: string;
   description: string | null;
   regions: string[];
+  regionsQuotas?: ProjetRegion[];
+  quota_total_foyers?: number;
+  total_foyers_distribues?: number;
   ministere_id: string | null;
   nom_ministere: string | null;
   bailleur_id: string | null;
@@ -59,6 +77,7 @@ export interface ProjetPayload {
   titre: string;
   description?: string;
   regions: string[];
+  regions_quotas?: RegionQuotaPayload[];
   bailleurMinistereId?: string;
   ministere_id?: string;
   nom_ministere?: string;

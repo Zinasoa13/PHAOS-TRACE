@@ -43,6 +43,7 @@ export default function ProjetsPage() {
   const [modalOuvert, setModalOuvert] = useState(false);
   const [editionId, setEditionId] = useState<string | null>(null);
   const [form, setForm] = useState<ProjetPayload>(formulaireVide);
+  const [quotasParRegion, setQuotasParRegion] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [suppressionId, setSuppressionId] = useState<string | null>(null);
@@ -77,27 +78,61 @@ export default function ProjetsPage() {
   };
 
   const basculerRegion = (nom: string) => {
+    const dejaSelectionnee = form.regions.includes(nom);
     setForm((precedent) => ({
       ...precedent,
-      regions: precedent.regions.includes(nom)
+      regions: dejaSelectionnee
         ? precedent.regions.filter((region) => region !== nom)
         : [...precedent.regions, nom],
     }));
+    setQuotasParRegion((precedent) => {
+      if (dejaSelectionnee) {
+        const copie = { ...precedent };
+        delete copie[nom];
+        return copie;
+      }
+      return { ...precedent, [nom]: precedent[nom] ?? '' };
+    });
   };
+
+  const majQuotaRegion = (nom: string, valeur: string) => {
+    setQuotasParRegion((precedent) => ({ ...precedent, [nom]: valeur }));
+  };
+
+  const totalQuotasCibles = form.regions.reduce((somme, region) => {
+    const n = Number(quotasParRegion[region]);
+    return Number.isFinite(n) && n > 0 ? somme + Math.floor(n) : somme;
+  }, 0);
 
   const ouvrirCreation = () => {
     setEditionId(null);
     setForm(formulaireVide);
+    setQuotasParRegion({});
     setFormError('');
     setModalOuvert(true);
   };
 
   const ouvrirEdition = (projet: Projet) => {
+    const quotasInit: Record<string, string> = {};
+    const regionsInit =
+      projet.regionsQuotas && projet.regionsQuotas.length > 0
+        ? projet.regionsQuotas.map((rq) => {
+            quotasInit[rq.region] = String(rq.quota_foyers);
+            return rq.region;
+          })
+        : [...projet.regions];
+
+    if (Object.keys(quotasInit).length === 0) {
+      for (const r of regionsInit) {
+        quotasInit[r] = '';
+      }
+    }
+
     setEditionId(projet.id);
     setForm({
       titre: projet.titre,
       description: projet.description ?? '',
-      regions: [...projet.regions],
+      regions: regionsInit,
       bailleurMinistereId: projet.bailleur_id || projet.ministere_id || '',
       ministere_id: projet.ministere_id ?? '',
       nom_ministere: projet.nom_ministere ?? '',
@@ -113,6 +148,7 @@ export default function ProjetsPage() {
         ? projet.date_fin_distribution.slice(0, 10)
         : '',
     });
+    setQuotasParRegion(quotasInit);
     setFormError('');
     setModalOuvert(true);
   };
@@ -121,14 +157,20 @@ export default function ProjetsPage() {
     setModalOuvert(false);
     setEditionId(null);
     setForm(formulaireVide);
+    setQuotasParRegion({});
     setFormError('');
   };
 
   const construirePayload = (): ProjetPayload => {
+    const regionsQuotas = form.regions.map((region) => ({
+      region,
+      quota_foyers: Number(quotasParRegion[region]),
+    }));
     const payload: ProjetPayload = {
       titre: form.titre.trim(),
       description: (form.description ?? '').trim(),
       regions: form.regions,
+      regions_quotas: regionsQuotas,
       nom_ministere: (form.nom_ministere ?? '').trim(),
       nom_bailleur: (form.nom_bailleur ?? '').trim(),
     };
@@ -159,6 +201,16 @@ export default function ProjetsPage() {
     if (form.regions.length === 0) {
       setFormError('Sélectionnez au moins une région.');
       return;
+    }
+    for (const region of form.regions) {
+      const brut = (quotasParRegion[region] ?? '').trim();
+      const quota = Number(brut);
+      if (!brut || !Number.isInteger(quota) || quota <= 0) {
+        setFormError(
+          `Veuillez renseigner un quota de foyers valide (> 0) pour la région ${region}.`,
+        );
+        return;
+      }
     }
     if (
       form.date_debut_distribution &&
@@ -249,7 +301,50 @@ export default function ProjetsPage() {
                     {projet.description && <small className="cell-secondary">{projet.description}</small>}
                   </td>
                   <td title={projet.regions.join(', ')}>
-                    {projet.regions.length > 0 ? projet.regions.join(', ') : '—'}
+                    {projet.regionsQuotas && projet.regionsQuotas.length > 0 ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 190 }}>
+                        {projet.regionsQuotas.map((rq) => {
+                          const pct =
+                            rq.quota_foyers > 0
+                              ? Math.min(100, Math.round((rq.foyers_distribues / rq.quota_foyers) * 100))
+                              : 0;
+                          return (
+                            <div key={rq.id || rq.region} style={{ fontSize: 12 }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                                <span>{rq.region}</span>
+                                <strong>
+                                  {rq.foyers_distribues} / {rq.quota_foyers}
+                                </strong>
+                              </div>
+                              <div
+                                style={{
+                                  height: 6,
+                                  borderRadius: 999,
+                                  background: 'rgba(148, 163, 184, 0.25)',
+                                  overflow: 'hidden',
+                                  marginTop: 2,
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    width: `${pct}%`,
+                                    height: '100%',
+                                    background: rq.quota_atteint ? '#16a34a' : '#2563eb',
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                        <small className="cell-secondary">
+                          Total : {projet.total_foyers_distribues ?? 0} / {projet.quota_total_foyers ?? 0} foyers
+                        </small>
+                      </div>
+                    ) : projet.regions.length > 0 ? (
+                      projet.regions.join(', ')
+                    ) : (
+                      '—'
+                    )}
                   </td>
                   <td>{projet.nom_ministere ?? projet.ministere?.name ?? '—'}</td>
                   <td>{projet.nom_bailleur ?? projet.bailleur?.name ?? '—'}</td>
@@ -367,6 +462,53 @@ export default function ProjetsPage() {
                 ))}
               </div>
             </div>
+
+            {form.regions.length > 0 && (
+              <div
+                className="form-grid-wide"
+                style={{
+                  border: '1px solid var(--border, #e2e8f0)',
+                  borderRadius: 8,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <strong>Quotas de foyers par région</strong>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>
+                    Total foyers cibles du projet : {totalQuotasCibles.toLocaleString('fr-FR')}
+                  </span>
+                </div>
+                {form.regions.map((regionNom) => (
+                  <div
+                    key={regionNom}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 220px',
+                      gap: 12,
+                      alignItems: 'center',
+                    }}
+                  >
+                    <span style={{ fontSize: 13, fontWeight: 500 }}>{regionNom}</span>
+                    <label className="field" style={{ margin: 0 }}>
+                      <span style={{ fontSize: 12 }}>Quota de foyers à distribuer *</span>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        required
+                        style={inputStyle}
+                        value={quotasParRegion[regionNom] ?? ''}
+                        onChange={(e) => majQuotaRegion(regionNom, e.target.value)}
+                        placeholder="Ex. 2000"
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <label className="field form-grid-wide">
               Bailleur / Ministère
