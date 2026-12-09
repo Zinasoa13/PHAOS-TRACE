@@ -123,7 +123,7 @@ export class SubscriptionsService {
     const subscription = this.subscriptionRepository.create({
       organizationId: dto.organizationId,
       planId: dto.planId,
-      status: SubscriptionStatus.ACTIVE,
+      status: SubscriptionStatus.ACTIF,
       startDate,
       endDate,
       autoRenew: dto.autoRenew || false,
@@ -154,7 +154,7 @@ export class SubscriptionsService {
     baseDate.setMonth(baseDate.getMonth() + durationMonths);
 
     sub.endDate = baseDate;
-    sub.status = SubscriptionStatus.ACTIVE;
+    sub.status = SubscriptionStatus.ACTIF;
 
     const saved = await this.subscriptionRepository.save(sub);
 
@@ -230,7 +230,7 @@ export class SubscriptionsService {
     return this.subscriptionRepository.findOne({
       where: {
         organizationId,
-        status: SubscriptionStatus.ACTIVE,
+        status: SubscriptionStatus.ACTIF,
         startDate: LessThanOrEqual(now),
         endDate: MoreThanOrEqual(now),
       },

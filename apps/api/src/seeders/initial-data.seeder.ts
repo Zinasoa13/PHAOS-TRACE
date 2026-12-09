@@ -19,41 +19,41 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
   // 1. Les 6 Rôles Métier
   const rolesData = [
     {
-      name: RoleName.SUPER_ADMIN,
+      name: RoleName.SUPERADMIN,
       label: 'Super Administrateur',
       description:
         'Administration complète, création des comptes, gestion des organisations, rôles, permissions et abonnements, import/export Excel.',
       isSystem: true,
     },
     {
-      name: RoleName.COMPANY_MANAGER,
+      name: RoleName.RESPONSABLE_ENTREPRISE,
       label: "Responsable d'Entreprise",
       description:
         'Consultation des produits, scan QR, historique, cartographie et reporting de son entreprise.',
       isSystem: true,
     },
     {
-      name: RoleName.STOCK_MANAGER,
+      name: RoleName.RESPONSABLE_STOCK,
       label: 'Gestionnaire de Stock',
       description:
         'Gestion et validation des entrées, sorties et ajustements de stock. Interne PHAOS.',
       isSystem: true,
     },
     {
-      name: RoleName.FIELD_AGENT,
+      name: RoleName.AGENT_TERRAIN,
       label: 'Agent Terrain',
       description:
         'Déclaration des mouvements, scan QR, formulaires et ajout de preuves (photos, GPS, documents).',
       isSystem: true,
     },
     {
-      name: RoleName.MINISTRY,
+      name: RoleName.MINISTERE,
       label: 'Ministère / Régulateur',
       description: 'Cartographie institutionnelle, reporting et KPIs autorisés.',
       isSystem: true,
     },
     {
-      name: RoleName.DONOR,
+      name: RoleName.BAILLEUR,
       label: 'Bailleur de Fonds',
       description: 'Suivi des zones financées, subventions, impacts et durabilité.',
       isSystem: true,
@@ -137,9 +137,9 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
   }
 
   // 3. Matrice Rôle-Permissions
-  const rolePermissionsMatrix: Record<RoleName, string[]> = {
-    [RoleName.SUPER_ADMIN]: permissionsData.map((p) => p.name),
-    [RoleName.COMPANY_MANAGER]: [
+  const rolePermissionsMatrix: Partial<Record<RoleName, string[]>> = {
+    [RoleName.SUPERADMIN]: permissionsData.map((p) => p.name),
+    [RoleName.RESPONSABLE_ENTREPRISE]: [
       'products:read',
       'qr:scan',
       'movements:declare',
@@ -148,7 +148,7 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
       'subscriptions:read',
       'excel:export',
     ],
-    [RoleName.STOCK_MANAGER]: [
+    [RoleName.RESPONSABLE_STOCK]: [
       'products:read',
       'products:manage',
       'stocks:manage',
@@ -158,19 +158,19 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
       'excel:import',
       'excel:export',
     ],
-    [RoleName.FIELD_AGENT]: [
+    [RoleName.AGENT_TERRAIN]: [
       'qr:scan',
       'movements:declare',
       'movements:proof_upload',
       'products:read',
     ],
-    [RoleName.MINISTRY]: [
+    [RoleName.MINISTERE]: [
       'mapping:institutional',
       'reporting:institutional',
       'products:read',
       'excel:export',
     ],
-    [RoleName.DONOR]: [
+    [RoleName.BAILLEUR]: [
       'donor:funding_track',
       'donor:impact_track',
       'reporting:donor',

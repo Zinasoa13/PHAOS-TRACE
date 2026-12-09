@@ -30,7 +30,7 @@ export class GarantiesService {
     );
     garantie.pourcentage_restant = pourcentage;
     garantie.statut =
-      pourcentage > 0 ? StatutGarantie.ACTIVE : StatutGarantie.EXPIREE;
+      pourcentage > 0 ? StatutGarantie.ACTIF : StatutGarantie.EXPIREE;
     return garantie;
   }
 
@@ -86,7 +86,7 @@ export class GarantiesService {
         dateExpiration,
       );
       const statut =
-        pourcentage > 0 ? StatutGarantie.ACTIVE : StatutGarantie.EXPIREE;
+        pourcentage > 0 ? StatutGarantie.ACTIF : StatutGarantie.EXPIREE;
 
       if (existing) {
         existing.date_activation = dateActivation;
@@ -114,7 +114,7 @@ export class GarantiesService {
         );
       }
 
-      if (statut === StatutGarantie.ACTIVE) {
+      if (statut === StatutGarantie.ACTIF) {
         produit.statut_stock = StatutStock.SOUS_GARANTIE;
         await prodRepo.save(produit);
       }

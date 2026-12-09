@@ -15,7 +15,16 @@ export interface MobileLoginResult {
 }
 
 export function normalizeRoleName(roleName?: string | null): string {
-  return (roleName || '').trim().toUpperCase();
+  const role = (roleName || '').trim().toUpperCase();
+  const aliases: Record<string, string> = {
+    SUPER_ADMIN: 'SUPERADMIN',
+    COMPANY_MANAGER: 'RESPONSABLE_ENTREPRISE',
+    STOCK_MANAGER: 'RESPONSABLE_STOCK',
+    FIELD_AGENT: 'AGENT_TERRAIN',
+    MINISTRY: 'MINISTERE',
+    DONOR: 'BAILLEUR',
+  };
+  return aliases[role] || role;
 }
 
 export function isFieldAgentRole(roleName?: string | null): boolean {

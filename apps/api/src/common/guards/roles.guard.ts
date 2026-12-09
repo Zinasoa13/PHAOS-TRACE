@@ -4,10 +4,18 @@ import { ROLES_KEY, SUB_ROLES_KEY } from '../decorators/roles.decorator';
 import { RoleName } from '../enums';
 
 const ROLE_ALIASES: Record<string, string> = {
-  RESPONSABLE_ENTREPRISE: RoleName.COMPANY_MANAGER,
-  AGENT_TERRAIN: RoleName.FIELD_AGENT,
-  RESPONSABLE_STOCK: RoleName.STOCK_MANAGER,
-  SUPERADMIN: RoleName.SUPER_ADMIN,
+  SUPER_ADMIN: RoleName.SUPERADMIN,
+  SUPERADMIN: RoleName.SUPERADMIN,
+  COMPANY_MANAGER: RoleName.RESPONSABLE_ENTREPRISE,
+  RESPONSABLE_ENTREPRISE: RoleName.RESPONSABLE_ENTREPRISE,
+  FIELD_AGENT: RoleName.AGENT_TERRAIN,
+  AGENT_TERRAIN: RoleName.AGENT_TERRAIN,
+  STOCK_MANAGER: RoleName.RESPONSABLE_STOCK,
+  RESPONSABLE_STOCK: RoleName.RESPONSABLE_STOCK,
+  MINISTRY: RoleName.MINISTERE,
+  MINISTERE: RoleName.MINISTERE,
+  DONOR: RoleName.BAILLEUR,
+  BAILLEUR: RoleName.BAILLEUR,
 };
 
 function normaliserRole(roleName?: string): string | undefined {
@@ -44,7 +52,10 @@ export class RolesGuard implements CanActivate {
     const userRoleName = normaliserRole(rawRoleName);
 
     // Le SUPER_ADMIN a tous les droits
-    if (userRoleName === RoleName.SUPER_ADMIN) {
+    if (
+      userRoleName === RoleName.SUPERADMIN ||
+      userRoleName === RoleName.SUPER_ADMIN
+    ) {
       return true;
     }
 

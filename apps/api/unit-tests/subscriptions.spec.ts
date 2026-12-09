@@ -6,7 +6,7 @@ describe('Module subscriptions', () => {
   testCase('subscriptions', 'vérifie l’accès à une fonctionnalité du forfait actif', async () => {
     const subscriptionRepository = {
       findOne: jest.fn().mockResolvedValue({
-        status: SubscriptionStatus.ACTIVE,
+        status: SubscriptionStatus.ACTIF,
         plan: {
           planFeatures: [
             { isEnabled: true, feature: { code: 'stock:read' } },

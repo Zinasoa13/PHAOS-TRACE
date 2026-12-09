@@ -3,7 +3,14 @@ import { testCase } from './test-case';
 
 describe('Module projets', () => {
   testCase('projets', 'fournit le référentiel complet des 24 régions', () => {
-    const service = new ProjetsService(null!, null!, null!, null!);
+    const service = new ProjetsService(
+      null!,
+      null!,
+      null!,
+      null!,
+      null!,
+      null!,
+    );
     const regions = service.listerRegions();
 
     expect(regions).toHaveLength(24);

@@ -4,15 +4,12 @@
 
 export enum RoleName {
   SUPERADMIN = 'SUPERADMIN',
-  SUPER_ADMIN = 'SUPER_ADMIN',
   RESPONSABLE_ENTREPRISE = 'RESPONSABLE_ENTREPRISE',
-  COMPANY_MANAGER = 'COMPANY_MANAGER',
   RESPONSABLE_STOCK = 'RESPONSABLE_STOCK',
-  STOCK_MANAGER = 'STOCK_MANAGER',
   AGENT_TERRAIN = 'AGENT_TERRAIN',
-  FIELD_AGENT = 'FIELD_AGENT',
-  MINISTRY = 'MINISTRY',
-  DONOR = 'DONOR',
+  MINISTERE = 'MINISTERE',
+  BAILLEUR = 'BAILLEUR',
+  REVENDEUR = 'REVENDEUR',
 }
 
 export enum SystemRole {
@@ -20,23 +17,23 @@ export enum SystemRole {
   RESPONSABLE_ENTREPRISE = 'RESPONSABLE_ENTREPRISE',
   RESPONSABLE_STOCK = 'RESPONSABLE_STOCK',
   AGENT_TERRAIN = 'AGENT_TERRAIN',
-  MINISTRY = 'MINISTRY',
-  DONOR = 'DONOR',
+  MINISTERE = 'MINISTERE',
+  BAILLEUR = 'BAILLEUR',
 }
 
 export enum AgentType {
-  INTERNAL = 'INTERNAL',
-  RESELLER = 'RESELLER',
-  DISTRIBUTOR = 'DISTRIBUTOR',
+  INTERNE = 'INTERNE',
+  REVENDEUR = 'REVENDEUR',
+  DISTRIBUTEUR = 'DISTRIBUTEUR',
 }
 
 export enum OrganizationType {
   PHAOS = 'PHAOS',
-  COMPANY = 'COMPANY',
-  MINISTRY = 'MINISTRY',
-  DONOR = 'DONOR',
-  RESELLER = 'RESELLER',
-  DISTRIBUTOR = 'DISTRIBUTOR',
+  ENTREPRISE = 'ENTREPRISE',
+  MINISTERE = 'MINISTERE',
+  BAILLEUR = 'BAILLEUR',
+  REVENDEUR = 'REVENDEUR',
+  DISTRIBUTEUR = 'DISTRIBUTEUR',
 }
 
 // ============================================================================
@@ -129,20 +126,16 @@ export interface UpdateUserPayload {
 export function getRoleLabel(role: RoleName | SystemRole | string): string {
   switch (role) {
     case RoleName.SUPERADMIN:
-    case RoleName.SUPER_ADMIN:
       return 'Super Administrateur';
     case RoleName.RESPONSABLE_ENTREPRISE:
-    case RoleName.COMPANY_MANAGER:
       return "Responsable d'Entreprise";
     case RoleName.RESPONSABLE_STOCK:
-    case RoleName.STOCK_MANAGER:
       return 'Responsable Produit / Stock';
     case RoleName.AGENT_TERRAIN:
-    case RoleName.FIELD_AGENT:
       return 'Agent Terrain';
-    case RoleName.MINISTRY:
+    case RoleName.MINISTERE:
       return 'Ministère / Régulateur';
-    case RoleName.DONOR:
+    case RoleName.BAILLEUR:
       return 'Bailleur de Fonds';
     default:
       return String(role);

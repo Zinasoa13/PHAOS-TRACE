@@ -27,7 +27,7 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
   describe('StatutAbonnement & règles de calcul', () => {
     it('définit les trois statuts attendus', () => {
       expect(StatutAbonnement.ACTIF).toBe('actif');
-      expect(StatutAbonnement.EXPIRE).toBe('expire');
+      expect(StatutAbonnement.EXPIREE).toBe('expiree');
       expect(StatutAbonnement.SUSPENDU).toBe('suspendu');
       expect(DUREE_ABONNEMENT_JOURS).toBe(30);
     });
@@ -71,7 +71,7 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       const dateDepassee = new Date(debut.getTime() + 31 * MS_PAR_JOUR);
       abonnement.actualiserEtatEtPourcentage(dateDepassee);
 
-      expect(abonnement.statut).toBe(StatutAbonnement.EXPIRE);
+      expect(abonnement.statut).toBe(StatutAbonnement.EXPIREE);
       expect(abonnement.pourcentage_restant).toBe(0);
       expect(abonnement.estActifEtValide(dateDepassee)).toBe(false);
     });
@@ -196,7 +196,7 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
 
       const count = await service.verifierEtExpirerAbonnements(refDate);
       expect(count).toBe(1);
-      expect(echu.statut).toBe(StatutAbonnement.EXPIRE);
+      expect(echu.statut).toBe(StatutAbonnement.EXPIREE);
       expect(echu.pourcentage_restant).toBe(0);
       expect(mockRepo.saveMany).toHaveBeenCalledWith([echu]);
     });
@@ -235,7 +235,7 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       const abo = new Abonnement();
       abo.id = 'abo-exp-1';
       abo.utilisateur_id = 'user-2';
-      abo.statut = StatutAbonnement.EXPIRE;
+      abo.statut = StatutAbonnement.EXPIREE;
       abo.date_debut = new Date('2026-10-01T09:00:00.000Z');
       abo.date_expiration = new Date('2026-10-31T09:00:00.000Z');
 
@@ -260,7 +260,7 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       const abo = new Abonnement();
       abo.id = 'abo-ctrl-1';
       abo.utilisateur_id = 'u-1';
-      abo.statut = StatutAbonnement.EXPIRE;
+      abo.statut = StatutAbonnement.EXPIREE;
       abo.date_debut = new Date('2026-10-01T00:00:00.000Z');
       abo.date_expiration = new Date('2026-10-31T00:00:00.000Z');
       mockRepo.findById.mockResolvedValue(abo);

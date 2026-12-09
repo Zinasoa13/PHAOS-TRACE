@@ -22,7 +22,7 @@ export enum TypeVente {
 
 export enum MoyenPaiementVente {
   ESPECES = 'ESPECES',
-  MOBILE_MONEY = 'MOBILE_MONEY',
+  ARGENT_MOBILE = 'ARGENT_MOBILE',
   VIREMENT = 'VIREMENT',
   AUTRE = 'AUTRE',
 }

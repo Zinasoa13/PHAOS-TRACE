@@ -34,7 +34,7 @@ export class Subscription {
   plan!: SubscriptionPlan;
 
   @Index()
-  @Column({ type: 'enum', enum: SubscriptionStatus, default: SubscriptionStatus.ACTIVE })
+  @Column({ type: 'enum', enum: SubscriptionStatus, default: SubscriptionStatus.ACTIF })
   status!: SubscriptionStatus;
 
   @Column({ type: 'timestamptz' })

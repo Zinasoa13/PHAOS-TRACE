@@ -14,7 +14,7 @@ import { Beneficiaire } from '../../beneficiaires/entities/beneficiaire.entity';
 import { User } from '../../identity/users/entities/user.entity';
 
 export enum StatutGarantie {
-  ACTIVE = 'active',
+  ACTIF = 'actif',
   EXPIREE = 'expiree',
 }
 
@@ -91,7 +91,7 @@ export class Garantie {
     type: 'enum',
     enum: StatutGarantie,
     enumName: 'statut_garantie_enum',
-    default: StatutGarantie.ACTIVE,
+    default: StatutGarantie.ACTIF,
   })
   statut!: StatutGarantie;
 

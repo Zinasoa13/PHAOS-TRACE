@@ -118,7 +118,7 @@ export class Abonnement {
       this.statut === StatutAbonnement.ACTIF &&
       referenceDate.getTime() >= new Date(this.date_expiration).getTime()
     ) {
-      this.statut = StatutAbonnement.EXPIRE;
+      this.statut = StatutAbonnement.EXPIREE;
       this.pourcentage_restant = 0;
     }
   }
@@ -143,7 +143,7 @@ export class Abonnement {
   }
 
   marquerExpire(): void {
-    this.statut = StatutAbonnement.EXPIRE;
+    this.statut = StatutAbonnement.EXPIREE;
     this.pourcentage_restant = 0;
   }
 

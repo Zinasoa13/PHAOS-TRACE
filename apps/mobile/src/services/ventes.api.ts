@@ -4,7 +4,7 @@ const API_BASE = (
   process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000'
 ).replace(/\/+$/, '');
 
-export type MoyenPaiementVente = 'ESPECES' | 'MOBILE_MONEY' | 'VIREMENT' | 'AUTRE';
+export type MoyenPaiementVente = 'ESPECES' | 'ARGENT_MOBILE' | 'VIREMENT' | 'AUTRE';
 
 export interface MenageNonValideItem {
   id: string;

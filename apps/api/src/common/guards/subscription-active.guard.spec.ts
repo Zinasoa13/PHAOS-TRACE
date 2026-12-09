@@ -97,7 +97,7 @@ describe('SubscriptionActiveGuard - Tâche 1.4', () => {
           code: 'SUBSCRIPTION_EXPIRED',
         }),
       );
-      expect(abo.statut).toBe(StatutAbonnement.EXPIRE);
+      expect(abo.statut).toBe(StatutAbonnement.EXPIREE);
       expect(mockAbonnementsService.save).toHaveBeenCalledWith(abo);
     }
   });

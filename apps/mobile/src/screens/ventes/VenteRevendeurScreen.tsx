@@ -25,7 +25,7 @@ import { compresserImages } from '../../utils/imageCompression';
 
 const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
   { value: 'ESPECES', label: 'Espèces' },
-  { value: 'MOBILE_MONEY', label: 'Mobile Money' },
+  { value: 'ARGENT_MOBILE', label: 'Argent Mobile' },
   { value: 'VIREMENT', label: 'Virement' },
 ];
 

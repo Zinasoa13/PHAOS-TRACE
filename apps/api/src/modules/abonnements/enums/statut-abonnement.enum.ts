@@ -5,7 +5,7 @@ import { RoleName } from '../../../common/enums';
  */
 export enum StatutAbonnement {
   ACTIF = 'actif',
-  EXPIRE = 'expire',
+  EXPIREE = 'expiree',
   SUSPENDU = 'suspendu',
 }
 

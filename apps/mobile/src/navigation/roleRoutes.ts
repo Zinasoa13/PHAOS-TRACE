@@ -21,7 +21,7 @@ export function estProfilRevendeur(
   const r = (roleName || '').trim().toUpperCase();
   const a = (agentType || '').trim().toUpperCase();
   const s = (subRole || '').trim().toUpperCase();
-  return r === 'REVENDEUR' || a === 'RESELLER' || s === 'REVENDEUR';
+  return r === 'REVENDEUR' || a === 'REVENDEUR' || s === 'REVENDEUR';
 }
 
 export function estAgentTerrainPhaos(

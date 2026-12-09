@@ -276,7 +276,7 @@ export class AbonnementsService {
       return {
         est_soumis_abonnement: true,
         est_actif: false,
-        statut: StatutAbonnement.EXPIRE,
+        statut: StatutAbonnement.EXPIREE,
         pourcentage_restant: 0,
         jours_restants: 0,
         date_debut: null,

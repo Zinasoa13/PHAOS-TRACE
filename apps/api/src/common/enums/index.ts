@@ -1,9 +1,22 @@
 export enum RoleName {
+  SUPERADMIN = 'SUPERADMIN',
+  RESPONSABLE_ENTREPRISE = 'RESPONSABLE_ENTREPRISE',
+  RESPONSABLE_STOCK = 'RESPONSABLE_STOCK',
+  AGENT_TERRAIN = 'AGENT_TERRAIN',
+  MINISTERE = 'MINISTERE',
+  BAILLEUR = 'BAILLEUR',
+  REVENDEUR = 'REVENDEUR',
+  /** @deprecated Compatibilité des anciens clients. */
   SUPER_ADMIN = 'SUPER_ADMIN',
+  /** @deprecated Compatibilité des anciens clients. */
   COMPANY_MANAGER = 'COMPANY_MANAGER',
+  /** @deprecated Compatibilité des anciens clients. */
   STOCK_MANAGER = 'STOCK_MANAGER',
+  /** @deprecated Compatibilité des anciens clients. */
   FIELD_AGENT = 'FIELD_AGENT',
+  /** @deprecated Compatibilité des anciens clients. */
   MINISTRY = 'MINISTRY',
+  /** @deprecated Compatibilité des anciens clients. */
   DONOR = 'DONOR',
 }
 
@@ -12,27 +25,43 @@ export enum RoleName {
  * Ne pas utiliser directement dans les guards NestJS — utiliser RoleName.
  */
 export enum SystemRole {
-  SUPERADMIN = 'SUPER_ADMIN',
-  RESPONSABLE_ENTREPRISE = 'COMPANY_MANAGER',
-  RESPONSABLE_STOCK = 'STOCK_MANAGER',
-  AGENT_TERRAIN = 'FIELD_AGENT',
+  SUPERADMIN = 'SUPERADMIN',
+  RESPONSABLE_ENTREPRISE = 'RESPONSABLE_ENTREPRISE',
+  RESPONSABLE_STOCK = 'RESPONSABLE_STOCK',
+  AGENT_TERRAIN = 'AGENT_TERRAIN',
   REVENDEUR = 'REVENDEUR',
-  MINISTRY = 'MINISTRY',
-  DONOR = 'DONOR',
+  MINISTERE = 'MINISTERE',
+  BAILLEUR = 'BAILLEUR',
 }
 
 export enum AgentType {
+  INTERNE = 'INTERNE',
+  REVENDEUR = 'REVENDEUR',
+  DISTRIBUTEUR = 'DISTRIBUTEUR',
+  /** @deprecated Compatibilité. */
   INTERNAL = 'INTERNAL',
+  /** @deprecated Compatibilité. */
   RESELLER = 'RESELLER',
+  /** @deprecated Compatibilité. */
   DISTRIBUTOR = 'DISTRIBUTOR',
 }
 
 export enum OrganizationType {
   PHAOS = 'PHAOS',
+  ENTREPRISE = 'ENTREPRISE',
+  MINISTERE = 'MINISTERE',
+  BAILLEUR = 'BAILLEUR',
+  REVENDEUR = 'REVENDEUR',
+  DISTRIBUTEUR = 'DISTRIBUTEUR',
+  /** @deprecated Compatibilité. */
   COMPANY = 'COMPANY',
+  /** @deprecated Compatibilité. */
   MINISTRY = 'MINISTRY',
+  /** @deprecated Compatibilité. */
   DONOR = 'DONOR',
+  /** @deprecated Compatibilité. */
   RESELLER = 'RESELLER',
+  /** @deprecated Compatibilité. */
   DISTRIBUTOR = 'DISTRIBUTOR',
 }
 
@@ -49,9 +78,17 @@ export enum StatutValidationCompte {
 }
 
 export enum SubscriptionStatus {
+  ACTIF = 'ACTIF',
+  EXPIREE = 'EXPIREE',
+  SUSPENDU = 'SUSPENDU',
+  ANNULEE = 'ANNULEE',
+  /** @deprecated Compatibilité. */
   ACTIVE = 'ACTIVE',
+  /** @deprecated Compatibilité. */
   EXPIRED = 'EXPIRED',
+  /** @deprecated Compatibilité. */
   SUSPENDED = 'SUSPENDED',
+  /** @deprecated Compatibilité. */
   CANCELLED = 'CANCELLED',
 }
 
