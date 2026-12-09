@@ -4,11 +4,13 @@ import {
   Entity,
   JoinColumn,
   ManyToOne,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { Distribution } from '../../distributions/entities/distribution.entity/distribution.entity';
 import { Organization } from '../../organizations/entities/organization.entity';
+import { ProjetRegion } from './projet-region.entity';
 
 export enum StatutDelaiProjet {
   A_TEMPS = 'A_TEMPS',
@@ -48,6 +50,12 @@ export class Projet {
   /** Régions sélectionnées parmi le référentiel des 24 régions. */
   @Column({ type: 'jsonb', default: () => "'[]'" })
   regions!: string[];
+
+  @OneToMany(() => ProjetRegion, (pr) => pr.projet)
+  regionsQuotas?: ProjetRegion[];
+
+  quota_total_foyers?: number;
+  total_foyers_distribues?: number;
 
   @Column({ name: 'ministere_id', type: 'uuid', nullable: true })
   ministere_id!: string | null;

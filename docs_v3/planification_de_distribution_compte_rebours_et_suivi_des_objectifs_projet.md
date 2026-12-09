@@ -74,78 +74,114 @@ Cette tâche commence par auditer le schéma de données et les formulaires exis
 
 * \[ \] Toute distribution enregistrée en dehors du créneau `[date_debut_distribution, date_fin_distribution]` est signalée en retard (**Rouge**).
 
-# Titre : Tâche 1.2 - Gestion des objectifs quantitatifs par projet/région, compteur incrémental et rapport Superadmin
+---
+
+# Titre : Tâche 1.2 - Multi-régions et quotas de foyers par région sur Projet, suivi des objectifs et filtrage de la section Ménages
 
 # description
 
-Cette tâche ajoute la notion d'**objectif de distribution** au sein d'un projet (par exemple : `2000 foyers à distribuer` sur une région donnée). À chaque enregistrement de distribution validé, le système incrémente automatiquement le compteur de réalisation (`foyers_distribues`), recalcule le taux d'avancement et croise simultanément ce taux avec l'échéance temporelle (Tâche 1.1). Si l'objectif n'est pas atteint dans le délai imparti, le projet/région bascule en anomalie de performance et remonte automatiquement dans le **rapport du Superadmin**.
+Cette tâche fait évoluer la création et le suivi des projets de distribution ainsi que la section **Ménages** :
+1. **Projet multi-régions et quotas par région** : vérifier et garantir que lors de la création ou modification d'un projet de distribution, l'utilisateur peut sélectionner **plusieurs régions** simultanément et définir pour **chaque région sélectionnée** le **quota de foyers à distribuer** (ex. `2000 foyers` dans la région A, `1500 foyers` dans la région B). À chaque distribution validée, le compteur de la région concernée s'incrémente, se croise avec l'échéance temporelle (Tâche 1.1) et remonte dans le **rapport du Superadmin** si le quota n'est pas atteint.
+2. **Filtrage avancé de la section Ménages** : permettre de filtrer les ménages par **région**, par **canal / type d'opération** (**Vente** ou **Distribution**) et par **statut de validation** (**Validée** ou **Non-validée**).
 
 # taches technique
 
-* **Étape 1 — Modélisation de l'objectif par projet / région** :
+* **Étape 1 — Vérification et modélisation multi-régions + quotas par région (`Projet` & `ProjetRegion`)** :
 
-  * Ajouter sur l'entité `Projet` (et/ou la table de liaison `projet_regions` pour une granularité par région) les colonnes :
+  * Auditer l'entité `Projet` et le formulaire de création de projet pour vérifier le support de la sélection multiple de régions (`regions: Region[]` / relation `OneToMany` vers `ProjetRegion`).
 
-    * `objectif_foyers` (`int`, ex. `2000`, obligatoire ou paramétrable à la création du projet)
+  * Créer ou enrichir l'entité de liaison `ProjetRegion` (`projet_regions`) avec les colonnes :
+
+    * `id` (`UUID`)
+
+    * `projet_id` (`UUID`, `ManyToOne` vers `Projet`)
+
+    * `region` (`string` ou `region_id` `UUID`)
+
+    * `quota_foyers` (`int`, nombre de foyers cibles à distribuer dans cette région, ex. `2000`)
 
     * `foyers_distribues` (`int`, défaut `0`)
 
-    * `taux_realisation` (`float`, calculé : `(foyers_distribues / objectif_foyers) * 100`)
+    * `taux_realisation` (`float`, calculé : `(foyers_distribues / quota_foyers) * 100`)
 
-    * `objectif_atteint` (`boolean`, défaut `false`)
+    * `quota_atteint` (`boolean`, défaut `false`)
 
-  * Générer la migration PostgreSQL correspondante et mettre à jour les DTOs de création/modification de projet.
+  * Calculer automatiquement sur l'entité `Projet` le quota global (`sum(quota_foyers)`) et le total réalisé (`sum(foyers_distribues)`).
 
-* **Étape 2 — Compteur incrémental temps réel et vérification croisée (Quantité + Date)** :
+  * Mettre à jour `CreateProjectDto` et `UpdateProjectDto` pour valider le tableau `regions_quotas: Array<{ region: string; quota_foyers: number }>` (au moins une région sélectionnée et `quota_foyers > 0` pour chaque région).
 
-  * Dans `DistributionsService` (lors de l'enregistrement en ligne ou du rejeu de la file hors-ligne), incrémenter atomiquement `foyers_distribues` sur le projet et la région concernés.
+* **Étape 2 — Compteur incrémental par région et vérification croisée (Quota + Date)** :
 
-  * Mettre à jour `objectif_atteint = true` dès que `foyers_distribues >= objectif_foyers`.
+  * Dans `DistributionsService` (lors de l'enregistrement en ligne ou de la synchronisation hors-ligne), identifier la région du ménage bénéficiaire et incrémenter atomiquement `foyers_distribues` sur la ligne `ProjetRegion` correspondante.
 
-  * Combiner le suivi quantitatif et temporel :
+  * Basculer `quota_atteint = true` sur la région dès que `foyers_distribues >= quota_foyers` (et sur le projet global lorsque toutes les régions ont atteint leur quota).
 
-    * Tant que `foyers_distribues < objectif_foyers`, maintenir le contrôle actif du compte à rebours (passage en **Orange** à l'approche de `date_fin_distribution`, puis **Rouge** dès que `now() > date_fin_distribution`).
+  * Croiser le quota avec la date limite (`date_fin_distribution`) :
 
-    * Si `foyers_distribues >= objectif_foyers` avant `date_fin_distribution`, figer l'état en **Vert** (`Objectif atteint dans les délais`).
+    * Tant que `foyers_distribues < quota_foyers`, maintenir le compte à rebours actif (**Orange** à l'approche de l'échéance, **Rouge** une fois la date dépassée).
+
+    * Si `foyers_distribues >= quota_foyers` avant `date_fin_distribution`, figer l'indicateur régional en **Vert** (`Quota atteint dans les délais`).
 
 * **Étape 3 — Remontée automatique dans le Rapport du Superadmin** :
 
-  * Créer/enrichir l'endpoint `GET /api/v1/reports/superadmin/objectifs-distribution` (ainsi que l'export PDF/Excel/CSV du rapport Superadmin).
+  * Enrichir l'endpoint `GET /api/v1/reports/superadmin/objectifs-distribution` (et l'export CSV/Excel/PDF) pour détailler **par projet et par région** les quotas non atteints : Projet, Région, Quota foyers cible, Foyers distribués, Écart restant, Taux %, Date limite et Statut couleur (**Orange** / **Rouge**).
 
-  * Lister systématiquement tous les projets/régions dont l'**objectif n'est pas atteint** (en distinguant ceux **en cours dans les temps**, ceux **à risque / Orange** et ceux **en échec / Rouge** après dépassement de la date de fin) avec : nom du projet, région, objectif cible (ex. `2000`), réalisé actuel, écart restant, taux %, date limite et statut couleur.
+* **Étape 4 — Filtrage avancé dans la section Ménages (`Menages` Backend & Web)** :
 
-* **Étape 4 — Interface Web (Saisie Objectif & Rapport Superadmin)** :
+  * Ajouter/vérifier sur l'entité `Menage` (`menages`) les attributs nécessaires au filtrage :
 
-  * Ajouter le champ **Objectif (nombre de foyers à distribuer)** (global et/ou par région sélectionnée) dans le formulaire de création/édition de projet.
+    * `region` (ou `region_id`)
 
-  * Afficher une barre de progression (`foyers_distribues / objectif_foyers`) couplée au badge compte à rebours sur le tableau de bord et la page Projets.
+    * `canal_operation` / `type_operation` (`enum`: `'VENTE'`, `'DISTRIBUTION'`)
 
-  * Intégrer la section dédiée **« Suivi des objectifs non atteints »** dans le rapport Superadmin avec filtres par région, projet et statut couleur (Orange/Rouge).
+    * `statut_validation` (`enum`: `'VALIDEE'`, `'NON_VALIDEE'`)
+
+  * Mettre à jour l'endpoint `GET /api/v1/menages` pour accepter les paramètres de requête combinables : `?region=...&type_operation=VENTE|DISTRIBUTION&statut=VALIDEE|NON_VALIDEE`.
+
+  * Ajouter dans l'interface Web de la **section Ménages** (`MenagesPage.tsx`) une barre de filtres dédiée comprenant :
+
+    * Sélecteur **Région**
+
+    * Sélecteur **Type / Canal** (`Tous`, `Vente`, `Distribution`)
+
+    * Sélecteur **Statut** (`Tous`, `Validée`, `Non-validée`)
+
+* **Étape 5 — Interface Web Projet (Multi-sélection Régions & Quotas par Région)** :
+
+  * Dans le formulaire de création/édition de projet (`ProjectsPage.tsx` / `ProjectFormModal.tsx`), vérifier et activer la **sélection multiple des régions**.
+
+  * Pour chaque région cochée/sélectionnée, afficher dynamiquement un champ numérique obligatoire **« Quota de foyers à distribuer »** ainsi que le récapitulatif du quota total du projet.
+
+  * Afficher sur la vue détail du projet l'avancement détaillé par région (`foyers_distribues / quota_foyers`) avec jauge de progression et badge couleur.
 
 # fichiers concernés
 
 * **Backend API (`apps/api`)** :
 
-  * `apps/api/src/modules/projects/entities/project.entity.ts` (et `projet-region.entity.ts` le cas échéant) — ajout de `objectif_foyers`, `foyers_distribues`, `objectif_atteint`.
+  * `apps/api/src/modules/projects/entities/project.entity.ts` & `projet-region.entity.ts` — relation multi-régions et stockage du `quota_foyers`, `foyers_distribues`, `quota_atteint` par région.
 
-  * `apps/api/src/modules/projects/dto/create-project.dto.ts` & `update-project.dto.ts` — validation de l'objectif numérique (`> 0`).
+  * `apps/api/src/modules/projects/dto/create-project.dto.ts` & `update-project.dto.ts` — validation de la liste multi-régions et des quotas par région.
 
-  * `apps/api/src/modules/distributions/distributions.service.ts` — incrémentation transactionnelle du compteur à chaque distribution validée et vérification date/objectif.
+  * `apps/api/src/modules/distributions/distributions.service.ts` — incrémentation atomique du compteur par région et vérification croisée quota/date.
 
-  * `apps/api/src/modules/reports/` (ou `dashboard/superadmin-report.service.ts`) — extraction des objectifs non atteints et génération du rapport Superadmin.
+  * `apps/api/src/modules/menages/entities/menage.entity.ts`, `menages.controller.ts` & `menages.service.ts` — filtrage combiné par `region`, `type_operation` (`VENTE` / `DISTRIBUTION`) et `statut` (`VALIDEE` / `NON_VALIDEE`).
+
+  * `apps/api/src/modules/reports/` (ou `dashboard/superadmin-report.service.ts`) — rapport Superadmin des quotas non atteints par projet et région.
 
 * **Frontend Web (`apps/web`)** :
 
-  * `apps/web/src/pages/projects/ProjectsPage.tsx` (et formulaire projet) — champ de saisie de l'objectif foyers (global et par région) et jauge d'avancement.
+  * `apps/web/src/pages/projects/ProjectsPage.tsx` (et composant formulaire de création/édition de projet) — multi-sélection des régions, saisie dynamique du quota de foyers par région et suivi d'avancement.
 
-  * `apps/web/src/pages/admin/SuperadminReportPage.tsx` (ou `DashboardSuperadminPage.tsx`) — tableau et export des projets/régions dont l'objectif n'est pas atteint avec alertes Orange/Rouge.
+  * `apps/web/src/pages/menages/MenagesPage.tsx` (et `menages.api.ts`) — barre de filtres par **Région**, **Vente / Distribution** et **Validée / Non-validée**.
+
+  * `apps/web/src/pages/admin/SuperadminReportPage.tsx` — tableau et export des quotas régionaux non atteints.
 
 # critère d'acceptation
 
-* \[ \] Lors de la création ou modification d'un projet, il est possible de définir un objectif quantitatif (ex. `2000 foyers`) global ou par région.
+* \[ \] Lors de la création ou modification d'un projet de distribution, il est possible de sélectionner **plusieurs régions** et de saisir un **quota de foyers à distribuer** spécifique pour chacune d'elles.
 
-* \[ \] Chaque enregistrement de distribution incrémente automatiquement le compteur `foyers_distribues` et recalcule le pourcentage d'avancement.
+* \[ \] Chaque distribution enregistrée incrémente le compteur de la région correspondante et met à jour l'état d'atteinte du quota croisé avec la date limite (Vert / Orange / Rouge).
 
-* \[ \] Le système croise en permanence le compteur avec la date limite : si l'objectif n'est pas atteint à l'approche de l'échéance il passe en **Orange**, et si la date est dépassée sans atteindre l'objectif il passe en **Rouge**.
+* \[ \] Tout projet ou région dont le quota n'est pas atteint remonte automatiquement dans le rapport du Superadmin.
 
-* \[ \] Tout projet ou région dont l'objectif n'est pas atteint figure automatiquement dans le rapport du Superadmin avec le détail de l'écart et le statut de retard.
+* \[ \] Dans la section **Ménages**, l'utilisateur peut filtrer la liste simultanément par **Région**, par **Vente ou Distribution**, et par statut **Validée ou Non-validée**.

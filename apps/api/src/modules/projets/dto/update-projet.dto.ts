@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
@@ -8,8 +9,10 @@ import {
   IsString,
   IsUUID,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 import { NOMS_REGIONS_MADAGASCAR } from '../regions-madagascar';
+import { RegionQuotaDto } from './create-projet.dto';
 
 const REGIONS_VALIDE: string[] = [...NOMS_REGIONS_MADAGASCAR];
 
@@ -28,7 +31,16 @@ export class UpdateProjetDto {
   @ArrayMaxSize(24)
   @IsString({ each: true })
   @IsIn(REGIONS_VALIDE, { each: true })
+  @IsOptional()
   regions?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(24)
+  @ValidateNested({ each: true })
+  @Type(() => RegionQuotaDto)
+  regions_quotas?: RegionQuotaDto[];
 
   @IsUUID('all')
   @IsOptional()

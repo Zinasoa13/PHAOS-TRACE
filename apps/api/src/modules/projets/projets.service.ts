@@ -5,18 +5,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, In, Repository } from 'typeorm';
+import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { Organization } from '../organizations/entities/organization.entity';
 import { OrganizationType } from '../../common/enums';
 import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
-import { CreateProjetDto } from './dto/create-projet.dto';
+import { CreateProjetDto, RegionQuotaDto } from './dto/create-projet.dto';
 import { UpdateProjetDto } from './dto/update-projet.dto';
 import {
   CompteAReboursProjet,
   Projet,
   StatutDelaiProjet,
 } from './entities/projet.entity';
+import { ProjetRegion } from './entities/projet-region.entity';
 import {
   REGIONS_MADAGASCAR,
   RegionMadagascar,
@@ -26,6 +27,7 @@ const RELATIONS = {
   distribution: true,
   ministere: true,
   bailleur: true,
+  regionsQuotas: true,
 } as const;
 
 interface ReferencesProjet {
@@ -41,11 +43,14 @@ export class ProjetsService {
   constructor(
     @InjectRepository(Projet)
     private readonly projetsRepository: Repository<Projet>,
+    @InjectRepository(ProjetRegion)
+    private readonly projetRegionsRepository: Repository<ProjetRegion>,
     @InjectRepository(Distribution)
     private readonly distributionsRepository: Repository<Distribution>,
     @InjectRepository(Organization)
     private readonly organizationsRepository: Repository<Organization>,
     private readonly tiersDolibarr: TiersDolibarrService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /** Référentiel des 24 régions de Madagascar avec leur chef-lieu. */
@@ -158,6 +163,15 @@ export class ProjetsService {
     const compte = this.calculerCompteARebours(projet);
     projet.statut_delai = compte.statut_delai;
     projet.compte_a_rebours = compte;
+    const quotas = projet.regionsQuotas ?? [];
+    projet.quota_total_foyers = quotas.reduce(
+      (somme, r) => somme + Number(r.quota_foyers ?? 0),
+      0,
+    );
+    projet.total_foyers_distribues = quotas.reduce(
+      (somme, r) => somme + Number(r.foyers_distribues ?? 0),
+      0,
+    );
     return projet;
   }
 
@@ -182,9 +196,28 @@ export class ProjetsService {
 
   async creer(dto: CreateProjetDto): Promise<Projet> {
     const references = await this.validerReferences(dto);
+    const regionsQuotas = this.validerRegionsQuotas(dto.regions_quotas);
     const projet = this.projetsRepository.create();
     this.appliquerDto(projet, dto, references);
-    const enregistre = await this.projetsRepository.save(projet);
+
+    const enregistre = await this.dataSource.transaction(async (manager) => {
+      const savedProjet = await manager.getRepository(Projet).save(projet);
+      if (regionsQuotas.length > 0) {
+        const repoRegions = manager.getRepository(ProjetRegion);
+        const lignes = regionsQuotas.map((rq) =>
+          repoRegions.create({
+            projet_id: savedProjet.id,
+            region: rq.region,
+            quota_foyers: rq.quota_foyers,
+            foyers_distribues: 0,
+            quota_atteint: false,
+          }),
+        );
+        await repoRegions.save(lignes);
+      }
+      return savedProjet;
+    });
+
     await this.synchroniserTiersDolibarr(enregistre);
     return this.trouverParId(enregistre.id);
   }
@@ -192,10 +225,84 @@ export class ProjetsService {
   async modifier(id: string, dto: UpdateProjetDto): Promise<Projet> {
     const projet = await this.trouverParId(id);
     const references = await this.validerReferences(dto);
+    const regionsQuotas =
+      dto.regions_quotas !== undefined
+        ? this.validerRegionsQuotas(dto.regions_quotas)
+        : undefined;
     this.appliquerDto(projet, dto, references);
-    await this.projetsRepository.save(projet);
+
+    await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(Projet).save(projet);
+      if (regionsQuotas !== undefined) {
+        const repoRegions = manager.getRepository(ProjetRegion);
+        const existantes = await repoRegions.find({ where: { projet_id: id } });
+        const parRegion = new Map(existantes.map((r) => [r.region, r]));
+        const cibles = new Set(regionsQuotas.map((r) => r.region));
+
+        const aSupprimer = existantes.filter((r) => !cibles.has(r.region));
+        if (aSupprimer.length > 0) {
+          await repoRegions.remove(aSupprimer);
+        }
+
+        const aSauvegarder = regionsQuotas.map((rq) => {
+          const existante = parRegion.get(rq.region);
+          if (existante) {
+            existante.quota_foyers = rq.quota_foyers;
+            existante.quota_atteint =
+              existante.foyers_distribues >= rq.quota_foyers;
+            return existante;
+          }
+          return repoRegions.create({
+            projet_id: id,
+            region: rq.region,
+            quota_foyers: rq.quota_foyers,
+            foyers_distribues: 0,
+            quota_atteint: false,
+          });
+        });
+        if (aSauvegarder.length > 0) {
+          await repoRegions.save(aSauvegarder);
+        }
+      }
+    });
+
     await this.synchroniserTiersDolibarr(projet);
     return this.trouverParId(id);
+  }
+
+  private validerRegionsQuotas(
+    regionsQuotas?: RegionQuotaDto[],
+  ): RegionQuotaDto[] {
+    if (!regionsQuotas) {
+      return [];
+    }
+    if (regionsQuotas.length === 0) {
+      throw new BadRequestException(
+        'Le projet doit cibler au moins une région avec un quota.',
+      );
+    }
+    const vus = new Set<string>();
+    const resultat: RegionQuotaDto[] = [];
+    for (const item of regionsQuotas) {
+      const region = item.region?.trim();
+      if (!region) {
+        throw new BadRequestException('Le nom de la région est obligatoire.');
+      }
+      const cle = region.toLowerCase();
+      if (vus.has(cle)) {
+        throw new BadRequestException(
+          `La région "${region}" est présente plusieurs fois dans les quotas.`,
+        );
+      }
+      if (!Number.isInteger(item.quota_foyers) || item.quota_foyers <= 0) {
+        throw new BadRequestException(
+          `Le quota de foyers pour la région "${region}" doit être un entier strictement positif.`,
+        );
+      }
+      vus.add(cle);
+      resultat.push({ region, quota_foyers: item.quota_foyers });
+    }
+    return resultat;
   }
 
   async supprimer(id: string): Promise<void> {
@@ -334,7 +441,9 @@ export class ProjetsService {
     if (dto.description !== undefined) {
       projet.description = dto.description?.trim() || null;
     }
-    if (dto.regions !== undefined) {
+    if (dto.regions_quotas !== undefined) {
+      projet.regions = dto.regions_quotas.map((r) => r.region.trim());
+    } else if (dto.regions !== undefined) {
       projet.regions = [...new Set(dto.regions)];
     }
     if (dto.ministere_id !== undefined) {

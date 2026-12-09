@@ -1,18 +1,37 @@
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
   IsDateString,
   IsIn,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
+  Min,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { NOMS_REGIONS_MADAGASCAR } from '../regions-madagascar';
 
 const REGIONS_VALIDE: string[] = [...NOMS_REGIONS_MADAGASCAR];
+
+export class RegionQuotaDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Le nom de la région est obligatoire.' })
+  @IsIn(REGIONS_VALIDE, {
+    message: 'Chaque région doit faire partie des 24 régions de Madagascar.',
+  })
+  region!: string;
+
+  @Type(() => Number)
+  @IsInt({ message: 'quota_foyers doit être un entier.' })
+  @Min(1, { message: 'quota_foyers doit être strictement positif (> 0).' })
+  quota_foyers!: number;
+}
 
 export class CreateProjetDto {
   @IsString()
@@ -24,6 +43,7 @@ export class CreateProjetDto {
   @IsOptional()
   description?: string;
 
+  @ValidateIf((o: CreateProjetDto) => !o.regions_quotas?.length)
   @IsArray()
   @ArrayNotEmpty({ message: 'Au moins une région doit être sélectionnée.' })
   @ArrayMaxSize(24)
@@ -32,7 +52,17 @@ export class CreateProjetDto {
     each: true,
     message: 'Chaque région doit faire partie des 24 régions de Madagascar.',
   })
-  regions!: string[];
+  regions?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty({
+    message: 'Au moins une région avec quota doit être fournie.',
+  })
+  @ArrayMaxSize(24)
+  @ValidateNested({ each: true })
+  @Type(() => RegionQuotaDto)
+  regions_quotas?: RegionQuotaDto[];
 
   @IsUUID('all')
   @IsOptional()
