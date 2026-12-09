@@ -5,6 +5,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { memoryStorage } from 'multer';
 import { Retour } from './entities/retour.entity';
 import { Rebut } from './entities/rebut.entity';
+import { SuiviUsageSAV } from './entities/suivi-usage-sav.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
@@ -22,6 +23,7 @@ import { RebutsService } from './rebuts.service';
     TypeOrmModule.forFeature([
       Retour,
       Rebut,
+      SuiviUsageSAV,
       Produit,
       Entrepot,
       CodeQR,
