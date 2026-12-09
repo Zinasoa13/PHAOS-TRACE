@@ -12,6 +12,9 @@ import { Garantie } from '../garanties/entities/garantie.entity';
 import { Alerte, TypeAnomalie } from '../alertes/entities/alerte.entity';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../../common/enums';
+import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
+import { RetoursService } from './retours.service';
+import { RebutsService } from './rebuts.service';
 import { CreateUsageFollowupDto } from './dto/create-usage-followup.dto';
 
 export interface MenageBeneficiaireOption {
@@ -37,6 +40,8 @@ export class SuiviUsageService {
     private readonly garantieRepository: Repository<Garantie>,
     private readonly eventEmitter: EventEmitter2,
     private readonly auditService: AuditService,
+    private readonly retoursService: RetoursService,
+    private readonly rebutsService: RebutsService,
   ) {}
 
   async listerMenagesBeneficiaires(): Promise<MenageBeneficiaireOption[]> {
@@ -224,5 +229,91 @@ export class SuiviUsageService {
     );
 
     return Object.assign(suivi, { garantie: garantie ?? null });
+  }
+
+  async arbitrerSuiviUsage(
+    suiviId: string,
+    payload: {
+      decision: 'retour' | 'rebut';
+      motif_decision: string;
+      entrepot_id?: string;
+    },
+    superadminId: string,
+  ) {
+    const suivi = await this.suiviRepository.findOne({
+      where: { id: suiviId },
+      relations: { produit: true },
+    });
+    if (!suivi) {
+      throw new NotFoundException(`Suivi d'usage "${suiviId}" introuvable.`);
+    }
+
+    const entrepotId =
+      payload.entrepot_id ||
+      suivi.produit?.entrepot_id ||
+      ENTREPOT_DEFAUT_ID;
+    const motif =
+      payload.motif_decision?.trim() ||
+      `Arbitrage Superadmin (${payload.decision})`;
+    const dateArbitrage = new Date();
+
+    const resultat =
+      payload.decision === 'retour'
+        ? await this.retoursService.creerRetour(
+            {
+              produit_id: suivi.produit_id,
+              motif: `Arbitrage SAV (*Retour) : ${motif}`,
+              entrepot_id: entrepotId,
+              latitude: suivi.latitude,
+              longitude: suivi.longitude,
+              photos_urls: ['/uploads/sav/arbitrage-retour.jpg'],
+            },
+            [],
+            superadminId,
+          )
+        : await this.rebutsService.creerRebut(
+            {
+              produit_id: suivi.produit_id,
+              motif: `Arbitrage SAV (*Rebut) : ${motif}`,
+              entrepot_id: entrepotId,
+              latitude: suivi.latitude,
+              longitude: suivi.longitude,
+              photos_urls: ['/uploads/sav/arbitrage-rebut.jpg'],
+            },
+            [],
+            superadminId,
+          );
+
+    await this.auditService.log({
+      userId: superadminId,
+      action: AuditAction.USER_UPDATE,
+      entity: 'SuiviUsageSAV',
+      entityId: suivi.id,
+      details: {
+        section: 'SAV_ARBITRAGE',
+        decision: payload.decision,
+        motif_decision: motif,
+        administrateur_id: superadminId,
+        date_arbitrage: dateArbitrage,
+        produit_id: suivi.produit_id,
+      },
+    });
+
+    this.eventEmitter.emit('sav.arbitrage.effectue', {
+      suiviId: suivi.id,
+      decision: payload.decision,
+      motifDecision: motif,
+      administrateurId: superadminId,
+      dateArbitrage,
+    });
+
+    return {
+      suiviId: suivi.id,
+      decision: payload.decision,
+      motif_decision: motif,
+      administrateur_id: superadminId,
+      date_arbitrage: dateArbitrage,
+      resultat,
+    };
   }
 }

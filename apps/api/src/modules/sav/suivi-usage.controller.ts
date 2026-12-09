@@ -5,6 +5,8 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -87,6 +89,31 @@ export class SuiviUsageController {
     return {
       success: true,
       message: "Suivi d'usage SAV enregistré avec succès.",
+      data,
+    };
+  }
+
+  @Post('suivi-usage/:id/arbitrer')
+  @Roles(RoleName.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async arbitrerSuiviUsage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    body: {
+      decision: 'retour' | 'rebut';
+      motif_decision: string;
+      entrepot_id?: string;
+    },
+    @CurrentUser() user: User,
+  ) {
+    const data = await this.suiviUsageService.arbitrerSuiviUsage(
+      id,
+      body,
+      user.id,
+    );
+    return {
+      success: true,
+      message: `Arbitrage SAV (*${body.decision === 'retour' ? 'Retour' : 'Rebut'}) enregistré.`,
       data,
     };
   }
