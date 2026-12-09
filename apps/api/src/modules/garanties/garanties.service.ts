@@ -1,0 +1,195 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import { OnEvent } from '@nestjs/event-emitter';
+import {
+  calculerPourcentageGarantie,
+  DUREE_GARANTIE_MS,
+  Garantie,
+  StatutGarantie,
+} from './entities/garantie.entity';
+import { Produit, StatutStock } from '../products/entities/produit.entity';
+import { AuditService } from '../audit/audit.service';
+import { AuditAction } from '../../common/enums';
+
+@Injectable()
+export class GarantiesService {
+  private readonly logger = new Logger(GarantiesService.name);
+
+  constructor(
+    private readonly dataSource: DataSource,
+    @InjectRepository(Garantie)
+    private readonly garantieRepository: Repository<Garantie>,
+    private readonly auditService: AuditService,
+  ) {}
+
+  private rafraichirEtatGarantie(garantie: Garantie): Garantie {
+    const pourcentage = calculerPourcentageGarantie(
+      garantie.date_activation,
+      garantie.date_expiration,
+    );
+    garantie.pourcentage_restant = pourcentage;
+    garantie.statut =
+      pourcentage > 0 ? StatutGarantie.ACTIVE : StatutGarantie.EXPIREE;
+    return garantie;
+  }
+
+  async listerGaranties(): Promise<Garantie[]> {
+    const garanties = await this.garantieRepository.find({
+      relations: { produit: true, beneficiaire: true, utilisateur: true },
+      order: { date_activation: 'DESC' },
+    });
+    return garanties.map((g) => this.rafraichirEtatGarantie(g));
+  }
+
+  async obtenirParProduit(produitId: string): Promise<Garantie> {
+    const garantie = await this.garantieRepository.findOne({
+      where: { produit_id: produitId },
+      relations: { produit: true, beneficiaire: true, utilisateur: true },
+    });
+    if (!garantie) {
+      throw new NotFoundException(
+        `Aucune garantie trouvée pour le produit "${produitId}".`,
+      );
+    }
+    return this.rafraichirEtatGarantie(garantie);
+  }
+
+  async activerGarantiePourProduit(params: {
+    produitId: string;
+    dateActivation?: Date;
+    beneficiaireId?: string | null;
+    utilisateurId?: string | null;
+  }): Promise<Garantie | null> {
+    const dateActivation = params.dateActivation
+      ? new Date(params.dateActivation)
+      : new Date();
+    const dateExpiration = new Date(
+      dateActivation.getTime() + DUREE_GARANTIE_MS,
+    );
+
+    const garantie = await this.dataSource.transaction(async (manager) => {
+      const garRepo = manager.getRepository(Garantie);
+      const prodRepo = manager.getRepository(Produit);
+
+      const produit = await prodRepo.findOne({
+        where: { id: params.produitId },
+      });
+      if (!produit) return null;
+
+      let existing = await garRepo.findOne({
+        where: { produit_id: produit.id },
+      });
+
+      const pourcentage = calculerPourcentageGarantie(
+        dateActivation,
+        dateExpiration,
+      );
+      const statut =
+        pourcentage > 0 ? StatutGarantie.ACTIVE : StatutGarantie.EXPIREE;
+
+      if (existing) {
+        existing.date_activation = dateActivation;
+        existing.date_expiration = dateExpiration;
+        existing.statut = statut;
+        existing.pourcentage_restant = pourcentage;
+        if (params.beneficiaireId !== undefined) {
+          existing.beneficiaire_id = params.beneficiaireId;
+        }
+        if (params.utilisateurId !== undefined) {
+          existing.utilisateur_id = params.utilisateurId;
+        }
+        existing = await garRepo.save(existing);
+      } else {
+        existing = await garRepo.save(
+          garRepo.create({
+            produit_id: produit.id,
+            beneficiaire_id: params.beneficiaireId ?? null,
+            utilisateur_id: params.utilisateurId ?? null,
+            date_activation: dateActivation,
+            date_expiration: dateExpiration,
+            statut,
+            pourcentage_restant: pourcentage,
+          }),
+        );
+      }
+
+      if (statut === StatutGarantie.ACTIVE) {
+        produit.statut_stock = StatutStock.SOUS_GARANTIE;
+        await prodRepo.save(produit);
+      }
+
+      return existing;
+    });
+
+    if (garantie) {
+      await this.auditService.log({
+        userId: params.utilisateurId ?? undefined,
+        action: AuditAction.USER_UPDATE,
+        entity: 'Garantie',
+        entityId: garantie.id,
+        details: {
+          produit_id: garantie.produit_id,
+          date_activation: garantie.date_activation,
+          date_expiration: garantie.date_expiration,
+          statut: garantie.statut,
+        },
+      });
+      this.logger.log(
+        `[GARANTIE ACTIVÉE] Produit ${garantie.produit_id} sous garantie jusqu'au ${garantie.date_expiration.toISOString()}`,
+      );
+    }
+
+    return garantie;
+  }
+
+  @OnEvent('vente.validee')
+  async handleVenteValidee(payload: {
+    venteId: string;
+    vendeurAgentId?: string;
+    menageId?: string | null;
+    produitIds?: string[];
+    dateVente?: Date;
+  }): Promise<void> {
+    for (const produitId of payload.produitIds ?? []) {
+      try {
+        await this.activerGarantiePourProduit({
+          produitId,
+          dateActivation: payload.dateVente,
+          beneficiaireId: payload.menageId ?? null,
+          utilisateurId: payload.vendeurAgentId ?? null,
+        });
+      } catch (err: unknown) {
+        this.logger.error(
+          `Échec activation garantie pour vente ${payload.venteId} / produit ${produitId}`,
+          err instanceof Error ? err.stack : undefined,
+        );
+      }
+    }
+  }
+
+  @OnEvent('distribution.enregistree')
+  @OnEvent('distribution.confirmed')
+  async handleDistributionEnregistree(payload: {
+    distribution_id?: string;
+    produit_id?: string;
+    acteur_id?: string;
+    beneficiaire_id?: string | null;
+    date_distribution?: Date;
+  }): Promise<void> {
+    if (!payload.produit_id) return;
+    try {
+      await this.activerGarantiePourProduit({
+        produitId: payload.produit_id,
+        dateActivation: payload.date_distribution,
+        beneficiaireId: payload.beneficiaire_id ?? null,
+        utilisateurId: payload.acteur_id ?? null,
+      });
+    } catch (err: unknown) {
+      this.logger.error(
+        `Échec activation garantie pour distribution ${payload.distribution_id ?? ''} / produit ${payload.produit_id}`,
+        err instanceof Error ? err.stack : undefined,
+      );
+    }
+  }
+}
