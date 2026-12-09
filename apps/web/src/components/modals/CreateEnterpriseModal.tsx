@@ -84,7 +84,7 @@ export default function CreateEnterpriseModal({ onClose, onCreated }: Props) {
       const response = await createEnterprise({
         name: nom,
         code,
-        type: 'COMPANY',
+        type: 'ENTREPRISE',
         email: emailResponsable,
         address: siegeSocial,
         formeJuridique,

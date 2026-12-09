@@ -17,11 +17,8 @@ import {
 } from '../services/abonnements.service';
 
 const ROLE_LABELS: Record<string, string> = {
-  COMPANY_MANAGER: 'Responsable entreprise',
   RESPONSABLE_ENTREPRISE: 'Responsable entreprise',
-  DONOR: 'Bailleur',
   BAILLEUR: 'Bailleur',
-  MINISTRY: 'Ministère',
   MINISTERE: 'Ministère',
 };
 

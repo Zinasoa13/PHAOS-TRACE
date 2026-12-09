@@ -529,7 +529,7 @@ export default function ProjetsPage() {
                     }));
                     return;
                   }
-                  if (inst.type === 'MINISTRY') {
+                  if (inst.type === 'MINISTERE') {
                     setForm((precedent) => ({
                       ...precedent,
                       bailleurMinistereId: inst.id,
@@ -553,7 +553,7 @@ export default function ProjetsPage() {
                 <option value="">— Sélectionner un bailleur ou ministère —</option>
                 {institutions.map((inst) => (
                   <option key={inst.id} value={inst.id}>
-                    {inst.name} [{inst.type === 'DONOR' ? 'Bailleur' : 'Ministère'}] ({inst.id})
+                    {inst.name} [{inst.type === 'BAILLEUR' ? 'Bailleur' : 'Ministère'}] ({inst.id})
                   </option>
                 ))}
               </select>

@@ -7,13 +7,11 @@ import { useAuthStore } from '../../store/auth.store';
 export default function UnifiedReportsPage() {
   const role = useAuthStore((state) => state.role);
   const normalise = (role ?? '').toUpperCase();
-  const estSuperAdmin = normalise === 'SUPER_ADMIN' || normalise === 'SUPERADMIN';
+  const estSuperAdmin = normalise === 'SUPERADMIN';
   const estEntreprise =
-    normalise === 'COMPANY_MANAGER' || normalise === 'RESPONSABLE_ENTREPRISE';
+    normalise === 'RESPONSABLE_ENTREPRISE';
   const estMinistere =
-    normalise === 'MINISTRY' ||
     normalise === 'MINISTERE' ||
-    normalise === 'DONOR' ||
     normalise === 'BAILLEUR';
   const basePath = estMinistere
     ? '/institution'

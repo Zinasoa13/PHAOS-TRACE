@@ -10,7 +10,7 @@ export interface RegionMadagascar {
 export interface InstitutionOption {
   id: string;
   name: string;
-  type: 'MINISTRY' | 'DONOR';
+  type: 'MINISTERE' | 'BAILLEUR';
   code: string;
   dolibarrTiersId: string | null;
 }

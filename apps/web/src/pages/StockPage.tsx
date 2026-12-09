@@ -13,7 +13,7 @@ export default function StockPage() {
   const [erreurOrganisations, setErreurOrganisations] = useState('');
   const [organisationId, setOrganisationId] = useState('');
   const role = useAuthStore((state) => state.role)?.toUpperCase();
-  const isSuperAdmin = role === 'SUPER_ADMIN' || role === 'SUPERADMIN';
+  const isSuperAdmin = role === 'SUPERADMIN';
   const location = useLocation();
   const basePath = location.pathname.startsWith('/company') ? '/company' : '/admin';
 

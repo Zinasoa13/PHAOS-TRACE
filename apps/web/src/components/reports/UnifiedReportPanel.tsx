@@ -25,10 +25,9 @@ interface UnifiedReportPanelProps {
 
 function roleType(role: string | null): TypeRapport {
   const normalise = (role ?? '').toUpperCase();
-  return normalise === 'COMPANY_MANAGER' || normalise === 'RESPONSABLE_ENTREPRISE'
+  return normalise === 'RESPONSABLE_ENTREPRISE'
     ? 'ENTREPRISE'
-    : normalise === 'MINISTRY' || normalise === 'MINISTERE' ||
-        normalise === 'DONOR' || normalise === 'BAILLEUR'
+    : normalise === 'MINISTERE' || normalise === 'BAILLEUR'
       ? 'MINISTERE'
       : 'ENTREPRISE';
 }
@@ -41,7 +40,7 @@ export default function UnifiedReportPanel({
   const role = useAuthStore((state) => state.role);
   const [typeInterne] = useState<TypeRapport>(initialType ?? roleType(role));
   const typeRapport = typeRapportControle ?? typeInterne;
-  const estSuperAdmin = ['SUPER_ADMIN', 'SUPERADMIN'].includes(
+  const estSuperAdmin = ['SUPERADMIN'].includes(
     (role ?? '').toUpperCase(),
   );
 

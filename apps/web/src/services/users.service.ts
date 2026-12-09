@@ -16,7 +16,7 @@ function getAuthHeaders(): HeadersInit {
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export type AgentType = 'INTERNAL' | 'RESELLER' | 'DISTRIBUTOR';
+export type AgentType = 'INTERNE' | 'REVENDEUR' | 'DISTRIBUTEUR';
 
 export type StatutValidationCompte = 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
 

@@ -14,17 +14,18 @@ import ProjetsInstitutionSelector from "../components/institutions/ProjetsInstit
 type RoleOption = { id: string; name: string };
 
 const ROLES_LABEL: Record<string, string> = {
-  SUPER_ADMIN: "Superadmin",
-  COMPANY_MANAGER: "Responsable d'entreprise",
-  STOCK_MANAGER: "Responsable de stock",
-  FIELD_AGENT: "Agent terrain simple",
-  MINISTRY: "Ministère",
-  DONOR: "Bailleur de fonds",
+  SUPERADMIN: "Superadmin",
+  RESPONSABLE_ENTREPRISE: "Responsable d'entreprise",
+  RESPONSABLE_STOCK: "Responsable de stock",
+  AGENT_TERRAIN: "Agent terrain simple",
+  MINISTERE: "Ministère",
+  BAILLEUR: "Bailleur de fonds",
+  REVENDEUR: "Revendeur",
 };
 
 const AGENT_TYPES: { value: AgentType; label: string }[] = [
-  { value: "INTERNAL", label: "Interne (PHAOS)" },
-  { value: "DISTRIBUTOR", label: "Distributeur" },
+  { value: "INTERNE", label: "Interne (PHAOS)" },
+  { value: "DISTRIBUTEUR", label: "Distributeur" },
 ];
 
 const TYPE_CLIENT_OPTIONS = [
@@ -81,13 +82,13 @@ export default function CreateUserPage() {
   }, []);
 
   const roleName = roles.find(r => r.id === form.roleId)?.name ?? "";
-  const orgObligatoire = ["COMPANY_MANAGER", "STOCK_MANAGER", "MINISTRY", "DONOR"].includes(roleName);
-  const estInstitution = roleName === "MINISTRY" || roleName === "DONOR";
+  const orgObligatoire = ["RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK", "MINISTERE", "BAILLEUR"].includes(roleName);
+  const estInstitution = roleName === "MINISTERE" || roleName === "BAILLEUR";
   const typeOrganisationAttendu =
-    roleName === "COMPANY_MANAGER" ? "COMPANY"
-      : roleName === "STOCK_MANAGER" ? "PHAOS"
-        : roleName === "MINISTRY" ? "MINISTRY"
-          : roleName === "DONOR" ? "DONOR"
+    roleName === "RESPONSABLE_ENTREPRISE" ? "ENTREPRISE"
+      : roleName === "RESPONSABLE_STOCK" ? "PHAOS"
+        : roleName === "MINISTERE" ? "MINISTERE"
+          : roleName === "BAILLEUR" ? "BAILLEUR"
             : undefined;
   const organisationsDisponibles = typeOrganisationAttendu
     ? organizations.filter((o) => o.type === typeOrganisationAttendu)
@@ -117,7 +118,7 @@ export default function CreateUserPage() {
 
     if (orgObligatoire && !form.organizationId) {
       setErreur(
-        roleName === "COMPANY_MANAGER"
+        roleName === "RESPONSABLE_ENTREPRISE"
           ? "Un responsable d'entreprise doit obligatoirement être rattaché à une entreprise."
           : `Le rôle ${roleName} nécessite un rattachement à une organisation.`,
       );
@@ -125,7 +126,7 @@ export default function CreateUserPage() {
       return;
     }
 
-    const estFieldAgent = roleName === "FIELD_AGENT";
+    const estFieldAgent = roleName === "AGENT_TERRAIN";
     const telephoneSaisi = (form.telephone || form.phoneNumber || "").trim();
     const codePinSaisi = (form.code_pin || "").trim();
 
@@ -146,7 +147,7 @@ export default function CreateUserPage() {
       telephone: telephoneSaisi || undefined,
       phoneNumber: telephoneSaisi || undefined,
       code_pin: estFieldAgent ? codePinSaisi : undefined,
-      agentType: estFieldAgent ? (form.agentType || "INTERNAL") : form.agentType,
+      agentType: estFieldAgent ? (form.agentType || "INTERNE") : form.agentType,
       dolibarrTiersId: estFieldAgent ? undefined : form.dolibarrTiersId,
       nomTiers: !estFieldAgent && showDolibarr ? form.nomTiers : undefined,
       typeClient: !estFieldAgent && showDolibarr ? form.typeClient : undefined,
@@ -286,7 +287,7 @@ export default function CreateUserPage() {
           </div>
         </div>
 
-        {roleName !== "FIELD_AGENT" && (
+        {roleName !== "AGENT_TERRAIN" && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
           <div>
             <label style={labelStyle}>Nom d'utilisateur *</label>
@@ -316,11 +317,11 @@ export default function CreateUserPage() {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
           <div>
             <label style={labelStyle}>
-              Numéro de téléphone {roleName === "FIELD_AGENT" ? "*" : ""}
+              Numéro de téléphone {roleName === "AGENT_TERRAIN" ? "*" : ""}
             </label>
             <input
               style={fieldStyle}
-              required={roleName === "FIELD_AGENT"}
+              required={roleName === "AGENT_TERRAIN"}
               value={form.phoneNumber ?? ""}
               onChange={(e) => {
                 updateForm("phoneNumber", e.target.value);
@@ -329,7 +330,7 @@ export default function CreateUserPage() {
               placeholder="0341234567"
             />
           </div>
-          {roleName === "FIELD_AGENT" ? (
+          {roleName === "AGENT_TERRAIN" ? (
             <div>
               <label style={labelStyle}>Code PIN (4 à 8 chiffres) *</label>
               <input
@@ -370,7 +371,7 @@ export default function CreateUserPage() {
           >
             <option value="">— Sélectionner un rôle —</option>
             {roles
-              .filter((r) => r.name !== "MINISTRY" && r.name !== "DONOR" && r.name !== "REVENDEUR")
+              .filter((r) => r.name !== "MINISTERE" && r.name !== "BAILLEUR" && r.name !== "REVENDEUR")
               .map((r) => (
               <option key={r.id} value={r.id}>
                 {ROLES_LABEL[r.name] ?? r.name}
@@ -379,7 +380,7 @@ export default function CreateUserPage() {
           </select>
         </div>
 
-        {roleName === "COMPANY_MANAGER" && (
+        {roleName === "RESPONSABLE_ENTREPRISE" && (
           <div style={{ marginBottom: 14, fontSize: 13, color: "var(--muted)" }}>
             Le responsable d'entreprise doit être rattaché à une entreprise existante.
             Pour créer l'entreprise et son responsable en une seule action, utilisez la section « Entreprises ».
@@ -391,7 +392,7 @@ export default function CreateUserPage() {
             <label style={labelStyle}>
               ID Organisation {orgObligatoire
                 ? "*"
-                : roleName === "FIELD_AGENT"
+                : roleName === "AGENT_TERRAIN"
                   ? "(facultatif — « Aucune » autorisée)"
                   : "(optionnel)"}
             </label>
@@ -406,9 +407,9 @@ export default function CreateUserPage() {
                 <option key={o.id} value={o.id}>{o.name} — {o.id}</option>
               ))}
             </select>
-            {roleName === "FIELD_AGENT" && (
+            {roleName === "AGENT_TERRAIN" && (
               <div style={{ marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
-                Facultatif pour un agent terrain, y compris de type DISTRIBUTOR.
+                Facultatif pour un agent terrain, y compris de type DISTRIBUTEUR.
               </div>
             )}
             {entrepriseChoisie && (
@@ -417,7 +418,7 @@ export default function CreateUserPage() {
               </div>
             )}
           </div>
-          {roleName === "FIELD_AGENT" && (
+          {roleName === "AGENT_TERRAIN" && (
             <div>
               <label style={labelStyle}>Type d'agent terrain *</label>
               <select
@@ -441,7 +442,7 @@ export default function CreateUserPage() {
         {estInstitution && (
           <div style={{ marginBottom: 20 }}>
             <ProjetsInstitutionSelector
-              institution={roleName === "MINISTRY" ? "MINISTRY" : "DONOR"}
+              institution={roleName === "MINISTERE" ? "MINISTERE" : "BAILLEUR"}
               selection={form.projet_ids ?? []}
               onChange={(projetIds) =>
                 setForm((prev) => ({ ...prev, projet_ids: projetIds }))
@@ -450,8 +451,8 @@ export default function CreateUserPage() {
           </div>
         )}
 
-        {/* ── Synchronisation Dolibarr (masquée pour FIELD_AGENT) ── */}
-        {roleName !== "FIELD_AGENT" && (
+        {/* ── Synchronisation Dolibarr (masquée pour AGENT_TERRAIN) ── */}
+        {roleName !== "AGENT_TERRAIN" && (
         <div
           style={{
             border: "1px solid var(--line)",

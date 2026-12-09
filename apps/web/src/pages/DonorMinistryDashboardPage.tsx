@@ -51,7 +51,7 @@ interface OrganizationRecord {
 
 /**
  * Tâche 1.6 — Tableau de bord analytique macro en lecture seule
- * dédié aux rôles DONOR (Bailleur) et MINISTRY (Ministère).
+ * dédié aux rôles BAILLEUR (Bailleur) et MINISTERE (Ministère).
  * Aucune action de modification opérationnelle n'est exposée.
  */
 export const DonorMinistryDashboardPage: React.FC = () => {

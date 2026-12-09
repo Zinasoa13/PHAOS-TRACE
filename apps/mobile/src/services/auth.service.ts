@@ -15,35 +15,24 @@ export interface MobileLoginResult {
 }
 
 export function normalizeRoleName(roleName?: string | null): string {
-  const role = (roleName || '').trim().toUpperCase();
-  const aliases: Record<string, string> = {
-    SUPER_ADMIN: 'SUPERADMIN',
-    COMPANY_MANAGER: 'RESPONSABLE_ENTREPRISE',
-    STOCK_MANAGER: 'RESPONSABLE_STOCK',
-    FIELD_AGENT: 'AGENT_TERRAIN',
-    MINISTRY: 'MINISTERE',
-    DONOR: 'BAILLEUR',
-  };
-  return aliases[role] || role;
+  return (roleName || '').trim().toUpperCase();
 }
 
 export function isFieldAgentRole(roleName?: string | null): boolean {
-  const upper = normalizeRoleName(roleName);
-  return upper === 'FIELD_AGENT' || upper === 'AGENT_TERRAIN';
+  return normalizeRoleName(roleName) === 'AGENT_TERRAIN';
 }
 
 export function isCompanyManagerRole(roleName?: string | null): boolean {
-  const upper = normalizeRoleName(roleName);
-  return upper === 'COMPANY_MANAGER' || upper === 'RESPONSABLE_ENTREPRISE';
+  return normalizeRoleName(roleName) === 'RESPONSABLE_ENTREPRISE';
 }
 
 export function getAgentTypeLabel(agentType?: string | null): string {
   switch ((agentType || '').trim().toUpperCase()) {
-    case 'DISTRIBUTOR':
+    case 'DISTRIBUTEUR':
       return 'Distributeur';
-    case 'RESELLER':
+    case 'REVENDEUR':
       return 'Revendeur';
-    case 'INTERNAL':
+    case 'INTERNE':
       return 'Agent PHAOS';
     default:
       return 'Agent Terrain';

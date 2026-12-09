@@ -59,7 +59,7 @@ function ProtectedRoute({
 
   if (allowedRoles && allowedRoles.length > 0) {
     const userRole = (role || "").toUpperCase();
-    const isSuperAdmin = userRole === "SUPER_ADMIN" || userRole === "SUPERADMIN";
+    const isSuperAdmin = userRole === "SUPERADMIN";
 
     if (!isSuperAdmin) {
       const isAllowed = allowedRoles.some((r) => r.toUpperCase() === userRole);
@@ -103,28 +103,28 @@ export default function App() {
         <Route path="/products/search" element={<ProtectedRoute><RechercheProduitPage /></ProtectedRoute>} />
         <Route path="/products/:id" element={<ProtectedRoute><ProduitDetailPage /></ProtectedRoute>} />
 
-        <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
-        <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
-        <Route path="/admin/bailleurs-ministeres" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><BailleursMinisteresPage /></ProtectedRoute>} />
-        <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />
-        <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
-        <Route path="/admin/entrepots" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><EntrepotsPage /></ProtectedRoute>} />
-        <Route path="/admin/distributions" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}><DistributionsPage /></ProtectedRoute>} />
-        <Route path="/admin/ventes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}><SalesHistoryPage /></ProtectedRoute>} />
-        <Route path="/admin/garantie" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><WarrantySupervisionPage /></ProtectedRoute>} />
-        <Route path="/admin/sav/arbitrage" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><SavArbitrationPage /></ProtectedRoute>} />
-        <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
-        <Route path="/admin/projets" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><ProjetsPage /></ProtectedRoute>} />
-        <Route path="/admin/rapports/objectifs-distribution" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><SuperadminReportPage /></ProtectedRoute>} />
-        <Route path="/admin/rapports" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}><UnifiedReportsPage /></ProtectedRoute>} />
-        <Route path="/admin/qrcodes" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><QrCodesPage /></ProtectedRoute>} />
-        <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
-        <Route path="/admin" element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>} />
+        <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
+        <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
+        <Route path="/admin/bailleurs-ministeres" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><BailleursMinisteresPage /></ProtectedRoute>} />
+        <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />
+        <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
+        <Route path="/admin/entrepots" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><EntrepotsPage /></ProtectedRoute>} />
+        <Route path="/admin/distributions" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}><DistributionsPage /></ProtectedRoute>} />
+        <Route path="/admin/ventes" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE"]}><SalesHistoryPage /></ProtectedRoute>} />
+        <Route path="/admin/garantie" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><WarrantySupervisionPage /></ProtectedRoute>} />
+        <Route path="/admin/sav/arbitrage" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SavArbitrationPage /></ProtectedRoute>} />
+        <Route path="/admin/imports" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ImportExportPage /></ProtectedRoute>} />
+        <Route path="/admin/projets" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ProjetsPage /></ProtectedRoute>} />
+        <Route path="/admin/rapports/objectifs-distribution" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SuperadminReportPage /></ProtectedRoute>} />
+        <Route path="/admin/rapports" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE"]}><UnifiedReportsPage /></ProtectedRoute>} />
+        <Route path="/admin/qrcodes" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><QrCodesPage /></ProtectedRoute>} />
+        <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
+        <Route path="/admin" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>} />
         {ADMIN_SECTIONS.map((sectionId) => (
           <Route
             key={sectionId}
             path={`/admin/${sectionId}`}
-            element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><AdminPage sectionId={sectionId} /></ProtectedRoute>}
+            element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><AdminPage sectionId={sectionId} /></ProtectedRoute>}
           />
         ))}
 
@@ -133,28 +133,24 @@ export default function App() {
           element={
             <ProtectedRoute
               allowedRoles={[
-                "COMPANY_MANAGER",
                 "RESPONSABLE_ENTREPRISE",
-                "STOCK_MANAGER",
                 "RESPONSABLE_STOCK",
               ]}
             >
-              {(role || '').toUpperCase() === 'COMPANY_MANAGER' || (role || '').toUpperCase() === 'RESPONSABLE_ENTREPRISE'
+              {(role || '').toUpperCase() === 'RESPONSABLE_ENTREPRISE'
                 ? <EnterpriseDashboardPage />
                 : <AdminPage />}
             </ProtectedRoute>
           }
         />
-        <Route path="/company/dashboard" element={<ProtectedRoute allowedRoles={["COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}><EnterpriseDashboardPage /></ProtectedRoute>} />
-        <Route path="/company/rapports" element={<ProtectedRoute allowedRoles={["COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}><UnifiedReportsPage /></ProtectedRoute>} />
+        <Route path="/company/dashboard" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]}><EnterpriseDashboardPage /></ProtectedRoute>} />
+        <Route path="/company/rapports" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]}><UnifiedReportsPage /></ProtectedRoute>} />
         <Route
           path="/company/stock"
           element={
             <ProtectedRoute
               allowedRoles={[
-                "COMPANY_MANAGER",
                 "RESPONSABLE_ENTREPRISE",
-                "STOCK_MANAGER",
                 "RESPONSABLE_STOCK",
               ]}
             >
@@ -166,7 +162,7 @@ export default function App() {
           path="/company/distributions"
           element={
             <ProtectedRoute
-              allowedRoles={["COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}
+              allowedRoles={["RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}
             >
               <DistributionsPage />
             </ProtectedRoute>
@@ -176,7 +172,7 @@ export default function App() {
           path="/company/ventes"
           element={
             <ProtectedRoute
-              allowedRoles={["COMPANY_MANAGER", "RESPONSABLE_ENTREPRISE"]}
+              allowedRoles={["RESPONSABLE_ENTREPRISE"]}
             >
               <SalesHistoryPage />
             </ProtectedRoute>
@@ -187,9 +183,7 @@ export default function App() {
           element={
             <ProtectedRoute
               allowedRoles={[
-                "COMPANY_MANAGER",
                 "RESPONSABLE_ENTREPRISE",
-                "STOCK_MANAGER",
                 "RESPONSABLE_STOCK",
               ]}
             >
@@ -202,18 +196,18 @@ export default function App() {
           path="/institution"
           element={
             <ProtectedRoute
-              allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}
+              allowedRoles={["MINISTERE", "BAILLEUR"]}
             >
               <MinistryDashboardPage />
             </ProtectedRoute>
           }
         />
-        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}><UnifiedReportsPage /></ProtectedRoute>} />
+        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE", "BAILLEUR"]}><UnifiedReportsPage /></ProtectedRoute>} />
         <Route
           path="/institution/:sectionId"
           element={
             <ProtectedRoute
-              allowedRoles={["MINISTRY", "DONOR", "MINISTERE", "BAILLEUR"]}
+              allowedRoles={["MINISTERE", "BAILLEUR"]}
             >
               <DonorMinistryDashboardPage />
             </ProtectedRoute>
@@ -223,7 +217,7 @@ export default function App() {
         <Route
           path="/admin/users/new"
           element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN", "STOCK_MANAGER", "RESPONSABLE_STOCK"]}>
+            <ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_STOCK"]}>
               <CreateUserPage />
             </ProtectedRoute>
           }
@@ -232,7 +226,7 @@ export default function App() {
         <Route
           path="/admin/qrcodes/activation"
           element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+            <ProtectedRoute allowedRoles={["SUPERADMIN"]}>
               <ActivationQrPage />
             </ProtectedRoute>
           }
@@ -240,7 +234,7 @@ export default function App() {
         <Route
           path="/admin/activation"
           element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+            <ProtectedRoute allowedRoles={["SUPERADMIN"]}>
               <Navigate to="/admin/qrcodes/activation" replace />
             </ProtectedRoute>
           }
@@ -250,7 +244,7 @@ export default function App() {
         <Route
           path="/admin/imports/:id/review"
           element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+            <ProtectedRoute allowedRoles={["SUPERADMIN"]}>
               <ImportReviewPage />
             </ProtectedRoute>
           }
@@ -258,7 +252,7 @@ export default function App() {
         <Route
           path="/admin/imports/review"
           element={
-            <ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}>
+            <ProtectedRoute allowedRoles={["SUPERADMIN"]}>
               <ImportReviewPage />
             </ProtectedRoute>
           }
@@ -266,7 +260,7 @@ export default function App() {
 
         <Route
           path="/admin/*"
-          element={<ProtectedRoute allowedRoles={["SUPER_ADMIN", "SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>}
+          element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>}
         />
 
         <Route path="*" element={<Navigate to="/" replace />} />

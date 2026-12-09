@@ -35,7 +35,7 @@ function FormulaireResponsableEntreprise({
   organizations: OrganisationDto[];
   lots: Array<{ id: string; code_lot: string; nombre_produits: number }>;
 }) {
-  const entreprises = organizations.filter(o => o.type === 'COMPANY');
+  const entreprises = organizations.filter(o => o.type === 'ENTREPRISE');
   const entreprise = entreprises.find(o => o.id === form.organizationId);
   return <div className="form-grid">
     <label className="field">Nom du responsable<input style={inputStyle} required value={form.lastName} onChange={e => maj('lastName', e.target.value)} /></label>
@@ -68,12 +68,12 @@ function FormulaireStandard({
   organizations: OrganisationDto[];
   roleName: string;
 }) {
-  const orgRequise = ['STOCK_MANAGER', 'MINISTRY', 'DONOR'].includes(roleName);
-  const estInstitution = roleName === 'MINISTRY' || roleName === 'DONOR';
+  const orgRequise = ['RESPONSABLE_STOCK', 'MINISTERE', 'BAILLEUR'].includes(roleName);
+  const estInstitution = roleName === 'MINISTERE' || roleName === 'BAILLEUR';
   const typeAttendu =
-    roleName === 'STOCK_MANAGER' ? 'PHAOS'
-      : roleName === 'MINISTRY' ? 'MINISTRY'
-        : roleName === 'DONOR' ? 'DONOR'
+    roleName === 'RESPONSABLE_STOCK' ? 'PHAOS'
+      : roleName === 'MINISTERE' ? 'MINISTERE'
+        : roleName === 'BAILLEUR' ? 'BAILLEUR'
           : undefined;
   const organisationsDisponibles = typeAttendu
     ? organizations.filter(o => o.type === typeAttendu)
@@ -85,7 +85,7 @@ function FormulaireStandard({
     <label className="field">Email<input style={inputStyle} type="email" required value={form.email} onChange={e => maj('email', e.target.value)} /></label>
     <label className="field">Contact<input style={inputStyle} value={form.phoneNumber ?? ''} onChange={e => maj('phoneNumber', e.target.value)} /></label>
     <label className="field">Sous-rôle<input style={inputStyle} value={form.subRole ?? ''} onChange={e => maj('subRole', e.target.value)} /></label>
-    {(orgRequise || roleName === 'FIELD_AGENT') && (
+    {(orgRequise || roleName === 'AGENT_TERRAIN') && (
       <label className="field">Organisation {orgRequise ? '(obligatoire)' : '(facultatif — « Aucune » autorisée)'}
         <select style={inputStyle} required={orgRequise} value={form.organizationId ?? ''} onChange={e => maj('organizationId', e.target.value)}>
           <option value="">Aucune</option>
@@ -93,24 +93,24 @@ function FormulaireStandard({
         </select>
       </label>
     )}
-    {roleName === 'FIELD_AGENT' && (
+    {roleName === 'AGENT_TERRAIN' && (
       <label className="field">Type d’agent<select style={inputStyle} required value={form.agentType ?? ''} onChange={e => maj('agentType', e.target.value as AgentType)}>
         <option value="">Choisir</option>
-        <option value="INTERNAL">INTERNAL</option>
-        <option value="RESELLER">RESELLER</option>
-        <option value="DISTRIBUTOR">DISTRIBUTOR</option>
+        <option value="INTERNE">INTERNE</option>
+        <option value="REVENDEUR">REVENDEUR</option>
+        <option value="DISTRIBUTEUR">DISTRIBUTEUR</option>
       </select></label>
     )}
     {estInstitution && (
       <div className="form-grid-wide">
         <ProjetsInstitutionSelector
-          institution={roleName === 'MINISTRY' ? 'MINISTRY' : 'DONOR'}
+          institution={roleName === 'MINISTERE' ? 'MINISTERE' : 'BAILLEUR'}
           selection={form.projet_ids ?? []}
           onChange={ids => maj('projet_ids', ids)}
         />
       </div>
     )}
-    {roleName !== 'FIELD_AGENT' && (
+    {roleName !== 'AGENT_TERRAIN' && (
       <label className="field form-grid-wide">ID tiers Dolibarr (facultatif)<input style={inputStyle} value={form.dolibarrTiersId ?? ''} onChange={e => maj('dolibarrTiersId', e.target.value)} /></label>
     )}
   </div>;
@@ -165,8 +165,8 @@ export default function UsersPage() {
   }), [users, roleFilter, statusFilter, organizationFilter]);
 
   const roleName = roles.find(role => role.id === form.roleId)?.name ?? '';
-  const estResponsable = roleName === 'COMPANY_MANAGER';
-  const estInstitution = roleName === 'MINISTRY' || roleName === 'DONOR';
+  const estResponsable = roleName === 'RESPONSABLE_ENTREPRISE';
+  const estInstitution = roleName === 'MINISTERE' || roleName === 'BAILLEUR';
   const maj: MiseAJour = (cle, valeur) => setForm(ancien => ({ ...ancien, [cle]: valeur }));
 
   // Reprend les projets déjà portés par l'organisation choisie pour ne pas les
@@ -185,7 +185,7 @@ export default function UsersPage() {
       if (estResponsable && !form.organizationId) {
         throw new Error("Un responsable d'entreprise doit être rattaché à une entreprise (ID entreprise obligatoire).");
       }
-      const payload: CreateUserPayload = roleName === 'FIELD_AGENT'
+      const payload: CreateUserPayload = roleName === 'AGENT_TERRAIN'
         ? { ...form, dolibarrTiersId: undefined }
         : form;
       const response = await createUser(payload);
@@ -223,7 +223,7 @@ export default function UsersPage() {
   };
 
   const estCompteInstitutionnel = (user: UtilisateurDto) =>
-    user.role?.name === 'MINISTRY' || user.role?.name === 'DONOR';
+    user.role?.name === 'MINISTERE' || user.role?.name === 'BAILLEUR';
 
   const libelleValidation: Record<StatutValidationCompte, string> = {
     EN_ATTENTE: 'En attente',
@@ -281,7 +281,7 @@ export default function UsersPage() {
     <p className="sub">Le mot de passe temporaire sera affiché une seule fois après la création.</p>
     {formError && <div role="alert" className="section-error">{formError}</div>}
     <form onSubmit={submit} className="form-grid">
-      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.roleId} onChange={e => maj('roleId', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.name !== 'MINISTRY' && role.name !== 'DONOR').map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
+      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.roleId} onChange={e => maj('roleId', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.name !== 'MINISTERE' && role.name !== 'BAILLEUR').map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
       {!form.roleId && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
       {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} lots={lots} />}
       {form.roleId && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}

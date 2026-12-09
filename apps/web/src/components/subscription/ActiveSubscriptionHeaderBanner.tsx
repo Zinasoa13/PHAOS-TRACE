@@ -7,11 +7,8 @@ import {
 } from '../../services/subscriptions.service';
 
 const CLIENT_SUBSCRIPTION_ROLES = new Set([
-  'COMPANY_MANAGER',
   'RESPONSABLE_ENTREPRISE',
-  'DONOR',
   'BAILLEUR',
-  'MINISTRY',
   'MINISTERE',
 ]);
 
@@ -91,7 +88,7 @@ export const ActiveSubscriptionHeaderBanner: React.FC = () => {
           </span>
         </div>
         <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-800">
-          SUBSCRIPTION_EXPIRED
+          ABONNEMENT_EXPIRE
         </span>
       </div>
     );

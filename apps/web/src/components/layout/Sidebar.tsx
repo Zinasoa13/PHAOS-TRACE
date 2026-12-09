@@ -32,10 +32,10 @@ export default function Sidebar({
 }) {
   const role = useAuthStore((state) => state.role)?.toUpperCase();
   const location = useLocation();
-  const isSuperAdmin = role === "SUPER_ADMIN" || role === "SUPERADMIN";
+  const isSuperAdmin = role === "SUPERADMIN";
   const canViewReports = isSuperAdmin ||
-    role === "COMPANY_MANAGER" || role === "RESPONSABLE_ENTREPRISE" ||
-    role === "MINISTRY" || role === "DONOR" || role === "MINISTERE" || role === "BAILLEUR";
+    role === "RESPONSABLE_ENTREPRISE" ||
+    role === "MINISTERE" || role === "BAILLEUR";
   return (
     <nav className={className ?? "sidebar"} aria-label="Navigation principale">
       {NAV.filter((n) => n.id !== "rapports" || canViewReports).map((n) => (
@@ -65,7 +65,7 @@ export default function Sidebar({
         <NavLink end to="/admin/qrcodes" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />QR Code</NavLink>
         <NavLink to="/admin/qrcodes/activation" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />Activation QR</NavLink>
       </>}
-      {(isSuperAdmin || role === "COMPANY_MANAGER" || role === "RESPONSABLE_ENTREPRISE" || role === "STOCK_MANAGER" || role === "RESPONSABLE_STOCK") && (
+      {(isSuperAdmin || role === "RESPONSABLE_ENTREPRISE" || role === "RESPONSABLE_STOCK") && (
         <NavLink
           to={`${basePath}/stock`}
           onClick={onNavigate}
@@ -74,7 +74,7 @@ export default function Sidebar({
           <Boxes size={14} />STOCK
         </NavLink>
       )}
-      {(role === "STOCK_MANAGER" || role === "RESPONSABLE_STOCK") && (
+      {(role === "RESPONSABLE_STOCK") && (
         <NavLink
           to="/admin/qrcodes/activation"
           onClick={onNavigate}
@@ -83,7 +83,7 @@ export default function Sidebar({
           <ScanLine size={14} />Activation QR code
         </NavLink>
       )}
-      {(isSuperAdmin || role === "COMPANY_MANAGER" || role === "RESPONSABLE_ENTREPRISE" || role === "STOCK_MANAGER" || role === "RESPONSABLE_STOCK") && (
+      {(isSuperAdmin || role === "RESPONSABLE_ENTREPRISE" || role === "RESPONSABLE_STOCK") && (
         <NavLink
           to={`${basePath}/distributions`}
           onClick={onNavigate}
@@ -92,7 +92,7 @@ export default function Sidebar({
           <Package size={14} />Distributions
         </NavLink>
       )}
-      {(isSuperAdmin || role === "COMPANY_MANAGER" || role === "RESPONSABLE_ENTREPRISE") && (
+      {(isSuperAdmin || role === "RESPONSABLE_ENTREPRISE") && (
         <NavLink
           to={`${basePath}/ventes`}
           onClick={onNavigate}

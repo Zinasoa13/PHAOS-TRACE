@@ -3,7 +3,7 @@ import { listerProjets, type Projet } from '../../services/projets.api';
 
 interface ProjetsInstitutionSelectorProps {
   /** Type de compte institutionnel en cours de création. */
-  institution: 'MINISTRY' | 'DONOR';
+  institution: 'MINISTERE' | 'BAILLEUR';
   /** Identifiants des projets sélectionnés. */
   selection: string[];
   /** Met à jour la sélection dans le formulaire parent. */
@@ -91,7 +91,7 @@ export default function ProjetsInstitutionSelector({
         <div>
           <div style={{ fontSize: 13, fontWeight: 700 }}>
             Projets rattachés au{' '}
-            {institution === 'MINISTRY' ? 'ministère' : 'bailleur'}
+            {institution === 'MINISTERE' ? 'ministère' : 'bailleur'}
           </div>
           <p className="sub" style={{ margin: '2px 0 0' }}>
             Les régions couvertes sont calculées automatiquement à partir des

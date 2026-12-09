@@ -2,13 +2,13 @@
  * Routes Expo Router cibles par rôle.
  */
 export const RoleRoutes = {
-  LOGIN: '/LoginScreen',
-  FIELD_AGENT_CHANNEL: '/canal',
-  RESELLER_SALE: '/ventes/client-final',
-  DISTRIBUTOR: '/canal',
-  COMPANY_MANAGER: '/ResponsableEntrepriseLookupScreen',
-  STOCK_MANAGER: '/activation-qr',
-  SUPER_ADMIN: '/ResponsableEntrepriseLookupScreen',
+  CONNEXION: '/LoginScreen',
+  CANAL_AGENT_TERRAIN: '/canal',
+  VENTE_REVENDEUR: '/ventes/client-final',
+  DISTRIBUTEUR: '/canal',
+  RESPONSABLE_ENTREPRISE: '/ResponsableEntrepriseLookupScreen',
+  RESPONSABLE_STOCK: '/activation-qr',
+  SUPERADMIN: '/ResponsableEntrepriseLookupScreen',
 } as const;
 
 export type RoleRoute = (typeof RoleRoutes)[keyof typeof RoleRoutes];
@@ -30,11 +30,11 @@ export function estAgentTerrainPhaos(
   subRole?: string | null,
 ): boolean {
   const r = (roleName || '').trim().toUpperCase();
-  if (r === 'SUPER_ADMIN' || r === 'SUPERADMIN') return true;
-  if (r !== 'FIELD_AGENT' && r !== 'AGENT_TERRAIN') return false;
+  if (r === 'SUPERADMIN') return true;
+  if (r !== 'AGENT_TERRAIN') return false;
   const a = (agentType || '').trim().toUpperCase();
   const s = (subRole || '').trim().toUpperCase();
-  return a === 'INTERNAL' || s === 'PHAOS';
+  return a === 'INTERNE' || s === 'PHAOS';
 }
 
 export function getRoleInitialRoute(
@@ -42,32 +42,28 @@ export function getRoleInitialRoute(
   agentType?: string | null,
   subRole?: string | null,
 ): RoleRoute {
-  if (!roleName) return RoleRoutes.LOGIN;
+  if (!roleName) return RoleRoutes.CONNEXION;
   if (estProfilRevendeur(roleName, agentType, subRole)) {
-    return RoleRoutes.RESELLER_SALE;
+    return RoleRoutes.VENTE_REVENDEUR;
   }
 
   switch (roleName.trim().toUpperCase()) {
-    case 'COMPANY_MANAGER':
     case 'RESPONSABLE_ENTREPRISE':
-      return RoleRoutes.COMPANY_MANAGER;
+      return RoleRoutes.RESPONSABLE_ENTREPRISE;
 
-    case 'FIELD_AGENT':
     case 'AGENT_TERRAIN':
-    case 'DISTRIBUTOR':
     case 'DISTRIBUTEUR':
-      return RoleRoutes.FIELD_AGENT_CHANNEL;
+      return RoleRoutes.CANAL_AGENT_TERRAIN;
 
     case 'RESPONSABLE_STOCK':
     case 'RESPONSABLE_PRODUIT_STOCK':
     case 'INVENTAIRE':
-      return RoleRoutes.STOCK_MANAGER;
+      return RoleRoutes.RESPONSABLE_STOCK;
 
-    case 'SUPER_ADMIN':
     case 'SUPERADMIN':
-      return RoleRoutes.SUPER_ADMIN;
+      return RoleRoutes.SUPERADMIN;
 
     default:
-      return RoleRoutes.LOGIN;
+      return RoleRoutes.CONNEXION;
   }
 }

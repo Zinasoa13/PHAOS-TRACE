@@ -24,7 +24,7 @@ export interface PointDeVenteItem {
 
 /**
  * Tâche 1.6 — Cartographie interactive OpenStreetMap des points de vente / revendeurs
- * et niveaux de stock associés pour le Responsable entreprise (COMPANY_MANAGER).
+ * et niveaux de stock associés pour le Responsable entreprise (RESPONSABLE_ENTREPRISE).
  * Bascule automatiquement en vue verrouillée si `SUBSCRIPTION_EXPIRED` est levé.
  */
 export const PointsDeVenteMap: React.FC = () => {
