@@ -407,9 +407,13 @@ export class UnifiedReportService {
       quotasQb.andWhere('1 = 0');
     }
     if (filtres.region?.trim()) {
-      quotasQb.andWhere('pr.region ILIKE :region', {
-        region: `%${filtres.region.trim()}%`,
-      });
+      if (this.normaliser(filtres.region) === 'non renseignée') {
+        quotasQb.andWhere("NULLIF(TRIM(pr.region), '') IS NULL");
+      } else {
+        quotasQb.andWhere('pr.region ILIKE :region', {
+          region: `%${filtres.region.trim()}%`,
+        });
+      }
     }
     const quotas = await quotasQb.getMany();
 
@@ -418,9 +422,13 @@ export class UnifiedReportService {
       .leftJoinAndSelect('distribution.menage', 'menage');
     this.appliquerDates(qb, 'distribution.date_distribution', filtres);
     if (filtres.region?.trim()) {
-      qb.andWhere('distribution.region ILIKE :region', {
-        region: `%${filtres.region.trim()}%`,
-      });
+      if (this.normaliser(filtres.region) === 'non renseignée') {
+        qb.andWhere("NULLIF(TRIM(distribution.region), '') IS NULL");
+      } else {
+        qb.andWhere('distribution.region ILIKE :region', {
+          region: `%${filtres.region.trim()}%`,
+        });
+      }
     }
     if (projetIds.length) {
       qb.andWhere(
