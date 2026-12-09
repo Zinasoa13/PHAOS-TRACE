@@ -1,32 +1,52 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageHeader from "../components/ui/PageHeader";
 import KpiCard from "../components/ui/KpiCard";
 import Badge from "../components/ui/Badge";
 import Modal from "../components/ui/Modal";
+import { REGIONS_MADAGASCAR } from "../constants/regions-madagascar";
+import { deleteImportedMenages } from "../services/imports.api";
 import {
-  deleteImportedMenages,
-  fetchImportedMenages,
-  type PersistedMenageItem,
-} from "../services/imports.api";
+  fetchMenages,
+  type MenageItem,
+  type StatutValidationMenage,
+  type TypeOperationMenage,
+} from "../services/menages.api";
 
 export default function MenagesSection() {
   const [searchParams, setSearchParams] = useSearchParams();
   const lotFilter = searchParams.get("lot");
-  const [menages, setMenages] = useState<PersistedMenageItem[]>([]);
+  const [menages, setMenages] = useState<MenageItem[]>([]);
+  const [compteurs, setCompteurs] = useState({
+    total: 0,
+    validee: 0,
+    non_validee: 0,
+    vente: 0,
+    distribution: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [purging, setPurging] = useState(false);
   const [search, setSearch] = useState("");
+  const [regionFilter, setRegionFilter] = useState("");
+  const [typeOperationFilter, setTypeOperationFilter] = useState<TypeOperationMenage | "">("");
+  const [statutFilter, setStatutFilter] = useState<StatutValidationMenage | "">("");
 
   const chargerMenages = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const data = await fetchImportedMenages();
-      setMenages(data);
+      const data = await fetchMenages({
+        region: regionFilter || undefined,
+        type_operation: typeOperationFilter || undefined,
+        statut: statutFilter || undefined,
+        lot: lotFilter || undefined,
+        search: search.trim() || undefined,
+      });
+      setMenages(data.items);
+      setCompteurs(data.compteurs);
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -36,11 +56,21 @@ export default function MenagesSection() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [regionFilter, typeOperationFilter, statutFilter, lotFilter, search]);
 
   useEffect(() => {
     void chargerMenages();
   }, [chargerMenages]);
+
+  const reinitialiserFiltres = () => {
+    setSearch("");
+    setRegionFilter("");
+    setTypeOperationFilter("");
+    setStatutFilter("");
+    if (lotFilter) {
+      setSearchParams({});
+    }
+  };
 
   const handlePurgerMenages = async () => {
     setPurging(true);
@@ -62,58 +92,15 @@ export default function MenagesSection() {
     }
   };
 
-  const filtered = useMemo(() => {
-    const base = lotFilter
-      ? menages.filter((m) => m.lot_import_id === lotFilter)
-      : menages;
-    const q = search.trim().toLowerCase();
-    if (!q) return base;
-    return base.filter((m) =>
-      [
-        m.nom_chef_menage,
-        m.nom,
-        m.entreprise,
-        m.telephone,
-        m.village,
-        m.commune,
-        m.district,
-        m.region,
-        m.menage,
-        m.cin,
-        m.source_energie,
-        m.numero_ordre,
-        m.numero_serie,
-        m.faritra,
-        m.distrika,
-        m.kaominina,
-        m.fokontany,
-        m.anarana_sy_fanampiny_loham_pianakaviana,
-        m.lahy_vavy,
-        m.asa_fanao,
-        m.laharan_ny_karapanondro,
-        m.laharana_telefaonina,
-        m.adiresy_mazava,
-        m.sonia,
-        m.projet?.titre,
-        m.projet?.nom_ministere,
-        m.projet?.nom_bailleur,
-        m.projet?.regions?.join(' '),
-        m.distribution?.nom_projet,
-        m.distribution?.region,
-      ]
-        .filter(Boolean)
-        .some((val) => String(val).toLowerCase().includes(q)),
-    );
-  }, [menages, search, lotFilter]);
-
-  const totalValides = menages.filter((m) => m.achat_validee).length;
-  const totalNonValides = menages.length - totalValides;
+  const aDesFiltresActifs = Boolean(
+    search || regionFilter || typeOperationFilter || statutFilter || lotFilter,
+  );
 
   return (
     <>
       <PageHeader
         title="Ménages importés"
-        subtitle={`${menages.length} ménage(s) enregistré(s) en base`}
+        subtitle={`${compteurs.total} ménage(s) enregistré(s) en base`}
       />
 
       <div
@@ -132,21 +119,70 @@ export default function MenagesSection() {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Rechercher par nom, n° de série, fokontany, commune, région, CIN, téléphone..."
           style={{
-            flex: "1 1 280px",
-            maxWidth: 460,
+            flex: "1 1 260px",
+            maxWidth: 420,
             padding: "0.5rem 0.75rem",
             borderRadius: "0.5rem",
             border: "1px solid var(--line)",
           }}
         />
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          {lotFilter && (
+        <select
+          aria-label="Filtrer par région"
+          value={regionFilter}
+          onChange={(e) => setRegionFilter(e.target.value)}
+          style={{
+            padding: "0.5rem 0.75rem",
+            borderRadius: "0.5rem",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <option value="">Toutes les régions</option>
+          {REGIONS_MADAGASCAR.map((r) => (
+            <option key={r.nom} value={r.nom}>
+              {r.nom}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filtrer par type d'opération"
+          value={typeOperationFilter}
+          onChange={(e) =>
+            setTypeOperationFilter(e.target.value as TypeOperationMenage | "")
+          }
+          style={{
+            padding: "0.5rem 0.75rem",
+            borderRadius: "0.5rem",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <option value="">Tous les canaux</option>
+          <option value="VENTE">Vente</option>
+          <option value="DISTRIBUTION">Distribution</option>
+        </select>
+        <select
+          aria-label="Filtrer par statut de validation"
+          value={statutFilter}
+          onChange={(e) =>
+            setStatutFilter(e.target.value as StatutValidationMenage | "")
+          }
+          style={{
+            padding: "0.5rem 0.75rem",
+            borderRadius: "0.5rem",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <option value="">Tous les statuts</option>
+          <option value="VALIDEE">Validée</option>
+          <option value="NON_VALIDEE">Non-validée</option>
+        </select>
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+          {aDesFiltresActifs && (
             <button
               type="button"
               className="btn"
-              onClick={() => setSearchParams({})}
+              onClick={reinitialiserFiltres}
             >
-              Voir tous les ménages
+              Réinitialiser les filtres
             </button>
           )}
           <button
@@ -207,9 +243,9 @@ export default function MenagesSection() {
       )}
 
       <div className="grid g3" style={{ marginBottom: 14 }}>
-        <KpiCard label="Total ménages" value={menages.length} />
-        <KpiCard tone="green" label="Achats validés" value={totalValides} />
-        <KpiCard tone="orange" label="Achats non validés" value={totalNonValides} />
+        <KpiCard label="Total ménages" value={compteurs.total} />
+        <KpiCard tone="green" label="Validés" value={compteurs.validee} />
+        <KpiCard tone="orange" label="Non validés" value={compteurs.non_validee} />
       </div>
 
       <div className="card" style={{ overflowX: "auto" }}>
@@ -236,12 +272,25 @@ export default function MenagesSection() {
               <th>Projet</th>
               <th>Distribution</th>
               <th>Régions du projet</th>
-              <th>Achat</th>
+              <th>Canal</th>
+              <th>Statut</th>
               <th>Date d&apos;import</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((m) => (
+            {menages.map((m) => {
+              const canal =
+                m.type_operation ??
+                (m.distribution_id
+                  ? "DISTRIBUTION"
+                  : m.statut_vente === "VALIDEE"
+                    ? "VENTE"
+                    : null);
+              const estValidee =
+                m.statut_validation === "VALIDEE" ||
+                m.achat_validee ||
+                m.statut_vente === "VALIDEE";
+              return (
               <tr key={m.id}>
                 <td>{m.numero_ordre ?? "-"}</td>
                 <td className="mono">{m.numero_serie ?? m.menage ?? "-"}</td>
@@ -252,7 +301,13 @@ export default function MenagesSection() {
                     "-"}
                 </td>
                 <td>{m.lahy_vavy ?? m.sexe ?? "-"}</td>
-                <td>{m.faritra ?? m.region ?? "-"}</td>
+                <td>
+                  {m.faritra ?? m.region ? (
+                    <Badge tone="grey">{m.faritra ?? m.region}</Badge>
+                  ) : (
+                    "-"
+                  )}
+                </td>
                 <td>{m.distrika ?? m.district ?? "-"}</td>
                 <td>{m.kaominina ?? m.commune ?? "-"}</td>
                 <td>{m.fokontany ?? m.village ?? "-"}</td>
@@ -292,16 +347,26 @@ export default function MenagesSection() {
                     : m.region ?? m.faritra ?? "-"}
                 </td>
                 <td>
-                  <Badge tone={m.achat_validee ? "green" : "amber"}>
-                    {m.achat_validee ? "validée" : "non validée"}
+                  {canal === "VENTE" ? (
+                    <Badge tone="blue">Vente</Badge>
+                  ) : canal === "DISTRIBUTION" ? (
+                    <Badge tone="green">Distribution</Badge>
+                  ) : (
+                    <Badge tone="grey">Non défini</Badge>
+                  )}
+                </td>
+                <td>
+                  <Badge tone={estValidee ? "green" : "amber"}>
+                    {estValidee ? "Validée" : "Non-validée"}
                   </Badge>
                 </td>
                 <td>{new Date(m.date_creation).toLocaleDateString("fr-FR")}</td>
               </tr>
-            ))}
-            {!filtered.length && (
+              );
+            })}
+            {!menages.length && (
               <tr>
-                <td colSpan={22} className="empty-cell">
+                <td colSpan={23} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
                     : "Aucun ménage importé via Excel."}

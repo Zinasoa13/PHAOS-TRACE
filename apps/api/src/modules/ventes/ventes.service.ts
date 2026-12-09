@@ -19,7 +19,9 @@ import { VenteProduit } from './entities/vente-produit.entity';
 import {
   Beneficiaire,
   StatutAchatMenage,
+  StatutValidationMenage,
   StatutVenteMenage,
+  TypeOperationMenage,
 } from '../beneficiaires/entities/beneficiaire.entity';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
@@ -404,6 +406,8 @@ export class VentesService {
 
       menage.statut_vente = StatutVenteMenage.VALIDEE;
       menage.statut_achat = StatutAchatMenage.VALIDEE;
+      menage.statut_validation = StatutValidationMenage.VALIDEE;
+      menage.type_operation = TypeOperationMenage.VENTE;
       menage.achat_validee = true;
       await menageRepo.save(menage);
 

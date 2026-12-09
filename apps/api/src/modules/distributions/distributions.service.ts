@@ -22,7 +22,12 @@ import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../inventaire/entities/piece-preuve.entity';
 import { Projet, StatutDelaiProjet } from '../projets/entities/projet.entity';
 import { ProjetRegion } from '../projets/entities/projet-region.entity';
-import { Beneficiaire, StatutAchatMenage } from '../beneficiaires/entities/beneficiaire.entity';
+import {
+  Beneficiaire,
+  StatutAchatMenage,
+  StatutValidationMenage,
+  TypeOperationMenage,
+} from '../beneficiaires/entities/beneficiaire.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import {
   CanalDistribution,
@@ -498,6 +503,8 @@ export class DistributionsService {
 
         const beneficiaireRepo = manager.getRepository(Beneficiaire);
         menageCible.statut_achat = StatutAchatMenage.VALIDEE;
+        menageCible.statut_validation = StatutValidationMenage.VALIDEE;
+        menageCible.type_operation = TypeOperationMenage.DISTRIBUTION;
         menageCible.achat_validee = true;
         menageCible.produit_id = produit.id;
         menageCible.distribution_id = distributionEnregistree.id;
