@@ -73,6 +73,14 @@ export function CanalTerrainScreen() {
           route: '/sav/retour' as Href,
           couleur: '#b91c1c',
         },
+        {
+          titre: 'Rebut SAV',
+          description:
+            'Déclarer un équipement irréparable hors service (photos, motif, blocage).',
+          icone: '🗑️',
+          route: '/sav/rebut' as Href,
+          couleur: '#7f1d1d',
+        },
       ]
     : CANAUX_AGENT_TERRAIN;
 

@@ -13,6 +13,8 @@ import { User } from '../identity/users/entities/user.entity';
 import { AuditModule } from '../audit/audit.module';
 import { RetoursController } from './retours.controller';
 import { RetoursService } from './retours.service';
+import { RebutsController } from './rebuts.controller';
+import { RebutsService } from './rebuts.service';
 
 @Module({
   imports: [
@@ -29,8 +31,8 @@ import { RetoursService } from './retours.service';
     EventEmitterModule,
     AuditModule,
   ],
-  controllers: [RetoursController],
-  providers: [RetoursService],
-  exports: [TypeOrmModule, RetoursService],
+  controllers: [RetoursController, RebutsController],
+  providers: [RetoursService, RebutsService],
+  exports: [TypeOrmModule, RetoursService, RebutsService],
 })
 export class SavModule {}

@@ -114,4 +114,64 @@ export const savApi = {
       throw err;
     }
   },
+
+  async creerRebut(payload: CreateRetourPayload): Promise<CreateRetourResponse> {
+    const formData = new FormData();
+    if (payload.produit_id) {
+      formData.append('produit_id', payload.produit_id);
+    }
+    if (payload.numero_serie?.trim()) {
+      formData.append('numero_serie', payload.numero_serie.trim());
+    }
+    formData.append('motif', payload.motif.trim());
+    formData.append('entrepot_id', payload.entrepot_id);
+    formData.append('latitude', String(payload.latitude));
+    formData.append('longitude', String(payload.longitude));
+
+    payload.photos.forEach((photo, index) => {
+      const mime = photo.type_mime || 'image/jpeg';
+      const ext = mime.includes('png') ? 'png' : 'jpg';
+      formData.append('photos', {
+        uri: photo.uri,
+        name: `rebut-${index + 1}.${ext}`,
+        type: mime,
+      } as unknown as Blob);
+    });
+
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/api/v1/sav/rebuts`, {
+        method: 'POST',
+        headers: { 'x-channel': 'MOBILE' },
+        body: formData,
+      });
+
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const msg = Array.isArray(body.message)
+          ? body.message.join(' | ')
+          : body.message;
+        throw new Error(msg || `Erreur serveur (${response.status}).`);
+      }
+      return {
+        success: true,
+        message: body.message || 'Mise au rebut enregistrée.',
+        data: body.data,
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isNetworkError =
+        msg.toLowerCase().includes('network') ||
+        msg.toLowerCase().includes('fetch') ||
+        msg.toLowerCase().includes('timeout');
+      if (isNetworkError) {
+        return {
+          success: true,
+          enAttenteSync: true,
+          message:
+            'Rebut enregistré localement en attente de synchronisation réseau.',
+        };
+      }
+      throw err;
+    }
+  },
 };
