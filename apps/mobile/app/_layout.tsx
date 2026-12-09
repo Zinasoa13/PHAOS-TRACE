@@ -135,7 +135,7 @@ function RootLayoutNav() {
     }
 
     if (!isAuthenticated && !isLoginRoute) {
-      router.replace(RoleRoutes.LOGIN as Href);
+      router.replace(RoleRoutes.CONNEXION as Href);
       return;
     }
 

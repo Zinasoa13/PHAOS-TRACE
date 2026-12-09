@@ -15,7 +15,7 @@ export default function Index() {
 
   const destination = isAuthenticated
     ? getRoleInitialRoute(role)
-    : RoleRoutes.LOGIN;
+    : RoleRoutes.CONNEXION;
 
   return <Redirect href={destination as Href} />;
 }
