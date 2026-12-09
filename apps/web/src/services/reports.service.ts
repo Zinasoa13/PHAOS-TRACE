@@ -86,3 +86,41 @@ export async function telechargerRapportUnifie(
   lien.remove();
   URL.revokeObjectURL(url);
 }
+
+/**
+ * Points de vente (entrepôts / sites) de l'organisation connectée.
+ * Utilisés par la cartographie du dashboard Responsable Entreprise.
+ */
+export async function listerPointsDeVente(): Promise<UnifiedReportMapPoint[]> {
+  const response = await authenticatedFetch(`${API_BASE}/api/v1/entrepots`, {
+    headers: { 'Content-Type': 'application/json', 'x-channel': 'WEB' },
+  });
+  if (!response.ok) throw await readApiError(response);
+
+  const body = (await response.json()) as
+    | Array<Record<string, unknown>>
+    | { data?: Array<Record<string, unknown>> };
+  const entrepots = Array.isArray(body) ? body : (body.data ?? []);
+
+  return entrepots
+    .filter((entrepot) => {
+      const latitude = Number(entrepot.latitude);
+      const longitude = Number(entrepot.longitude);
+      return (
+        entrepot.latitude !== null &&
+        entrepot.longitude !== null &&
+        Number.isFinite(latitude) &&
+        Number.isFinite(longitude)
+      );
+    })
+    .map((entrepot) => ({
+      id: String(entrepot.id),
+      nom: String(entrepot.nom ?? entrepot.libelle_lieu ?? 'Point de vente'),
+      latitude: Number(entrepot.latitude),
+      longitude: Number(entrepot.longitude),
+      region:
+        typeof entrepot.region === 'string' && entrepot.region.trim()
+          ? entrepot.region
+          : null,
+    }));
+}

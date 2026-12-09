@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
 import {
+  listerPointsDeVente,
   obtenirRapportUnifie,
   telechargerRapportUnifie,
   type ExportRapportFormat,
@@ -13,6 +13,7 @@ import {
 import { useAuthStore } from '../../store/auth.store';
 import EnterpriseSalesReportView from './EnterpriseSalesReportView';
 import MinistryDistributionReportView from './MinistryDistributionReportView';
+import ReportCartography from './ReportCartography';
 
 interface UnifiedReportPanelProps {
   /** Type de rapport contrôlé par le parent (page Rapport). */
@@ -30,98 +31,6 @@ function roleType(role: string | null): TypeRapport {
         normalise === 'DONOR' || normalise === 'BAILLEUR'
       ? 'MINISTERE'
       : 'ENTREPRISE';
-}
-
-function CarteRapport({
-  rapport,
-  regionSelectionnee,
-}: {
-  rapport: UnifiedReportData;
-  regionSelectionnee: string;
-}) {
-  const points: Array<{ kind: string; point: UnifiedReportMapPoint; color: string }> = [];
-  for (const point of rapport.cartographie.operations) {
-    points.push({
-      kind: rapport.type_rapport === 'ENTREPRISE' ? 'Point de vente' : 'Distribution',
-      point,
-      color: '#2563eb',
-    });
-  }
-  for (const point of rapport.cartographie.menages_valides) {
-    points.push({ kind: 'Ménage validé', point, color: '#16a34a' });
-  }
-  for (const point of rapport.cartographie.revendeurs) {
-    points.push({ kind: 'Revendeur', point, color: '#ea580c' });
-  }
-  const filtered = regionSelectionnee
-    ? points.filter(
-        ({ point }) =>
-          point.region?.toLocaleLowerCase('fr-FR') ===
-          regionSelectionnee.toLocaleLowerCase('fr-FR'),
-      )
-    : points;
-
-  return (
-    <section className="card" style={{ padding: 16 }}>
-      <h2 style={{ marginTop: 0, fontSize: 16 }}>
-        Cartographie des opérations et ménages validés
-      </h2>
-      {filtered.length === 0 ? (
-        <p className="cell-secondary">
-          Aucune position géographique disponible pour les filtres sélectionnés.
-        </p>
-      ) : (
-        <MapContainer
-          center={[-19.5, 46.8]}
-          zoom={5}
-          style={{ height: 380, borderRadius: 10 }}
-        >
-          <TileLayer
-            attribution="© OpenStreetMap contributors"
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-          {filtered.map(({ kind, point, color }) => (
-            <CircleMarker
-              key={`${kind}-${point.id}`}
-              center={[point.latitude, point.longitude]}
-              radius={7}
-              pathOptions={{ color, fillColor: color, fillOpacity: 0.8 }}
-            >
-              <Popup>
-                <strong>{kind}</strong>
-                <br />
-                {point.nom ?? point.type ?? point.canal ?? point.id}
-                <br />
-                {point.region ?? 'Région non renseignée'}
-              </Popup>
-            </CircleMarker>
-          ))}
-        </MapContainer>
-      )}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 14,
-          marginTop: 10,
-          fontSize: 12,
-        }}
-      >
-        <span>
-          <b style={{ color: '#2563eb' }}>●</b>{' '}
-          {rapport.type_rapport === 'ENTREPRISE' ? 'Points de vente' : 'Distributions'}
-        </span>
-        <span>
-          <b style={{ color: '#16a34a' }}>●</b> Ménages validés
-        </span>
-        {rapport.type_rapport === 'ENTREPRISE' && (
-          <span>
-            <b style={{ color: '#ea580c' }}>●</b> Revendeurs
-          </span>
-        )}
-      </div>
-    </section>
-  );
 }
 
 export default function UnifiedReportPanel({
@@ -142,7 +51,10 @@ export default function UnifiedReportPanel({
   const [projetId, setProjetId] = useState('');
   const [entrepriseId, setEntrepriseId] = useState('');
   const [rapport, setRapport] = useState<UnifiedReportData | null>(null);
+  const [rapportReference, setRapportReference] =
+    useState<UnifiedReportData | null>(null);
   const [regionsReference, setRegionsReference] = useState<UnifiedReportRegion[]>([]);
+  const [pointsDeVente, setPointsDeVente] = useState<UnifiedReportMapPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState<ExportRapportFormat | null>(null);
   const [error, setError] = useState('');
@@ -213,6 +125,7 @@ export default function UnifiedReportPanel({
       try {
         const data = await obtenirRapportUnifie(filtreBase);
         if (!annule && currentRequestId === regionsRequestId.current) {
+          setRapportReference(data);
           setRegionsReference(data.regions);
         }
       } catch {
@@ -226,6 +139,25 @@ export default function UnifiedReportPanel({
       annule = true;
     };
   }, [filtreBase]);
+
+  // Points de vente (entrepôts/sites) pour la cartographie du dashboard Entreprise.
+  useEffect(() => {
+    if (!showMaps || typeRapport !== 'ENTREPRISE') return;
+
+    let actif = true;
+    void listerPointsDeVente()
+      .then((points) => {
+        if (actif) setPointsDeVente(points);
+      })
+      .catch(() => {
+        // La carte reste utilisable avec les positions de vente du rapport.
+        if (actif) setPointsDeVente([]);
+      });
+
+    return () => {
+      actif = false;
+    };
+  }, [showMaps, typeRapport]);
 
   const exporter = async (format: ExportRapportFormat) => {
     setExporting(format);
@@ -252,6 +184,22 @@ export default function UnifiedReportPanel({
   const filtreActif = Boolean(
     region || dateDebut || dateFin || projetId || entrepriseId,
   );
+
+  const basculerRegion = (valeur: string) => {
+    setRegion((precedente) => (precedente === valeur ? '' : valeur));
+  };
+
+  const cartographie =
+    showMaps && rapport ? (
+      <ReportCartography
+        typeRapport={typeRapport}
+        rapport={rapportReference ?? rapport}
+        regions={regionsReference}
+        pointsDeVente={pointsDeVente}
+        regionSelectionnee={region}
+        onSelectRegion={basculerRegion}
+      />
+    ) : null;
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -358,27 +306,19 @@ export default function UnifiedReportPanel({
               rapport={rapport}
               regions={regionsReference}
               regionSelectionnee={region}
-              onSelectRegion={(valeur) =>
-                setRegion((precedente) =>
-                  precedente === valeur ? '' : valeur,
-                )
-              }
-            />
+              onSelectRegion={basculerRegion}
+            >
+              {cartographie}
+            </EnterpriseSalesReportView>
           ) : (
             <MinistryDistributionReportView
               rapport={rapport}
               regions={regionsReference}
               regionSelectionnee={region}
-              onSelectRegion={(valeur) =>
-                setRegion((precedente) =>
-                  precedente === valeur ? '' : valeur,
-                )
-              }
-            />
-          )}
-
-          {showMaps && (
-            <CarteRapport rapport={rapport} regionSelectionnee={region} />
+              onSelectRegion={basculerRegion}
+            >
+              {cartographie}
+            </MinistryDistributionReportView>
           )}
         </>
       )}

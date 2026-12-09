@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type {
   UnifiedReportData,
   UnifiedReportRegion,
@@ -54,11 +55,13 @@ export default function MinistryDistributionReportView({
   regions,
   regionSelectionnee,
   onSelectRegion,
+  children,
 }: {
   rapport: UnifiedReportData;
   regions: UnifiedReportRegion[];
   regionSelectionnee: string;
   onSelectRegion: (region: string) => void;
+  children?: ReactNode;
 }) {
   return (
     <>
@@ -90,6 +93,8 @@ export default function MinistryDistributionReportView({
         regionSelectionnee={regionSelectionnee}
         onSelectRegion={onSelectRegion}
       />
+
+      {children}
 
       <RegionTable regions={regions} />
     </>
