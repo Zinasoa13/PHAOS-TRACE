@@ -1215,4 +1215,28 @@ export class ProductsService {
       produits: produitsConsolides,
     };
   }
+
+  /**
+   * Tâche 5.3 — Applique le déclassement et le blocage irréversible d'un
+   * produit mis au rebut et de son CodeQR associé ("Matériel rebuté").
+   */
+  async marquerProduitEtQrRebuteDefinitif(
+    manager: import('typeorm').EntityManager,
+    produit: Produit,
+    motif: string,
+  ): Promise<void> {
+    const prodRepo = manager.getRepository(Produit);
+    const qrRepo = manager.getRepository(CodeQR);
+
+    produit.statut_stock = StatutStock.REFORME;
+    produit.verrouillerEnLitigeTransfert(`Matériel rebuté : ${motif.trim()}`);
+    await prodRepo.save(produit);
+
+    if (produit.code_qr_id) {
+      await qrRepo.update(
+        { id: produit.code_qr_id },
+        { statut: StatutCodeQr.BLOQUE },
+      );
+    }
+  }
 }

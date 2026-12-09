@@ -11,12 +11,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { Rebut } from './entities/rebut.entity';
-import { Produit, StatutStock } from '../products/entities/produit.entity';
+import { Produit } from '../products/entities/produit.entity';
+import { ProductsService } from '../products/products.service';
 import {
   ENTREPOT_DEFAUT_ID,
   Entrepot,
 } from '../entrepots/entities/entrepot.entity';
-import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import {
   PiecePreuve,
   TypeSourcePiecePreuve,
@@ -40,6 +40,7 @@ export class RebutsService {
     private readonly entrepotRepository: Repository<Entrepot>,
     private readonly eventEmitter: EventEmitter2,
     private readonly auditService: AuditService,
+    private readonly productsService: ProductsService,
   ) {
     const configuredPath = process.env.SAV_STORAGE_PATH || 'uploads/sav';
     this.storageDir = path.resolve(process.cwd(), configuredPath);
@@ -125,9 +126,7 @@ export class RebutsService {
     const rebutEnregistre = await this.dataSource.transaction(
       async (manager) => {
         const rebutRepo = manager.getRepository(Rebut);
-        const prodRepo = manager.getRepository(Produit);
         const entrepotRepo = manager.getRepository(Entrepot);
-        const qrRepo = manager.getRepository(CodeQR);
         const preuveRepo = manager.getRepository(PiecePreuve);
 
         const rebut = await rebutRepo.save(
@@ -142,27 +141,19 @@ export class RebutsService {
           }),
         );
 
-        // Sortie de stock si le produit était comptabilisé en stock
-        if (produit.statut_stock === StatutStock.EN_STOCK) {
-          entrepot.stock_disponible = Math.max(
-            0,
-            (entrepot.stock_disponible ?? 0) - 1,
-          );
-          await entrepotRepo.save(entrepot);
-        }
+        // Décrémentation définitive du stock de l'entrepôt (-1)
+        entrepot.stock_disponible = Math.max(
+          0,
+          (entrepot.stock_disponible ?? 0) - 1,
+        );
+        await entrepotRepo.save(entrepot);
 
-        // Déclassement définitif : statut REFORME + verrouillage de sécurité
-        produit.statut_stock = StatutStock.REFORME;
-        produit.verrouillerEnLitigeTransfert(`REBUT SAV : ${dto.motif.trim()}`);
-        await prodRepo.save(produit);
-
-        // Blocage définitif du QR code associé
-        if (produit.code_qr_id) {
-          await qrRepo.update(
-            { id: produit.code_qr_id },
-            { statut: StatutCodeQr.BLOQUE },
-          );
-        }
+        // Déclassement et blocage irréversible du produit et de son QR code
+        await this.productsService.marquerProduitEtQrRebuteDefinitif(
+          manager,
+          produit,
+          dto.motif,
+        );
 
         const preuves: PiecePreuve[] = [];
         for (const item of urlsPhotos) {
@@ -205,11 +196,13 @@ export class RebutsService {
       },
     });
 
-    this.eventEmitter.emit('sav.rebut.effectue', {
+    this.eventEmitter.emit('sav.rebut.confirme', {
       rebutId: rebutEnregistre.id,
       produitId: produit.id,
       numeroSerie: produit.numero_serie,
       entrepotId: entrepot.id,
+      stockDisponibleEntrepot: entrepot.stock_disponible,
+      motifBlocageQr: 'Matériel rebuté',
       agentId,
       dateRebut: rebutEnregistre.date_rebut,
     });
