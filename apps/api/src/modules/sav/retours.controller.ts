@@ -20,7 +20,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AgentType, RoleName } from '../../common/enums';
 import { User } from '../identity/users/entities/user.entity';
 import { CreateReturnDto } from './dto/create-return.dto';
-import { SavService } from './sav.service';
+import { RetoursService } from './retours.service';
 
 const MAX_PHOTOS = 10;
 const MAX_SIZE_BYTES = 10 * 1024 * 1024;
@@ -46,8 +46,8 @@ const imageMulterOptions = {
 
 @Controller('api/v1/sav')
 @UseGuards(JwtAuthGuard, RolesGuard)
-export class SavController {
-  constructor(private readonly savService: SavService) {}
+export class RetoursController {
+  constructor(private readonly retoursService: RetoursService) {}
 
   private verifierAgentTerrainSimplePhaos(user: User): void {
     const roleName =
@@ -70,7 +70,7 @@ export class SavController {
   async listerRetours() {
     return {
       success: true,
-      data: await this.savService.listerRetours(),
+      data: await this.retoursService.listerRetours(),
     };
   }
 
@@ -84,7 +84,7 @@ export class SavController {
     @CurrentUser() user: User,
   ) {
     this.verifierAgentTerrainSimplePhaos(user);
-    const data = await this.savService.creerRetour(
+    const data = await this.retoursService.creerRetour(
       dto,
       fichiers ?? [],
       user.id,
