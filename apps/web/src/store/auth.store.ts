@@ -50,8 +50,8 @@ function clearLegacyBrowserTokens(): void {
 }
 
 function profileState(user: UserProfile) {
-  const role = user.role?.name || null;
-  const subRole = user.subRole || user.sous_role || null;
+  const role = user.role?.nom || null;
+  const subRole = user.sous_role || null;
   return { user, role, subRole, sous_role: subRole, isAuthenticated: true };
 }
 
@@ -100,7 +100,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         subscriptionExpired: false,
         subscriptionExpiredInfo: null,
       });
-      return getRoleDefaultPath(result.user.role?.name);
+      return getRoleDefaultPath(result.user.role?.nom);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erreur lors de la connexion.';
       set({ isLoading: false, error: message });

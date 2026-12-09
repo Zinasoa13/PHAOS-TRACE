@@ -16,7 +16,13 @@ export class RolesController {
     const roles = await this.rolesService.findAll();
     return {
       success: true,
-      data: roles,
+      data: roles.map((role) => ({
+        id: role.id,
+        nom: role.name,
+        libelle: role.label,
+        description: role.description,
+        est_systeme: role.isSystem,
+      })),
     };
   }
 
@@ -36,7 +42,13 @@ export class RolesController {
     const role = await this.rolesService.findById(id);
     return {
       success: true,
-      data: role,
+      data: {
+        id: role.id,
+        nom: role.name,
+        libelle: role.label,
+        description: role.description,
+        est_systeme: role.isSystem,
+      },
     };
   }
 }

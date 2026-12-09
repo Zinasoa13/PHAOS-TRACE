@@ -35,23 +35,24 @@ function setWebSessionHint(present: boolean): void {
 
 export interface UserProfile {
   id: string;
-  username: string;
   nom_utilisateur?: string;
   email: string;
-  firstName?: string;
-  lastName?: string;
-  phoneNumber?: string;
-  subRole?: string;
+  prenom?: string;
+  nom?: string;
+  telephone?: string | null;
   sous_role?: string;
-  dolibarrTiersId?: string;
   dolibarr_tiers_id?: string;
-  isActive?: boolean;
   est_actif?: boolean;
-  agentType?: string;
-  role: { id: string; name: string; label?: string };
-  organization?: { id: string; name: string; code?: string; type?: string } | null;
+  est_suspendu?: boolean;
+  type_agent?: string;
+  id_role?: string;
+  id_organisation?: string | null;
+  date_creation?: string;
+  date_mise_a_jour?: string;
+  role: { id: string; nom: string; libelle?: string };
+  organisation?: { id: string; nom: string; code?: string; type?: string } | null;
   permissions?: string[];
-  lastLoginAt?: string;
+  derniere_connexion?: string;
 }
 
 export interface LoginResponse {
@@ -76,7 +77,11 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'x-channel': 'WEB' },
-      body: JSON.stringify({ username: credentials.identifier.trim(), email: isEmail ? credentials.identifier.trim() : undefined, password: credentials.password }),
+      body: JSON.stringify({
+        nom_utilisateur: isEmail ? undefined : credentials.identifier.trim(),
+        email: isEmail ? credentials.identifier.trim() : undefined,
+        mot_de_passe: credentials.password,
+      }),
     });
   } catch {
     throw new Error('Impossible de contacter le serveur. Vérifiez votre connexion.');

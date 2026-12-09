@@ -123,7 +123,7 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
     let user: MobileUserProfile | null = null;
     try {
       token = await authStorage.getAccessToken();
-      user = await authStorage.getUser<MobileUserProfile>();
+      user = await authStorage.getUser();
       const refreshToken = await authStorage.getRefreshToken();
       if (!refreshToken) {
         await authStorage.clearAuth();
@@ -140,7 +140,7 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
             const body = await response.json().catch(() => ({}));
             const profile = (body.data || body) as MobileUserProfile;
             await authStorage.setUser(profile);
-            set({ token, user: profile, role: profile.role?.name || null, isAuthenticated: true, isLoading: false, error: null });
+            set({ token, user: profile, role: profile.role?.nom || null, isAuthenticated: true, isLoading: false, error: null });
             return true;
           }
           if (response.status !== 401 && response.status < 500) {
@@ -150,7 +150,7 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
           }
         } catch {
           // Keep a cached profile available offline; protected API requests still validate tokens server-side.
-          set({ token, user, role: user.role?.name || null, isAuthenticated: true, isLoading: false, error: null });
+          set({ token, user, role: user.role?.nom || null, isAuthenticated: true, isLoading: false, error: null });
           return true;
         }
       }
@@ -165,11 +165,11 @@ export const useAuthStore = create<MobileAuthState>((set, get) => ({
       await authStorage.setRefreshToken(renewed.refreshToken);
       const profile = (renewed.user as MobileUserProfile | undefined) || user;
       if (profile) await authStorage.setUser(profile);
-      set({ token: renewed.accessToken, user: profile ?? null, role: profile?.role?.name || null, isAuthenticated: Boolean(profile), isLoading: false, error: null });
+      set({ token: renewed.accessToken, user: profile ?? null, role: profile?.role?.nom || null, isAuthenticated: Boolean(profile), isLoading: false, error: null });
       return Boolean(profile);
     } catch {
       if (token && user) {
-        set({ token, user, role: user.role?.name || null, isAuthenticated: true, isLoading: false });
+        set({ token, user, role: user.role?.nom || null, isAuthenticated: true, isLoading: false });
         return true;
       }
       set({ token: null, user: null, role: null, isAuthenticated: false, isLoading: false });

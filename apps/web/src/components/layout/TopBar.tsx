@@ -56,7 +56,7 @@ export default function TopBar({ admin, tag, onChangeView }: { admin?: boolean; 
               }}
             >
               <User size={13} />
-              {user?.username || user?.nom_utilisateur || "Connecté"}
+              {user?.nom_utilisateur || "Connecté"}
             </span>
             <button
               className="btn"

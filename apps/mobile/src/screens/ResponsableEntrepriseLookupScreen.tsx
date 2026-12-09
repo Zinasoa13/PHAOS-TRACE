@@ -153,7 +153,7 @@ export default function ResponsableEntrepriseLookupScreen() {
     setCameraActive((prev) => !prev);
   }
 
-  const nomComplet = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || user?.username || 'Responsable Entreprise';
+  const nomComplet = [user?.prenom, user?.nom].filter(Boolean).join(' ').trim() || user?.nom_utilisateur || 'Responsable Entreprise';
 
   if (subscriptionBlocked) {
     return (

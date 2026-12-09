@@ -175,8 +175,8 @@ export class UsersService {
     dto: CreateUserByAdminDto,
     authorId: string,
   ): Promise<{ utilisateur: User; motDePasseTemporaire: string }> {
-    const role = await this.rolesService.findById(dto.roleId);
-    const telephone = (dto.telephone || dto.phoneNumber)?.trim() || undefined;
+    const role = await this.rolesService.findById(dto.id_role);
+    const telephone = dto.telephone?.trim() || undefined;
 
     if (telephone) {
       const existingTel = await this.userRepository.findOne({
@@ -189,7 +189,7 @@ export class UsersService {
 
     const baseDigits = telephone ? telephone.replace(/\D/g, '') : '';
     const username =
-      dto.username?.trim() ||
+      dto.nom_utilisateur?.trim() ||
       (baseDigits ? `agent_${baseDigits}` : `user_${Date.now()}`);
     const email = dto.email?.trim() || `${username}@phaos.local`;
 
@@ -204,14 +204,14 @@ export class UsersService {
     }
 
     const agentType =
-      role.name === RoleName.AGENT_TERRAIN && !dto.agentType
+      role.name === RoleName.AGENT_TERRAIN && !dto.type_agent
         ? AgentType.INTERNE
-        : dto.agentType;
+        : dto.type_agent;
 
     // 3. Validation de l'organisation et cohérence métier
     let organization: Organization | null = null;
-    if (dto.organizationId) {
-      organization = await this.organizationsService.findById(dto.organizationId);
+    if (dto.id_organisation) {
+      organization = await this.organizationsService.findById(dto.id_organisation);
     }
     this.validateRoleAndOrganizationCoherence(role.name, organization, agentType);
 
@@ -230,12 +230,12 @@ export class UsersService {
     const estAgentTerrain = role.name === RoleName.AGENT_TERRAIN;
     const nomTiers = estAgentTerrain
       ? undefined
-      : dto.nomTiers?.trim() ||
+      : dto.nom_tiers?.trim() ||
         (estInstitution ? organization?.name?.trim() : undefined);
 
     let dolibarrTiersId: string | undefined = estAgentTerrain
       ? undefined
-      : dto.dolibarrTiersId;
+      : dto.dolibarr_tiers_id;
     if (nomTiers) {
       try {
         if (estInstitution) {
@@ -250,19 +250,19 @@ export class UsersService {
         } else {
           const idTiers = await this.tiersDolibarrService.synchroniserTiers(
             nomTiers,
-            dto.typeClient ?? 'client',
+            dto.type_client ?? 'client',
             {
-              email: dto.emailTiers,
-              phone: dto.phoneTiers,
+              email: dto.email_tiers,
+              phone: dto.telephone_tiers,
               address: dto.adresse,
-              zip: dto.codePostal,
+              zip: dto.code_postal,
               town: dto.ville,
             },
           );
           dolibarrTiersId = String(idTiers);
         }
         this.logger.log(
-          `Tiers Dolibarr ${dolibarrTiersId} lié à l'utilisateur ${dto.username}`,
+          `Tiers Dolibarr ${dolibarrTiersId} lié à l'utilisateur ${dto.nom_utilisateur}`,
         );
 
         // Conserve la liaison Dolibarr sur l'organisation institutionnelle.
@@ -304,16 +304,16 @@ export class UsersService {
         username,
         email,
         passwordHash,
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        phoneNumber: telephone ?? dto.phoneNumber,
+        firstName: dto.prenom,
+        lastName: dto.nom,
+        phoneNumber: telephone,
         telephone: telephone ?? null,
         code_pin_hash: codePinHash,
-        address: dto.address,
-        roleId: dto.roleId,
-        organizationId: dto.organizationId || undefined,
+        address: dto.adresse,
+        roleId: dto.id_role,
+        organizationId: dto.id_organisation || undefined,
         agentType,
-        subRole: dto.subRole,
+        subRole: dto.sous_role,
         dolibarrTiersId: estAgentTerrain ? null : dolibarrTiersId || undefined,
         isActive: true,
         isSuspended: false,
@@ -345,12 +345,12 @@ export class UsersService {
       );
     }
 
-    const lotId = dto.lotProduitId || dto.lot_id;
+    const lotId = dto.lot_produit_id || dto.lot_id;
     if (lotId) {
       await this.rattacherLotEtDolibarrSiResponsable(
         role.name,
         organization ?? undefined,
-        `${dto.firstName} ${dto.lastName}`.trim(),
+        `${dto.prenom} ${dto.nom}`.trim(),
         lotId,
       );
     }
@@ -376,11 +376,11 @@ export class UsersService {
     motDePasseTemporaire: string;
   }> {
     const existingUsername = await this.userRepository.findOne({
-      where: { username: dto.responsable.username },
+      where: { username: dto.responsable.nom_utilisateur },
     });
     if (existingUsername) {
       throw new ConflictException(
-        `Le nom d'utilisateur "${dto.responsable.username}" est déjà utilisé.`,
+        `Le nom d'utilisateur "${dto.responsable.nom_utilisateur}" est déjà utilisé.`,
       );
     }
     const existingEmail = await this.userRepository.findOne({
@@ -392,8 +392,8 @@ export class UsersService {
       );
     }
 
-    const role = dto.responsable.roleId
-      ? await this.rolesService.findById(dto.responsable.roleId)
+    const role = dto.responsable.id_role
+      ? await this.rolesService.findById(dto.responsable.id_role)
       : await this.rolesService.findByName(RoleName.RESPONSABLE_ENTREPRISE);
     if (!role || role.name !== RoleName.RESPONSABLE_ENTREPRISE) {
       throw new BadRequestException(
@@ -410,11 +410,11 @@ export class UsersService {
     const organisationDto = {
       ...dto,
       email: dto.email ?? dto.responsable.email,
-      address: dto.address ?? dto.responsable.address,
+      address: dto.address ?? dto.responsable.adresse,
       responsableNom:
         dto.responsableNom ??
-        `${dto.responsable.firstName} ${dto.responsable.lastName}`.trim(),
-      contactResponsable: dto.contactResponsable ?? dto.responsable.phoneNumber,
+        `${dto.responsable.prenom} ${dto.responsable.nom}`.trim(),
+      contactResponsable: dto.contactResponsable ?? dto.responsable.telephone,
       synchroniserDolibarr: true,
     };
 
@@ -426,15 +426,15 @@ export class UsersService {
     try {
       const result = await this.createByAdmin(
         {
-          username: dto.responsable.username,
+          nom_utilisateur: dto.responsable.nom_utilisateur,
           email: dto.responsable.email,
-          firstName: dto.responsable.firstName,
-          lastName: dto.responsable.lastName,
-          phoneNumber: dto.responsable.phoneNumber,
-          address: dto.responsable.address ?? dto.address,
-          roleId: role.id,
-          organizationId: organisation.id,
-          dolibarrTiersId: organisation.dolibarrTiersId,
+          prenom: dto.responsable.prenom,
+          nom: dto.responsable.nom,
+          telephone: dto.responsable.telephone,
+          adresse: dto.responsable.adresse ?? dto.address,
+          id_role: role.id,
+          id_organisation: organisation.id,
+          dolibarr_tiers_id: organisation.dolibarrTiersId,
         },
         authorId,
       );
@@ -453,9 +453,9 @@ export class UsersService {
 
   async create(dto: CreateUserDto, authorId?: string): Promise<User> {
     // 1. Unicité du username et de l'email
-    const existingUsername = await this.userRepository.findOne({ where: { username: dto.username } });
+    const existingUsername = await this.userRepository.findOne({ where: { username: dto.nom_utilisateur } });
     if (existingUsername) {
-      throw new ConflictException(`Le nom d'utilisateur "${dto.username}" est déjà utilisé.`);
+      throw new ConflictException(`Le nom d'utilisateur "${dto.nom_utilisateur}" est déjà utilisé.`);
     }
 
     const existingEmail = await this.userRepository.findOne({ where: { email: dto.email } });
@@ -464,47 +464,47 @@ export class UsersService {
     }
 
     // 2. Validation du rôle
-    const role = await this.rolesService.findById(dto.roleId);
+    const role = await this.rolesService.findById(dto.id_role);
 
     // 3. Validation de l'organisation et cohérence métier
     let organization: Organization | null = null;
-    if (dto.organizationId) {
-      organization = await this.organizationsService.findById(dto.organizationId);
+    if (dto.id_organisation) {
+      organization = await this.organizationsService.findById(dto.id_organisation);
     }
 
     // Règles métier strictes selon le rôle et le type d'organisation
-    this.validateRoleAndOrganizationCoherence(role.name, organization, dto.agentType);
+    this.validateRoleAndOrganizationCoherence(role.name, organization, dto.type_agent);
 
     // 4. Hachage du mot de passe avec Argon2id
-    const passwordHash = await this.passwordHasher.hash(dto.password);
+    const passwordHash = await this.passwordHasher.hash(dto.mot_de_passe);
 
     // 5. Création atomique de l'utilisateur + activation abonnement 1 mois si rôle éligible
     return this.persisterUtilisateurAvecAbonnement({
       userData: {
-        username: dto.username,
+        username: dto.nom_utilisateur,
         email: dto.email,
         passwordHash,
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        phoneNumber: dto.phoneNumber,
-        roleId: dto.roleId,
-        organizationId: dto.organizationId || undefined,
-        agentType: dto.agentType,
-        subRole: dto.subRole || dto.sous_role,
+        firstName: dto.prenom,
+        lastName: dto.nom,
+        phoneNumber: dto.telephone,
+        roleId: dto.id_role,
+        organizationId: dto.id_organisation || undefined,
+        agentType: dto.type_agent,
+        subRole: dto.sous_role,
         dolibarrTiersId:
           role.name === RoleName.AGENT_TERRAIN
             ? null
-            : dto.dolibarrTiersId || dto.dolibarr_tiers_id,
+            : dto.dolibarr_tiers_id,
         isActive: true,
         isSuspended: false,
       },
       roleName: role.name,
       authorId,
       auditDetails: {
-        username: dto.username,
+        username: dto.nom_utilisateur,
         email: dto.email,
         roleName: role.name,
-        agentType: dto.agentType,
+        agentType: dto.type_agent,
       },
     });
   }
@@ -743,14 +743,14 @@ export class UsersService {
       user.email = dto.email;
     }
 
-    if (dto.firstName) user.firstName = dto.firstName;
-    if (dto.lastName) user.lastName = dto.lastName;
-    if (dto.phoneNumber !== undefined) user.phoneNumber = dto.phoneNumber;
+    if (dto.prenom) user.firstName = dto.prenom;
+    if (dto.nom) user.lastName = dto.nom;
+    if (dto.telephone !== undefined) user.phoneNumber = dto.telephone;
 
     let roleName = user.role.name;
-    if (dto.roleId && dto.roleId !== user.roleId) {
-      const newRole = await this.rolesService.findById(dto.roleId);
-      user.roleId = dto.roleId;
+    if (dto.id_role && dto.id_role !== user.roleId) {
+      const newRole = await this.rolesService.findById(dto.id_role);
+      user.roleId = dto.id_role;
       user.role = newRole;
       roleName = newRole.name;
 
@@ -760,33 +760,33 @@ export class UsersService {
         entity: 'User',
         entityId: user.id,
         organizationId: user.organizationId,
-        details: { oldRoleId: user.roleId, newRoleId: dto.roleId, roleName },
+        details: { oldRoleId: user.roleId, newRoleId: dto.id_role, roleName },
       });
     }
 
-    if (dto.subRole !== undefined || dto.sous_role !== undefined) {
-      user.subRole = dto.subRole ?? dto.sous_role;
+    if (dto.sous_role !== undefined) {
+      user.subRole = dto.sous_role;
     }
 
     if (user.role?.name === RoleName.AGENT_TERRAIN) {
       user.dolibarrTiersId = null;
-    } else if (dto.dolibarrTiersId !== undefined || dto.dolibarr_tiers_id !== undefined) {
-      user.dolibarrTiersId = dto.dolibarrTiersId ?? dto.dolibarr_tiers_id;
+    } else if (dto.dolibarr_tiers_id !== undefined) {
+      user.dolibarrTiersId = dto.dolibarr_tiers_id;
     }
 
-    if (dto.organizationId !== undefined) {
-      user.organizationId = dto.organizationId ?? undefined;
+    if (dto.id_organisation !== undefined) {
+      user.organizationId = dto.id_organisation ?? undefined;
     }
 
-    if (dto.agentType !== undefined) {
-      user.agentType = dto.agentType;
+    if (dto.type_agent !== undefined) {
+      user.agentType = dto.type_agent;
     }
 
     // Validation de cohérence si organisation ou rôle a changé
     if (
-      dto.roleId ||
-      dto.organizationId !== undefined ||
-      dto.agentType !== undefined
+      dto.id_role ||
+      dto.id_organisation !== undefined ||
+      dto.type_agent !== undefined
     ) {
       let org: Organization | null = null;
       if (user.organizationId) {
@@ -795,27 +795,27 @@ export class UsersService {
       this.validateRoleAndOrganizationCoherence(roleName, org, user.agentType);
     }
 
-    if (dto.isActive !== undefined) {
-      user.isActive = dto.isActive;
+    if (dto.est_actif !== undefined) {
+      user.isActive = dto.est_actif;
       await this.auditService.log({
         userId: authorId,
         action: AuditAction.USER_STATUS_CHANGE,
         entity: 'User',
         entityId: user.id,
         organizationId: user.organizationId,
-        details: { isActive: dto.isActive },
+        details: { isActive: dto.est_actif },
       });
     }
 
-    if (dto.isSuspended !== undefined) {
-      user.isSuspended = dto.isSuspended;
+    if (dto.est_suspendu !== undefined) {
+      user.isSuspended = dto.est_suspendu;
       await this.auditService.log({
         userId: authorId,
         action: AuditAction.USER_STATUS_CHANGE,
         entity: 'User',
         entityId: user.id,
         organizationId: user.organizationId,
-        details: { isSuspended: dto.isSuspended },
+        details: { isSuspended: dto.est_suspendu },
       });
     }
 
@@ -913,12 +913,12 @@ export class UsersService {
     const utilisateurs = await qb.orderBy('user.createdAt', 'DESC').getMany();
 
     const resultats: {
-      user_id: string;
-      organization_id: string | null;
+      id_utilisateur: string;
+      id_organisation: string | null;
       nom_organisation: string;
       type: 'BAILLEUR' | 'MINISTERE';
       email: string;
-      username: string;
+      nom_utilisateur: string;
       mot_de_passe_genere: string;
       dolibarr_tiers_id: string | null;
       email_envoye: boolean;
@@ -997,12 +997,12 @@ export class UsersService {
       });
 
       resultats.push({
-        user_id: user.id,
-        organization_id: user.organizationId ?? null,
+        id_utilisateur: user.id,
+        id_organisation: user.organizationId ?? null,
         nom_organisation: nomOrganisation,
         type: estBailleur ? 'BAILLEUR' : 'MINISTERE',
         email: user.email,
-        username: user.username,
+        nom_utilisateur: user.username,
         mot_de_passe_genere: motDePasseClair,
         dolibarr_tiers_id: dolibarrTiersId,
         email_envoye: emailEnvoye,

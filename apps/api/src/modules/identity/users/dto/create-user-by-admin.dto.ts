@@ -23,7 +23,7 @@ export class CreateUserByAdminDto {
   @Length(3, 50, {
     message: "Le nom d'utilisateur doit contenir entre 3 et 50 caractères.",
   })
-  username?: string;
+  nom_utilisateur?: string;
 
   /** Adresse email principale de l'utilisateur (optionnelle si téléphone fourni pour Agent terrain) */
   @IsOptional()
@@ -33,22 +33,17 @@ export class CreateUserByAdminDto {
   /** Prénom de l'utilisateur */
   @IsString()
   @IsNotEmpty({ message: 'Le prénom est obligatoire.' })
-  firstName!: string;
+  prenom!: string;
 
   /** Nom de famille de l'utilisateur */
   @IsString()
   @IsNotEmpty({ message: 'Le nom de famille est obligatoire.' })
-  lastName!: string;
+  nom!: string;
 
   /** UUID du rôle attribué (obligatoire) */
   @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
   @IsNotEmpty({ message: 'Le rôle est obligatoire.' })
-  roleId!: string;
-
-  /** Numéro de téléphone (optionnel) */
-  @IsString()
-  @IsOptional()
-  phoneNumber?: string;
+  id_role!: string;
 
   /** Numéro de téléphone normalisé (authentification PIN mobile) */
   @IsString()
@@ -66,19 +61,19 @@ export class CreateUserByAdminDto {
   /** Adresse du responsable (siège social de l'entreprise le cas échéant) */
   @IsString()
   @IsOptional()
-  address?: string;
+  adresse?: string;
 
   /** Sous-rôle fonctionnel (optionnel) */
   @IsString()
   @IsOptional()
-  subRole?: string;
+  sous_role?: string;
 
   /** UUID de l'organisation de rattachement (optionnel) */
   @IsUUID(4, {
     message: "L'identifiant de l'organisation doit être un UUID valide.",
   })
   @IsOptional()
-  organizationId?: string | null;
+  id_organisation?: string | null;
 
   /**
    * Projets portés par un compte Ministère/Bailleur.
@@ -94,16 +89,16 @@ export class CreateUserByAdminDto {
     message: "Type d'agent invalide (INTERNE, REVENDEUR, DISTRIBUTEUR).",
   })
   @IsOptional()
-  agentType?: AgentType;
+  type_agent?: AgentType;
 
   /** ID du tiers Dolibarr à associer (si déjà connu) */
   @IsString()
   @IsOptional()
-  dolibarrTiersId?: string;
+  dolibarr_tiers_id?: string;
 
   @IsUUID('all')
   @IsOptional()
-  lotProduitId?: string;
+  lot_produit_id?: string;
 
   @IsUUID('all')
   @IsOptional()
@@ -115,22 +110,17 @@ export class CreateUserByAdminDto {
   /** Raison sociale / nom du tiers à créer dans Dolibarr */
   @IsString()
   @IsOptional()
-  nomTiers?: string;
+  nom_tiers?: string;
 
   /** Type de tiers Dolibarr : 'client' | 'fournisseur' | 'prospect' */
   @IsString()
   @IsOptional()
-  typeClient?: string;
-
-  /** Adresse postale du tiers */
-  @IsString()
-  @IsOptional()
-  adresse?: string;
+  type_client?: string;
 
   /** Code postal du tiers */
   @IsString()
   @IsOptional()
-  codePostal?: string;
+  code_postal?: string;
 
   /** Ville du tiers */
   @IsString()
@@ -140,10 +130,10 @@ export class CreateUserByAdminDto {
   /** Email du tiers (peut différer de l'email utilisateur) */
   @IsEmail({}, { message: 'Email du tiers invalide.' })
   @IsOptional()
-  emailTiers?: string;
+  email_tiers?: string;
 
   /** Téléphone du tiers */
   @IsString()
   @IsOptional()
-  phoneTiers?: string;
+  telephone_tiers?: string;
 }

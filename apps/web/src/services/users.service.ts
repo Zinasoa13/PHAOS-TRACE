@@ -21,45 +21,47 @@ export type AgentType = 'INTERNE' | 'REVENDEUR' | 'DISTRIBUTEUR';
 export type StatutValidationCompte = 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
 
 export interface CreateUserPayload {
-  username?: string;
+  nom_utilisateur?: string;
   email?: string;
-  firstName: string;
-  lastName: string;
-  roleId: string;
-  phoneNumber?: string;
+  prenom: string;
+  nom: string;
+  id_role: string;
   telephone?: string;
   code_pin?: string;
-  address?: string;
-  subRole?: string;
-  organizationId?: string | null;
+  adresse?: string;
+  sous_role?: string;
+  id_organisation?: string | null;
   /** Projets portés par un compte Ministère/Bailleur. */
   projet_ids?: string[];
-  lotProduitId?: string;
-  agentType?: AgentType;
-  dolibarrTiersId?: string;
+  lot_produit_id?: string;
+  type_agent?: AgentType;
+  dolibarr_tiers_id?: string;
   // Synchronisation Dolibarr
-  nomTiers?: string;
-  typeClient?: string;
-  adresse?: string;
-  codePostal?: string;
+  nom_tiers?: string;
+  type_client?: string;
+  code_postal?: string;
   ville?: string;
-  emailTiers?: string;
-  phoneTiers?: string;
+  email_tiers?: string;
+  telephone_tiers?: string;
 }
 
 export interface UtilisateurDto {
   id: string;
-  username: string;
+  nom_utilisateur: string;
   email: string;
-  firstName?: string;
-  lastName?: string;
-  phoneNumber?: string;
-  address?: string;
-  isActive: boolean;
-  isSuspended?: boolean;
-  subRole?: string;
-  createdAt?: string;
-  dolibarrTiersId?: string;
+  prenom: string;
+  nom: string;
+  telephone: string | null;
+  adresse: string | null;
+  est_actif: boolean;
+  est_suspendu: boolean;
+  sous_role: string | null;
+  date_creation: string;
+  date_mise_a_jour: string;
+  dolibarr_tiers_id: string | null;
+  id_role: string;
+  id_organisation: string | null;
+  type_agent: AgentType | null;
   /** Projets portés (comptes Ministère/Bailleur). */
   projet_ids?: string[];
   /** Union des régions des projets portés. */
@@ -72,15 +74,13 @@ export interface UtilisateurDto {
   date_validation?: string | null;
   /** Motif renseigné en cas de rejet. */
   motif_rejet?: string | null;
-  role?: { id: string; name: string };
-  organization?: {
+  role: { id: string; nom: string; libelle: string } | null;
+  organisation: {
     id: string;
-    name: string;
+    nom: string;
     type?: string;
-    projet_ids?: string[];
-    regions?: string[];
-    statut_validation?: StatutValidationCompte;
-  };
+    code?: string;
+  } | null;
 }
 
 export interface CreateUserResponse {
@@ -138,8 +138,8 @@ export async function createUser(payload: CreateUserPayload): Promise<CreateUser
 /**
  * Récupère la liste de tous les utilisateurs.
  */
-export async function listUsers(organizationId?: string): Promise<ListUsersResponse> {
-  const params = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : '';
+export async function listUsers(idOrganisation?: string): Promise<ListUsersResponse> {
+  const params = idOrganisation ? `?id_organisation=${encodeURIComponent(idOrganisation)}` : '';
   const res = await authenticatedFetch(`${API_BASE}/api/v1/users${params}`, {
     method: 'GET',
     headers: getAuthHeaders(),
@@ -152,13 +152,13 @@ export async function listUsers(organizationId?: string): Promise<ListUsersRespo
 /**
  * Récupère la liste des rôles disponibles.
  */
-export async function listRoles(): Promise<{ id: string; name: string }[]> {
+export async function listRoles(): Promise<{ id: string; nom: string; libelle: string }[]> {
   const res = await authenticatedFetch(`${API_BASE}/api/v1/roles`, {
     method: 'GET',
     headers: getAuthHeaders(),
   });
 
-  if (!res.ok) return [];
+  if (!res.ok) throw await readApiError(res);
   const body = await res.json();
   return body.data ?? [];
 }
@@ -185,12 +185,12 @@ export async function validerCompteInstitutionnel(
 }
 
 export interface BulkPasswordAccountResult {
-  user_id: string;
-  organization_id: string | null;
+  id_utilisateur: string;
+  id_organisation: string | null;
   nom_organisation: string;
   type: 'BAILLEUR' | 'MINISTERE';
   email: string;
-  username: string;
+  nom_utilisateur: string;
   mot_de_passe_genere: string;
   dolibarr_tiers_id: string | null;
   email_envoye: boolean;

@@ -4,6 +4,7 @@ module.exports = {
   testMatch: [
     '<rootDir>/src/services/distributions.api.spec.ts',
     '<rootDir>/src/services/distribution-sync.service.spec.ts',
+    '<rootDir>/src/types/auth.spec.ts',
   ],
   transform: {
     '^.+\\.tsx?$': [

@@ -50,7 +50,7 @@ export default function EntreprisesSection() {
         <div className="card" role="status">
           <b>Entreprise créée : {created.data.entreprise.name}</b>
           <p className="sub">
-            ID entreprise : {created.data.entreprise.id} · Tiers Dolibarr : {created.data.dolibarr_tiers_id ?? created.data.entreprise.dolibarrTiersId ?? '—'} · Responsable : {created.data.utilisateur.username}
+            ID entreprise : {created.data.entreprise.id} · Tiers Dolibarr : {created.data.dolibarr_tiers_id ?? created.data.entreprise.dolibarrTiersId ?? '—'} · Responsable : {created.data.utilisateur.nom_utilisateur}
           </p>
         </div>
       )}
@@ -85,7 +85,7 @@ export default function EntreprisesSection() {
       <MotDePasseModal
         isOpen={passwordOpen}
         motDePasse={created?.data.mot_de_passe_temporaire ?? ''}
-        nomUtilisateur={created?.data.utilisateur.username ?? ''}
+        nomUtilisateur=        {created?.data.utilisateur.nom_utilisateur ?? ''}
         onClose={() => setPasswordOpen(false)}
       />
     </>

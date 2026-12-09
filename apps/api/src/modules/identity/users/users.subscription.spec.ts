@@ -145,12 +145,12 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
 
       const result = await service.createByAdmin(
         {
-          username: 'client1',
+          nom_utilisateur: 'client1',
           email: 'client1@test.org',
-          firstName: 'Jean',
-          lastName: 'Client',
-          roleId: 'role-id',
-          organizationId: 'org-id',
+          prenom: 'Jean',
+          nom: 'Client',
+          id_role: 'role-id',
+          id_organisation: 'org-id',
         },
         'superadmin-1',
       );
@@ -191,13 +191,13 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
 
       await service.createByAdmin(
         {
-          username: 'nonclient',
+          nom_utilisateur: 'nonclient',
           email: 'nonclient@test.org',
-          firstName: 'Agent',
-          lastName: 'Terrain',
-          roleId: 'role-id',
-          organizationId: orgType ? 'org-id' : undefined,
-          agentType,
+          prenom: 'Agent',
+          nom: 'Terrain',
+          id_role: 'role-id',
+          id_organisation: orgType ? 'org-id' : undefined,
+          type_agent: agentType,
         },
         'superadmin-1',
       );
@@ -222,12 +222,12 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
     await expect(
       service.createByAdmin(
         {
-          username: 'client-fail',
+          nom_utilisateur: 'client-fail',
           email: 'fail@test.org',
-          firstName: 'Jean',
-          lastName: 'Fail',
-          roleId: 'role-id',
-          organizationId: 'org-id',
+          prenom: 'Jean',
+          nom: 'Fail',
+          id_role: 'role-id',
+          id_organisation: 'org-id',
         },
         'superadmin-1',
       ),
@@ -249,15 +249,15 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
 
     await service.createByAdmin(
       {
-        username: 'agent-terrain',
+        nom_utilisateur: 'agent-terrain',
         email: 'agent@test.org',
-        firstName: 'Agent',
-        lastName: 'Terrain',
-        roleId: 'role-id',
-        agentType: AgentType.DISTRIBUTEUR,
-        organizationId: null,
-        dolibarrTiersId: '42',
-        nomTiers: 'Tiers interdit pour un agent terrain',
+        prenom: 'Agent',
+        nom: 'Terrain',
+        id_role: 'role-id',
+        type_agent: AgentType.DISTRIBUTEUR,
+        id_organisation: null,
+        dolibarr_tiers_id: '42',
+        nom_tiers: 'Tiers interdit pour un agent terrain',
       },
       'superadmin-1',
     );

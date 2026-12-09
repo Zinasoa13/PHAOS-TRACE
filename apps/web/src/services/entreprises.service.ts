@@ -36,13 +36,13 @@ export interface OrganisationDto {
 }
 
 export interface ResponsableEntreprisePayload {
-  username: string;
+  nom_utilisateur: string;
   email: string;
-  firstName: string;
-  lastName: string;
-  phoneNumber?: string;
-  address?: string;
-  roleId?: string;
+  prenom: string;
+  nom: string;
+  telephone?: string;
+  adresse?: string;
+  id_role?: string;
 }
 
 export interface CreateEnterprisePayload {

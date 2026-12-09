@@ -18,7 +18,7 @@ export class CreateResponsableEntrepriseDto {
   @IsString()
   @IsNotEmpty({ message: "Le nom d'utilisateur du responsable est obligatoire." })
   @Length(3, 50, { message: "Le nom d'utilisateur doit contenir entre 3 et 50 caractères." })
-  username: string;
+  nom_utilisateur: string;
 
   @IsEmail({}, { message: 'Adresse email du responsable invalide.' })
   @IsNotEmpty({ message: "L'adresse email du responsable est obligatoire." })
@@ -26,26 +26,26 @@ export class CreateResponsableEntrepriseDto {
 
   @IsString()
   @IsNotEmpty({ message: 'Le prénom du responsable est obligatoire.' })
-  firstName: string;
+  prenom: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Le nom du responsable est obligatoire.' })
-  lastName: string;
+  nom: string;
 
   /** Contact du responsable (repris dans `contact_responsable` de l'entreprise). */
   @IsString()
   @IsOptional()
-  phoneNumber?: string;
+  telephone?: string;
 
   /** Adresse du responsable (siège social si non renseigné sur l'entreprise). */
   @IsString()
   @IsOptional()
-  address?: string;
+  adresse?: string;
 
   /** Rôle RESPONSABLE_ENTREPRISE ; résolu côté serveur s'il est absent. */
   @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
   @IsOptional()
-  roleId?: string;
+  id_role?: string;
 }
 
 /**

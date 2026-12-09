@@ -223,11 +223,11 @@ export default function BailleursMinisteresPage() {
               </thead>
               <tbody>
                 {bulkReport.resultats.map((r) => (
-                  <tr key={r.user_id}>
+                  <tr key={r.id_utilisateur}>
                     <td>{r.nom_organisation}</td>
                     <td>{r.type}</td>
                     <td>{r.email}</td>
-                    <td><code>{r.username}</code></td>
+                    <td><code>{r.nom_utilisateur}</code></td>
                     <td><code>{r.mot_de_passe_genere}</code></td>
                     <td style={{ color: r.email_envoye ? '#15803d' : '#dc2626' }}>
                       {r.email_envoye ? 'Envoyé' : `Échec (${r.erreur_email || 'SMTP'})`}

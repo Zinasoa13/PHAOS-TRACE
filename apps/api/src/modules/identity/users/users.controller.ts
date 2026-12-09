@@ -19,6 +19,7 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { RoleName } from '../../../common/enums';
 import { User } from './entities/user.entity';
+import { serialiserUtilisateur } from './serializers/utilisateur.serializer';
 
 @Controller('api/v1/users')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -32,7 +33,7 @@ export class UsersController {
     return {
       success: true,
       message: 'Compte utilisateur créé avec succès.',
-      data: newUser,
+      data: serialiserUtilisateur(newUser),
     };
   }
 
@@ -59,12 +60,12 @@ export class UsersController {
   }
 
   @Get()
-  async findAll(@Query('organizationId') organizationId: string, @CurrentUser() user: User) {
+  async findAll(@Query('id_organisation') idOrganisation: string, @CurrentUser() user: User) {
     if (user.role.name === RoleName.SUPERADMIN) {
-      const users = await this.usersService.findAll(organizationId);
+      const users = await this.usersService.findAll(idOrganisation);
       return {
         success: true,
-        data: users,
+        data: users.map(serialiserUtilisateur),
       };
     }
 
@@ -72,14 +73,14 @@ export class UsersController {
     if (!user.organizationId) {
       return {
         success: true,
-        data: [user],
+        data: [serialiserUtilisateur(user)],
       };
     }
 
     const users = await this.usersService.findAll(user.organizationId);
     return {
       success: true,
-      data: users,
+      data: users.map(serialiserUtilisateur),
     };
   }
 
@@ -94,14 +95,14 @@ export class UsersController {
       }
       return {
         success: true,
-        data: targetUser,
+        data: serialiserUtilisateur(targetUser),
       };
     }
 
     const targetUser = await this.usersService.findById(id);
     return {
       success: true,
-      data: targetUser,
+      data: serialiserUtilisateur(targetUser),
     };
   }
 
@@ -116,7 +117,7 @@ export class UsersController {
     return {
       success: true,
       message: 'Utilisateur mis à jour avec succès.',
-      data: updated,
+      data: serialiserUtilisateur(updated),
     };
   }
 

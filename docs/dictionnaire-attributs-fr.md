@@ -50,6 +50,20 @@
 
 | Anglais | Français |
 |---|---|
+| username | nom_utilisateur |
+| password | mot_de_passe |
+| firstName | prenom |
+| lastName | nom |
+| phoneNumber | telephone |
+| address | adresse |
+| roleId | id_role |
+| organizationId / organization | id_organisation / organisation |
+| role.name / role.label | role.nom / role.libelle |
+| subRole | sous_role |
+| agentType | type_agent |
+| dolibarrTiersId | dolibarr_tiers_id |
+| isActive | est_actif |
+| isSuspended | est_suspendu |
 | Warehouse | Entrepot |
 | Product | Produit |
 | Project | Projet |

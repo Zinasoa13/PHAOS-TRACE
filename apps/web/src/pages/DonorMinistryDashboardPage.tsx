@@ -56,7 +56,7 @@ interface OrganizationRecord {
  */
 export const DonorMinistryDashboardPage: React.FC = () => {
   const role = useAuthStore((s) => s.role);
-  const organizationId = useAuthStore((s) => s.user?.organization?.id);
+  const organizationId = useAuthStore((s) => s.user?.organisation?.id);
   const subscriptionExpired = useAuthStore((s) => s.subscriptionExpired);
   const subscriptionExpiredInfo = useAuthStore((s) => s.subscriptionExpiredInfo);
 

@@ -14,6 +14,7 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
 import { UsersService } from '../users/users.service';
+import { serialiserUtilisateur } from '../users/serializers/utilisateur.serializer';
 import { ChannelService } from '../../../common/services/channel.service';
 import { UserChannel } from '../../../common/enums/user-channel.enum';
 import { Public } from '../../../common/decorators/public.decorator';
@@ -248,7 +249,7 @@ export class AuthController {
       success: true,
       message: 'Compte utilisateur créé avec succès.',
       data: {
-        utilisateur: result.utilisateur,
+        utilisateur: serialiserUtilisateur(result.utilisateur),
         mot_de_passe_temporaire: result.motDePasseTemporaire,
       },
     };
@@ -273,7 +274,7 @@ export class AuthController {
       message: 'Entreprise synchronisée et responsable créé avec succès.',
       data: {
         entreprise: result.organisation,
-        utilisateur: result.utilisateur,
+        utilisateur: serialiserUtilisateur(result.utilisateur),
         mot_de_passe_temporaire: result.motDePasseTemporaire,
         dolibarr_tiers_id: result.organisation.dolibarrTiersId,
       },

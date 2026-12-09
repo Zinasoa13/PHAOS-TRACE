@@ -11,7 +11,7 @@ import MotDePasseModal from "../components/modals/MotDePasseModal";
 import WorkspaceLayout from "../components/layout/WorkspaceLayout";
 import ProjetsInstitutionSelector from "../components/institutions/ProjetsInstitutionSelector";
 
-type RoleOption = { id: string; name: string };
+type RoleOption = { id: string; nom: string; libelle: string };
 
 const ROLES_LABEL: Record<string, string> = {
   SUPERADMIN: "Superadmin",
@@ -39,26 +39,25 @@ export default function CreateUserPage() {
 
   // ── Formulaire principal ──
   const [form, setForm] = useState<CreateUserPayload>({
-    username: "",
+    nom_utilisateur: "",
     email: "",
-    firstName: "",
-    lastName: "",
-    roleId: "",
-    phoneNumber: "",
+    prenom: "",
+    nom: "",
+    id_role: "",
     telephone: "",
     code_pin: "",
-    subRole: "",
-    organizationId: "",
+    sous_role: "",
+    id_organisation: "",
     projet_ids: [],
-    agentType: undefined,
-    nomTiers: "",
-    dolibarrTiersId: "",
-    typeClient: "client",
+    type_agent: undefined,
+    nom_tiers: "",
+    dolibarr_tiers_id: "",
+    type_client: "client",
     adresse: "",
-    codePostal: "",
+    code_postal: "",
     ville: "",
-    emailTiers: "",
-    phoneTiers: "",
+    email_tiers: "",
+    telephone_tiers: "",
   });
 
   // ── UI state ──
@@ -81,7 +80,7 @@ export default function CreateUserPage() {
     listOrganizations().then(result => setOrganizations(result.data)).catch(() => setOrganizations([]));
   }, []);
 
-  const roleName = roles.find(r => r.id === form.roleId)?.name ?? "";
+  const roleName = roles.find(r => r.id === form.id_role)?.nom ?? "";
   const orgObligatoire = ["RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK", "MINISTERE", "BAILLEUR"].includes(roleName);
   const estInstitution = roleName === "MINISTERE" || roleName === "BAILLEUR";
   const typeOrganisationAttendu =
@@ -93,19 +92,19 @@ export default function CreateUserPage() {
   const organisationsDisponibles = typeOrganisationAttendu
     ? organizations.filter((o) => o.type === typeOrganisationAttendu)
     : organizations;
-  const entrepriseChoisie = organizations.find(o => o.id === form.organizationId);
+  const entrepriseChoisie = organizations.find(o => o.id === form.id_organisation);
 
   // Pré-remplit les projets déjà portés par l'organisation sélectionnée afin
   // de ne pas les détacher involontairement à la création du compte.
   useEffect(() => {
     if (!estInstitution) return;
-    const organisation = organizations.find((o) => o.id === form.organizationId);
+    const organisation = organizations.find((o) => o.id === form.id_organisation);
     setForm((prev) => ({
       ...prev,
       projet_ids: organisation?.projet_ids ?? [],
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estInstitution, form.organizationId, organizations]);
+  }, [estInstitution, form.id_organisation, organizations]);
 
   const updateForm = (key: keyof CreateUserPayload, value: string | undefined) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -116,7 +115,7 @@ export default function CreateUserPage() {
     setErreur(null);
     setLoading(true);
 
-    if (orgObligatoire && !form.organizationId) {
+    if (orgObligatoire && !form.id_organisation) {
       setErreur(
         roleName === "RESPONSABLE_ENTREPRISE"
           ? "Un responsable d'entreprise doit obligatoirement être rattaché à une entreprise."
@@ -127,7 +126,7 @@ export default function CreateUserPage() {
     }
 
     const estFieldAgent = roleName === "AGENT_TERRAIN";
-    const telephoneSaisi = (form.telephone || form.phoneNumber || "").trim();
+    const telephoneSaisi = (form.telephone || "").trim();
     const codePinSaisi = (form.code_pin || "").trim();
 
     if (estFieldAgent && !telephoneSaisi) {
@@ -145,34 +144,33 @@ export default function CreateUserPage() {
     const payload: CreateUserPayload = {
       ...form,
       telephone: telephoneSaisi || undefined,
-      phoneNumber: telephoneSaisi || undefined,
       code_pin: estFieldAgent ? codePinSaisi : undefined,
-      agentType: estFieldAgent ? (form.agentType || "INTERNE") : form.agentType,
-      dolibarrTiersId: estFieldAgent ? undefined : form.dolibarrTiersId,
-      nomTiers: !estFieldAgent && showDolibarr ? form.nomTiers : undefined,
-      typeClient: !estFieldAgent && showDolibarr ? form.typeClient : undefined,
+      type_agent: estFieldAgent ? (form.type_agent || "INTERNE") : form.type_agent,
+      dolibarr_tiers_id: estFieldAgent ? undefined : form.dolibarr_tiers_id,
+      nom_tiers: !estFieldAgent && showDolibarr ? form.nom_tiers : undefined,
+      type_client: !estFieldAgent && showDolibarr ? form.type_client : undefined,
       adresse: !estFieldAgent && showDolibarr ? form.adresse : undefined,
-      codePostal: !estFieldAgent && showDolibarr ? form.codePostal : undefined,
+      code_postal: !estFieldAgent && showDolibarr ? form.code_postal : undefined,
       ville: !estFieldAgent && showDolibarr ? form.ville : undefined,
-      emailTiers: !estFieldAgent && showDolibarr ? form.emailTiers : undefined,
-      phoneTiers: !estFieldAgent && showDolibarr ? form.phoneTiers : undefined,
+      email_tiers: !estFieldAgent && showDolibarr ? form.email_tiers : undefined,
+      telephone_tiers: !estFieldAgent && showDolibarr ? form.telephone_tiers : undefined,
     };
 
     try {
       const res = await createUser(payload);
       setMotDePasseGenere(res.data.mot_de_passe_temporaire);
-      setUsernameCreated(res.data.utilisateur.username);
+      setUsernameCreated(res.data.utilisateur.nom_utilisateur);
       setTelephoneCreated(estFieldAgent ? telephoneSaisi : undefined);
       setCodePinCreated(estFieldAgent ? codePinSaisi : undefined);
       setModalOuverte(true);
 
       // Réinitialiser le formulaire
       setForm({
-        username: "", email: "", firstName: "", lastName: "",
-        roleId: "", phoneNumber: "", telephone: "", code_pin: "", subRole: "", organizationId: "",
+        nom_utilisateur: "", email: "", prenom: "", nom: "",
+        id_role: "", telephone: "", code_pin: "", sous_role: "", id_organisation: "",
         projet_ids: [],
-        agentType: undefined, nomTiers: "", dolibarrTiersId: "", typeClient: "client",
-        adresse: "", codePostal: "", ville: "", emailTiers: "", phoneTiers: "",
+        type_agent: undefined, nom_tiers: "", dolibarr_tiers_id: "", type_client: "client",
+        adresse: "", code_postal: "", ville: "", email_tiers: "", telephone_tiers: "",
       });
       setShowDolibarr(false);
       // Recharge les organisations pour pré-remplir les projets à jour lors
@@ -270,8 +268,8 @@ export default function CreateUserPage() {
             <input
               style={fieldStyle}
               required
-              value={form.firstName}
-              onChange={(e) => updateForm("firstName", e.target.value)}
+              value={form.prenom}
+              onChange={(e) => updateForm("prenom", e.target.value)}
               placeholder="ex: Jean"
             />
           </div>
@@ -280,8 +278,8 @@ export default function CreateUserPage() {
             <input
               style={fieldStyle}
               required
-              value={form.lastName}
-              onChange={(e) => updateForm("lastName", e.target.value)}
+              value={form.nom}
+              onChange={(e) => updateForm("nom", e.target.value)}
               placeholder="ex: Dupont"
             />
           </div>
@@ -294,8 +292,8 @@ export default function CreateUserPage() {
             <input
               style={fieldStyle}
               required
-              value={form.username ?? ""}
-              onChange={(e) => updateForm("username", e.target.value)}
+              value={form.nom_utilisateur ?? ""}
+              onChange={(e) => updateForm("nom_utilisateur", e.target.value)}
               placeholder="ex: jean.dupont"
               minLength={3}
             />
@@ -322,9 +320,8 @@ export default function CreateUserPage() {
             <input
               style={fieldStyle}
               required={roleName === "AGENT_TERRAIN"}
-              value={form.phoneNumber ?? ""}
+              value={form.telephone ?? ""}
               onChange={(e) => {
-                updateForm("phoneNumber", e.target.value);
                 updateForm("telephone", e.target.value);
               }}
               placeholder="0341234567"
@@ -350,8 +347,8 @@ export default function CreateUserPage() {
               <label style={labelStyle}>Sous-rôle / Spécialité</label>
               <input
                 style={fieldStyle}
-                value={form.subRole ?? ""}
-                onChange={(e) => updateForm("subRole", e.target.value)}
+                value={form.sous_role ?? ""}
+                onChange={(e) => updateForm("sous_role", e.target.value)}
                 placeholder="ex: Comptabilité"
               />
             </div>
@@ -366,15 +363,15 @@ export default function CreateUserPage() {
           <select
             style={fieldStyle}
             required
-            value={form.roleId}
-            onChange={(e) => updateForm("roleId", e.target.value)}
+            value={form.id_role}
+            onChange={(e) => updateForm("id_role", e.target.value)}
           >
             <option value="">— Sélectionner un rôle —</option>
             {roles
-              .filter((r) => r.name !== "MINISTERE" && r.name !== "BAILLEUR" && r.name !== "REVENDEUR")
+              .filter((r) => r.nom !== "MINISTERE" && r.nom !== "BAILLEUR" && r.nom !== "REVENDEUR")
               .map((r) => (
               <option key={r.id} value={r.id}>
-                {ROLES_LABEL[r.name] ?? r.name}
+                {ROLES_LABEL[r.nom] ?? r.nom}
               </option>
             ))}
           </select>
@@ -399,8 +396,8 @@ export default function CreateUserPage() {
             <select
               style={fieldStyle}
               required={orgObligatoire}
-              value={form.organizationId ?? ""}
-              onChange={(e) => updateForm("organizationId", e.target.value)}
+              value={form.id_organisation ?? ""}
+              onChange={(e) => updateForm("id_organisation", e.target.value)}
             >
               <option value="">— Aucune —</option>
               {organisationsDisponibles.map((o) => (
@@ -424,8 +421,8 @@ export default function CreateUserPage() {
               <select
                 style={fieldStyle}
                 required
-                value={form.agentType ?? ""}
-                onChange={(e) => updateForm("agentType", e.target.value as AgentType | "")}
+                value={form.type_agent ?? ""}
+                onChange={(e) => updateForm("type_agent", e.target.value as AgentType | "")}
               >
                 <option value="">— Sélectionner —</option>
                 {AGENT_TYPES.map((a) => (
@@ -485,15 +482,15 @@ export default function CreateUserPage() {
             <div style={{ marginTop: 16 }}>
               <div style={{ marginBottom: 14 }}>
                 <label style={labelStyle}>ID d’un tiers Dolibarr existant (facultatif)</label>
-                <input style={fieldStyle} value={form.dolibarrTiersId ?? ""} onChange={(e) => updateForm("dolibarrTiersId", e.target.value)} placeholder="Identifiant du tiers" />
+                <input style={fieldStyle} value={form.dolibarr_tiers_id ?? ""} onChange={(e) => updateForm("dolibarr_tiers_id", e.target.value)} placeholder="Identifiant du tiers" />
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
                 <div>
                   <label style={labelStyle}>Raison sociale (nom du tiers)</label>
                   <input
                     style={fieldStyle}
-                    value={form.nomTiers ?? ""}
-                    onChange={(e) => updateForm("nomTiers", e.target.value)}
+                    value={form.nom_tiers ?? ""}
+                    onChange={(e) => updateForm("nom_tiers", e.target.value)}
                     placeholder="ex: Entreprise ABC"
                   />
                 </div>
@@ -501,8 +498,8 @@ export default function CreateUserPage() {
                   <label style={labelStyle}>Type de tiers</label>
                   <select
                     style={fieldStyle}
-                    value={form.typeClient ?? "client"}
-                    onChange={(e) => updateForm("typeClient", e.target.value)}
+                    value={form.type_client ?? "client"}
+                    onChange={(e) => updateForm("type_client", e.target.value)}
                   >
                     {TYPE_CLIENT_OPTIONS.map((t) => (
                       <option key={t.value} value={t.value}>
@@ -528,8 +525,8 @@ export default function CreateUserPage() {
                   <label style={labelStyle}>Code postal</label>
                   <input
                     style={fieldStyle}
-                    value={form.codePostal ?? ""}
-                    onChange={(e) => updateForm("codePostal", e.target.value)}
+                    value={form.code_postal ?? ""}
+                    onChange={(e) => updateForm("code_postal", e.target.value)}
                     placeholder="ex: 101"
                   />
                 </div>
@@ -550,8 +547,8 @@ export default function CreateUserPage() {
                   <input
                     style={fieldStyle}
                     type="email"
-                    value={form.emailTiers ?? ""}
-                    onChange={(e) => updateForm("emailTiers", e.target.value)}
+                    value={form.email_tiers ?? ""}
+                    onChange={(e) => updateForm("email_tiers", e.target.value)}
                     placeholder="ex: contact@abc.mg"
                   />
                 </div>
@@ -559,8 +556,8 @@ export default function CreateUserPage() {
                   <label style={labelStyle}>Téléphone du tiers</label>
                   <input
                     style={fieldStyle}
-                    value={form.phoneTiers ?? ""}
-                    onChange={(e) => updateForm("phoneTiers", e.target.value)}
+                    value={form.telephone_tiers ?? ""}
+                    onChange={(e) => updateForm("telephone_tiers", e.target.value)}
                     placeholder="+261 20 22 000 00"
                   />
                 </div>

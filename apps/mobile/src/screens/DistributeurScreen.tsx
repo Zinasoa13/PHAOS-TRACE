@@ -24,8 +24,8 @@ export default function DistributeurScreen({ route, navigation }: DistributeurSc
   const logout = useAuthStore((s) => s.logout);
   const [deconnexionEnCours, setDeconnexionEnCours] = useState(false);
 
-  const agentLabel = getAgentTypeLabel(user?.agentType);
-  const nomComplet = [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() || user?.username || 'Agent terrain';
+  const agentLabel = getAgentTypeLabel(user?.type_agent);
+  const nomComplet = [user?.prenom, user?.nom].filter(Boolean).join(' ').trim() || user?.nom_utilisateur || 'Agent terrain';
 
   async function handleLogout() {
     if (deconnexionEnCours) return;

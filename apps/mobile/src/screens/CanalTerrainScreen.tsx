@@ -53,14 +53,14 @@ export function CanalTerrainScreen() {
   const logout = useAuthStore((state) => state.logout);
 
   const estRevendeur = estProfilRevendeur(
-    user?.role?.name,
-    user?.agentType,
-    user?.subRole || user?.sous_role,
+    user?.role?.nom,
+    user?.type_agent,
+    user?.sous_role,
   );
   const estPhaos = estAgentTerrainPhaos(
-    user?.role?.name,
-    user?.agentType,
-    user?.subRole || user?.sous_role,
+    user?.role?.nom,
+    user?.type_agent,
+    user?.sous_role,
   );
   const canauxVisibles: CanalTerrainProps[] = estPhaos
     ? [
@@ -99,8 +99,8 @@ export function CanalTerrainScreen() {
   }, [estRevendeur, router]);
 
   const nomComplet =
-    [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
-    user?.username ||
+    [user?.prenom, user?.nom].filter(Boolean).join(' ').trim() ||
+    user?.nom_utilisateur ||
     'Agent terrain';
 
   async function handleLogout() {
@@ -114,7 +114,7 @@ export function CanalTerrainScreen() {
         <View style={styles.roleInfo}>
           <View style={styles.badge}>
             <Text style={styles.badgeText}>
-              {getAgentTypeLabel(user?.agentType).toUpperCase()} • ESPACE TERRAIN
+              {getAgentTypeLabel(user?.type_agent).toUpperCase()} • ESPACE TERRAIN
             </Text>
           </View>
           <Text style={styles.userName}>{nomComplet}</Text>

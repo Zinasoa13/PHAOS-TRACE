@@ -36,8 +36,8 @@ export class AuthService {
    * contrôle d'état actif/suspendu, matrice de canaux d'accès et génération des tokens JWT.
    */
   async login(dto: LoginDto, channel: UserChannel = UserChannel.WEB, ipAddress?: string, userAgent?: string) {
-    const identifier = dto.email || dto.username;
-    const password = dto.password || dto.mot_de_passe;
+    const identifier = dto.email || dto.nom_utilisateur;
+    const password = dto.mot_de_passe;
 
     if (!identifier || !password) {
       throw new UnauthorizedException('Identifiants incorrects.');
@@ -47,8 +47,8 @@ export class AuthService {
     if (dto.email) {
       user = await this.usersService.findByEmail(dto.email);
     }
-    if (!user && dto.username) {
-      user = await this.usersService.findByUsername(dto.username);
+    if (!user && dto.nom_utilisateur) {
+      user = await this.usersService.findByUsername(dto.nom_utilisateur);
     }
     if (!user && identifier) {
       user = (await this.usersService.findByUsername(identifier)) || (await this.usersService.findByEmail(identifier));
@@ -139,7 +139,6 @@ export class AuthService {
   async connexion(email: string, mot_de_passe: string, ipAddress?: string, userAgent?: string) {
     const dto: LoginDto = {
       email,
-      password: mot_de_passe,
       mot_de_passe,
     };
     return this.login(dto, UserChannel.WEB, ipAddress, userAgent);
@@ -367,28 +366,30 @@ export class AuthService {
   private sanitizeUser(user: User, permissions: string[]) {
     return {
       id: user.id,
-      username: user.username,
       nom_utilisateur: user.username,
       email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      phoneNumber: user.phoneNumber,
-      subRole: user.subRole,
+      prenom: user.firstName,
+      nom: user.lastName,
+      telephone: user.telephone ?? user.phoneNumber,
+      adresse: user.address ?? null,
       sous_role: user.subRole,
-      dolibarrTiersId: user.dolibarrTiersId,
       dolibarr_tiers_id: user.dolibarrTiersId,
-      isActive: user.isActive,
       est_actif: user.isActive,
-      agentType: user.agentType,
+      est_suspendu: user.isSuspended,
+      type_agent: user.agentType,
+      id_role: user.roleId,
+      id_organisation: user.organizationId ?? null,
+      date_creation: user.createdAt,
+      date_mise_a_jour: user.updatedAt,
       role: {
         id: user.role.id,
-        name: user.role.name,
-        label: user.role.label,
+        nom: user.role.name,
+        libelle: user.role.label,
       },
-      organization: user.organization
+      organisation: user.organization
         ? {
             id: user.organization.id,
-            name: user.organization.name,
+            nom: user.organization.name,
             code: user.organization.code,
             type: user.organization.type,
           }
@@ -401,7 +402,7 @@ export class AuthService {
       date_validation: user.date_validation,
       motif_rejet: user.motif_rejet,
       permissions,
-      lastLoginAt: user.lastLoginAt,
+      derniere_connexion: user.lastLoginAt,
     };
   }
 }

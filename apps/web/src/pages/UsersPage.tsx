@@ -20,8 +20,8 @@ import ProjetsInstitutionSelector from '../components/institutions/ProjetsInstit
 const inputStyle = { width: '100%', padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 7, color: 'var(--ink)', background: 'var(--card-bg)' };
 
 const formulaireVide: CreateUserPayload = {
-  username: '', email: '', firstName: '', lastName: '', roleId: '',
-  phoneNumber: '', address: '', subRole: '', organizationId: '', dolibarrTiersId: '',
+  nom_utilisateur: '', email: '', prenom: '', nom: '', id_role: '',
+  telephone: '', adresse: '', sous_role: '', id_organisation: '', dolibarr_tiers_id: '',
 };
 
 type MiseAJour = <K extends keyof CreateUserPayload>(cle: K, valeur: CreateUserPayload[K]) => void;
@@ -36,25 +36,25 @@ function FormulaireResponsableEntreprise({
   lots: Array<{ id: string; code_lot: string; nombre_produits: number }>;
 }) {
   const entreprises = organizations.filter(o => o.type === 'ENTREPRISE');
-  const entreprise = entreprises.find(o => o.id === form.organizationId);
+  const entreprise = entreprises.find(o => o.id === form.id_organisation);
   return <div className="form-grid">
-    <label className="field">Nom du responsable<input style={inputStyle} required value={form.lastName} onChange={e => maj('lastName', e.target.value)} /></label>
-    <label className="field">Prénom du responsable<input style={inputStyle} required value={form.firstName} onChange={e => maj('firstName', e.target.value)} /></label>
-    <label className="field">Contact<input style={inputStyle} required value={form.phoneNumber ?? ''} onChange={e => maj('phoneNumber', e.target.value)} /></label>
+    <label className="field">Nom du responsable<input style={inputStyle} required value={form.nom} onChange={e => maj('nom', e.target.value)} /></label>
+    <label className="field">Prénom du responsable<input style={inputStyle} required value={form.prenom} onChange={e => maj('prenom', e.target.value)} /></label>
+    <label className="field">Contact<input style={inputStyle} required value={form.telephone ?? ''} onChange={e => maj('telephone', e.target.value)} /></label>
     <label className="field">Email<input style={inputStyle} type="email" required value={form.email} onChange={e => {
       maj('email', e.target.value);
-      if (!form.username) maj('username', e.target.value.split('@')[0]);
+      if (!form.nom_utilisateur) maj('nom_utilisateur', e.target.value.split('@')[0]);
     }} /></label>
-    <label className="field">Identifiant entreprise (obligatoire)<select style={inputStyle} required value={form.organizationId ?? ''} onChange={e => maj('organizationId', e.target.value)}>
+    <label className="field">Identifiant entreprise (obligatoire)<select style={inputStyle} required value={form.id_organisation ?? ''} onChange={e => maj('id_organisation', e.target.value)}>
       <option value="">Choisir une entreprise</option>
       {entreprises.map(o => <option key={o.id} value={o.id}>{o.name} — {o.id}</option>)}
     </select></label>
     <label className="field">Nom entreprise (repris automatiquement)<input style={inputStyle} readOnly value={entreprise?.name ?? ''} /></label>
-    <label className="field form-grid-wide">Lot de produits à rattacher (facultatif)<select style={inputStyle} value={form.lotProduitId ?? ''} onChange={e => maj('lotProduitId', e.target.value)}>
+    <label className="field form-grid-wide">Lot de produits à rattacher (facultatif)<select style={inputStyle} value={form.lot_produit_id ?? ''} onChange={e => maj('lot_produit_id', e.target.value)}>
       <option value="">— Aucun lot —</option>
       {lots.map(l => <option key={l.id} value={l.id}>{l.code_lot} ({l.nombre_produits} produit(s))</option>)}
     </select></label>
-    <label className="field form-grid-wide">Adresse<input style={inputStyle} required value={form.address ?? ''} onChange={e => maj('address', e.target.value)} placeholder={entreprise?.address ?? ''} /></label>
+    <label className="field form-grid-wide">Adresse<input style={inputStyle} required value={form.adresse ?? ''} onChange={e => maj('adresse', e.target.value)} placeholder={entreprise?.address ?? ''} /></label>
     <p className="sub form-grid-wide">Un responsable d’entreprise ne peut être créé sans rattachement à une entreprise existante. Pour créer l’entreprise en même temps, utilisez la section « Entreprises ».</p>
   </div>;
 }
@@ -79,22 +79,22 @@ function FormulaireStandard({
     ? organizations.filter(o => o.type === typeAttendu)
     : organizations;
   return <div className="form-grid">
-    <label className="field">Prénom<input style={inputStyle} required value={form.firstName} onChange={e => maj('firstName', e.target.value)} /></label>
-    <label className="field">Nom<input style={inputStyle} required value={form.lastName} onChange={e => maj('lastName', e.target.value)} /></label>
-    <label className="field">Nom d’utilisateur<input style={inputStyle} required minLength={3} value={form.username} onChange={e => maj('username', e.target.value)} /></label>
+    <label className="field">Prénom<input style={inputStyle} required value={form.prenom} onChange={e => maj('prenom', e.target.value)} /></label>
+    <label className="field">Nom<input style={inputStyle} required value={form.nom} onChange={e => maj('nom', e.target.value)} /></label>
+    <label className="field">Nom d’utilisateur<input style={inputStyle} required minLength={3} value={form.nom_utilisateur ?? ''} onChange={e => maj('nom_utilisateur', e.target.value)} /></label>
     <label className="field">Email<input style={inputStyle} type="email" required value={form.email} onChange={e => maj('email', e.target.value)} /></label>
-    <label className="field">Contact<input style={inputStyle} value={form.phoneNumber ?? ''} onChange={e => maj('phoneNumber', e.target.value)} /></label>
-    <label className="field">Sous-rôle<input style={inputStyle} value={form.subRole ?? ''} onChange={e => maj('subRole', e.target.value)} /></label>
+    <label className="field">Contact<input style={inputStyle} value={form.telephone ?? ''} onChange={e => maj('telephone', e.target.value)} /></label>
+    <label className="field">Sous-rôle<input style={inputStyle} value={form.sous_role ?? ''} onChange={e => maj('sous_role', e.target.value)} /></label>
     {(orgRequise || roleName === 'AGENT_TERRAIN') && (
       <label className="field">Organisation {orgRequise ? '(obligatoire)' : '(facultatif — « Aucune » autorisée)'}
-        <select style={inputStyle} required={orgRequise} value={form.organizationId ?? ''} onChange={e => maj('organizationId', e.target.value)}>
+        <select style={inputStyle} required={orgRequise} value={form.id_organisation ?? ''} onChange={e => maj('id_organisation', e.target.value)}>
           <option value="">Aucune</option>
           {organisationsDisponibles.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
       </label>
     )}
     {roleName === 'AGENT_TERRAIN' && (
-      <label className="field">Type d’agent<select style={inputStyle} required value={form.agentType ?? ''} onChange={e => maj('agentType', e.target.value as AgentType)}>
+      <label className="field">Type d’agent<select style={inputStyle} required value={form.type_agent ?? ''} onChange={e => maj('type_agent', e.target.value as AgentType)}>
         <option value="">Choisir</option>
         <option value="INTERNE">INTERNE</option>
         <option value="REVENDEUR">REVENDEUR</option>
@@ -111,14 +111,14 @@ function FormulaireStandard({
       </div>
     )}
     {roleName !== 'AGENT_TERRAIN' && (
-      <label className="field form-grid-wide">ID tiers Dolibarr (facultatif)<input style={inputStyle} value={form.dolibarrTiersId ?? ''} onChange={e => maj('dolibarrTiersId', e.target.value)} /></label>
+      <label className="field form-grid-wide">ID tiers Dolibarr (facultatif)<input style={inputStyle} value={form.dolibarr_tiers_id ?? ''} onChange={e => maj('dolibarr_tiers_id', e.target.value)} /></label>
     )}
   </div>;
 }
 
 export default function UsersPage() {
   const [users, setUsers] = useState<UtilisateurDto[]>([]);
-  const [roles, setRoles] = useState<Array<{ id: string; name: string }>>([]);
+  const [roles, setRoles] = useState<Array<{ id: string; nom: string; libelle: string }>>([]);
   const [organizations, setOrganizations] = useState<OrganisationDto[]>([]);
   const [lots, setLots] = useState<Array<{ id: string; code_lot: string; nombre_produits: number }>>([]);
   const [error, setError] = useState('');
@@ -158,13 +158,13 @@ export default function UsersPage() {
   }, [refresh]);
 
   const visibleUsers = useMemo(() => users.filter(user => {
-    const organisation = `${user.organization?.name ?? ''} ${user.organization?.id ?? ''} ${user.dolibarrTiersId ?? ''}`.toLowerCase();
-    return (!roleFilter || user.role?.name === roleFilter) &&
-      (!statusFilter || (statusFilter === 'actif' ? user.isActive : !user.isActive)) &&
+    const organisation = `${user.organisation?.nom ?? ''} ${user.organisation?.id ?? ''} ${user.dolibarr_tiers_id ?? ''}`.toLowerCase();
+    return (!roleFilter || user.role?.nom === roleFilter) &&
+      (!statusFilter || (statusFilter === 'actif' ? user.est_actif : !user.est_actif)) &&
       (!organizationFilter || organisation.includes(organizationFilter.toLowerCase().trim()));
   }), [users, roleFilter, statusFilter, organizationFilter]);
 
-  const roleName = roles.find(role => role.id === form.roleId)?.name ?? '';
+  const roleName = roles.find(role => role.id === form.id_role)?.nom ?? '';
   const estResponsable = roleName === 'RESPONSABLE_ENTREPRISE';
   const estInstitution = roleName === 'MINISTERE' || roleName === 'BAILLEUR';
   const maj: MiseAJour = (cle, valeur) => setForm(ancien => ({ ...ancien, [cle]: valeur }));
@@ -173,24 +173,24 @@ export default function UsersPage() {
   // détacher involontairement lors de la création du compte.
   useEffect(() => {
     if (!estInstitution) return;
-    const organisation = organizations.find(o => o.id === form.organizationId);
+    const organisation = organizations.find(o => o.id === form.id_organisation);
     setForm(ancien => ({ ...ancien, projet_ids: organisation?.projet_ids ?? [] }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estInstitution, form.organizationId, organizations]);
+  }, [estInstitution, form.id_organisation, organizations]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true); setFormError('');
     try {
-      if (estResponsable && !form.organizationId) {
+      if (estResponsable && !form.id_organisation) {
         throw new Error("Un responsable d'entreprise doit être rattaché à une entreprise (ID entreprise obligatoire).");
       }
       const payload: CreateUserPayload = roleName === 'AGENT_TERRAIN'
-        ? { ...form, dolibarrTiersId: undefined }
+        ? { ...form, dolibarr_tiers_id: undefined }
         : form;
       const response = await createUser(payload);
       setTemporaryPassword(response.data.mot_de_passe_temporaire);
-      setCreatedUsername(response.data.utilisateur.username);
+      setCreatedUsername(response.data.utilisateur.nom_utilisateur);
       setCreateOpen(false); setPasswordOpen(true);
       setForm(formulaireVide);
       await refresh();
@@ -204,13 +204,13 @@ export default function UsersPage() {
     user: UtilisateurDto,
     statut: StatutValidationCompte,
   ) => {
-    const organizationId = user.organization?.id;
-    if (!organizationId) return;
+    const idOrganisation = user.id_organisation;
+    if (!idOrganisation) return;
     setValidationEnCours(user.id);
     setError('');
     try {
       await validerCompteInstitutionnel(
-        organizationId,
+        idOrganisation,
         statut,
         statut === 'REJETE' ? 'Compte rejeté par le Superadmin.' : undefined,
       );
@@ -223,7 +223,7 @@ export default function UsersPage() {
   };
 
   const estCompteInstitutionnel = (user: UtilisateurDto) =>
-    user.role?.name === 'MINISTERE' || user.role?.name === 'BAILLEUR';
+    user.role?.nom === 'MINISTERE' || user.role?.nom === 'BAILLEUR';
 
   const libelleValidation: Record<StatutValidationCompte, string> = {
     EN_ATTENTE: 'En attente',
@@ -241,7 +241,7 @@ export default function UsersPage() {
     <header className="page-heading"><div><h1>Utilisateurs</h1><p className="sub">Comptes, rôles, rattachement Dolibarr et état d’accès.</p></div><div className="row"><Link className="btn" to="/admin/users/new">Formulaire détaillé</Link><button className="btn primary" onClick={() => setCreateOpen(true)}>Créer un utilisateur</button></div></header>
     {error && <div role="alert" className="section-error">{error}</div>}
     <section className="card" aria-label="Filtres utilisateurs"><div className="filter-grid">
-      <label className="field">Rôle<select style={inputStyle} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}><option value="">Tous les rôles</option>{roles.map(role => <option key={role.id} value={role.name}>{role.name}</option>)}</select></label>
+      <label className="field">Rôle<select style={inputStyle} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}><option value="">Tous les rôles</option>{roles.map(role => <option key={role.id} value={role.nom}>{role.libelle}</option>)}</select></label>
       <label className="field">Organisation / tiers Dolibarr<input style={inputStyle} value={organizationFilter} onChange={e => setOrganizationFilter(e.target.value)} placeholder="Nom ou identifiant" /></label>
       <label className="field">Statut<select style={inputStyle} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Tous</option><option value="actif">Actifs</option><option value="inactif">Inactifs</option></select></label>
     </div></section>
@@ -249,14 +249,14 @@ export default function UsersPage() {
       {visibleUsers.map(user => {
         const institution = estCompteInstitutionnel(user);
         const statut = user.statut_validation ?? 'EN_ATTENTE';
-        const regions = user.regions ?? user.organization?.regions ?? [];
-        const projets = user.projet_ids ?? user.organization?.projet_ids ?? [];
+        const regions = user.regions ?? [];
+        const projets = user.projet_ids ?? [];
         return <tr key={user.id}>
-          <td className="strong-cell">{user.username}</td>
+          <td className="strong-cell">{user.nom_utilisateur}</td>
           <td>{user.email}</td>
-          <td><span className="status-pill blue">{user.role?.name ?? 'Non défini'}</span></td>
-          <td>{user.subRole ?? '—'}</td>
-          <td>{user.organization?.name ?? user.organization?.id ?? '—'}{user.dolibarrTiersId && <small className="cell-secondary">Tiers {user.dolibarrTiersId}</small>}</td>
+          <td><span className="status-pill blue">{user.role?.libelle ?? user.role?.nom ?? 'Non défini'}</span></td>
+          <td>{user.sous_role ?? '—'}</td>
+          <td>{user.organisation?.nom ?? user.id_organisation ?? '—'}{user.dolibarr_tiers_id && <small className="cell-secondary">Tiers {user.dolibarr_tiers_id}</small>}</td>
           <td>{institution
             ? <>{projets.length} projet(s){regions.length > 0 && <small className="cell-secondary">{regions.join(', ')}</small>}</>
             : '—'}</td>
@@ -271,8 +271,8 @@ export default function UsersPage() {
                 {statut === 'REJETE' && user.motif_rejet && <small className="cell-secondary">Motif : {user.motif_rejet}</small>}
               </div>
             : '—'}</td>
-          <td><span className={`status-pill ${user.isActive ? 'green' : 'grey'}`}>{user.isActive ? 'Actif' : 'Inactif'}</span></td>
-          <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString('fr-FR') : '—'}</td>
+          <td><span className={`status-pill ${user.est_actif ? 'green' : 'grey'}`}>{user.est_actif ? 'Actif' : 'Inactif'}</span></td>
+          <td>{user.date_creation ? new Date(user.date_creation).toLocaleDateString('fr-FR') : '—'}</td>
         </tr>;
       })}
       {!loading && visibleUsers.length === 0 && <tr><td colSpan={9} className="empty-cell">Aucun compte ne correspond aux filtres.</td></tr>}{loading && <tr><td colSpan={9} className="empty-cell">Chargement des comptes…</td></tr>}
@@ -281,11 +281,11 @@ export default function UsersPage() {
     <p className="sub">Le mot de passe temporaire sera affiché une seule fois après la création.</p>
     {formError && <div role="alert" className="section-error">{formError}</div>}
     <form onSubmit={submit} className="form-grid">
-      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.roleId} onChange={e => maj('roleId', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.name !== 'MINISTERE' && role.name !== 'BAILLEUR').map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
-      {!form.roleId && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
+      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'MINISTERE' && role.nom !== 'BAILLEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
+      {!form.id_role && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
       {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} lots={lots} />}
-      {form.roleId && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}
-      {form.roleId && <div className="form-actions form-grid-wide"><button type="button" className="btn" onClick={() => setCreateOpen(false)}>Annuler</button><button className="btn primary" disabled={saving}>{saving ? 'Création…' : 'Créer le compte'}</button></div>}
+      {form.id_role && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}
+      {form.id_role && <div className="form-actions form-grid-wide"><button type="button" className="btn" onClick={() => setCreateOpen(false)}>Annuler</button><button className="btn primary" disabled={saving}>{saving ? 'Création…' : 'Créer le compte'}</button></div>}
     </form>
   </Modal>}
   <MotDePasseModal isOpen={passwordOpen} motDePasse={temporaryPassword} nomUtilisateur={createdUsername} onClose={() => setPasswordOpen(false)} />

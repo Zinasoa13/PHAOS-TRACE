@@ -51,9 +51,9 @@ export const SuiviUsageScreen: React.FC = () => {
   const autorise = useMemo(
     () =>
       estAgentTerrainPhaos(
-        user?.role?.name,
-        user?.agentType,
-        user?.subRole || user?.sous_role,
+        user?.role?.nom,
+        user?.type_agent,
+        user?.sous_role,
       ),
     [user],
   );

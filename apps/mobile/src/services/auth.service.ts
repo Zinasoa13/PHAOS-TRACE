@@ -46,9 +46,9 @@ export async function loginMobile(
   const trimmed = identifier.trim();
   const isEmail = trimmed.includes('@');
   const payload = {
-    username: trimmed,
+    nom_utilisateur: isEmail ? undefined : trimmed,
     email: isEmail ? trimmed : undefined,
-    password,
+    mot_de_passe: password,
   };
 
   const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
@@ -95,7 +95,7 @@ export async function loginMobile(
     throw storageError;
   }
 
-  const roleName = user.role?.name || null;
+  const roleName = user.role?.nom || null;
 
   return {
     accessToken,
@@ -104,8 +104,8 @@ export async function loginMobile(
     roleName,
     initialRoute: getRoleInitialRoute(
       roleName || undefined,
-      user.agentType,
-      user.subRole || user.sous_role,
+      user.type_agent,
+      user.sous_role,
     ),
   };
 }
@@ -160,7 +160,7 @@ export async function loginMobileByPin(
     throw storageError;
   }
 
-  const roleName = user.role?.name || null;
+  const roleName = user.role?.nom || null;
 
   return {
     accessToken,
@@ -169,8 +169,8 @@ export async function loginMobileByPin(
     roleName,
     initialRoute: getRoleInitialRoute(
       roleName || undefined,
-      user.agentType,
-      user.subRole || user.sous_role,
+      user.type_agent,
+      user.sous_role,
     ),
   };
 }

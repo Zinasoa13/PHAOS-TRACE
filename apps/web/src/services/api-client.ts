@@ -82,9 +82,9 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
       if (session) {
         tokenPourRequete = session.accessToken;
         useAuthStore.setState({
-          user: session.user, role: session.user.role?.name ?? null,
-          subRole: session.user.subRole ?? session.user.sous_role ?? null,
-          sous_role: session.user.subRole ?? session.user.sous_role ?? null,
+          user: session.user, role: session.user.role?.nom ?? null,
+          subRole: session.user.sous_role ?? null,
+          sous_role: session.user.sous_role ?? null,
           accessToken: session.accessToken, isAuthenticated: true, isLoading: false,
         });
       } else {
@@ -110,9 +110,9 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
         }
         tokenPourRequete = session.accessToken;
         useAuthStore.setState({
-          user: session.user, role: session.user.role?.name ?? null,
-          subRole: session.user.subRole ?? session.user.sous_role ?? null,
-          sous_role: session.user.subRole ?? session.user.sous_role ?? null,
+          user: session.user, role: session.user.role?.nom ?? null,
+          subRole: session.user.sous_role ?? null,
+          sous_role: session.user.sous_role ?? null,
           accessToken: session.accessToken, isAuthenticated: true, isLoading: false,
         });
       } catch (error) {

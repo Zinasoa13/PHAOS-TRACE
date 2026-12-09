@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { normaliserProfilUtilisateur, type MobileUserProfile } from '../types/auth';
 
 const TOKEN_KEY = 'phaos_mobile_access_token';
 const REFRESH_TOKEN_KEY = 'phaos_mobile_refresh_token';
@@ -65,7 +66,7 @@ export const authStorage = {
   /**
    * Récupère le profil utilisateur mis en cache.
    */
-  async getUser<T = any>(): Promise<T | null> {
+  async getUser(): Promise<MobileUserProfile | null> {
     try {
       let raw: string | null = null;
       if (Platform.OS === 'web') {
@@ -73,7 +74,7 @@ export const authStorage = {
       } else {
         raw = await SecureStore.getItemAsync(USER_KEY);
       }
-      return raw ? JSON.parse(raw) : null;
+      return raw ? normaliserProfilUtilisateur(JSON.parse(raw)) : null;
     } catch {
       return null;
     }

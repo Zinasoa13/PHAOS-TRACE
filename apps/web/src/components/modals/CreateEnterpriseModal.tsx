@@ -94,12 +94,12 @@ export default function CreateEnterpriseModal({ onClose, onCreated }: Props) {
         synchroniserDolibarr: true,
         lot_produit_ids: lotsSelectionnes,
         responsable: {
-          username: identifiantResponsable,
+          nom_utilisateur: identifiantResponsable,
           email: emailResponsable,
-          firstName: prenomResponsable,
-          lastName: nomResponsable,
-          phoneNumber: contactResponsableCompte || contactResponsable,
-          address: adresseResponsable || siegeSocial,
+          prenom: prenomResponsable,
+          nom: nomResponsable,
+          telephone: contactResponsableCompte || contactResponsable,
+          adresse: adresseResponsable || siegeSocial,
         },
       });
       onCreated(response);
