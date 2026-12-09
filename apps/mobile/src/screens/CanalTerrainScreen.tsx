@@ -3,7 +3,10 @@ import { useRouter, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { getAgentTypeLabel } from '../services/auth.service';
-import { estProfilRevendeur } from '../navigation/roleRoutes';
+import {
+  estAgentTerrainPhaos,
+  estProfilRevendeur,
+} from '../navigation/roleRoutes';
 import { useAuthStore } from '../store/auth.store';
 
 interface CanalTerrainProps {
@@ -54,6 +57,24 @@ export function CanalTerrainScreen() {
     user?.agentType,
     user?.subRole || user?.sous_role,
   );
+  const estPhaos = estAgentTerrainPhaos(
+    user?.role?.name,
+    user?.agentType,
+    user?.subRole || user?.sous_role,
+  );
+  const canauxVisibles: CanalTerrainProps[] = estPhaos
+    ? [
+        ...CANAUX_AGENT_TERRAIN,
+        {
+          titre: 'Retour SAV',
+          description:
+            'Enregistrer le retour d’un foyer (scan QR/série, motif, photos, GPS).',
+          icone: '↩️',
+          route: '/sav/retour' as Href,
+          couleur: '#b91c1c',
+        },
+      ]
+    : CANAUX_AGENT_TERRAIN;
 
   useEffect(() => {
     if (estRevendeur) {
@@ -97,7 +118,7 @@ export function CanalTerrainScreen() {
           Sélectionnez le flux à exécuter. Vous pourrez revenir à cet écran pour changer de canal.
         </Text>
 
-        {CANAUX_AGENT_TERRAIN.map((canal) => (
+        {canauxVisibles.map((canal) => (
           <Pressable
             key={canal.titre}
             accessibilityRole="button"

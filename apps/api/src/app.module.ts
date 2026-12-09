@@ -31,6 +31,7 @@ import { DistributionsModule } from './modules/all.module';
 import { MailModule } from './modules/mail/mail.module';
 import { AbonnementsModule } from './modules/abonnements/abonnements.module';
 import { VentesModule } from './modules/ventes/ventes.module';
+import { SavModule } from './modules/sav/sav.module';
 
 @Module({
   imports: [
@@ -81,6 +82,9 @@ import { VentesModule } from './modules/ventes/ventes.module';
 
     // Module des ventes (3 canaux : Revendeur, Ménage Agent, Ménage Revendeur)
     VentesModule,
+
+    // Module SAV (Retours / Rebuts / Garantie)
+    SavModule,
 
 	// Sender mail
 	MailModule,

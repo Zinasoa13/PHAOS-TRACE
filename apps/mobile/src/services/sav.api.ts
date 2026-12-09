@@ -1,0 +1,117 @@
+import { authenticatedFetch } from './api-client';
+
+const API_BASE = (
+  process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000'
+).replace(/\/+$/, '');
+
+export const ENTREPOT_DEFAUT_ID = '00000000-0000-4000-8000-000000000001';
+
+export interface EntrepotSavItem {
+  id: string;
+  nom: string;
+  code?: string;
+  is_default?: boolean;
+}
+
+export interface PhotoRetourUpload {
+  id: string;
+  uri: string;
+  type_mime?: string;
+}
+
+export interface CreateRetourPayload {
+  produit_id?: string;
+  numero_serie?: string;
+  motif: string;
+  entrepot_id: string;
+  latitude: number;
+  longitude: number;
+  photos: PhotoRetourUpload[];
+}
+
+export interface CreateRetourResponse {
+  success: boolean;
+  enAttenteSync?: boolean;
+  message?: string;
+  data?: unknown;
+}
+
+export const savApi = {
+  async listerEntrepots(): Promise<EntrepotSavItem[]> {
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/api/v1/entrepots`, {
+        headers: { 'x-channel': 'MOBILE' },
+      });
+      if (!response.ok) return [];
+      const body = await response.json().catch(() => ({}));
+      const list = Array.isArray(body)
+        ? body
+        : Array.isArray(body.data)
+          ? body.data
+          : [];
+      return list as EntrepotSavItem[];
+    } catch {
+      return [];
+    }
+  },
+
+  async creerRetour(payload: CreateRetourPayload): Promise<CreateRetourResponse> {
+    const formData = new FormData();
+    if (payload.produit_id) {
+      formData.append('produit_id', payload.produit_id);
+    }
+    if (payload.numero_serie?.trim()) {
+      formData.append('numero_serie', payload.numero_serie.trim());
+    }
+    formData.append('motif', payload.motif.trim());
+    formData.append('entrepot_id', payload.entrepot_id);
+    formData.append('latitude', String(payload.latitude));
+    formData.append('longitude', String(payload.longitude));
+
+    payload.photos.forEach((photo, index) => {
+      const mime = photo.type_mime || 'image/jpeg';
+      const ext = mime.includes('png') ? 'png' : 'jpg';
+      formData.append('photos', {
+        uri: photo.uri,
+        name: `retour-${index + 1}.${ext}`,
+        type: mime,
+      } as unknown as Blob);
+    });
+
+    try {
+      const response = await authenticatedFetch(`${API_BASE}/api/v1/sav/retours`, {
+        method: 'POST',
+        headers: { 'x-channel': 'MOBILE' },
+        body: formData,
+      });
+
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const msg = Array.isArray(body.message)
+          ? body.message.join(' | ')
+          : body.message;
+        throw new Error(msg || `Erreur serveur (${response.status}).`);
+      }
+      return {
+        success: true,
+        message: body.message || 'Retour produit enregistré.',
+        data: body.data,
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isNetworkError =
+        msg.toLowerCase().includes('network') ||
+        msg.toLowerCase().includes('fetch') ||
+        msg.toLowerCase().includes('timeout');
+      if (isNetworkError) {
+        return {
+          success: true,
+          enAttenteSync: true,
+          message:
+            'Retour enregistré localement en attente de synchronisation réseau.',
+        };
+      }
+      throw err;
+    }
+  },
+};

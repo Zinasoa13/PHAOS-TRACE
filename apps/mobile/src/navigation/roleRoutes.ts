@@ -24,6 +24,19 @@ export function estProfilRevendeur(
   return r === 'REVENDEUR' || a === 'RESELLER' || s === 'REVENDEUR';
 }
 
+export function estAgentTerrainPhaos(
+  roleName?: string | null,
+  agentType?: string | null,
+  subRole?: string | null,
+): boolean {
+  const r = (roleName || '').trim().toUpperCase();
+  if (r === 'SUPER_ADMIN' || r === 'SUPERADMIN') return true;
+  if (r !== 'FIELD_AGENT' && r !== 'AGENT_TERRAIN') return false;
+  const a = (agentType || '').trim().toUpperCase();
+  const s = (subRole || '').trim().toUpperCase();
+  return a === 'INTERNAL' || s === 'PHAOS';
+}
+
 export function getRoleInitialRoute(
   roleName?: string | null,
   agentType?: string | null,
