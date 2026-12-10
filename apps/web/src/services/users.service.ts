@@ -16,7 +16,7 @@ function getAuthHeaders(): HeadersInit {
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-export type AgentType = 'INTERNE' | 'REVENDEUR' | 'DISTRIBUTEUR';
+export type AgentType = 'INTERNE' | 'DISTRIBUTEUR';
 
 export type StatutValidationCompte = 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
 
@@ -24,8 +24,10 @@ export interface CreateUserPayload {
   nom_utilisateur?: string;
   email?: string;
   prenom: string;
+  prenoms?: string;
   nom: string;
-  id_role: string;
+  id_role?: string;
+  role?: string;
   telephone?: string;
   code_pin?: string;
   adresse?: string;
@@ -45,11 +47,22 @@ export interface CreateUserPayload {
   telephone_tiers?: string;
 }
 
+/** Contrat strict de création d'un Agent terrain par le Superadmin. */
+export interface CreateAgentTerrainPayload {
+  role: 'AGENT_TERRAIN';
+  nom: string;
+  prenoms: string;
+  telephone: string;
+  /** Code PIN numérique à exactement 4 chiffres. */
+  code_pin: string;
+}
+
 export interface UtilisateurDto {
   id: string;
   nom_utilisateur: string;
   email: string;
   prenom: string;
+  prenoms?: string;
   nom: string;
   telephone: string | null;
   adresse: string | null;
@@ -89,6 +102,14 @@ export interface CreateUserResponse {
   data: {
     utilisateur: UtilisateurDto;
     mot_de_passe_temporaire: string;
+  };
+}
+
+export interface CreateAgentTerrainResponse {
+  success: boolean;
+  message: string;
+  data: {
+    utilisateur: UtilisateurDto;
   };
 }
 
@@ -133,6 +154,23 @@ export async function createUser(payload: CreateUserPayload): Promise<CreateUser
 
   if (!res.ok) throw await readApiError(res);
   return res.json() as Promise<CreateUserResponse>;
+}
+
+/**
+ * Crée un Agent terrain (AGENT_TERRAIN) via le contrat français dédié.
+ * Aucune synchronisation Dolibarr n'est déclenchée côté API.
+ */
+export async function createAgentTerrain(
+  payload: CreateAgentTerrainPayload,
+): Promise<CreateAgentTerrainResponse> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/users/agents-terrain`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(nettoyerPayload(payload as unknown as Record<string, unknown>)),
+  });
+
+  if (!res.ok) throw await readApiError(res);
+  return res.json() as Promise<CreateAgentTerrainResponse>;
 }
 
 /**

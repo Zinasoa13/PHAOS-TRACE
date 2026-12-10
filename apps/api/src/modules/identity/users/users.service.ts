@@ -13,6 +13,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { CreateUserByAdminDto } from './dto/create-user-by-admin.dto';
+import { CreateAgentTerrainDto } from './dto/create-agent-terrain.dto';
 import { CreateEnterpriseWithManagerDto } from '../auth/dto/create-enterprise-with-manager.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { RolesService } from '../roles/roles.service';
@@ -42,6 +43,7 @@ import { DonorProfile } from '../../organizations/entities/donor-profile.entity'
 import { UserSession } from '../sessions/entities/user-session.entity';
 import { AuditLog } from '../../audit/entities/audit-log.entity';
 import { Projet } from '../../projets/entities/projet.entity';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class UsersService {
@@ -162,6 +164,58 @@ export class UsersService {
     return this.findById(savedUser.id);
   }
 
+  /** Résout le rôle cible à partir de son nom français ou de son UUID. */
+  private async resoudreRole(role?: string, idRole?: string) {
+    if (role) {
+      const roleTrouve = await this.rolesService.findByName(role as RoleName);
+      if (!roleTrouve) {
+        throw new NotFoundException(`Rôle "${role}" introuvable.`);
+      }
+      return roleTrouve;
+    }
+    if (idRole) {
+      return this.rolesService.findById(idRole);
+    }
+    throw new BadRequestException("Le rôle de l'utilisateur est obligatoire.");
+  }
+
+  /**
+   * Garde explicite : seuls BAILLEUR, MINISTERE et RESPONSABLE_ENTREPRISE
+   * peuvent être synchronisés comme tiers Dolibarr. Un AGENT_TERRAIN reste
+   * exclusivement local à la base PostgreSQL PHAOS.
+   */
+  private estRoleSynchronisableDolibarr(roleName: string): boolean {
+    const decisionDolibarr = this.dolibarrService?.peutSynchroniserTiers(roleName);
+    if (decisionDolibarr !== undefined) return decisionDolibarr;
+    return (
+      roleName === RoleName.BAILLEUR ||
+      roleName === RoleName.MINISTERE ||
+      roleName === RoleName.RESPONSABLE_ENTREPRISE
+    );
+  }
+
+  /**
+   * Crée un Agent terrain (AGENT_TERRAIN) uniquement dans la base PHAOS.
+   * Contrat strict : nom, prénoms, téléphone et code PIN à 4 chiffres.
+   */
+  async creerAgentTerrain(
+    dto: CreateAgentTerrainDto,
+    authorId: string,
+  ): Promise<User> {
+    const { utilisateur } = await this.createByAdmin(
+      {
+        role: RoleName.AGENT_TERRAIN,
+        nom: dto.nom.trim(),
+        prenoms: dto.prenoms.trim(),
+        telephone: dto.telephone.trim(),
+        code_pin: dto.code_pin.trim(),
+        type_agent: AgentType.INTERNE,
+      },
+      authorId,
+    );
+    return utilisateur;
+  }
+
   /**
    * Crée un compte utilisateur à l'initiative du Superadmin.
    * Le mot de passe temporaire est auto-généré (CSPRNG 16 caractères) et retourné
@@ -175,8 +229,27 @@ export class UsersService {
     dto: CreateUserByAdminDto,
     authorId: string,
   ): Promise<{ utilisateur: User; motDePasseTemporaire: string }> {
-    const role = await this.rolesService.findById(dto.id_role);
+    const role = await this.resoudreRole(dto.role, dto.id_role);
     const telephone = dto.telephone?.trim() || undefined;
+    const prenoms = (dto.prenoms ?? dto.prenom ?? '').trim();
+    const estAgentTerrain = role.name === RoleName.AGENT_TERRAIN;
+
+    if (!prenoms) {
+      throw new BadRequestException('Les prénoms sont obligatoires.');
+    }
+
+    if (estAgentTerrain) {
+      if (!telephone) {
+        throw new BadRequestException(
+          "Le numéro de téléphone est obligatoire pour un Agent terrain.",
+        );
+      }
+      if (!dto.code_pin || !/^\d{4}$/.test(dto.code_pin.trim())) {
+        throw new BadRequestException(
+          'Le code PIN doit contenir exactement 4 chiffres.',
+        );
+      }
+    }
 
     if (telephone) {
       const existingTel = await this.userRepository.findOne({
@@ -188,10 +261,14 @@ export class UsersService {
     }
 
     const baseDigits = telephone ? telephone.replace(/\D/g, '') : '';
-    const username =
-      dto.nom_utilisateur?.trim() ||
-      (baseDigits ? `agent_${baseDigits}` : `user_${Date.now()}`);
-    const email = dto.email?.trim() || `${username}@phaos.local`;
+    const identifiantTechnique = `agent_${baseDigits || randomUUID().slice(0, 8)}_${randomUUID().slice(0, 4)}`;
+    const username = estAgentTerrain
+      ? identifiantTechnique
+      : dto.nom_utilisateur?.trim() ||
+        (baseDigits ? `user_${baseDigits}` : `user_${Date.now()}`);
+    const email = estAgentTerrain
+      ? `${username}@phaos.local`
+      : dto.email?.trim() || `${username}@phaos.local`;
 
     // 1. Unicité username & email
     const existingUsername = await this.userRepository.findOne({ where: { username } });
@@ -203,17 +280,16 @@ export class UsersService {
       throw new ConflictException(`L'adresse email "${email}" est déjà utilisée.`);
     }
 
-    const agentType =
-      role.name === RoleName.AGENT_TERRAIN && !dto.type_agent
-        ? AgentType.INTERNE
-        : dto.type_agent;
+    const agentType = estAgentTerrain
+      ? dto.type_agent ?? AgentType.INTERNE
+      : dto.type_agent;
 
     // 3. Validation de l'organisation et cohérence métier
     let organization: Organization | null = null;
     if (dto.id_organisation) {
       organization = await this.organizationsService.findById(dto.id_organisation);
     }
-    this.validateRoleAndOrganizationCoherence(role.name, organization, agentType);
+    this.validateRoleAndOrganizationCoherence(role.name, organization);
 
     // 4. Synchronisation Dolibarr (non bloquante).
     // Pour un Ministère/Bailleur, la liaison institutionnelle est privilégiée et
@@ -226,16 +302,18 @@ export class UsersService {
       await this.projetsService.verifierProjetsExistants(dto.projet_ids);
     }
     // Un agent terrain n'est ni un client ni un prospect : aucune
-    // synchronisation Dolibarr et aucun ID tiers, quel que soit son type.
-    const estAgentTerrain = role.name === RoleName.AGENT_TERRAIN;
-    const nomTiers = estAgentTerrain
-      ? undefined
-      : dto.nom_tiers?.trim() ||
-        (estInstitution ? organization?.name?.trim() : undefined);
+    // synchronisation Dolibarr et aucun ID tiers. La synchronisation est
+    // réservée aux profils BAILLEUR, MINISTERE et RESPONSABLE_ENTREPRISE.
+    const synchronisationDolibarrAutorisee =
+      this.estRoleSynchronisableDolibarr(role.name);
+    const nomTiers = synchronisationDolibarrAutorisee
+      ? dto.nom_tiers?.trim() ||
+        (estInstitution ? organization?.name?.trim() : undefined)
+      : undefined;
 
-    let dolibarrTiersId: string | undefined = estAgentTerrain
-      ? undefined
-      : dto.dolibarr_tiers_id;
+    let dolibarrTiersId: string | undefined = synchronisationDolibarrAutorisee
+      ? dto.dolibarr_tiers_id
+      : undefined;
     if (nomTiers) {
       try {
         if (estInstitution) {
@@ -262,7 +340,7 @@ export class UsersService {
           dolibarrTiersId = String(idTiers);
         }
         this.logger.log(
-          `Tiers Dolibarr ${dolibarrTiersId} lié à l'utilisateur ${dto.nom_utilisateur}`,
+          `Tiers Dolibarr ${dolibarrTiersId} lié à l'utilisateur ${username}`,
         );
 
         // Conserve la liaison Dolibarr sur l'organisation institutionnelle.
@@ -304,17 +382,19 @@ export class UsersService {
         username,
         email,
         passwordHash,
-        firstName: dto.prenom,
-        lastName: dto.nom,
+        firstName: prenoms,
+        lastName: dto.nom.trim(),
         phoneNumber: telephone,
         telephone: telephone ?? null,
         code_pin_hash: codePinHash,
         address: dto.adresse,
-        roleId: dto.id_role,
+        roleId: role.id,
         organizationId: dto.id_organisation || undefined,
         agentType,
         subRole: dto.sous_role,
-        dolibarrTiersId: estAgentTerrain ? null : dolibarrTiersId || undefined,
+        dolibarrTiersId: synchronisationDolibarrAutorisee
+          ? dolibarrTiersId || undefined
+          : null,
         isActive: true,
         isSuspended: false,
       },
@@ -326,7 +406,9 @@ export class UsersService {
         telephone,
         roleName: role.name,
         agentType,
-        dolibarrTiersId: estAgentTerrain ? null : dolibarrTiersId || undefined,
+        dolibarrTiersId: synchronisationDolibarrAutorisee
+          ? dolibarrTiersId || undefined
+          : null,
         createdBySuperAdmin: true,
       },
     });
@@ -350,7 +432,7 @@ export class UsersService {
       await this.rattacherLotEtDolibarrSiResponsable(
         role.name,
         organization ?? undefined,
-        `${dto.prenom} ${dto.nom}`.trim(),
+        `${prenoms} ${dto.nom}`.trim(),
         lotId,
       );
     }
@@ -452,19 +534,58 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto, authorId?: string): Promise<User> {
-    // 1. Unicité du username et de l'email
-    const existingUsername = await this.userRepository.findOne({ where: { username: dto.nom_utilisateur } });
+    // 1. Résolution du rôle (nom français ou UUID)
+    const role = await this.resoudreRole(dto.role, dto.id_role);
+    const estAgentTerrain = role.name === RoleName.AGENT_TERRAIN;
+    const prenoms = (dto.prenoms ?? dto.prenom ?? '').trim();
+    const telephone = dto.telephone?.trim() || undefined;
+
+    if (!prenoms) {
+      throw new BadRequestException('Les prénoms sont obligatoires.');
+    }
+
+    if (estAgentTerrain) {
+      if (!telephone) {
+        throw new BadRequestException(
+          'Le numéro de téléphone est obligatoire pour un Agent terrain.',
+        );
+      }
+      if (!dto.code_pin || !/^\d{4}$/.test(dto.code_pin.trim())) {
+        throw new BadRequestException(
+          'Le code PIN doit contenir exactement 4 chiffres.',
+        );
+      }
+    }
+
+    if (telephone) {
+      const existingTel = await this.userRepository.findOne({
+        where: [{ telephone }, { phoneNumber: telephone }],
+      });
+      if (existingTel) {
+        throw new ConflictException(
+          `Le numéro de téléphone "${telephone}" est déjà utilisé.`,
+        );
+      }
+    }
+
+    const baseDigits = telephone ? telephone.replace(/\D/g, '') : '';
+    const username = estAgentTerrain
+      ? `agent_${baseDigits || randomUUID().slice(0, 8)}_${randomUUID().slice(0, 4)}`
+      : dto.nom_utilisateur?.trim() || `user_${Date.now()}`;
+    const email = estAgentTerrain
+      ? `${username}@phaos.local`
+      : dto.email?.trim() || `${username}@phaos.local`;
+
+    // 2. Unicité du username et de l'email
+    const existingUsername = await this.userRepository.findOne({ where: { username } });
     if (existingUsername) {
-      throw new ConflictException(`Le nom d'utilisateur "${dto.nom_utilisateur}" est déjà utilisé.`);
+      throw new ConflictException(`Le nom d'utilisateur "${username}" est déjà utilisé.`);
     }
 
-    const existingEmail = await this.userRepository.findOne({ where: { email: dto.email } });
+    const existingEmail = await this.userRepository.findOne({ where: { email } });
     if (existingEmail) {
-      throw new ConflictException(`L'adresse email "${dto.email}" est déjà utilisée.`);
+      throw new ConflictException(`L'adresse email "${email}" est déjà utilisée.`);
     }
-
-    // 2. Validation du rôle
-    const role = await this.rolesService.findById(dto.id_role);
 
     // 3. Validation de l'organisation et cohérence métier
     let organization: Organization | null = null;
@@ -472,39 +593,50 @@ export class UsersService {
       organization = await this.organizationsService.findById(dto.id_organisation);
     }
 
+    const agentType = estAgentTerrain
+      ? dto.type_agent ?? AgentType.INTERNE
+      : dto.type_agent;
+
     // Règles métier strictes selon le rôle et le type d'organisation
-    this.validateRoleAndOrganizationCoherence(role.name, organization, dto.type_agent);
+    this.validateRoleAndOrganizationCoherence(role.name, organization);
 
     // 4. Hachage du mot de passe avec Argon2id
-    const passwordHash = await this.passwordHasher.hash(dto.mot_de_passe);
+    const motDePasse =
+      dto.mot_de_passe ??
+      this.passwordGeneratorService.genererMotDePasse({ length: 16 });
+    const passwordHash = await this.passwordHasher.hash(motDePasse);
+    const codePinHash = dto.code_pin
+      ? await this.passwordHashService.hacherMotDePasse(dto.code_pin.trim())
+      : null;
 
     // 5. Création atomique de l'utilisateur + activation abonnement 1 mois si rôle éligible
     return this.persisterUtilisateurAvecAbonnement({
       userData: {
-        username: dto.nom_utilisateur,
-        email: dto.email,
+        username,
+        email,
         passwordHash,
-        firstName: dto.prenom,
-        lastName: dto.nom,
-        phoneNumber: dto.telephone,
-        roleId: dto.id_role,
+        firstName: prenoms,
+        lastName: dto.nom.trim(),
+        phoneNumber: telephone,
+        telephone: telephone ?? null,
+        code_pin_hash: codePinHash,
+        roleId: role.id,
         organizationId: dto.id_organisation || undefined,
-        agentType: dto.type_agent,
+        agentType,
         subRole: dto.sous_role,
-        dolibarrTiersId:
-          role.name === RoleName.AGENT_TERRAIN
-            ? null
-            : dto.dolibarr_tiers_id,
+        dolibarrTiersId: this.estRoleSynchronisableDolibarr(role.name)
+          ? dto.dolibarr_tiers_id
+          : null,
         isActive: true,
         isSuspended: false,
       },
       roleName: role.name,
       authorId,
       auditDetails: {
-        username: dto.nom_utilisateur,
-        email: dto.email,
+        username,
+        email,
         roleName: role.name,
-        agentType: dto.type_agent,
+        agentType,
       },
     });
   }
@@ -512,7 +644,6 @@ export class UsersService {
   private validateRoleAndOrganizationCoherence(
     roleName: RoleName,
     organization: Organization | null,
-    agentType?: AgentType,
   ) {
     switch (roleName) {
       case RoleName.SUPERADMIN:
@@ -545,12 +676,7 @@ export class UsersService {
         break;
 
       case RoleName.AGENT_TERRAIN:
-        if (!agentType) {
-          throw new BadRequestException(
-            "Un agent terrain (AGENT_TERRAIN) doit spécifier son type d'agent (INTERNE, REVENDEUR, DISTRIBUTEUR).",
-          );
-        }
-        // L'organisation est facultative pour tout agent terrain (INTERNE, REVENDEUR, DISTRIBUTEUR).
+        // Le sous-type est automatiquement INTERNE ; l'organisation reste facultative.
         break;
 
       case RoleName.MINISTERE:
@@ -792,7 +918,7 @@ export class UsersService {
       if (user.organizationId) {
         org = await this.organizationsService.findById(user.organizationId);
       }
-      this.validateRoleAndOrganizationCoherence(roleName, org, user.agentType);
+      this.validateRoleAndOrganizationCoherence(roleName, org);
     }
 
     if (dto.est_actif !== undefined) {

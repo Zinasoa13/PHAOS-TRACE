@@ -22,9 +22,13 @@ export enum SystemRole {
   BAILLEUR = 'BAILLEUR',
 }
 
+/**
+ * Sous-type d'un compte Agent terrain créé par le Superadmin.
+ * La création d'un revendeur est exclusivement réservée au canal métier
+ * « Vente à revendeur » : REVENDEUR ne fait donc plus partie de ce sous-typage.
+ */
 export enum AgentType {
   INTERNE = 'INTERNE',
-  REVENDEUR = 'REVENDEUR',
   DISTRIBUTEUR = 'DISTRIBUTEUR',
 }
 

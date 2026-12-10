@@ -4,11 +4,11 @@ import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import Modal from '../components/ui/Modal';
 import MotDePasseModal from '../components/modals/MotDePasseModal';
 import {
+  createAgentTerrain,
   createUser,
   listRoles,
   listUsers,
   validerCompteInstitutionnel,
-  type AgentType,
   type CreateUserPayload,
   type StatutValidationCompte,
   type UtilisateurDto,
@@ -21,7 +21,7 @@ const inputStyle = { width: '100%', padding: '9px 11px', border: '1px solid var(
 
 const formulaireVide: CreateUserPayload = {
   nom_utilisateur: '', email: '', prenom: '', nom: '', id_role: '',
-  telephone: '', adresse: '', sous_role: '', id_organisation: '', dolibarr_tiers_id: '',
+  telephone: '', code_pin: '', adresse: '', sous_role: '', id_organisation: '', dolibarr_tiers_id: '',
 };
 
 type MiseAJour = <K extends keyof CreateUserPayload>(cle: K, valeur: CreateUserPayload[K]) => void;
@@ -78,6 +78,18 @@ function FormulaireStandard({
   const organisationsDisponibles = typeAttendu
     ? organizations.filter(o => o.type === typeAttendu)
     : organizations;
+
+  // Un Agent terrain ne dispose que des 4 champs du contrat français :
+  // nom, prénoms, téléphone et code PIN à 4 chiffres.
+  if (roleName === 'AGENT_TERRAIN') {
+    return <div className="form-grid">
+      <label className="field">Nom<input style={inputStyle} required value={form.nom} onChange={e => maj('nom', e.target.value)} /></label>
+      <label className="field">Prénoms<input style={inputStyle} required value={form.prenom} onChange={e => maj('prenom', e.target.value)} /></label>
+      <label className="field">Numéro de téléphone<input style={inputStyle} required value={form.telephone ?? ''} onChange={e => maj('telephone', e.target.value)} placeholder="0341234567" /></label>
+      <label className="field">Code PIN (4 chiffres)<input style={inputStyle} type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} required value={form.code_pin ?? ''} onChange={e => maj('code_pin', e.target.value)} placeholder="2584" /></label>
+    </div>;
+  }
+
   return <div className="form-grid">
     <label className="field">Prénom<input style={inputStyle} required value={form.prenom} onChange={e => maj('prenom', e.target.value)} /></label>
     <label className="field">Nom<input style={inputStyle} required value={form.nom} onChange={e => maj('nom', e.target.value)} /></label>
@@ -85,21 +97,13 @@ function FormulaireStandard({
     <label className="field">Email<input style={inputStyle} type="email" required value={form.email} onChange={e => maj('email', e.target.value)} /></label>
     <label className="field">Contact<input style={inputStyle} value={form.telephone ?? ''} onChange={e => maj('telephone', e.target.value)} /></label>
     <label className="field">Sous-rôle<input style={inputStyle} value={form.sous_role ?? ''} onChange={e => maj('sous_role', e.target.value)} /></label>
-    {(orgRequise || roleName === 'AGENT_TERRAIN') && (
-      <label className="field">Organisation {orgRequise ? '(obligatoire)' : '(facultatif — « Aucune » autorisée)'}
-        <select style={inputStyle} required={orgRequise} value={form.id_organisation ?? ''} onChange={e => maj('id_organisation', e.target.value)}>
+    {orgRequise && (
+      <label className="field">Organisation (obligatoire)
+        <select style={inputStyle} required value={form.id_organisation ?? ''} onChange={e => maj('id_organisation', e.target.value)}>
           <option value="">Aucune</option>
           {organisationsDisponibles.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
       </label>
-    )}
-    {roleName === 'AGENT_TERRAIN' && (
-      <label className="field">Type d’agent<select style={inputStyle} required value={form.type_agent ?? ''} onChange={e => maj('type_agent', e.target.value as AgentType)}>
-        <option value="">Choisir</option>
-        <option value="INTERNE">INTERNE</option>
-        <option value="REVENDEUR">REVENDEUR</option>
-        <option value="DISTRIBUTEUR">DISTRIBUTEUR</option>
-      </select></label>
     )}
     {estInstitution && (
       <div className="form-grid-wide">
@@ -110,9 +114,7 @@ function FormulaireStandard({
         />
       </div>
     )}
-    {roleName !== 'AGENT_TERRAIN' && (
-      <label className="field form-grid-wide">ID tiers Dolibarr (facultatif)<input style={inputStyle} value={form.dolibarr_tiers_id ?? ''} onChange={e => maj('dolibarr_tiers_id', e.target.value)} /></label>
-    )}
+    <label className="field form-grid-wide">ID tiers Dolibarr (facultatif)<input style={inputStyle} value={form.dolibarr_tiers_id ?? ''} onChange={e => maj('dolibarr_tiers_id', e.target.value)} /></label>
   </div>;
 }
 
@@ -131,6 +133,8 @@ export default function UsersPage() {
   const [formError, setFormError] = useState('');
   const [temporaryPassword, setTemporaryPassword] = useState('');
   const [createdUsername, setCreatedUsername] = useState('');
+  const [createdTelephone, setCreatedTelephone] = useState<string | undefined>(undefined);
+  const [createdCodePin, setCreatedCodePin] = useState<string | undefined>(undefined);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [form, setForm] = useState<CreateUserPayload>(formulaireVide);
   const [validationEnCours, setValidationEnCours] = useState('');
@@ -185,12 +189,31 @@ export default function UsersPage() {
       if (estResponsable && !form.id_organisation) {
         throw new Error("Un responsable d'entreprise doit être rattaché à une entreprise (ID entreprise obligatoire).");
       }
-      const payload: CreateUserPayload = roleName === 'AGENT_TERRAIN'
-        ? { ...form, dolibarr_tiers_id: undefined }
-        : form;
-      const response = await createUser(payload);
-      setTemporaryPassword(response.data.mot_de_passe_temporaire);
-      setCreatedUsername(response.data.utilisateur.nom_utilisateur);
+
+      if (roleName === 'AGENT_TERRAIN') {
+        const telephone = (form.telephone ?? '').trim();
+        const codePin = (form.code_pin ?? '').trim();
+        if (!telephone) throw new Error('Le numéro de téléphone est obligatoire.');
+        if (!/^\d{4}$/.test(codePin)) throw new Error('Le code PIN doit contenir exactement 4 chiffres.');
+
+        const response = await createAgentTerrain({
+          role: 'AGENT_TERRAIN',
+          nom: form.nom.trim(),
+          prenoms: form.prenom.trim(),
+          telephone,
+          code_pin: codePin,
+        });
+        setTemporaryPassword('');
+        setCreatedUsername(response.data.utilisateur.nom_utilisateur);
+        setCreatedTelephone(telephone);
+        setCreatedCodePin(codePin);
+      } else {
+        const response = await createUser(form);
+        setTemporaryPassword(response.data.mot_de_passe_temporaire);
+        setCreatedUsername(response.data.utilisateur.nom_utilisateur);
+        setCreatedTelephone(undefined);
+        setCreatedCodePin(undefined);
+      }
       setCreateOpen(false); setPasswordOpen(true);
       setForm(formulaireVide);
       await refresh();
@@ -256,7 +279,7 @@ export default function UsersPage() {
           <td>{user.email}</td>
           <td><span className="status-pill blue">{user.role?.libelle ?? user.role?.nom ?? 'Non défini'}</span></td>
           <td>{user.sous_role ?? '—'}</td>
-          <td>{user.organisation?.nom ?? user.id_organisation ?? '—'}{user.dolibarr_tiers_id && <small className="cell-secondary">Tiers {user.dolibarr_tiers_id}</small>}</td>
+          <td>{user.organisation?.nom ?? user.id_organisation ?? '—'}{user.role?.nom !== 'AGENT_TERRAIN' && user.dolibarr_tiers_id && <small className="cell-secondary">Tiers {user.dolibarr_tiers_id}</small>}</td>
           <td>{institution
             ? <>{projets.length} projet(s){regions.length > 0 && <small className="cell-secondary">{regions.join(', ')}</small>}</>
             : '—'}</td>
@@ -281,13 +304,13 @@ export default function UsersPage() {
     <p className="sub">Le mot de passe temporaire sera affiché une seule fois après la création.</p>
     {formError && <div role="alert" className="section-error">{formError}</div>}
     <form onSubmit={submit} className="form-grid">
-      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'MINISTERE' && role.nom !== 'BAILLEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
+      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'MINISTERE' && role.nom !== 'BAILLEUR' && role.nom !== 'REVENDEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
       {!form.id_role && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
       {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} lots={lots} />}
       {form.id_role && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}
       {form.id_role && <div className="form-actions form-grid-wide"><button type="button" className="btn" onClick={() => setCreateOpen(false)}>Annuler</button><button className="btn primary" disabled={saving}>{saving ? 'Création…' : 'Créer le compte'}</button></div>}
     </form>
   </Modal>}
-  <MotDePasseModal isOpen={passwordOpen} motDePasse={temporaryPassword} nomUtilisateur={createdUsername} onClose={() => setPasswordOpen(false)} />
+  <MotDePasseModal isOpen={passwordOpen} motDePasse={temporaryPassword} nomUtilisateur={createdUsername} telephone={createdTelephone} codePin={createdCodePin} onClose={() => setPasswordOpen(false)} />
   </WorkspaceLayout>;
 }

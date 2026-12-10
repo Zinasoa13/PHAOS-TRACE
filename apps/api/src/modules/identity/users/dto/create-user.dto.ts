@@ -6,32 +6,42 @@ import {
   IsString,
   IsUUID,
   Length,
+  Matches,
   MinLength,
 } from 'class-validator';
 import { AgentType } from '../../../../common/enums';
 
 export class CreateUserDto {
+  /** Nom d'utilisateur (généré automatiquement pour un AGENT_TERRAIN). */
   @IsString()
-  @IsNotEmpty({ message: "Le nom d'utilisateur est obligatoire." })
+  @IsOptional()
   @Length(3, 50, {
     message: "Le nom d'utilisateur doit contenir entre 3 et 50 caractères.",
   })
-  nom_utilisateur!: string;
+  nom_utilisateur?: string;
 
+  /** Email (généré automatiquement pour un AGENT_TERRAIN). */
   @IsEmail({}, { message: 'Adresse email invalide.' })
-  @IsNotEmpty({ message: "L'adresse email est obligatoire." })
-  email!: string;
+  @IsOptional()
+  email?: string;
 
+  /** Mot de passe (généré automatiquement pour un AGENT_TERRAIN). */
   @IsString()
-  @IsNotEmpty({ message: 'Le mot de passe est obligatoire.' })
+  @IsOptional()
   @MinLength(8, {
     message: 'Le mot de passe doit comporter au moins 8 caractères.',
   })
-  mot_de_passe!: string;
+  mot_de_passe?: string;
 
+  /** Prénoms de l'utilisateur (contrat français AGENT_TERRAIN). */
   @IsString()
-  @IsNotEmpty({ message: 'Le prénom est obligatoire.' })
-  prenom!: string;
+  @IsOptional()
+  prenoms?: string;
+
+  /** Prénom de l'utilisateur (alias historique accepté). */
+  @IsString()
+  @IsOptional()
+  prenom?: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Le nom de famille est obligatoire.' })
@@ -41,6 +51,14 @@ export class CreateUserDto {
   @IsOptional()
   telephone?: string;
 
+  /** Code PIN mobile à 4 chiffres (AGENT_TERRAIN). */
+  @IsString()
+  @IsOptional()
+  @Matches(/^\d{4}$/, {
+    message: 'Le code PIN doit contenir exactement 4 chiffres.',
+  })
+  code_pin?: string;
+
   @IsString()
   @IsOptional()
   sous_role?: string;
@@ -49,9 +67,14 @@ export class CreateUserDto {
   @IsOptional()
   dolibarr_tiers_id?: string;
 
+  /** Nom du rôle attribué (`AGENT_TERRAIN`, …), alternative à `id_role`. */
+  @IsString()
+  @IsOptional()
+  role?: string;
+
   @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
-  @IsNotEmpty({ message: 'Le rôle est obligatoire.' })
-  id_role!: string;
+  @IsOptional()
+  id_role?: string;
 
   @IsUUID(4, {
     message: "L'identifiant de l'organisation doit être un UUID valide.",
@@ -60,7 +83,7 @@ export class CreateUserDto {
   id_organisation?: string | null;
 
   @IsEnum(AgentType, {
-    message: "Type d'agent invalide (INTERNE, REVENDEUR, DISTRIBUTEUR).",
+    message: "Type d'agent invalide (INTERNE, DISTRIBUTEUR).",
   })
   @IsOptional()
   type_agent?: AgentType;

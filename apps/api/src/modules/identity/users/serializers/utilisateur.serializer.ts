@@ -6,6 +6,7 @@ export function serialiserUtilisateur(user: User) {
     nom_utilisateur: user.username,
     email: user.email,
     prenom: user.firstName,
+    prenoms: user.firstName,
     nom: user.lastName,
     telephone: user.telephone ?? user.phoneNumber ?? null,
     adresse: user.address ?? null,

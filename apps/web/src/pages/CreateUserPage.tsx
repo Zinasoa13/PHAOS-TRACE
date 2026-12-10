@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  createAgentTerrain,
   createUser,
   listRoles,
   type CreateUserPayload,
-  type AgentType,
 } from "../services/users.service";
 import { listOrganizations, type OrganisationDto } from "../services/entreprises.service";
 import MotDePasseModal from "../components/modals/MotDePasseModal";
@@ -17,16 +17,10 @@ const ROLES_LABEL: Record<string, string> = {
   SUPERADMIN: "Superadmin",
   RESPONSABLE_ENTREPRISE: "Responsable d'entreprise",
   RESPONSABLE_STOCK: "Responsable de stock",
-  AGENT_TERRAIN: "Agent terrain simple",
+  AGENT_TERRAIN: "Agent terrain",
   MINISTERE: "Ministère",
   BAILLEUR: "Bailleur de fonds",
-  REVENDEUR: "Revendeur",
 };
-
-const AGENT_TYPES: { value: AgentType; label: string }[] = [
-  { value: "INTERNE", label: "Interne (PHAOS)" },
-  { value: "DISTRIBUTEUR", label: "Distributeur" },
-];
 
 const TYPE_CLIENT_OPTIONS = [
   { value: "client", label: "Client" },
@@ -125,17 +119,17 @@ export default function CreateUserPage() {
       return;
     }
 
-    const estFieldAgent = roleName === "AGENT_TERRAIN";
+    const estAgentTerrain = roleName === "AGENT_TERRAIN";
     const telephoneSaisi = (form.telephone || "").trim();
     const codePinSaisi = (form.code_pin || "").trim();
 
-    if (estFieldAgent && !telephoneSaisi) {
-      setErreur("Le numéro de téléphone est obligatoire pour un Agent terrain simple.");
+    if (estAgentTerrain && !telephoneSaisi) {
+      setErreur("Le numéro de téléphone est obligatoire pour un Agent terrain.");
       setLoading(false);
       return;
     }
-    if (estFieldAgent && !/^\d{4,8}$/.test(codePinSaisi)) {
-      setErreur("Le code PIN doit contenir entre 4 et 8 chiffres.");
+    if (estAgentTerrain && !/^\d{4}$/.test(codePinSaisi)) {
+      setErreur("Le code PIN doit contenir exactement 4 chiffres.");
       setLoading(false);
       return;
     }
@@ -144,24 +138,36 @@ export default function CreateUserPage() {
     const payload: CreateUserPayload = {
       ...form,
       telephone: telephoneSaisi || undefined,
-      code_pin: estFieldAgent ? codePinSaisi : undefined,
-      type_agent: estFieldAgent ? (form.type_agent || "INTERNE") : form.type_agent,
-      dolibarr_tiers_id: estFieldAgent ? undefined : form.dolibarr_tiers_id,
-      nom_tiers: !estFieldAgent && showDolibarr ? form.nom_tiers : undefined,
-      type_client: !estFieldAgent && showDolibarr ? form.type_client : undefined,
-      adresse: !estFieldAgent && showDolibarr ? form.adresse : undefined,
-      code_postal: !estFieldAgent && showDolibarr ? form.code_postal : undefined,
-      ville: !estFieldAgent && showDolibarr ? form.ville : undefined,
-      email_tiers: !estFieldAgent && showDolibarr ? form.email_tiers : undefined,
-      telephone_tiers: !estFieldAgent && showDolibarr ? form.telephone_tiers : undefined,
+      code_pin: estAgentTerrain ? codePinSaisi : undefined,
+      type_agent: undefined,
+      dolibarr_tiers_id: estAgentTerrain ? undefined : form.dolibarr_tiers_id,
+      nom_tiers: !estAgentTerrain && showDolibarr ? form.nom_tiers : undefined,
+      type_client: !estAgentTerrain && showDolibarr ? form.type_client : undefined,
+      adresse: !estAgentTerrain && showDolibarr ? form.adresse : undefined,
+      code_postal: !estAgentTerrain && showDolibarr ? form.code_postal : undefined,
+      ville: !estAgentTerrain && showDolibarr ? form.ville : undefined,
+      email_tiers: !estAgentTerrain && showDolibarr ? form.email_tiers : undefined,
+      telephone_tiers: !estAgentTerrain && showDolibarr ? form.telephone_tiers : undefined,
     };
 
     try {
-      const res = await createUser(payload);
-      setMotDePasseGenere(res.data.mot_de_passe_temporaire);
-      setUsernameCreated(res.data.utilisateur.nom_utilisateur);
-      setTelephoneCreated(estFieldAgent ? telephoneSaisi : undefined);
-      setCodePinCreated(estFieldAgent ? codePinSaisi : undefined);
+      if (estAgentTerrain) {
+        const res = await createAgentTerrain({
+          role: "AGENT_TERRAIN",
+          nom: form.nom.trim(),
+          prenoms: form.prenom.trim(),
+          telephone: telephoneSaisi,
+          code_pin: codePinSaisi,
+        });
+        setMotDePasseGenere("");
+        setUsernameCreated(res.data.utilisateur.nom_utilisateur);
+      } else {
+        const res = await createUser(payload);
+        setMotDePasseGenere(res.data.mot_de_passe_temporaire);
+        setUsernameCreated(res.data.utilisateur.nom_utilisateur);
+      }
+      setTelephoneCreated(estAgentTerrain ? telephoneSaisi : undefined);
+      setCodePinCreated(estAgentTerrain ? codePinSaisi : undefined);
       setModalOuverte(true);
 
       // Réinitialiser le formulaire
@@ -329,17 +335,17 @@ export default function CreateUserPage() {
           </div>
           {roleName === "AGENT_TERRAIN" ? (
             <div>
-              <label style={labelStyle}>Code PIN (4 à 8 chiffres) *</label>
+              <label style={labelStyle}>Code PIN (4 chiffres) *</label>
               <input
                 style={fieldStyle}
                 type="password"
                 inputMode="numeric"
-                pattern="\d{4,8}"
+                pattern="\d{4}"
                 required
                 value={form.code_pin ?? ""}
                 onChange={(e) => updateForm("code_pin", e.target.value)}
                 placeholder="ex: 2584"
-                maxLength={8}
+                maxLength={4}
               />
             </div>
           ) : (
@@ -384,56 +390,31 @@ export default function CreateUserPage() {
           </div>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
-          <div>
-            <label style={labelStyle}>
-              ID Organisation {orgObligatoire
-                ? "*"
-                : roleName === "AGENT_TERRAIN"
-                  ? "(facultatif — « Aucune » autorisée)"
-                  : "(optionnel)"}
-            </label>
-            <select
-              style={fieldStyle}
-              required={orgObligatoire}
-              value={form.id_organisation ?? ""}
-              onChange={(e) => updateForm("id_organisation", e.target.value)}
-            >
-              <option value="">— Aucune —</option>
-              {organisationsDisponibles.map((o) => (
-                <option key={o.id} value={o.id}>{o.name} — {o.id}</option>
-              ))}
-            </select>
-            {roleName === "AGENT_TERRAIN" && (
-              <div style={{ marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
-                Facultatif pour un agent terrain, y compris de type DISTRIBUTEUR.
-              </div>
-            )}
-            {entrepriseChoisie && (
-              <div style={{ marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
-                Nom entreprise repris : {entrepriseChoisie.name}
-              </div>
-            )}
-          </div>
-          {roleName === "AGENT_TERRAIN" && (
+        {roleName !== "AGENT_TERRAIN" && (
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
             <div>
-              <label style={labelStyle}>Type d'agent terrain *</label>
+              <label style={labelStyle}>
+                ID Organisation {orgObligatoire ? "*" : "(optionnel)"}
+              </label>
               <select
                 style={fieldStyle}
-                required
-                value={form.type_agent ?? ""}
-                onChange={(e) => updateForm("type_agent", e.target.value as AgentType | "")}
+                required={orgObligatoire}
+                value={form.id_organisation ?? ""}
+                onChange={(e) => updateForm("id_organisation", e.target.value)}
               >
-                <option value="">— Sélectionner —</option>
-                {AGENT_TYPES.map((a) => (
-                  <option key={a.value} value={a.value}>
-                    {a.label}
-                  </option>
+                <option value="">— Aucune —</option>
+                {organisationsDisponibles.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name} — {o.id}</option>
                 ))}
               </select>
+              {entrepriseChoisie && (
+                <div style={{ marginTop: 6, fontSize: 12, color: "var(--muted)" }}>
+                  Nom entreprise repris : {entrepriseChoisie.name}
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* ── Projets & régions (comptes institutionnels) ── */}
         {estInstitution && (

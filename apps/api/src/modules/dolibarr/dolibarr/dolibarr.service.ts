@@ -16,6 +16,7 @@ import { Repository } from 'typeorm';
 import { Produit } from '../../products/entities/produit.entity';
 import { verifierAccesProduit } from '../../products/product-access';
 import { User } from '../../identity/users/entities/user.entity';
+import { RoleName } from '../../../common/enums';
 import {
   DolibarrApiClient,
   EntrepotDolibarrPayload,
@@ -37,6 +38,25 @@ export interface ResultatEnvoiDolibarr {
 @Injectable()
 export class DolibarrService {
   private readonly logger = new Logger(DolibarrService.name);
+
+  /**
+   * Seuls les profils institutionnels ou commerciaux possèdent un tiers Dolibarr.
+   * Un AGENT_TERRAIN (utilisateur opérationnel interne PHAOS) en est exclu.
+   */
+  private static readonly ROLES_SYNCHRONISATION_TIERS: ReadonlySet<string> =
+    new Set<string>([
+      RoleName.BAILLEUR,
+      RoleName.MINISTERE,
+      RoleName.RESPONSABLE_ENTREPRISE,
+    ]);
+
+  /** Indique si un rôle peut être synchronisé comme tiers dans Dolibarr. */
+  peutSynchroniserTiers(roleName?: string | null): boolean {
+    return Boolean(
+      roleName &&
+        DolibarrService.ROLES_SYNCHRONISATION_TIERS.has(roleName),
+    );
+  }
 
   constructor(
     private readonly httpService: HttpService,

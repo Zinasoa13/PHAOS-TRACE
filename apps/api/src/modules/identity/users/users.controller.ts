@@ -9,9 +9,12 @@ import {
   Query,
   UseGuards,
   ForbiddenException,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
+import { CreateAgentTerrainDto } from './dto/create-agent-terrain.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
@@ -34,6 +37,28 @@ export class UsersController {
       success: true,
       message: 'Compte utilisateur créé avec succès.',
       data: serialiserUtilisateur(newUser),
+    };
+  }
+
+  /**
+   * POST /api/v1/users/agents-terrain
+   * Création d'un Agent terrain exclusivement en base PostgreSQL PHAOS.
+   * Champs attendus : role, nom, prenoms, telephone, code_pin (4 chiffres).
+   */
+  @Post('agents-terrain')
+  @Roles(RoleName.SUPERADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async createAgentTerrain(
+    @Body() dto: CreateAgentTerrainDto,
+    @CurrentUser() user: User,
+  ) {
+    const agent = await this.usersService.creerAgentTerrain(dto, user.id);
+    return {
+      success: true,
+      message: 'Agent terrain créé avec succès.',
+      data: {
+        utilisateur: serialiserUtilisateur(agent),
+      },
     };
   }
 

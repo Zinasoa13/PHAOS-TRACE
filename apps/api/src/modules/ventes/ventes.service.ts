@@ -31,7 +31,7 @@ import {
 } from '../proofs/entities/piece-preuve.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { Role } from '../identity/roles/entities/role.entity';
-import { AgentType, RoleName } from '../../common/enums';
+import { RoleName } from '../../common/enums';
 import { PasswordHasherService } from '../../infrastructure/security/password-hasher.service';
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { CreateVenteRevendeurDto } from './dto/create-vente-revendeur.dto';
@@ -247,7 +247,6 @@ export class VentesService {
             code_pin_hash: codePinHash,
             address: dto.adresse_village_fokontany.trim(),
             roleId: role.id,
-            agentType: AgentType.REVENDEUR,
             subRole: 'REVENDEUR',
             isActive: true,
             isSuspended: false,

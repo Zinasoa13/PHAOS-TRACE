@@ -9,7 +9,7 @@ import { LoginDto } from './dto/login.dto';
 import { LoginPinDto } from './dto/login-pin.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
-import { AgentType, AuditAction, RoleName } from '../../../common/enums';
+import { AuditAction, RoleName } from '../../../common/enums';
 import { User } from '../users/entities/user.entity';
 import { ChannelService } from '../../../common/services/channel.service';
 import { UserChannel } from '../../../common/enums/user-channel.enum';
@@ -207,8 +207,7 @@ export class AuthService {
     const roleName = String(user.role?.name || '').toUpperCase();
     const estRoleMobilePin =
       roleName === RoleName.AGENT_TERRAIN ||
-      roleName === RoleName.REVENDEUR ||
-      user.agentType === AgentType.REVENDEUR;
+      roleName === RoleName.REVENDEUR;
 
     if (!estRoleMobilePin) {
       throw new UnauthorizedException(

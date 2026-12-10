@@ -30,31 +30,47 @@ export class CreateUserByAdminDto {
   @IsEmail({}, { message: 'Adresse email invalide.' })
   email?: string;
 
-  /** Prénom de l'utilisateur */
+  /**
+   * Prénoms de l'utilisateur (contrat français AGENT_TERRAIN).
+   * `prenom` reste accepté pour les formulaires des autres rôles.
+   */
   @IsString()
-  @IsNotEmpty({ message: 'Le prénom est obligatoire.' })
-  prenom!: string;
+  @IsOptional()
+  prenoms?: string;
+
+  /** Prénom de l'utilisateur (alias historique accepté). */
+  @IsString()
+  @IsOptional()
+  prenom?: string;
 
   /** Nom de famille de l'utilisateur */
   @IsString()
   @IsNotEmpty({ message: 'Le nom de famille est obligatoire.' })
   nom!: string;
 
-  /** UUID du rôle attribué (obligatoire) */
+  /**
+   * Nom du rôle attribué (`AGENT_TERRAIN`, `BAILLEUR`, …).
+   * Permet au Superadmin de créer un Agent terrain sans connaître l'UUID interne.
+   */
+  @IsString()
+  @IsOptional()
+  role?: string;
+
+  /** UUID du rôle attribué (alternative à `role` pour les autres profils). */
   @IsUUID(4, { message: "L'identifiant du rôle doit être un UUID valide." })
-  @IsNotEmpty({ message: 'Le rôle est obligatoire.' })
-  id_role!: string;
+  @IsOptional()
+  id_role?: string;
 
   /** Numéro de téléphone normalisé (authentification PIN mobile) */
   @IsString()
   @IsOptional()
   telephone?: string;
 
-  /** Code PIN mobile (4 à 8 chiffres, stocké uniquement sous forme de hash) */
+  /** Code PIN mobile à 4 chiffres (stocké uniquement sous forme de hash) */
   @IsString()
   @IsOptional()
-  @Matches(/^\d{4,8}$/, {
-    message: 'Le code PIN doit contenir entre 4 et 8 chiffres.',
+  @Matches(/^\d{4}$/, {
+    message: 'Le code PIN doit contenir exactement 4 chiffres.',
   })
   code_pin?: string;
 
@@ -84,9 +100,9 @@ export class CreateUserByAdminDto {
   @IsOptional()
   projet_ids?: string[];
 
-  /** Type d'agent terrain (optionnel, requis si rôle AGENT_TERRAIN) */
+  /** Sous-type d'agent terrain (automatiquement INTERNE si non fourni). */
   @IsEnum(AgentType, {
-    message: "Type d'agent invalide (INTERNE, REVENDEUR, DISTRIBUTEUR).",
+    message: "Type d'agent invalide (INTERNE, DISTRIBUTEUR).",
   })
   @IsOptional()
   type_agent?: AgentType;
