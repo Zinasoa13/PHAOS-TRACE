@@ -48,7 +48,7 @@ export class EnvironmentVariables {
   JWT_ACCESS_SECRET = 'phaos_access_secret_token_secure_key_2026_trace';
 
   @IsString()
-  JWT_ACCESS_EXPIRES_IN = '15m';
+  JWT_ACCESS_EXPIRES_IN = '30m';
 
   @IsString()
   JWT_REFRESH_SECRET = 'phaos_refresh_secret_token_secure_key_2026_trace';

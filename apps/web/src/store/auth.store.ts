@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { loginApi, logoutApi, renewWebSession, type UserProfile, type LoginCredentials } from '../services/auth.api';
+import { hasWebSessionHint, loginApi, logoutApi, renewWebSession, type UserProfile, type LoginCredentials } from '../services/auth.api';
 
 export function getRoleDefaultPath(roleName?: string): string {
   if (!roleName) return '/';
@@ -24,7 +24,9 @@ interface AuthState {
   subRole: string | null;
   sous_role: string | null;
   accessToken: string | null;
+  accessTokenExpiresAt: number | null;
   authenticatedAt: number | null;
+  sessionExpired: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
@@ -34,6 +36,7 @@ interface AuthState {
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
   clearError: () => void;
+  expireSession: () => void;
   setUser: (user: UserProfile) => void;
   setSubscriptionExpired: (info?: SubscriptionExpiredInfo) => void;
   clearSubscriptionExpired: () => void;
@@ -62,7 +65,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   subRole: null,
   sous_role: null,
   accessToken: null,
+  accessTokenExpiresAt: null,
   authenticatedAt: null,
+  sessionExpired: false,
   isAuthenticated: false,
   isLoading: true,
   error: null,
@@ -74,13 +79,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     restaurationEnCours = (async () => {
       clearLegacyBrowserTokens();
       set({ isLoading: true });
+      const sessionWasExpected = hasWebSessionHint();
       try {
         const session = await renewWebSession();
         if (session) {
           set({
             ...profileState(session.user),
             accessToken: session.accessToken,
+            accessTokenExpiresAt: session.expiresAt,
             authenticatedAt: Date.now(),
+            sessionExpired: false,
             isLoading: false,
             error: null,
           });
@@ -91,14 +99,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             subRole: null,
             sous_role: null,
             accessToken: null,
+            accessTokenExpiresAt: null,
             authenticatedAt: null,
+            sessionExpired: false,
             isAuthenticated: false,
             isLoading: false,
           });
+          if (sessionWasExpected) set({ sessionExpired: true });
         }
-      } catch {
-        // Temporary network/API failures do not destroy a server-side cookie session.
-        set({ isLoading: false, isAuthenticated: false });
+      } catch (error) {
+        const message = error instanceof Error
+          ? `Le renouvellement de session est indisponible : ${error.message}`
+          : 'Le renouvellement de session est indisponible. Réessayez ou reconnectez-vous.';
+        set({
+          user: null,
+          role: null,
+          subRole: null,
+          sous_role: null,
+          accessToken: null,
+          accessTokenExpiresAt: null,
+          authenticatedAt: null,
+          isLoading: false,
+          isAuthenticated: false,
+          error: sessionWasExpected ? message : null,
+        });
       }
     })().finally(() => { restaurationEnCours = null; });
     return restaurationEnCours;
@@ -128,7 +152,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           subRole: null,
           sous_role: null,
           accessToken: null,
+          accessTokenExpiresAt: null,
           authenticatedAt: null,
+          sessionExpired: false,
           isAuthenticated: false,
           isLoading: false,
           error: `Ce compte n'est pas autorisé à accéder à cet espace. Un compte ${requiredRole} est requis.`,
@@ -139,7 +165,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         ...profileState(result.user),
         accessToken: result.accessToken,
+        accessTokenExpiresAt: result.expiresAt,
         authenticatedAt: Date.now(),
+        sessionExpired: false,
         isLoading: false,
         error: null,
         subscriptionExpired: false,
@@ -167,7 +195,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           subRole: null,
           sous_role: null,
           accessToken: null,
+          accessTokenExpiresAt: null,
           authenticatedAt: null,
+          sessionExpired: false,
           isAuthenticated: false,
           isLoading: false,
           error: null,
@@ -181,6 +211,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
+  expireSession: () => set({
+    user: null,
+    role: null,
+    subRole: null,
+    sous_role: null,
+    accessToken: null,
+    accessTokenExpiresAt: null,
+    authenticatedAt: null,
+    isAuthenticated: false,
+    isLoading: false,
+    sessionExpired: true,
+    error: null,
+  }),
   setUser: (user) => set({ ...profileState(user), authenticatedAt: Date.now() }),
   setSubscriptionExpired: (info) =>
     set({

@@ -1,8 +1,41 @@
-import { renewWebSession } from './auth.api';
+import { hasWebSessionHint, renewWebSession, type WebSessionRefresh } from './auth.api';
 import { useAuthStore } from '../store/auth.store';
 
-function clearLocalAuth(): void {
-  useAuthStore.setState({ user: null, role: null, subRole: null, sous_role: null, accessToken: null, isAuthenticated: false, isLoading: false });
+const REFRESH_BEFORE_EXPIRY_MS = 30_000;
+const SESSION_EXPIRED_MESSAGE = 'Votre session a expiré après 30 minutes de validité. Reconnectez-vous pour reprendre votre navigation.';
+
+function clearLocalAuth(sessionExpired = false): void {
+  if (sessionExpired) {
+    useAuthStore.getState().expireSession();
+    return;
+  }
+  useAuthStore.setState({
+    user: null,
+    role: null,
+    subRole: null,
+    sous_role: null,
+    accessToken: null,
+    accessTokenExpiresAt: null,
+    authenticatedAt: null,
+    isAuthenticated: false,
+    isLoading: false,
+  });
+}
+
+function storeRefreshedSession(session: WebSessionRefresh) {
+  const current = useAuthStore.getState();
+  useAuthStore.setState({
+    user: session.user,
+    role: session.user.role?.nom ?? null,
+    subRole: session.user.sous_role ?? null,
+    sous_role: session.user.sous_role ?? null,
+    accessToken: session.accessToken,
+    accessTokenExpiresAt: session.expiresAt,
+    authenticatedAt: current.authenticatedAt ?? Date.now(),
+    isAuthenticated: true,
+    isLoading: false,
+    sessionExpired: false,
+  });
 }
 
 function avecToken(init: RequestInit, token: string | null): RequestInit {
@@ -73,25 +106,36 @@ export async function readApiError(response: Response): Promise<ApiError> {
 
 /** Fetch protégée : un refresh partagé et un rejeu maximum par requête. */
 export async function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const tokenInitial = useAuthStore.getState().accessToken;
-  let tokenPourRequete = tokenInitial;
+  const initialState = useAuthStore.getState();
+  let tokenPourRequete = initialState.accessToken;
+  let refreshTente = false;
+  const sessionEtaitAttendue = Boolean(tokenPourRequete || hasWebSessionHint());
+  const expiration = initialState.accessTokenExpiresAt;
+  const renouvellementNecessaire = !tokenPourRequete ||
+    (expiration !== null && Date.now() >= expiration - REFRESH_BEFORE_EXPIRY_MS);
 
-  if (!tokenPourRequete) {
+  if (renouvellementNecessaire) {
+    refreshTente = true;
     try {
       const session = await renewWebSession();
       if (session) {
+        storeRefreshedSession(session);
         tokenPourRequete = session.accessToken;
-        useAuthStore.setState({
-          user: session.user, role: session.user.role?.nom ?? null,
-          subRole: session.user.sous_role ?? null,
-          sous_role: session.user.sous_role ?? null,
-          accessToken: session.accessToken, isAuthenticated: true, isLoading: false,
-        });
-      } else {
+      } else if (tokenPourRequete && expiration !== null && Date.now() >= expiration) {
+        clearLocalAuth(true);
+        throw new ApiError(401, SESSION_EXPIRED_MESSAGE);
+      } else if (!tokenPourRequete && sessionEtaitAttendue) {
+        clearLocalAuth(true);
+        throw new ApiError(401, SESSION_EXPIRED_MESSAGE);
+      } else if (!tokenPourRequete) {
         clearLocalAuth();
       }
-    } catch {
-      // A temporary refresh failure must not be rewritten as a logout or hidden 401.
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      if (tokenPourRequete && expiration !== null && Date.now() >= expiration) {
+        clearLocalAuth(true);
+        throw new ApiError(401, SESSION_EXPIRED_MESSAGE, error);
+      }
     }
   }
 
@@ -101,32 +145,36 @@ export async function authenticatedFetch(input: RequestInfo | URL, init: Request
     const latestAccessToken = useAuthStore.getState().accessToken;
     if (latestAccessToken && latestAccessToken !== tokenPourRequete) {
       tokenPourRequete = latestAccessToken;
-    } else {
+    } else if (!refreshTente) {
+      refreshTente = true;
       try {
         const session = await renewWebSession();
         if (!session) {
-          clearLocalAuth();
+          clearLocalAuth(Boolean(tokenPourRequete));
+          if (tokenPourRequete) throw new ApiError(401, SESSION_EXPIRED_MESSAGE);
           throw await readApiError(response);
         }
+        storeRefreshedSession(session);
         tokenPourRequete = session.accessToken;
-        useAuthStore.setState({
-          user: session.user, role: session.user.role?.nom ?? null,
-          subRole: session.user.sous_role ?? null,
-          sous_role: session.user.sous_role ?? null,
-          accessToken: session.accessToken, isAuthenticated: true, isLoading: false,
-        });
       } catch (error) {
         if (error instanceof ApiError) throw error;
+        clearLocalAuth(Boolean(tokenPourRequete));
+        if (tokenPourRequete) throw new ApiError(401, SESSION_EXPIRED_MESSAGE, error);
         throw await readApiError(response);
       }
+    } else {
+      clearLocalAuth(Boolean(tokenPourRequete));
+      if (tokenPourRequete) throw new ApiError(401, SESSION_EXPIRED_MESSAGE);
+      throw await readApiError(response);
     }
 
     response = await fetch(input, avecToken(init, tokenPourRequete));
-    if (response.status === 401) clearLocalAuth();
+    if (response.status === 401) {
+      clearLocalAuth(true);
+      throw new ApiError(401, SESSION_EXPIRED_MESSAGE);
+    }
   }
 
-  if (!response.ok) {
-    throw await readApiError(response);
-  }
+  if (!response.ok) throw await readApiError(response);
   return response;
 }

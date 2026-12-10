@@ -65,7 +65,7 @@ export class TokenService {
     return this.jwtService.signAsync(payload as any, {
       secret: this.configService.get<string>('jwt.accessSecret', 'phaos_access_secret_token_secure_key_2026_trace'),
       algorithm: 'HS256',
-      expiresIn: this.configService.get<string>('jwt.accessExpiresIn', '15m') as any,
+      expiresIn: this.configService.get<string>('jwt.accessExpiresIn', '30m') as any,
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
     });

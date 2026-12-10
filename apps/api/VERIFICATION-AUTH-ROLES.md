@@ -27,7 +27,7 @@ REDIS_PASSWORD=
 
 # Sécurité & Tokens JWT
 JWT_ACCESS_SECRET=phaos_access_secret_token_secure_key_2026_trace
-JWT_ACCESS_EXPIRES_IN=15m
+JWT_ACCESS_EXPIRES_IN=30m
 JWT_REFRESH_SECRET=phaos_refresh_secret_token_secure_key_2026_trace
 JWT_REFRESH_EXPIRES_IN=7d
 

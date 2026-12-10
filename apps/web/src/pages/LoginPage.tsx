@@ -9,6 +9,7 @@ type EspaceRole = 'RESPONSABLE_ENTREPRISE' | 'MINISTERE' | 'SUPERADMIN';
 interface LoginNavigationState {
   from?: { pathname?: string };
   authSpace?: { expectedRole: EspaceRole };
+  sessionExpired?: boolean;
 }
 
 export default function LoginPage() {
@@ -62,7 +63,8 @@ export default function LoginPage() {
         password,
       }, authSpace?.expectedRole);
       navigate(
-        (authSpace && spacePaths[authSpace.expectedRole]) || fromLocation || defaultRedirect,
+        (authSpace && spacePaths[authSpace.expectedRole]) ||
+          (fromLocation && fromLocation !== '/' ? fromLocation : defaultRedirect),
         { replace: true },
       );
     } catch (err: unknown) {
@@ -121,6 +123,24 @@ export default function LoginPage() {
               {spaceTitle}
             </p>
           </div>
+
+          {navigationState?.sessionExpired && (
+            <div
+              role="status"
+              style={{
+                background: 'rgba(234,179,8,0.12)',
+                border: '1px solid rgba(234,179,8,0.35)',
+                borderRadius: 8,
+                padding: '11px 13px',
+                marginBottom: 18,
+                color: 'var(--fg, #e2e8f0)',
+                fontSize: 12,
+                lineHeight: 1.5,
+              }}
+            >
+              Votre session a expiré après 30 minutes de validité et n’a pas pu être renouvelée. Reconnectez-vous pour reprendre votre navigation.
+            </div>
+          )}
 
           {emailRequired && (
             <div

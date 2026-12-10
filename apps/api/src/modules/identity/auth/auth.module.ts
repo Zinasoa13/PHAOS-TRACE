@@ -24,7 +24,7 @@ import { SecurityModule } from '../../../infrastructure/security/security.module
         ),
         signOptions: {
           algorithm: 'HS256',
-          expiresIn: configService.get<string>('jwt.accessExpiresIn', '15m') as any,
+          expiresIn: configService.get<string>('jwt.accessExpiresIn', '30m') as any,
         },
       }),
     }),

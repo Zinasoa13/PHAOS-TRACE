@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useEffect } from 'react';
 import type { ReactNode } from "react";
 import { ThemeProvider } from "./context/ThemeContext";
@@ -48,7 +48,7 @@ function ProtectedRoute({
   allowedRoles?: string[];
   strictRoles?: boolean;
 }) {
-  const { isAuthenticated, role, isLoading } = useAuthStore();
+  const { isAuthenticated, role, isLoading, sessionExpired } = useAuthStore();
   const location = useLocation();
 
   if (isLoading) {
@@ -56,7 +56,7 @@ function ProtectedRoute({
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <Navigate to="/login" replace state={{ from: location, sessionExpired }} />;
   }
 
   if (allowedRoles && allowedRoles.length > 0) {
@@ -72,6 +72,23 @@ function ProtectedRoute({
   return <>{children}</>;
 }
 
+function SessionExpirationRedirect() {
+  const sessionExpired = useAuthStore((state) => state.sessionExpired);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (sessionExpired && location.pathname !== '/login') {
+      navigate('/login', {
+        replace: true,
+        state: { from: location, sessionExpired: true },
+      });
+    }
+  }, [sessionExpired, location, navigate]);
+
+  return null;
+}
+
 export default function App() {
   const restoreSession = useAuthStore((state) => state.restoreSession);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -84,6 +101,7 @@ export default function App() {
   useEffect(() => { void restoreSession(); }, [restoreSession]);
   return (
     <ThemeProvider>
+      <SessionExpirationRedirect />
       <DemoBanner />
       <SubscriptionExpiredLockScreen
         isOpen={isAuthenticated && subscriptionExpired}

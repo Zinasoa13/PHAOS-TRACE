@@ -21,7 +21,7 @@ export const redisConfig = registerAs('redis', () => ({
 
 export const jwtConfig = registerAs('jwt', () => ({
   accessSecret: process.env.JWT_ACCESS_SECRET || 'phaos_access_secret_token_secure_key_2026_trace',
-  accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
+  accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '30m',
   refreshSecret: process.env.JWT_REFRESH_SECRET || 'phaos_refresh_secret_token_secure_key_2026_trace',
   refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
 }));

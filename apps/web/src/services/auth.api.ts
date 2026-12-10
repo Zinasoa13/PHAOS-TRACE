@@ -22,7 +22,7 @@ function resolveApiBase(): string {
 const API_BASE = resolveApiBase();
 const WEB_SESSION_HINT_KEY = 'phaos_web_session_hint';
 
-function hasWebSessionHint(): boolean {
+export function hasWebSessionHint(): boolean {
   try { return localStorage.getItem(WEB_SESSION_HINT_KEY) === '1'; } catch { return false; }
 }
 
@@ -61,14 +61,33 @@ export interface LoginResponse {
   message: string;
   accessToken: string;
   access_token: string;
+  expiresAt: number;
   user: UserProfile;
   profil: UserProfile;
 }
 
 export interface LoginCredentials { identifier: string; password: string }
-export interface WebSessionRefresh { accessToken: string; user: UserProfile }
+export interface WebSessionRefresh { accessToken: string; expiresAt: number; user: UserProfile }
 
 let renouvellementWebEnCours: Promise<WebSessionRefresh | null> | null = null;
+
+function expirationDuJeton(accessToken: string): number {
+  const partiePayload = accessToken.split('.')[1];
+  if (!partiePayload) throw new Error('Jeton d’accès invalide.');
+
+  const base64 = partiePayload.replace(/-/g, '+').replace(/_/g, '/');
+  const base64Rembourre = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+  let claims: { exp?: unknown };
+  try {
+    claims = JSON.parse(atob(base64Rembourre)) as { exp?: unknown };
+  } catch {
+    throw new Error('Expiration du jeton d’accès illisible.');
+  }
+  if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp)) {
+    throw new Error('Le jeton d’accès ne contient pas de date d’expiration valide.');
+  }
+  return claims.exp * 1000;
+}
 
 export async function loginApi(credentials: LoginCredentials): Promise<LoginResponse> {
   const isEmail = credentials.identifier.includes('@');
@@ -100,8 +119,17 @@ export async function loginApi(credentials: LoginCredentials): Promise<LoginResp
   const accessToken = body.access_token || body.accessToken || body.data?.accessToken;
   const user = body.user || body.profil || body.data?.user;
   if (typeof accessToken !== 'string' || !user) throw new Error('Réponse de connexion invalide.');
+  const expiresAt = expirationDuJeton(accessToken);
   setWebSessionHint(true);
-  return { success: true, message: body.message || 'Authentification réussie.', accessToken, access_token: accessToken, user, profil: user };
+  return {
+    success: true,
+    message: body.message || 'Authentification réussie.',
+    accessToken,
+    access_token: accessToken,
+    expiresAt,
+    user,
+    profil: user,
+  };
 }
 
 /** Uses the HttpOnly refresh cookie. Only one refresh is sent at a time per browser tab. */
@@ -124,7 +152,7 @@ export function renewWebSession(): Promise<WebSessionRefresh | null> {
     const accessToken = body.access_token || body.accessToken || body.data?.accessToken;
     const user = body.user || body.data?.user;
     if (typeof accessToken !== 'string' || !user) throw new Error('Réponse de renouvellement invalide.');
-    return { accessToken, user };
+    return { accessToken, expiresAt: expirationDuJeton(accessToken), user };
   })().finally(() => { renouvellementWebEnCours = null; });
   return renouvellementWebEnCours;
 }
