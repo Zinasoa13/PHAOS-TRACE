@@ -8,6 +8,7 @@ import {
   GraviteAlerte,
   StatutAlerte,
 } from '../entities/alerte.entity';
+import { definirGravite, estGraviteImposee } from '../gravite-alerte';
 
 export interface CreerAlerteInput {
   type_anomalie: string;
@@ -31,8 +32,26 @@ export class AlertesService {
   ) {}
 
   async creerAlerte(input: CreerAlerteInput): Promise<Alerte> {
+    const graviteImposee = estGraviteImposee(input.type_anomalie);
+    const gravite = definirGravite(input.type_anomalie);
     const alerte = this.alerteRepository.create({
       ...input,
+      ...(graviteImposee
+        ? {
+            gravite: gravite.gravite,
+            niveau_gravite: gravite.niveau_gravite,
+            couleur: gravite.couleur,
+            metadata: {
+              ...(input.metadata ?? {}),
+              niveau_gravite: gravite.niveau_gravite,
+              score_risque: Math.max(
+                Number(input.metadata?.score_risque ?? 0),
+                gravite.score_risque_minimum,
+              ),
+              score_risque_minimum: gravite.score_risque_minimum,
+            },
+          }
+        : {}),
       statut: 'ouverte',
       date_detection: new Date(),
     });
@@ -56,14 +75,27 @@ export class AlertesService {
     couleur?: CouleurAlerte;
     typeAnomalie?: string;
   }): Promise<Alerte[]> {
-    return this.alerteRepository.find({
-      where: {
-        ...(filtres?.statut ? { statut: filtres.statut } : {}),
-        ...(filtres?.couleur ? { couleur: filtres.couleur } : {}),
-        ...(filtres?.typeAnomalie ? { type_anomalie: filtres.typeAnomalie } : {}),
-      },
-      order: { date_detection: 'DESC' },
-    });
+    const qb = this.alerteRepository
+      .createQueryBuilder('alerte')
+      .addSelect(
+        "CASE alerte.niveau_gravite WHEN 'CRITIQUE' THEN 3 WHEN 'ELEVEE' THEN 2 WHEN 'MOYENNE' THEN 1 ELSE 0 END",
+        'priorite_gravite',
+      )
+      .orderBy('priorite_gravite', 'DESC')
+      .addOrderBy('alerte.date_detection', 'DESC');
+
+    if (filtres?.statut) {
+      qb.andWhere('alerte.statut = :statut', { statut: filtres.statut });
+    }
+    if (filtres?.couleur) {
+      qb.andWhere('alerte.couleur = :couleur', { couleur: filtres.couleur });
+    }
+    if (filtres?.typeAnomalie) {
+      qb.andWhere('alerte.type_anomalie = :typeAnomalie', {
+        typeAnomalie: filtres.typeAnomalie,
+      });
+    }
+    return qb.getMany();
   }
 
   async changerStatut(

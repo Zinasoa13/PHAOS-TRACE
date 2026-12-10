@@ -5,9 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomInt, randomUUID } from 'crypto';
+import * as fs from 'fs/promises';
+import * as path from 'path';
 
 import {
   MoyenPaiementVente,
@@ -27,6 +29,13 @@ import {
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import {
+  AlerteAnomalie,
+  CouleurAlerte,
+  GraviteAlerte,
+  StatutAlerte,
+  TypeAnomalie,
+} from '../qr/entities/alerte-anomalie.entity';
+import {
   PiecePreuve,
   TypeSourcePiecePreuve,
 } from '../proofs/entities/piece-preuve.entity';
@@ -38,10 +47,17 @@ import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { CreateVenteRevendeurDto } from './dto/create-vente-revendeur.dto';
 import { CreateVenteMenageAgentDto } from './dto/create-vente-menage-agent.dto';
 import { CreateVenteMenageRevendeurDto } from './dto/create-vente-menage-revendeur.dto';
+import { definirGravite } from '../alertes/gravite-alerte';
 
 @Injectable()
 export class VentesService {
   private readonly logger = new Logger(VentesService.name);
+  private readonly repertoireFactures = path.resolve(
+    process.cwd(),
+    process.env.PROOF_STORAGE_PATH ||
+      process.env.INVENTAIRE_STORAGE_PATH ||
+      'uploads/preuves',
+  );
 
   constructor(
     private readonly dataSource: DataSource,
@@ -143,6 +159,54 @@ export class VentesService {
       );
       return false;
     }
+  }
+
+  private async enregistrerManqueFacture(
+    manager: EntityManager,
+    mouvement: 'VENTE' | 'DISTRIBUTION_SUBVENTIONNEE',
+    mouvementId: string,
+    factureUrl?: string | null,
+  ): Promise<void> {
+    if (factureUrl) return;
+    const gravite = definirGravite(TypeAnomalie.MANQUE_PREUVE_FACTURE);
+    const repo = manager.getRepository(AlerteAnomalie);
+    await repo.save(repo.create({
+      type_anomalie: TypeAnomalie.MANQUE_PREUVE_FACTURE,
+      gravite: gravite.gravite as GraviteAlerte,
+      niveau_gravite: gravite.niveau_gravite,
+      couleur: gravite.couleur as CouleurAlerte,
+      statut: StatutAlerte.OUVERTE,
+      description: `Facture de paiement manquante pour le mouvement ${mouvement}.`,
+      metadata: {
+        mouvement,
+        mouvement_id: mouvementId,
+        document_manquant: 'Facture de paiement',
+        niveau_gravite: gravite.niveau_gravite,
+        score_risque: gravite.score_risque,
+        score_risque_minimum: gravite.score_risque_minimum,
+      },
+    }));
+  }
+
+  private async persisterFacture(
+    fichier: Express.Multer.File,
+  ): Promise<{ url: string; chemin: string }> {
+    const extension = fichier.mimetype.toLowerCase() === 'application/pdf'
+      ? '.pdf'
+      : fichier.mimetype.toLowerCase() === 'image/png'
+        ? '.png'
+        : fichier.mimetype.toLowerCase() === 'image/webp'
+          ? '.webp'
+          : '.jpg';
+    await fs.mkdir(this.repertoireFactures, { recursive: true });
+    const nom = `facture_vente_${Date.now()}_${randomUUID()}${extension}`;
+    const chemin = path.join(this.repertoireFactures, nom);
+    await fs.writeFile(chemin, fichier.buffer);
+    const baseUrl = process.env.APP_URL || process.env.PUBLIC_BASE_URL || 'http://localhost:3000';
+    return {
+      chemin,
+      url: `${baseUrl.replace(/\/+$/, '')}/uploads/preuves/${nom}`,
+    };
   }
 
   private emettreEvenementVenteValidee(vente: Vente, produits: Produit[]): void {
@@ -274,7 +338,14 @@ export class VentesService {
           latitude: dto.latitude,
           longitude: dto.longitude,
           date_vente: dateVente,
+          facture_paiement_url: dto.facture_paiement_url || null,
         }),
+      );
+      await this.enregistrerManqueFacture(
+        manager,
+        'VENTE',
+        vente.id,
+        vente.facture_paiement_url,
       );
 
       for (const produit of produits) {
@@ -336,7 +407,11 @@ export class VentesService {
    * Valide la vente pour un ménage dont statut_vente = 'NON_VALIDEE',
    * bascule le ménage à 'VALIDEE', marque payé et synchronise Dolibarr.
    */
-  async creerVenteMenageAgent(dto: CreateVenteMenageAgentDto, agentId: string) {
+  async creerVenteMenageAgent(
+    dto: CreateVenteMenageAgentDto,
+    agentId: string,
+    facturePaiement?: Express.Multer.File,
+  ) {
     const produits = await this.resoudreProduits(
       dto.produit_ids,
       dto.numeros_serie,
@@ -349,7 +424,13 @@ export class VentesService {
         : dto.prix_unitaire * quantite;
     const dateVente = dto.date_vente ? new Date(dto.date_vente) : new Date();
 
-    const tx = await this.dataSource.transaction(async (manager) => {
+    const factureStockee = facturePaiement?.buffer?.length
+      ? await this.persisterFacture(facturePaiement)
+      : undefined;
+    const factureUrl = factureStockee?.url || dto.facture_paiement_url || null;
+    let tx: { vente: Vente; menage: Beneficiaire };
+    try {
+      tx = await this.dataSource.transaction(async (manager) => {
       const menageRepo = manager.getRepository(Beneficiaire);
       const venteRepo = manager.getRepository(Vente);
       const vpRepo = manager.getRepository(VenteProduit);
@@ -401,7 +482,14 @@ export class VentesService {
           latitude: dto.latitude,
           longitude: dto.longitude,
           date_vente: dateVente,
+          facture_paiement_url: factureUrl,
         }),
+      );
+      await this.enregistrerManqueFacture(
+        manager,
+        'VENTE',
+        vente.id,
+        vente.facture_paiement_url,
       );
 
       menage.statut_vente = StatutVenteMenage.VALIDEE;
@@ -447,8 +535,22 @@ export class VentesService {
         );
       }
 
-      return { vente, menage };
-    });
+        return { vente, menage };
+      });
+    } catch (error) {
+      if (factureStockee) {
+        try {
+          await fs.rm(factureStockee.chemin, { force: true });
+        } catch (cleanupError) {
+          this.logger.warn(
+            `Impossible de supprimer la facture temporaire ${factureStockee.chemin}: ${
+              cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+            }`,
+          );
+        }
+      }
+      throw error;
+    }
 
     const dolibarrSynchronise = await this.synchroniserVersDolibarr(
       tx.vente,
@@ -509,7 +611,14 @@ export class VentesService {
           latitude: dto.latitude,
           longitude: dto.longitude,
           date_vente: dateVente,
+          facture_paiement_url: dto.facture_paiement_url || null,
         }),
+      );
+      await this.enregistrerManqueFacture(
+        manager,
+        'VENTE',
+        savedVente.id,
+        savedVente.facture_paiement_url,
       );
 
       for (const produit of produits) {

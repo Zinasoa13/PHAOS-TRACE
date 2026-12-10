@@ -7,7 +7,7 @@ import {
 } from 'typeorm';
 
 export type GraviteAlerte = 'faible' | 'moyenne' | 'grave';
-export type CouleurAlerte = 'vert' | 'orange' | 'rouge';
+export type CouleurAlerte = 'vert' | 'jaune' | 'orange' | 'rouge';
 export type StatutAlerte = 'ouverte' | 'en_cours' | 'resolue';
 
 export enum TypeAnomalie {
@@ -26,6 +26,10 @@ export class Alerte {
   @Index()
   @Column({ type: 'varchar', length: 30, default: 'moyenne' })
   gravite!: GraviteAlerte;
+
+  @Index('IDX_alertes_niveau_gravite')
+  @Column({ type: 'varchar', length: 20, default: 'MOYENNE' })
+  niveau_gravite!: 'CRITIQUE' | 'ELEVEE' | 'MOYENNE';
 
   @Index()
   @Column({ type: 'varchar', length: 20, default: 'orange' })

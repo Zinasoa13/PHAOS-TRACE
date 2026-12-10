@@ -47,6 +47,14 @@ export class ProjetsController {
     };
   }
 
+  @Get('alertes-distribution')
+  async obtenirAlertesDistribution() {
+    return {
+      success: true,
+      data: await this.projetsService.obtenirAlertesDistribution(),
+    };
+  }
+
   @Get(':id')
   async trouver(@Param('id') id: string) {
     return {

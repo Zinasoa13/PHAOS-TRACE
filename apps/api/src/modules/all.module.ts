@@ -5,6 +5,7 @@ import { Distribution } from './distributions/entities/distribution.entity/distr
 import { Produit } from './products/entities/produit.entity';
 import { CodeQR } from './qr/entities/code-qr.entity';
 import { Entrepot } from './entrepots/entities/entrepot.entity';
+import { AlerteAnomalie } from './qr/entities/alerte-anomalie.entity';
 import { DistributionsController } from './distributions/distributions.controller';
 import { DistributionsService } from './distributions/distributions.service';
 import { DistributionDolibarrSyncProcessor } from './distributions/distribution-dolibarr-sync.processor';
@@ -21,6 +22,7 @@ import { DolibarrModule } from './dolibarr/dolibarr.module';
       Produit,
       CodeQR,
       Entrepot,
+      AlerteAnomalie,
     ]),
     EventEmitterModule,
     StockModule,

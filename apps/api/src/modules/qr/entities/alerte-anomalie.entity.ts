@@ -15,6 +15,7 @@ export enum GraviteAlerte {
 export enum CouleurAlerte {
   VERT = 'vert',
   ORANGE = 'orange',
+  JAUNE = 'jaune',
   ROUGE = 'rouge',
 }
 
@@ -22,10 +23,14 @@ export enum StatutAlerte {
   OUVERTE = 'ouverte',
   EN_COURS = 'en_cours',
   RESOLUE = 'resolue',
+  TRAITEE = 'TRAITEE',
 }
 
 export enum TypeAnomalie {
   DOUBLON_QR = 'DOUBLON_QR',
+  LOT_INSUFFISANT = 'LOT_INSUFFISANT',
+  STOCK_NEGATIF = 'STOCK_NEGATIF',
+  MANQUE_PREUVE_FACTURE = 'MANQUE_PREUVE_FACTURE',
   COLLISION_PRODUIT = 'COLLISION_PRODUIT',
   CORRUPTED_PAYLOAD = 'CORRUPTED_PAYLOAD',
   UNAUTHORIZED_ACTIVATION = 'UNAUTHORIZED_ACTIVATION',
@@ -52,6 +57,10 @@ export class AlerteAnomalie {
     default: GraviteAlerte.GRAVE,
   })
   gravite!: GraviteAlerte;
+
+  @Index('IDX_alertes_anomalies_niveau_gravite')
+  @Column({ type: 'varchar', length: 20, default: 'CRITIQUE' })
+  niveau_gravite!: 'CRITIQUE' | 'ELEVEE' | 'MOYENNE';
 
   @Index()
   @Column({
@@ -80,6 +89,8 @@ export class AlerteAnomalie {
   @Column({ type: 'timestamptz', nullable: true })
   date_resolution?: Date;
 
+  @Column({ type: 'timestamptz', nullable: true })
+  traitee_le?: Date | null;
   @Column({ type: 'uuid', nullable: true })
   code_qr_id?: string;
 

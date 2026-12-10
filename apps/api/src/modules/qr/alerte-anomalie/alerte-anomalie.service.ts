@@ -10,6 +10,7 @@ import {
 } from '../entities/alerte-anomalie.entity';
 import { AuditService } from '../../audit/audit.service';
 import { QrAlertsGateway } from '../qr-alerts.gateway';
+import { definirGravite } from '../../alertes/gravite-alerte';
 
 export interface DeclencherAlerteParams {
   type_anomalie?: string;
@@ -17,7 +18,7 @@ export interface DeclencherAlerteParams {
   code_qr_id?: string;
   numero_serie?: string;
   produit_id?: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   userId?: string;
 }
 
@@ -36,8 +37,7 @@ export class AlerteAnomalieService {
   ) {}
 
   /**
-   * Déclenche une alerte anomalie rouge de gravité maximale (GRAVE) suite à un incident
-   * (ex: DOUBLON_QR détecté ou tentative d'activation frauduleuse/collision).
+   * Déclenche une anomalie avec la gravité imposée par son type.
    *
    * 1. Insère l'enregistrement dans la table `alertes_anomalies`.
    * 2. Journalise l'incident de sécurité dans les logs d'audit avec les métadonnées produit.
@@ -45,38 +45,66 @@ export class AlerteAnomalieService {
    */
   async declencherAlerte(params: DeclencherAlerteParams): Promise<AlerteAnomalie> {
     const typeAnomalie = params.type_anomalie || TypeAnomalie.DOUBLON_QR;
+    if (params.code_qr_id && typeAnomalie === TypeAnomalie.DOUBLON_QR) {
+      const existante = await this.alerteRepository.findOne({
+        where: [
+          {
+            type_anomalie: typeAnomalie,
+            code_qr_id: params.code_qr_id,
+            statut: StatutAlerte.OUVERTE,
+          },
+          {
+            type_anomalie: typeAnomalie,
+            code_qr_id: params.code_qr_id,
+            statut: StatutAlerte.EN_COURS,
+          },
+        ],
+        order: { date_detection: 'DESC' },
+      });
+      if (existante) return existante;
+    }
 
-    // 1. Insertion de l'alerte anomalie rouge
+    const gravite = definirGravite(typeAnomalie, 'CRITIQUE');
     const alerte = this.alerteRepository.create({
       type_anomalie: typeAnomalie,
-      gravite: GraviteAlerte.GRAVE,
-      couleur: CouleurAlerte.ROUGE,
+      gravite: gravite.gravite as GraviteAlerte,
+      niveau_gravite: gravite.niveau_gravite,
+      couleur: gravite.couleur as CouleurAlerte,
       statut: StatutAlerte.OUVERTE,
       description: params.description,
       code_qr_id: params.code_qr_id,
       numero_serie: params.numero_serie,
       produit_id: params.produit_id,
-      metadata: params.metadata,
+      metadata: {
+        ...(params.metadata ?? {}),
+        niveau_gravite: gravite.niveau_gravite,
+        score_risque: Math.max(
+          Number(params.metadata?.score_risque ?? 0),
+          gravite.score_risque_minimum,
+        ),
+        score_risque_minimum: gravite.score_risque_minimum,
+      },
       date_detection: new Date(),
     });
 
     const alerteSauvegardee = await this.alerteRepository.save(alerte);
     this.logger.warn(
-      `[AlerteAnomalie] Alerte rouge créée : id=${alerteSauvegardee.id}, type=${typeAnomalie}, n° série=${params.numero_serie}`,
+      `[AlerteAnomalie] Anomalie ${gravite.niveau_gravite} créée : id=${alerteSauvegardee.id}, type=${typeAnomalie}, n° série=${params.numero_serie}`,
     );
 
     // 2. Journalisation de l'incident de sécurité dans les logs d'audit
     try {
       await this.auditService.log({
         userId: params.userId,
-        action: 'DOUBLON_QR_BLOQUE',
-        entity: 'CodeQR',
+        action: 'ANOMALIE_DETECTEE',
+        entity: typeAnomalie === TypeAnomalie.DOUBLON_QR ? 'CodeQR' : 'Anomalie',
         entityId: params.code_qr_id,
         details: {
           alerte_id: alerteSauvegardee.id,
           type_anomalie: typeAnomalie,
-          gravite: GraviteAlerte.GRAVE,
-          couleur: CouleurAlerte.ROUGE,
+          gravite: gravite.gravite,
+          niveau_gravite: gravite.niveau_gravite,
+          couleur: gravite.couleur,
           numero_serie: params.numero_serie,
           produit_id: params.produit_id,
           motif: params.description,
@@ -98,7 +126,7 @@ export class AlerteAnomalieService {
   }
 
   /**
-   * Récupère la liste des alertes (avec filtres optionnels par statut ou couleur).
+   * Récupère les anomalies actives, triées par priorité de gravité puis date.
    */
   async obtenirAlertes(filtres?: {
     statut?: StatutAlerte;
@@ -107,11 +135,20 @@ export class AlerteAnomalieService {
   }): Promise<AlerteAnomalie[]> {
     const qb = this.alerteRepository
       .createQueryBuilder('alerte')
-      .orderBy('alerte.date_detection', 'DESC')
+      .addSelect(
+        "CASE alerte.niveau_gravite WHEN 'CRITIQUE' THEN 3 WHEN 'ELEVEE' THEN 2 WHEN 'MOYENNE' THEN 1 ELSE 0 END",
+        'priorite_gravite',
+      )
+      .orderBy('priorite_gravite', 'DESC')
+      .addOrderBy('alerte.date_detection', 'DESC')
       .take(filtres?.limite || 100);
 
     if (filtres?.statut) {
       qb.andWhere('alerte.statut = :statut', { statut: filtres.statut });
+    } else {
+      qb.andWhere('alerte.statut IN (:...statuts)', {
+        statuts: [StatutAlerte.OUVERTE, StatutAlerte.EN_COURS],
+      });
     }
 
     if (filtres?.couleur) {
@@ -141,10 +178,19 @@ export class AlerteAnomalieService {
     if (statut === StatutAlerte.RESOLUE) {
       alerte.date_resolution = new Date();
     }
-
     const alerteMiseAJour = await this.alerteRepository.save(alerte);
     this.qrAlertsGateway.emettreAlerteMiseAJour(alerteMiseAJour);
     return alerteMiseAJour;
+  }
+
+  async traiter(id: string): Promise<AlerteAnomalie> {
+    const alerte = await this.obtenirAlerteParId(id);
+    alerte.statut = StatutAlerte.TRAITEE;
+    alerte.traitee_le = new Date();
+    alerte.date_resolution = alerte.traitee_le;
+    const alerteTraitee = await this.alerteRepository.save(alerte);
+    this.qrAlertsGateway.emettreAlerteMiseAJour(alerteTraitee);
+    return alerteTraitee;
   }
 
   /**

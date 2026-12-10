@@ -60,6 +60,9 @@ export class Entrepot {
   @Column({ type: 'integer', default: 0 })
   stock_disponible!: number;
 
+  @Column({ type: 'boolean', default: false })
+  alerte_regularisation_stock!: boolean;
+
   @Column({ type: 'boolean', default: true })
   est_actif!: boolean;
 

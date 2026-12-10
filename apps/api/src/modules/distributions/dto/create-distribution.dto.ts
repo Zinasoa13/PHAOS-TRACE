@@ -93,4 +93,8 @@ export class CreateDistributionDto {
 
   @IsDateString({}, { message: 'date_capture_appareil doit être une date ISO valide.' })
   date_capture_appareil!: string;
+
+  @IsOptional()
+  @IsString()
+  facture_paiement_url?: string;
 }

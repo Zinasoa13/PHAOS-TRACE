@@ -544,6 +544,35 @@ export class QrService {
     resultat.valides = valides;
     resultat.anomalies = anomalies;
 
+    const anomaliesQrPersistables = new Set<TypeAnomalieDoublon>([
+      TypeAnomalieDoublon.DOUBLON_INTRA_SELECTION,
+      TypeAnomalieDoublon.DEJA_ACTIVE,
+      TypeAnomalieDoublon.CODE_BLOQUE,
+      TypeAnomalieDoublon.DEJA_DISTRIBUE,
+      TypeAnomalieDoublon.STATUT_INVALIDE,
+      TypeAnomalieDoublon.COLLISION_PRODUIT,
+    ]);
+    for (const anomalie of anomalies) {
+      if (
+        !anomalie.code_qr_id ||
+        !anomaliesQrPersistables.has(anomalie.type_anomalie)
+      ) {
+        continue;
+      }
+      await this.alerteAnomalieService.declencherAlerte({
+        type_anomalie: TypeAnomalie.DOUBLON_QR,
+        description: anomalie.motif,
+        code_qr_id: anomalie.code_qr_id,
+        numero_serie: anomalie.numero_serie,
+        produit_id: anomalie.produit_id,
+        metadata: {
+          code_qr: anomalie.code,
+          type_detection: anomalie.type_anomalie,
+          statut_actuel: anomalie.statut_actuel,
+        },
+      });
+    }
+
     this.logger.log(
       `Vérification de doublons terminée : ${valides.length} valide(s), ${anomalies.length} anomalie(s) sur ${saisies.length} soumis.`,
     );

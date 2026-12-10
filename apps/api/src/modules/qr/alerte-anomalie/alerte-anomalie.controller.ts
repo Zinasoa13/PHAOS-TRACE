@@ -19,7 +19,7 @@ import {
   CouleurAlerte,
 } from '../entities/alerte-anomalie.entity';
 
-@Controller('api/v1/alertes')
+@Controller('api/v1/anomalies')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AlerteAnomalieController {
   constructor(
@@ -27,8 +27,8 @@ export class AlerteAnomalieController {
   ) {}
 
   /**
-   * GET /api/v1/alertes
-   * Récupère la liste des alertes filtrées par statut ou couleur.
+   * GET /api/v1/anomalies
+   * Récupère les anomalies filtrées par statut ou couleur.
    */
   @Get()
   @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
@@ -47,7 +47,7 @@ export class AlerteAnomalieController {
   }
 
   /**
-   * GET /api/v1/alertes/:id
+   * GET /api/v1/anomalies/:id
    */
   @Get(':id')
   @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE)
@@ -60,7 +60,7 @@ export class AlerteAnomalieController {
   }
 
   /**
-   * PATCH /api/v1/alertes/:id/statut
+   * PATCH /api/v1/anomalies/:id/statut
    * Met à jour le statut d'une anomalie ('ouverte', 'en_cours', 'resolue').
    */
   @Patch(':id/statut')
@@ -74,6 +74,17 @@ export class AlerteAnomalieController {
       success: true,
       message: `Statut de l'alerte mis à jour vers "${statut}".`,
       data: alerte,
+    };
+  }
+
+  @Patch(':id/traiter')
+  @Roles(RoleName.SUPERADMIN)
+  async traiter(@Param('id') id: string) {
+    const anomalie = await this.alerteAnomalieService.traiter(id);
+    return {
+      success: true,
+      message: 'Anomalie traitée.',
+      data: anomalie,
     };
   }
 }

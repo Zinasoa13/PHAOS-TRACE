@@ -113,6 +113,9 @@ export class Vente {
   @Column({ type: 'double precision' })
   longitude!: number;
 
+  @Column({ type: 'text', nullable: true })
+  facture_paiement_url?: string | null;
+
   @Index()
   @Column({ type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' })
   date_vente!: Date;

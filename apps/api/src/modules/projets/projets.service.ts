@@ -22,6 +22,7 @@ import {
   REGIONS_MADAGASCAR,
   RegionMadagascar,
 } from './regions-madagascar';
+import { definirGravite, prioriteGravite } from '../alertes/gravite-alerte';
 
 const RELATIONS = {
   distribution: true,
@@ -227,6 +228,75 @@ export class ProjetsService {
       order: { date_creation: 'DESC' },
     });
     return projets.map((p) => this.enrichirCompteARebours(p));
+  }
+
+  async obtenirAlertesDistribution() {
+    const projets = await this.projetsRepository.find({
+      relations: RELATIONS,
+      order: { date_creation: 'DESC' },
+    });
+    const alertes = projets.flatMap((projet) =>
+      (projet.regionsQuotas ?? []).flatMap((quota) => {
+        const cible = Number(quota.quota_foyers ?? 0);
+        const realise = Number(quota.foyers_distribues ?? 0);
+        const ecart = Math.max(0, cible - realise);
+        if (ecart === 0) return [];
+
+        const echeance = this.evaluerStatutQuotaRegion(quota, projet);
+        const result: Array<{ type: string; [key: string]: unknown }> = [{
+          type: 'ECART_QUOTA_DISTRIBUTION',
+          projet_id: projet.id,
+          projet: projet.titre,
+          region: quota.region,
+          quota_cible: cible,
+          foyers_distribues: realise,
+          ecart_quota: ecart,
+          ...definirGravite('ECART_QUOTA_DISTRIBUTION'),
+        }];
+
+        if (echeance.statut_delai === StatutDelaiProjet.EN_RETARD) {
+          result.push({
+            type: 'RETARD_PROJET_DISTRIBUTION',
+            projet_id: projet.id,
+            projet: projet.titre,
+            region: quota.region,
+            quota_cible: cible,
+            foyers_distribues: realise,
+            ecart_quota: ecart,
+            jours_retard: echeance.jours_retard,
+            ...definirGravite('RETARD_PROJET_DISTRIBUTION'),
+          });
+        } else if (echeance.statut_delai === StatutDelaiProjet.APPROCHE_ECHEANCE) {
+          result.push({
+            type: 'APPROCHE_ECHEANCE_PROJET_DISTRIBUTION',
+            projet_id: projet.id,
+            projet: projet.titre,
+            region: quota.region,
+            quota_cible: cible,
+            foyers_distribues: realise,
+            ecart_quota: ecart,
+            jours_restants: echeance.jours_restants,
+            ...definirGravite('APPROCHE_ECHEANCE_PROJET_DISTRIBUTION'),
+          });
+        }
+        return result;
+      }),
+    ).sort(
+      (a, b) =>
+        prioriteGravite(String(b.niveau_gravite)) -
+        prioriteGravite(String(a.niveau_gravite)),
+    );
+
+    return {
+      alertes,
+      kpis: {
+        retard: alertes.filter((alerte) => alerte.type === 'RETARD_PROJET_DISTRIBUTION').length,
+        approche_echeance: alertes.filter(
+          (alerte) => alerte.type === 'APPROCHE_ECHEANCE_PROJET_DISTRIBUTION',
+        ).length,
+        ecart_quota: alertes.filter((alerte) => alerte.type === 'ECART_QUOTA_DISTRIBUTION').length,
+      },
+    };
   }
 
   async trouverParId(id: string): Promise<Projet> {

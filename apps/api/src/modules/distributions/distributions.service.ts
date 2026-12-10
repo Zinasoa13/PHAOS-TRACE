@@ -6,7 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { DataSource, FindOptionsWhere } from 'typeorm';
+import { DataSource, EntityManager, FindOptionsWhere } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
@@ -38,6 +38,14 @@ import {
 } from './entities/distribution.entity/distribution.entity';
 import { CreateDistributionDto } from './dto/create-distribution.dto';
 import { DistributionDolibarrSyncProcessor } from './distribution-dolibarr-sync.processor';
+import {
+  AlerteAnomalie,
+  CouleurAlerte,
+  GraviteAlerte,
+  StatutAlerte,
+  TypeAnomalie,
+} from '../qr/entities/alerte-anomalie.entity';
+import { definirGravite } from '../alertes/gravite-alerte';
 
 interface FichierDistributionStocke {
   nom: string;
@@ -102,6 +110,37 @@ export class DistributionsService {
     @Optional()
     private readonly distributionDolibarrSyncProcessor?: DistributionDolibarrSyncProcessor,
   ) {}
+
+  private async enregistrerAnomalie(
+    manager: EntityManager,
+    type: TypeAnomalie,
+    description: string,
+    metadata: Record<string, unknown>,
+    references: { produitId?: string; codeQrId?: string; numeroSerie?: string } = {},
+  ): Promise<void> {
+    const gravite = definirGravite(type);
+    const repo = manager.getRepository(AlerteAnomalie);
+    await repo.save(repo.create({
+      type_anomalie: type,
+      gravite: gravite.gravite as GraviteAlerte,
+      niveau_gravite: gravite.niveau_gravite,
+      couleur: gravite.couleur as CouleurAlerte,
+      statut: StatutAlerte.OUVERTE,
+      description,
+      produit_id: references.produitId,
+      code_qr_id: references.codeQrId,
+      numero_serie: references.numeroSerie,
+      metadata: {
+        ...metadata,
+        niveau_gravite: gravite.niveau_gravite,
+        score_risque: Math.max(
+          Number(metadata.score_risque ?? 0),
+          gravite.score_risque_minimum,
+        ),
+        score_risque_minimum: gravite.score_risque_minimum,
+      },
+    }));
+  }
 
   /**
    * Liste les distributions enregistrées (vue Import / Export > Distribution).
@@ -263,23 +302,24 @@ export class DistributionsService {
     dto: CreateDistributionDto,
     fichiers: Express.Multer.File[],
     utilisateur: User,
+    facturePaiement?: Express.Multer.File,
   ): Promise<Distribution> {
     const fichiersValides = (fichiers || []).filter(
       (fichier) => Buffer.isBuffer(fichier.buffer) && fichier.buffer.length > 0,
     );
-    if (fichiersValides.length === 0) {
-      throw new BadRequestException('Au moins une photo justificative valide est obligatoire.');
-    }
-
     if (!dto.produit_id && !dto.code_qr && !dto.numero_serie) {
       throw new BadRequestException('Fournissez produit_id, code_qr ou numero_serie.');
     }
 
     const fichiersStockes: FichierDistributionStocke[] = [];
+    let factureStockee: FichierDistributionStocke | undefined;
     let distributionPersisted = false;
     try {
       for (const fichier of fichiersValides) {
         fichiersStockes.push(await this.persisterFichier(fichier));
+      }
+      if (facturePaiement?.buffer?.length) {
+        factureStockee = await this.persisterFichier(facturePaiement);
       }
 
       const distributionEnregistree = await this.dataSource.transaction(async (manager) => {
@@ -456,6 +496,7 @@ export class DistributionsService {
             : StatutPaiementDistribution.NON_APPLICABLE,
           latitude: dto.latitude,
           longitude: dto.longitude,
+          facture_paiement_url: factureStockee?.url || dto.facture_paiement_url || null,
           precision_gps: dto.precision_gps ?? null,
           date_capture_appareil: dateCaptureAppareil,
           // Horodatage métier généré par le serveur, distinct du temps du terminal.
@@ -464,6 +505,23 @@ export class DistributionsService {
           dolibarr_sync_error: null,
         });
         const distributionEnregistree = await manager.save(Distribution, distribution);
+
+        if (
+          dto.canal === CanalDistribution.SUBVENTIONNE &&
+          !distributionEnregistree.facture_paiement_url
+        ) {
+          await this.enregistrerAnomalie(
+            manager,
+            TypeAnomalie.MANQUE_PREUVE_FACTURE,
+            'Facture de paiement manquante pour le mouvement DISTRIBUTION_SUBVENTIONNEE.',
+            {
+              mouvement: 'DISTRIBUTION_SUBVENTIONNEE',
+              mouvement_id: distributionEnregistree.id,
+              document_manquant: 'Facture de paiement',
+            },
+            { produitId: produit.id, codeQrId: qrProduit.id, numeroSerie: produit.numero_serie },
+          );
+        }
 
         const preuves = fichiersStockes.map((fichier) => manager.create(PiecePreuve, {
           type_source: TypeSourcePiecePreuve.DISTRIBUTION,
@@ -482,25 +540,69 @@ export class DistributionsService {
         await codesQr.save(qrProduit);
 
         if (produit.entrepot_id) {
-          const miseAJourStock = await manager
-            .getRepository(Entrepot)
-            .createQueryBuilder()
-            .update(Entrepot)
-            .set({
-              stock_disponible: () => 'stock_disponible - :unitesDistribuees',
-            })
-            .where(
-              'id = :id AND stock_disponible >= :unitesDistribuees',
-              {
-                id: produit.entrepot_id,
-                unitesDistribuees,
-              },
-            )
-            .execute();
-          if (miseAJourStock.affected !== 1) {
+          const entrepotRepo = manager.getRepository(Entrepot);
+          const entrepot = await entrepotRepo.findOne({
+            where: { id: produit.entrepot_id },
+            lock: { mode: 'pessimistic_write' },
+          });
+          if (!entrepot) {
             throw new ConflictException(
-              'Le stock disponible de l’entrepôt est insuffisant pour cette distribution.',
+              'L’entrepôt associé au produit est introuvable.',
             );
+          }
+          const stockAvant = Number(entrepot.stock_disponible ?? 0);
+          const soldeCalcule = stockAvant - unitesDistribuees;
+          entrepot.stock_disponible = soldeCalcule;
+          await entrepotRepo.save(entrepot);
+
+          if (stockAvant < unitesDistribuees) {
+            const detailsStock = {
+              entrepot_id: entrepot.id,
+              lot_id: produit.lot_produit_id ?? null,
+              numero_lot: produit.reference_lot ?? null,
+              stock_disponible: stockAvant,
+              volume_requis: unitesDistribuees,
+              solde_calcule: soldeCalcule,
+              distribution_id: distributionEnregistree.id,
+            };
+            await this.enregistrerAnomalie(
+              manager,
+              TypeAnomalie.LOT_INSUFFISANT,
+              `Lot insuffisant : ${stockAvant} unité(s) disponible(s) pour ${unitesDistribuees} requise(s).`,
+              detailsStock,
+              { produitId: produit.id, codeQrId: qrProduit.id, numeroSerie: produit.numero_serie },
+            );
+            produit.score_risque = Math.max(
+              Number(produit.score_risque ?? 0),
+              definirGravite(TypeAnomalie.LOT_INSUFFISANT).score_risque_minimum,
+            );
+          }
+          if (soldeCalcule < 0) {
+            entrepot.alerte_regularisation_stock = true;
+            await entrepotRepo.save(entrepot);
+            await this.enregistrerAnomalie(
+              manager,
+              TypeAnomalie.STOCK_NEGATIF,
+              `Le stock de l’entrepôt ${entrepot.id} est passé à ${soldeCalcule} après la distribution.`,
+              {
+                entrepot_id: entrepot.id,
+                lot_id: produit.lot_produit_id ?? null,
+                numero_lot: produit.reference_lot ?? null,
+                stock_avant: stockAvant,
+                volume_sortie: unitesDistribuees,
+                solde_calcule: soldeCalcule,
+                distribution_id: distributionEnregistree.id,
+                regularisation_requise: true,
+              },
+              { produitId: produit.id, codeQrId: qrProduit.id, numeroSerie: produit.numero_serie },
+            );
+            produit.score_risque = Math.max(
+              Number(produit.score_risque ?? 0),
+              definirGravite(TypeAnomalie.STOCK_NEGATIF).score_risque_minimum,
+            );
+          }
+          if (stockAvant < unitesDistribuees) {
+            await produits.save(produit);
           }
         }
 
@@ -594,7 +696,22 @@ export class DistributionsService {
         `Échec de traitement de la distribution pour le produit ${dto.produit_id}: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
       );
       if (!distributionPersisted) {
-        await Promise.all(fichiersStockes.map((fichier) => fs.rm(fichier.chemin, { force: true }).catch(() => undefined)));
+        for (const fichier of [
+          ...fichiersStockes,
+          ...(factureStockee ? [factureStockee] : []),
+        ]) {
+          try {
+            await fs.rm(fichier.chemin, { force: true });
+          } catch (cleanupError) {
+            this.logger.warn(
+              `Impossible de supprimer le fichier temporaire ${fichier.chemin}: ${
+                cleanupError instanceof Error
+                  ? cleanupError.message
+                  : String(cleanupError)
+              }`,
+            );
+          }
+        }
       }
       throw error;
     }
@@ -617,6 +734,7 @@ export class DistributionsService {
       'image/webp': '.webp',
       'image/heic': '.heic',
       'image/heif': '.heif',
+      'application/pdf': '.pdf',
     };
     const typeMime = fichier.mimetype.toLowerCase();
     const nom = `distribution_${Date.now()}_${randomUUID()}${extensions[typeMime] || '.jpg'}`;

@@ -20,6 +20,7 @@ export function serialiserDistribution(distribution: Distribution) {
     localite: distribution.localite,
     prix: distribution.prix,
     statut_paiement: distribution.statut_paiement,
+    facture_paiement_url: distribution.facture_paiement_url ?? null,
     latitude: distribution.latitude,
     longitude: distribution.longitude,
     precision_gps: distribution.precision_gps,

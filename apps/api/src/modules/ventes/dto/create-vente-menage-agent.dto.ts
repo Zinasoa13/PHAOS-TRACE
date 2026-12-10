@@ -67,4 +67,8 @@ export class CreateVenteMenageAgentDto {
   @IsArray()
   @IsString({ each: true })
   photos_urls?: string[];
+
+  @IsOptional()
+  @IsString()
+  facture_paiement_url?: string;
 }

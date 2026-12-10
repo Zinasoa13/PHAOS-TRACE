@@ -119,6 +119,9 @@ export class Distribution {
   @Column({ type: 'double precision', nullable: true })
   longitude!: number | null;
 
+  @Column({ type: 'text', nullable: true })
+  facture_paiement_url?: string | null;
+
   @Column({ type: 'double precision', nullable: true })
   precision_gps?: number | null;
 

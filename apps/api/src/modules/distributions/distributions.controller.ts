@@ -11,7 +11,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -32,6 +32,10 @@ const TYPES_IMAGE_AUTORISES = new Set([
   'image/webp',
   'image/heic',
   'image/heif',
+]);
+const TYPES_FACTURE_AUTORISES = new Set([
+  ...TYPES_IMAGE_AUTORISES,
+  'application/pdf',
 ]);
 
 @Controller('api/v1/distributions')
@@ -115,13 +119,21 @@ export class DistributionsController {
     RoleName.RESPONSABLE_STOCK,
     RoleName.AGENT_TERRAIN,
   )
-  @UseInterceptors(FilesInterceptor('photos', MAX_PHOTOS, {
+  @UseInterceptors(FileFieldsInterceptor([
+    { name: 'photos', maxCount: MAX_PHOTOS },
+    { name: 'facture_paiement', maxCount: 1 },
+  ], {
     storage: memoryStorage(),
-    limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: MAX_PHOTOS },
+    limits: { fileSize: MAX_IMAGE_SIZE_BYTES, files: MAX_PHOTOS + 1 },
     fileFilter: (_request, file, callback) => {
-      if (!TYPES_IMAGE_AUTORISES.has(file.mimetype.toLowerCase())) {
+      const typesAutorises = file.fieldname === 'facture_paiement'
+        ? TYPES_FACTURE_AUTORISES
+        : TYPES_IMAGE_AUTORISES;
+      if (!typesAutorises.has(file.mimetype.toLowerCase())) {
         callback(new BadRequestException(
-          'Type de photo non autorisé. Formats acceptés : JPEG, PNG, WEBP, HEIC.',
+          file.fieldname === 'facture_paiement'
+            ? 'Type de facture non autorisé. Formats acceptés : PDF, JPEG, PNG, WEBP, HEIC.'
+            : 'Type de photo non autorisé. Formats acceptés : JPEG, PNG, WEBP, HEIC.',
         ), false);
         return;
       }
@@ -130,17 +142,24 @@ export class DistributionsController {
   }))
   async creer(
     @Body() dto: CreateDistributionDto,
-    @UploadedFiles() photos: Express.Multer.File[] | undefined,
+    @UploadedFiles()
+    fichiers: {
+      photos?: Express.Multer.File[];
+      facture_paiement?: Express.Multer.File[];
+    } | undefined,
     @CurrentUser() utilisateur: User,
   ) {
-    const photosValides = (photos || []).filter(
+    const photosValides = (fichiers?.photos || []).filter(
       (photo) => photo && Buffer.isBuffer(photo.buffer) && photo.buffer.length > 0,
     );
-    if (photosValides.length === 0) {
-      throw new BadRequestException('Au moins une photo valide doit être envoyée dans le champ « photos ».');
-    }
 
-    const distribution = await this.distributionsService.creer(dto, photosValides, utilisateur);
+    const facture = fichiers?.facture_paiement?.[0];
+    const distribution = await this.distributionsService.creer(
+      dto,
+      photosValides,
+      utilisateur,
+      facture,
+    );
     return {
       success: true,
       message: distribution.dolibarr_sync_status === StatutSynchronisationDolibarr.SYNCHRONISEE

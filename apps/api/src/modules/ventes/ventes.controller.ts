@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -6,8 +7,12 @@ import {
   HttpStatus,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -19,6 +24,14 @@ import { TypeVente } from './entities/vente.entity';
 import { CreateVenteRevendeurDto } from './dto/create-vente-revendeur.dto';
 import { CreateVenteMenageAgentDto } from './dto/create-vente-menage-agent.dto';
 import { CreateVenteMenageRevendeurDto } from './dto/create-vente-menage-revendeur.dto';
+
+const TYPES_FACTURE_AUTORISES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
 
 @Controller('api/v1/ventes')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -61,11 +74,29 @@ export class VentesController {
   @Post('menage-agent')
   @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
   @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FileInterceptor('facture_paiement', {
+    storage: memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+    fileFilter: (_request, file, callback) => {
+      if (!TYPES_FACTURE_AUTORISES.has(file.mimetype.toLowerCase())) {
+        callback(new BadRequestException(
+          'Type de facture non autorisé. Formats acceptés : PDF, JPEG, PNG et WEBP.',
+        ), false);
+        return;
+      }
+      callback(null, true);
+    },
+  }))
   async creerVenteMenageAgent(
     @Body() dto: CreateVenteMenageAgentDto,
+    @UploadedFile() facturePaiement: Express.Multer.File | undefined,
     @CurrentUser() user: User,
   ) {
-    const data = await this.ventesService.creerVenteMenageAgent(dto, user.id);
+    const data = await this.ventesService.creerVenteMenageAgent(
+      dto,
+      user.id,
+      facturePaiement,
+    );
     return {
       success: true,
       message: 'Vente ménage (Agent terrain) validée avec succès.',

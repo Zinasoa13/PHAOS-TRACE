@@ -9,6 +9,7 @@ import { Produit } from '../products/entities/produit.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { Role } from '../identity/roles/entities/role.entity';
+import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { DolibarrModule } from '../dolibarr/dolibarr.module';
 import { VentesController } from './ventes.controller';
 import { VentesService } from './ventes.service';
@@ -24,6 +25,7 @@ import { VentesService } from './ventes.service';
       CodeQR,
       User,
       Role,
+      AlerteAnomalie,
     ]),
     EventEmitterModule,
     DolibarrModule,
