@@ -286,7 +286,7 @@ export default function ProjetsPage() {
                 <th>Titre</th>
                 <th>Régions</th>
                 <th>Ministère</th>
-                <th>Bailleur</th>
+                <th>Ministère</th>
                 <th>Distribution</th>
                 <th>Fenêtre / Échéance</th>
                 <th>Compte à rebours</th>
@@ -511,7 +511,7 @@ export default function ProjetsPage() {
             )}
 
             <label className="field form-grid-wide">
-              Bailleur / Ministère
+              Ministère
               <select
                 style={inputStyle}
                 value={form.bailleurMinistereId || form.bailleur_id || form.ministere_id || ''}
@@ -550,10 +550,10 @@ export default function ProjetsPage() {
                   }
                 }}
               >
-                <option value="">— Sélectionner un bailleur ou ministère —</option>
+                <option value="">— Sélectionner un ministère —</option>
                 {institutions.map((inst) => (
                   <option key={inst.id} value={inst.id}>
-                    {inst.name} [{inst.type === 'BAILLEUR' ? 'Bailleur' : 'Ministère'}] ({inst.id})
+                    {inst.name} [Ministère] ({inst.id})
                   </option>
                 ))}
               </select>

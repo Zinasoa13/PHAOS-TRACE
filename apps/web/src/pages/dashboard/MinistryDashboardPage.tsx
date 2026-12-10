@@ -6,11 +6,11 @@ export default function MinistryDashboardPage() {
     <WorkspaceLayout
       basePath="/institution"
       active="dashboard"
-      tag="· PHAOS TRACE — Vision Ministère / Bailleur"
+      tag="· PHAOS TRACE — Vision Ministère"
     >
       <header className="page-heading">
         <div>
-          <h1>Tableau de bord Ministère / Bailleur</h1>
+          <h1>Tableau de bord Ministère</h1>
           <p className="sub">
             Vue agrégée des distributions gratuites et subventionnées, quotas, ménages validés et positions disponibles.
           </p>

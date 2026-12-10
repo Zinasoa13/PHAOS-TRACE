@@ -1715,7 +1715,7 @@ export class ImportsService {
   // ---------------------------------------------------------------------------
 
   async purgerDonneesImportees(
-    categorie: 'BAILLEURS_MINISTERES' | 'MENAGES' | 'PRODUITS',
+    categorie: 'INSTITUTIONS' | 'MENAGES' | 'PRODUITS',
     lotImportId?: string,
   ): Promise<{
     categorie: string;
@@ -1760,7 +1760,7 @@ export class ImportsService {
         };
       }
 
-      if (categorie === 'BAILLEURS_MINISTERES') {
+      if (categorie === 'INSTITUTIONS') {
         const orgRepo = manager.getRepository(Organization);
         const userRepo = manager.getRepository(User);
         const projetRepo = manager.getRepository(Projet);

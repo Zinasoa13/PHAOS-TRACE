@@ -289,7 +289,7 @@ export default function DistributionTab() {
             <h2>Nouvelle distribution</h2>
             <p className="sub" style={{ marginTop: 4 }}>
               Sélectionnez le projet et le ménage importé. Les informations du bénéficiaire,
-              du projet et du bailleur sont reprises automatiquement par le serveur.
+              du projet et du ministère sont reprises automatiquement par le serveur.
             </p>
           </div>
           <button type="button" className="btn" onClick={utiliserPosition} disabled={positionEnCours}>
@@ -467,7 +467,7 @@ export default function DistributionTab() {
 
           {projetSelectionne && (
             <p className="sub" style={{ marginTop: 12, marginBottom: 0 }}>
-              Bailleur / Ministère : <strong>
+              Ministère : <strong>
                 {projetSelectionne.bailleur?.name ||
                   projetSelectionne.nom_bailleur ||
                   projetSelectionne.ministere?.name ||

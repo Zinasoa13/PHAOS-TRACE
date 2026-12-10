@@ -3,7 +3,7 @@ import { listerProjets, type Projet } from '../../services/projets.api';
 
 interface ProjetsInstitutionSelectorProps {
   /** Type de compte institutionnel en cours de création. */
-  institution: 'MINISTERE' | 'BAILLEUR';
+  institution: 'MINISTERE';
   /** Identifiants des projets sélectionnés. */
   selection: string[];
   /** Met à jour la sélection dans le formulaire parent. */
@@ -11,11 +11,11 @@ interface ProjetsInstitutionSelectorProps {
 }
 
 /**
- * Sélection des projets portés par un compte Ministère ou Bailleur.
+ * Sélection des projets portés par un compte Ministère.
  *
  * Affiche automatiquement l'union des régions des projets cochés, sans
  * ressaisie : la relation est portée côté API par `projets.ministere_id` /
- * `projets.bailleur_id`.
+ * `projets.ministere_id`.
  */
 export default function ProjetsInstitutionSelector({
   institution,
@@ -91,7 +91,7 @@ export default function ProjetsInstitutionSelector({
         <div>
           <div style={{ fontSize: 13, fontWeight: 700 }}>
             Projets rattachés au{' '}
-            {institution === 'MINISTERE' ? 'ministère' : 'bailleur'}
+            ministère
           </div>
           <p className="sub" style={{ margin: '2px 0 0' }}>
             Les régions couvertes sont calculées automatiquement à partir des

@@ -583,7 +583,7 @@ export async function deleteImportFile(
   return json.data as DeleteImportResult;
 }
 
-export type TypeClientInstitutionnel = 'BAILLEUR' | 'MINISTERE';
+export type TypeClientInstitutionnel = 'MINISTERE';
 
 export interface ClientInstitutionnelItem {
   id: string;
@@ -693,7 +693,7 @@ export async function exportClientsInstitutionnelsExcel(
   URL.revokeObjectURL(url);
 }
 
-export type CategoriePurgeImport = 'BAILLEURS_MINISTERES' | 'MENAGES' | 'PRODUITS';
+export type CategoriePurgeImport = 'INSTITUTIONS' | 'MENAGES' | 'PRODUITS';
 
 export interface PurgeImportResult {
   categorie: CategoriePurgeImport;
@@ -729,5 +729,5 @@ export async function deleteImportedMenages(lotId?: string): Promise<PurgeImport
 }
 
 export async function deleteImportedClientsInstitutionnels(): Promise<PurgeImportResult> {
-  return purgeImportedData('BAILLEURS_MINISTERES');
+  return purgeImportedData('INSTITUTIONS');
 }

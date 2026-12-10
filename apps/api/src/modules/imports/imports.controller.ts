@@ -323,19 +323,19 @@ export class ImportsController {
 
   /**
    * DELETE /api/v1/imports/purge/:categorie
-   * Tâche 2.5 — Purge transactionnelle des données importées (BAILLEURS_MINISTERES | MENAGES | PRODUITS).
+   * Tâche 2.5 — Purge transactionnelle des données institutionnelles importées.
    */
   @Delete('purge/:categorie')
   @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async purgerDonneesImportees(
-    @Param('categorie') categorie: 'BAILLEURS_MINISTERES' | 'MENAGES' | 'PRODUITS',
+    @Param('categorie') categorie: 'INSTITUTIONS' | 'MENAGES' | 'PRODUITS',
     @Query('lotId') lotId?: string,
   ) {
-    const valides = new Set(['BAILLEURS_MINISTERES', 'MENAGES', 'PRODUITS']);
+    const valides = new Set(['INSTITUTIONS', 'MENAGES', 'PRODUITS']);
     if (!valides.has(categorie)) {
       throw new BadRequestException(
-        'Catégorie de purge invalide (BAILLEURS_MINISTERES, MENAGES ou PRODUITS).',
+        'Catégorie de purge invalide (INSTITUTIONS, MENAGES ou PRODUITS).',
       );
     }
     const data = await this.importsService.purgerDonneesImportees(categorie, lotId);
@@ -370,7 +370,7 @@ export class ImportsController {
   @Roles(RoleName.SUPERADMIN)
   @HttpCode(HttpStatus.OK)
   async supprimerClientsInstitutionnelsImportes() {
-    const data = await this.importsService.purgerDonneesImportees('BAILLEURS_MINISTERES');
+    const data = await this.importsService.purgerDonneesImportees('INSTITUTIONS');
     return {
       success: true,
       message: `${data.elements_supprimes} entité(s) Bailleur / Ministère supprimée(s).`,

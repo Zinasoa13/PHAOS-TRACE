@@ -132,6 +132,7 @@ export default function UsersPage() {
   const [createdUsername, setCreatedUsername] = useState('');
   const [createdTelephone, setCreatedTelephone] = useState<string | undefined>(undefined);
   const [createdCodePin, setCreatedCodePin] = useState<string | undefined>(undefined);
+  const [emailStatus, setEmailStatus] = useState('');
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [form, setForm] = useState<CreateUserPayload>(formulaireVide);
 
@@ -209,6 +210,11 @@ export default function UsersPage() {
         setCreatedUsername(response.data.utilisateur.nom_utilisateur);
         setCreatedTelephone(undefined);
         setCreatedCodePin(undefined);
+        setEmailStatus(
+          response.data.email_envoye
+            ? `Les identifiants ont été envoyés par e-mail à ${response.data.utilisateur.email}.`
+            : `Le compte est actif, mais l'e-mail n'a pas pu être envoyé${response.data.erreur_email ? ` : ${response.data.erreur_email}` : '.'}`,
+        );
       }
       setCreateOpen(false); setPasswordOpen(true);
       setForm(formulaireVide);
@@ -254,13 +260,13 @@ export default function UsersPage() {
     <p className="sub">Le mot de passe temporaire sera affiché une seule fois après la création.</p>
     {formError && <div role="alert" className="section-error">{formError}</div>}
     <form onSubmit={submit} className="form-grid">
-      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'REVENDEUR' && role.nom !== 'BAILLEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
+      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'REVENDEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
       {!form.id_role && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
       {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} lots={lots} />}
       {form.id_role && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}
       {form.id_role && <div className="form-actions form-grid-wide"><button type="button" className="btn" onClick={() => setCreateOpen(false)}>Annuler</button><button className="btn primary" disabled={saving}>{saving ? 'Création…' : 'Créer le compte'}</button></div>}
     </form>
   </Modal>}
-  <MotDePasseModal isOpen={passwordOpen} motDePasse={temporaryPassword} nomUtilisateur={createdUsername} telephone={createdTelephone} codePin={createdCodePin} onClose={() => setPasswordOpen(false)} />
+  <MotDePasseModal isOpen={passwordOpen} motDePasse={temporaryPassword} nomUtilisateur={createdUsername} telephone={createdTelephone} codePin={createdCodePin} statutEmail={emailStatus} onClose={() => setPasswordOpen(false)} />
   </WorkspaceLayout>;
 }

@@ -58,6 +58,9 @@ export default function TopBar({ admin, tag, onChangeView }: { admin?: boolean; 
               <User size={13} />
               {user?.nom_utilisateur || "Connecté"}
             </span>
+            <button className="btn" onClick={() => navigate("/profile")} title="Profil">
+              <User size={12} /> Profil
+            </button>
             <button
               className="btn"
               onClick={handleLogout}

@@ -66,6 +66,7 @@ export default function CreateUserPage() {
   const [usernameCreated, setUsernameCreated] = useState("");
   const [telephoneCreated, setTelephoneCreated] = useState<string | undefined>(undefined);
   const [codePinCreated, setCodePinCreated] = useState<string | undefined>(undefined);
+  const [statutEmail, setStatutEmail] = useState("");
 
   // Charger les rôles au montage
   useEffect(() => {
@@ -159,10 +160,16 @@ export default function CreateUserPage() {
         });
         setMotDePasseGenere("");
         setUsernameCreated(res.data.utilisateur.nom_utilisateur);
+        setStatutEmail("");
       } else {
         const res = await createUser(payload);
         setMotDePasseGenere(res.data.mot_de_passe_temporaire);
         setUsernameCreated(res.data.utilisateur.nom_utilisateur);
+        setStatutEmail(
+          res.data.email_envoye
+            ? `Les identifiants ont été envoyés par e-mail à ${res.data.utilisateur.email}.`
+            : `Le compte est actif, mais l'e-mail n'a pas pu être envoyé${res.data.erreur_email ? ` : ${res.data.erreur_email}` : "."}`,
+        );
       }
       setTelephoneCreated(estAgentTerrain ? telephoneSaisi : undefined);
       setCodePinCreated(estAgentTerrain ? codePinSaisi : undefined);
@@ -372,7 +379,7 @@ export default function CreateUserPage() {
           >
             <option value="">— Sélectionner un rôle —</option>
             {roles
-              .filter((r) => r.nom !== "REVENDEUR" && r.nom !== "BAILLEUR")
+              .filter((r) => r.nom !== "REVENDEUR")
               .map((r) => (
               <option key={r.id} value={r.id}>
                 {ROLES_LABEL[r.nom] ?? r.nom}
@@ -589,6 +596,7 @@ export default function CreateUserPage() {
         nomUtilisateur={usernameCreated}
         telephone={telephoneCreated}
         codePin={codePinCreated}
+        statutEmail={statutEmail}
         onClose={() => setModalOuverte(false)}
       />
     </div>

@@ -7,6 +7,7 @@ interface MotDePasseModalProps {
   nomUtilisateur: string;
   telephone?: string;
   codePin?: string;
+  statutEmail?: string;
   onClose: () => void;
 }
 
@@ -16,6 +17,7 @@ export default function MotDePasseModal({
   nomUtilisateur,
   telephone,
   codePin,
+  statutEmail,
   onClose,
 }: MotDePasseModalProps) {
   const [copie, setCopie] = useState(false);
@@ -48,6 +50,11 @@ export default function MotDePasseModal({
       <p style={{ marginTop: 0, color: 'var(--muted)' }}>
         Identifiant : <strong>{estComptePin ? telephone : nomUtilisateur}</strong>
       </p>
+      {statutEmail && (
+        <div role="status" style={{ padding: 12, borderRadius: 8, background: 'rgba(16,185,129,.12)', color: 'var(--ink)', marginBottom: 16 }}>
+          {statutEmail}
+        </div>
+      )}
       {estComptePin ? (
         <>
           <div

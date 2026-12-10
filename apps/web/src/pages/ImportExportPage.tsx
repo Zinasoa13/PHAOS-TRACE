@@ -47,7 +47,7 @@ export default function ImportExportPage() {
   useEffect(() => { void refresh(); }, []);
 
   // Charge les distributions et projets nécessaires au chaînage
-  // Ménage → Distribution → Projet → Ministère/Bailleur.
+  // Ménage → Distribution → Projet → Ministère.
   useEffect(() => {
     if (importMode !== 'menages') return;
     let actif = true;
@@ -113,7 +113,7 @@ export default function ImportExportPage() {
         setClientsSummary(result);
         setMenagesSummary(null);
         setMessage(
-          `Import Bailleurs / Ministères terminé : ${result.comptes_crees} compte(s) créé(s) et synchronisé(s) (${result.lignes_en_erreur} erreur(s)).`,
+          `Import des Ministères terminé : ${result.comptes_crees} compte(s) créé(s) et synchronisé(s) (${result.lignes_en_erreur} erreur(s)).`,
         );
       } else if (importMode === 'menages') {
         const result = await uploadMenagesImportFile(file, {
@@ -165,7 +165,7 @@ export default function ImportExportPage() {
       <div style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
         <label><input type="radio" name="importMode" checked={importMode === 'produits'} onChange={() => setImportMode('produits')} /> Produits</label>
         <label><input type="radio" name="importMode" checked={importMode === 'menages'} onChange={() => setImportMode('menages')} /> Ménages (Faritra, Distrika, Kaominina, Fokontany, N°, Numéro de série, Anarana, Lahy/Vavy, Asa fanao, CIN, Téléphone, Adiresy, Lehibe, Ankizy, Sonia)</label>
-        <label><input type="radio" name="importMode" checked={importMode === 'clients'} onChange={() => setImportMode('clients')} /> Clients (Bailleur / Ministère)</label>
+        <label><input type="radio" name="importMode" checked={importMode === 'clients'} onChange={() => setImportMode('clients')} /> Clients Ministère</label>
       </div>
       {importMode !== 'produits' && (
         <label>Fichier (.xlsx, .xls, .csv) <input type="file" accept=".xlsx,.xls,.csv" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
@@ -174,7 +174,7 @@ export default function ImportExportPage() {
         <div style={{ marginTop: 14 }}>
           <p className="sub" style={{ marginTop: 0, marginBottom: 8 }}>
             Chaînage obligatoire : chaque ménage importé sera rattaché à la distribution et au projet sélectionnés,
-            puis au Ministère ou Bailleur du projet.
+            puis au Ministère du projet.
           </p>
           {referentielError && <p role="alert" style={{ color: '#dc2626' }}>{referentielError}</p>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -224,7 +224,7 @@ export default function ImportExportPage() {
             <p className="sub" style={{ marginBottom: 0 }}>
               Régions du projet : <strong>{projetSelectionne.regions?.join(', ') || 'non renseignées'}</strong>
               {projetSelectionne.nom_ministere ? <> — Ministère : <strong>{projetSelectionne.nom_ministere}</strong></> : null}
-              {projetSelectionne.nom_bailleur ? <> — Bailleur : <strong>{projetSelectionne.nom_bailleur}</strong></> : null}
+              {projetSelectionne.nom_bailleur ? <> — Ministère : <strong>{projetSelectionne.nom_bailleur}</strong></> : null}
             </p>
           )}
         </div>
@@ -238,7 +238,7 @@ export default function ImportExportPage() {
       {importMode === 'clients' && (
         <div style={{ marginTop: 12 }}>
           <p className="sub" style={{ marginTop: 0, marginBottom: 8 }}>
-            Colonnes attendues : type (BAILLEUR / MINISTERE), nom, nom_responsable, contact, adresse, email.
+            Colonnes attendues : type (MINISTERE), nom, nom_responsable, contact, adresse, email.
             Les champs nom_projet et régions restent libres jusqu&apos;au rattachement d&apos;un projet.
           </p>
           <label>
@@ -250,7 +250,6 @@ export default function ImportExportPage() {
             >
               <option value="">Détecter depuis le fichier</option>
               <option value="MINISTERE">Ministère</option>
-              <option value="BAILLEUR">Bailleur</option>
             </select>
           </label>
         </div>
@@ -261,10 +260,9 @@ export default function ImportExportPage() {
     </section>
     {clientsSummary && (
       <section className="card" style={{ padding: 20, marginBottom: 20 }} aria-label="Bilan import clients institutionnels">
-        <h2>Bilan d&apos;importation Bailleurs / Ministères</h2>
+        <h2>Bilan d&apos;importation des Ministères</h2>
         <p style={{ marginTop: 0 }}>
           <strong>{clientsSummary.comptes_crees}</strong> compte(s) créé(s) sur {clientsSummary.total_lignes} ligne(s)
-          {' '}— <Link to="/admin/bailleurs-ministeres">Voir la liste Bailleurs / Ministères</Link>
         </p>
         {clientsSummary.clients.length > 0 && (
           <table className="table" style={{ width: '100%', marginBottom: 12 }}>
@@ -316,7 +314,7 @@ export default function ImportExportPage() {
             <> — Régions du projet : {menagesSummary.projet_regions.join(', ')}</>
           ) : null}
           {menagesSummary.ministere_nom ? <> — Ministère : {menagesSummary.ministere_nom}</> : null}
-          {menagesSummary.bailleur_nom ? <> — Bailleur : {menagesSummary.bailleur_nom}</> : null}
+          {menagesSummary.bailleur_nom ? <> — Ministère : {menagesSummary.bailleur_nom}</> : null}
         </p>
         <p style={{ marginTop: 0 }}>
           Feuille(s) détectée(s) : <strong>{menagesSummary.feuilles_detectees?.join(', ') || 'aucune'}</strong>

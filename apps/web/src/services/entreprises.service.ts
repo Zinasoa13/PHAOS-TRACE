@@ -105,7 +105,7 @@ export async function createEnterprise(
 
 /** Liste des organisations, optionnellement filtrées par type. */
 export async function listOrganizations(
-  type?: 'ENTREPRISE' | 'MINISTERE' | 'BAILLEUR' | 'PHAOS' | 'REVENDEUR' | 'DISTRIBUTEUR',
+  type?: 'ENTREPRISE' | 'MINISTERE' | 'PHAOS' | 'REVENDEUR' | 'DISTRIBUTEUR',
 ): Promise<ListOrganizationsResponse> {
   const query = type ? `?type=${encodeURIComponent(type)}` : '';
   const res = await authenticatedFetch(`${API_BASE}/api/v1/organizations${query}`, {

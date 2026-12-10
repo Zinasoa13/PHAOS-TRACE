@@ -14,7 +14,6 @@ import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
 import ImportExportPage from "./pages/ImportExportPage";
-import BailleursMinisteresPage from "./pages/BailleursMinisteresPage";
 import ProduitsPage from "./pages/ProduitsPage";
 import StockPage from "./pages/StockPage";
 import EntrepotsPage from "./pages/EntrepotsPage";
@@ -23,6 +22,7 @@ import ProjetsPage from "./pages/ProjetsPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
 import DonorMinistryDashboardPage from "./pages/DonorMinistryDashboardPage";
+import ProfilePage from "./pages/ProfilePage";
 import SalesHistoryPage from "./pages/ventes/SalesHistoryPage";
 import WarrantySupervisionPage from "./pages/admin/WarrantySupervisionPage";
 import SavArbitrationPage from "./pages/admin/SavArbitrationPage";
@@ -105,7 +105,7 @@ export default function App() {
 
         <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
-        <Route path="/admin/bailleurs-ministeres" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><BailleursMinisteresPage /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />
         <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
         <Route path="/admin/entrepots" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><EntrepotsPage /></ProtectedRoute>} />
@@ -202,7 +202,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE", "BAILLEUR"]}><UnifiedReportsPage /></ProtectedRoute>} />
+        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE"]}><UnifiedReportsPage /></ProtectedRoute>} />
         <Route
           path="/institution/:sectionId"
           element={

@@ -38,7 +38,7 @@ export interface CreateUserPayload {
   adresse?: string;
   sous_role?: string;
   id_organisation?: string | null;
-  /** Projets portés par un compte Ministère/Bailleur. */
+  /** Projets portés par un compte Ministère. */
   projet_ids?: string[];
   lot_produit_id?: string;
   type_agent?: AgentType;

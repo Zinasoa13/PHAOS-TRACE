@@ -332,7 +332,7 @@ export default function MenagesSection() {
                     <small className="cell-secondary">Ministère : {m.projet.nom_ministere}</small>
                   ) : null}
                   {m.projet?.nom_bailleur ? (
-                    <small className="cell-secondary">Bailleur : {m.projet.nom_bailleur}</small>
+                    <small className="cell-secondary">Ministère : {m.projet.nom_bailleur}</small>
                   ) : null}
                 </td>
                 <td>
