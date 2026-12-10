@@ -8,9 +8,8 @@ import { REGIONS_MADAGASCAR } from "../constants/regions-madagascar";
 import { deleteImportedMenages } from "../services/imports.api";
 import {
   fetchMenages,
+  type CanalMenage,
   type MenageItem,
-  type StatutValidationMenage,
-  type TypeOperationMenage,
 } from "../services/menages.api";
 
 export default function MenagesSection() {
@@ -19,10 +18,9 @@ export default function MenagesSection() {
   const [menages, setMenages] = useState<MenageItem[]>([]);
   const [compteurs, setCompteurs] = useState({
     total: 0,
-    validee: 0,
-    non_validee: 0,
     vente: 0,
     distribution: 0,
+    non_defini: 0,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -31,8 +29,7 @@ export default function MenagesSection() {
   const [purging, setPurging] = useState(false);
   const [search, setSearch] = useState("");
   const [regionFilter, setRegionFilter] = useState("");
-  const [typeOperationFilter, setTypeOperationFilter] = useState<TypeOperationMenage | "">("");
-  const [statutFilter, setStatutFilter] = useState<StatutValidationMenage | "">("");
+  const [canalFilter, setCanalFilter] = useState<Exclude<CanalMenage, "non-définis"> | "">("");
 
   const chargerMenages = useCallback(async () => {
     setLoading(true);
@@ -40,8 +37,7 @@ export default function MenagesSection() {
     try {
       const data = await fetchMenages({
         region: regionFilter || undefined,
-        type_operation: typeOperationFilter || undefined,
-        statut: statutFilter || undefined,
+        canal: canalFilter || undefined,
         lot: lotFilter || undefined,
         search: search.trim() || undefined,
       });
@@ -56,7 +52,7 @@ export default function MenagesSection() {
     } finally {
       setLoading(false);
     }
-  }, [regionFilter, typeOperationFilter, statutFilter, lotFilter, search]);
+  }, [regionFilter, canalFilter, lotFilter, search]);
 
   useEffect(() => {
     void chargerMenages();
@@ -65,8 +61,7 @@ export default function MenagesSection() {
   const reinitialiserFiltres = () => {
     setSearch("");
     setRegionFilter("");
-    setTypeOperationFilter("");
-    setStatutFilter("");
+    setCanalFilter("");
     if (lotFilter) {
       setSearchParams({});
     }
@@ -93,7 +88,7 @@ export default function MenagesSection() {
   };
 
   const aDesFiltresActifs = Boolean(
-    search || regionFilter || typeOperationFilter || statutFilter || lotFilter,
+    search || regionFilter || canalFilter || lotFilter,
   );
 
   return (
@@ -144,11 +139,9 @@ export default function MenagesSection() {
           ))}
         </select>
         <select
-          aria-label="Filtrer par type d'opération"
-          value={typeOperationFilter}
-          onChange={(e) =>
-            setTypeOperationFilter(e.target.value as TypeOperationMenage | "")
-          }
+          aria-label="Filtrer par canal"
+          value={canalFilter}
+          onChange={(e) => setCanalFilter(e.target.value as Exclude<CanalMenage, "non-définis"> | "")}
           style={{
             padding: "0.5rem 0.75rem",
             borderRadius: "0.5rem",
@@ -156,24 +149,8 @@ export default function MenagesSection() {
           }}
         >
           <option value="">Tous les canaux</option>
-          <option value="VENTE">Vente</option>
-          <option value="DISTRIBUTION">Distribution</option>
-        </select>
-        <select
-          aria-label="Filtrer par statut de validation"
-          value={statutFilter}
-          onChange={(e) =>
-            setStatutFilter(e.target.value as StatutValidationMenage | "")
-          }
-          style={{
-            padding: "0.5rem 0.75rem",
-            borderRadius: "0.5rem",
-            border: "1px solid var(--line)",
-          }}
-        >
-          <option value="">Tous les statuts</option>
-          <option value="VALIDEE">Validée</option>
-          <option value="NON_VALIDEE">Non-validée</option>
+          <option value="vente">Vente</option>
+          <option value="distribution">Distribution</option>
         </select>
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           {aDesFiltresActifs && (
@@ -244,8 +221,8 @@ export default function MenagesSection() {
 
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <KpiCard label="Total ménages" value={compteurs.total} />
-        <KpiCard tone="green" label="Validés" value={compteurs.validee} />
-        <KpiCard tone="orange" label="Non validés" value={compteurs.non_validee} />
+        <KpiCard tone="blue" label="Vente" value={compteurs.vente} />
+        <KpiCard tone="green" label="Distribution" value={compteurs.distribution} />
       </div>
 
       <div className="card" style={{ overflowX: "auto" }}>
@@ -268,32 +245,16 @@ export default function MenagesSection() {
               <th>Adultes (Lehibe)</th>
               <th>Enfants (Ankizy)</th>
               <th>Sonia</th>
-              <th>Entreprise</th>
-              <th>Projet</th>
-              <th>Distribution</th>
-              <th>Régions du projet</th>
               <th>Canal</th>
-              <th>Statut</th>
-              <th>Date d&apos;import</th>
             </tr>
           </thead>
           <tbody>
             {menages.map((m) => {
-              const canal =
-                m.type_operation ??
-                (m.distribution_id
-                  ? "DISTRIBUTION"
-                  : m.statut_vente === "VALIDEE"
-                    ? "VENTE"
-                    : null);
-              const estValidee =
-                m.statut_validation === "VALIDEE" ||
-                m.achat_validee ||
-                m.statut_vente === "VALIDEE";
+              const canal = m.canal ?? "non-définis";
               return (
               <tr key={m.id}>
                 <td>{m.numero_ordre ?? "-"}</td>
-                <td className="mono">{m.numero_serie ?? m.menage ?? "-"}</td>
+                <td className="mono">{m.numero_serie ?? "-"}</td>
                 <td>
                   {m.anarana_sy_fanampiny_loham_pianakaviana ||
                     m.nom_chef_menage ||
@@ -325,48 +286,21 @@ export default function MenagesSection() {
                 <td>{m.lehibe ?? m.nombre_adultes ?? "-"}</td>
                 <td>{m.ankizy ?? m.nombre_enfants ?? "-"}</td>
                 <td>{m.sonia ?? "-"}</td>
-                <td>{m.entreprise || "-"}</td>
                 <td>
-                  {m.projet?.titre ?? "-"}
-                  {m.projet?.nom_ministere ? (
-                    <small className="cell-secondary">Ministère : {m.projet.nom_ministere}</small>
-                  ) : null}
-                  {m.projet?.nom_bailleur ? (
-                    <small className="cell-secondary">Ministère : {m.projet.nom_bailleur}</small>
-                  ) : null}
-                </td>
-                <td>
-                  {m.distribution?.nom_projet ?? "-"}
-                  {m.distribution?.region ? (
-                    <small className="cell-secondary">{m.distribution.region}</small>
-                  ) : null}
-                </td>
-                <td>
-                  {m.projet?.regions?.length
-                    ? m.projet.regions.join(", ")
-                    : m.region ?? m.faritra ?? "-"}
-                </td>
-                <td>
-                  {canal === "VENTE" ? (
+                  {canal === "vente" ? (
                     <Badge tone="blue">Vente</Badge>
-                  ) : canal === "DISTRIBUTION" ? (
+                  ) : canal === "distribution" ? (
                     <Badge tone="green">Distribution</Badge>
                   ) : (
-                    <Badge tone="grey">Non défini</Badge>
+                    <Badge tone="grey">Non définis</Badge>
                   )}
                 </td>
-                <td>
-                  <Badge tone={estValidee ? "green" : "amber"}>
-                    {estValidee ? "Validée" : "Non-validée"}
-                  </Badge>
-                </td>
-                <td>{new Date(m.date_creation).toLocaleDateString("fr-FR")}</td>
               </tr>
               );
             })}
             {!menages.length && (
               <tr>
-                <td colSpan={23} className="empty-cell">
+                <td colSpan={17} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
                     : "Aucun ménage importé via Excel."}

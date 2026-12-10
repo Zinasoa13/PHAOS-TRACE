@@ -497,6 +497,7 @@ export interface PersistedMenageItem {
   // Colonnes malagasy persistées (Tâche 1.3)
   numero_ordre?: string | null;
   numero_serie?: string | null;
+  canal?: 'non-définis' | 'vente' | 'distribution';
   faritra?: string | null;
   distrika?: string | null;
   kaominina?: string | null;

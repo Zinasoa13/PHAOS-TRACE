@@ -3,13 +3,10 @@ import type { PersistedMenageItem } from './imports.api';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-export type TypeOperationMenage = 'VENTE' | 'DISTRIBUTION';
-export type StatutValidationMenage = 'VALIDEE' | 'NON_VALIDEE';
+export type CanalMenage = 'non-définis' | 'vente' | 'distribution';
 
 export interface MenageItem extends PersistedMenageItem {
-  type_operation?: TypeOperationMenage | null;
-  statut_validation?: StatutValidationMenage;
-  statut_vente?: string;
+  canal: CanalMenage;
 }
 
 export interface MenagesFiltrageReponse {
@@ -19,17 +16,15 @@ export interface MenagesFiltrageReponse {
   limit: number;
   compteurs: {
     total: number;
-    validee: number;
-    non_validee: number;
     vente: number;
     distribution: number;
+    non_defini: number;
   };
 }
 
 export interface FiltresMenages {
   region?: string;
-  type_operation?: TypeOperationMenage | '';
-  statut?: StatutValidationMenage | '';
+  canal?: Exclude<CanalMenage, 'non-définis'> | '';
   lot?: string;
   search?: string;
   page?: number;
@@ -41,8 +36,7 @@ export async function fetchMenages(
 ): Promise<MenagesFiltrageReponse> {
   const params = new URLSearchParams();
   if (filtres.region?.trim()) params.set('region', filtres.region.trim());
-  if (filtres.type_operation) params.set('type_operation', filtres.type_operation);
-  if (filtres.statut) params.set('statut', filtres.statut);
+  if (filtres.canal) params.set('canal', filtres.canal);
   if (filtres.lot?.trim()) params.set('lot', filtres.lot.trim());
   if (filtres.search?.trim()) params.set('search', filtres.search.trim());
   if (filtres.page) params.set('page', String(filtres.page));
@@ -70,10 +64,9 @@ export async function fetchMenages(
       limit: 500,
       compteurs: {
         total: 0,
-        validee: 0,
-        non_validee: 0,
         vente: 0,
         distribution: 0,
+        non_defini: 0,
       },
     }
   );
