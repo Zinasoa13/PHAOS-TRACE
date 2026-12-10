@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { ThemeProvider } from "./context/ThemeContext";
 import HomePage from "./pages/HomePage";
 import AdminPage from "./pages/AdminPage";
-import CreateUserPage from "./pages/CreateUserPage";
 import LoginPage from "./pages/LoginPage";
 import ImportReviewPage from "./pages/ImportReviewPage";
 import ActivationQrPage from "./pages/ActivationQrPage";
@@ -13,6 +12,7 @@ import DemoBanner from "./components/layout/DemoBanner";
 import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
+import RevendeursPage from "./pages/admin/RevendeursPage";
 import ImportExportPage from "./pages/ImportExportPage";
 import ProduitsPage from "./pages/ProduitsPage";
 import StockPage from "./pages/StockPage";
@@ -105,6 +105,7 @@ export default function App() {
 
         <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
+        <Route path="/admin/revendeurs" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><RevendeursPage /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />
         <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
@@ -217,8 +218,8 @@ export default function App() {
         <Route
           path="/admin/users/new"
           element={
-            <ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_STOCK"]}>
-              <CreateUserPage />
+            <ProtectedRoute allowedRoles={["SUPERADMIN"]}>
+              <Navigate to="/admin/users" replace />
             </ProtectedRoute>
           }
         />

@@ -33,6 +33,9 @@ export interface CreateUserPayload {
   nom: string;
   id_role?: string;
   role?: RoleUtilisateur;
+  type?: 'MINISTERE';
+  nom_responsable?: string;
+  contact?: string;
   telephone?: string;
   code_pin?: string;
   adresse?: string;
@@ -50,6 +53,19 @@ export interface CreateUserPayload {
   ville?: string;
   email_tiers?: string;
   telephone_tiers?: string;
+}
+
+export interface UpdateUserPayload {
+  nom?: string;
+  prenoms?: string;
+  nom_responsable?: string;
+  contact?: string;
+  email?: string;
+  telephone?: string;
+  adresse?: string;
+  dolibarr_tiers_id?: string;
+  code_pin?: string;
+  id_entrepot?: string | null;
 }
 
 /** Contrat strict de création d'un Agent terrain par le Superadmin. */
@@ -84,6 +100,11 @@ export interface UtilisateurDto {
   projet_ids?: string[];
   /** Union des régions des projets portés. */
   regions?: string[];
+  nom_organisation?: string | null;
+  nom_responsable?: string | null;
+  contact?: string | null;
+  type?: string | null;
+  id_entrepot?: string | null;
   /** Indique que l'utilisateur doit définir un nouveau mot de passe. */
   doit_changer_mot_de_passe?: boolean;
   role: { id: string; nom: string; libelle: string } | null;
@@ -103,6 +124,20 @@ export interface CreateUserResponse {
     mot_de_passe_temporaire: string;
     email_envoye?: boolean;
     erreur_email?: string;
+  };
+}
+
+interface ApiCreateUserResponse {
+  success: boolean;
+  message: string;
+  data: {
+    utilisateur: UtilisateurDto;
+    mot_de_passe_temporaire?: string;
+    motDePasseTemporaire?: string;
+    email_envoye?: boolean;
+    emailEnvoye?: boolean;
+    erreur_email?: string;
+    erreurEmail?: string;
   };
 }
 
@@ -147,14 +182,30 @@ export function nettoyerPayload<T extends Record<string, unknown>>(payload: T): 
  * Les erreurs HTTP (400, 409…) portent le `body.message` exact de l'API.
  */
 export async function createUser(payload: CreateUserPayload): Promise<CreateUserResponse> {
-  const res = await authenticatedFetch(`${API_BASE}/api/v1/auth/users`, {
+  const endpoint = payload.type === 'MINISTERE' ? 'users/ministeres' : 'users';
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/${endpoint}`, {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify(nettoyerPayload(payload as unknown as Record<string, unknown>)),
   });
 
   if (!res.ok) throw await readApiError(res);
-  return res.json() as Promise<CreateUserResponse>;
+  const response = (await res.json()) as ApiCreateUserResponse;
+  const temporaryPassword =
+    response.data.mot_de_passe_temporaire ?? response.data.motDePasseTemporaire;
+  if (typeof temporaryPassword !== 'string') {
+    throw new Error("La réponse de création ne contient pas le mot de passe temporaire.");
+  }
+  return {
+    success: response.success,
+    message: response.message,
+    data: {
+      utilisateur: response.data.utilisateur,
+      mot_de_passe_temporaire: temporaryPassword,
+      email_envoye: response.data.email_envoye ?? response.data.emailEnvoye,
+      erreur_email: response.data.erreur_email ?? response.data.erreurEmail,
+    },
+  };
 }
 
 /**
@@ -186,6 +237,26 @@ export async function listUsers(idOrganisation?: string): Promise<ListUsersRespo
 
   if (!res.ok) throw await readApiError(res);
   return res.json() as Promise<ListUsersResponse>;
+}
+
+export async function updateUser(
+  id: string,
+  payload: UpdateUserPayload,
+): Promise<UtilisateurDto> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/users/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        ...nettoyerPayload(payload as unknown as Record<string, unknown>),
+        ...(payload.id_entrepot === null ? { id_entrepot: null } : {}),
+      }),
+    },
+  );
+  if (!res.ok) throw await readApiError(res);
+  const response = (await res.json()) as { data: UtilisateurDto };
+  return response.data;
 }
 
 /**
