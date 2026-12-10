@@ -6,6 +6,12 @@ const API_BASE = (
 
 export type MoyenPaiementVente = 'ESPECES' | 'ARGENT_MOBILE' | 'VIREMENT' | 'AUTRE';
 
+export interface FichierFactureMobile {
+  uri: string;
+  name: string;
+  type: string;
+}
+
 export interface MenageNonValideItem {
   id: string;
   nom_chef_menage?: string;
@@ -56,6 +62,7 @@ export interface CreateVenteMenageAgentPayload {
   latitude: number;
   longitude: number;
   photos_urls?: string[];
+  facture_paiement?: FichierFactureMobile | null;
 }
 
 export interface CreateVenteMenageRevendeurPayload {
@@ -94,6 +101,43 @@ async function postVente<T>(path: string, body: unknown): Promise<T> {
     throw new Error(msg || `Erreur serveur (${response.status}).`);
   }
   return (payload.data ?? payload) as T;
+}
+
+async function postVenteAvecFacture<T>(
+  path: string,
+  payload: CreateVenteMenageAgentPayload,
+): Promise<T> {
+  const { facture_paiement: facture, ...champs } = payload;
+  const formulaire = new FormData();
+  for (const [cle, valeur] of Object.entries(champs)) {
+    if (valeur === undefined || valeur === null || valeur === '') continue;
+    if (Array.isArray(valeur)) {
+      formulaire.append(cle, JSON.stringify(valeur));
+    } else {
+      formulaire.append(cle, String(valeur));
+    }
+  }
+  if (facture) {
+    formulaire.append('facture_paiement', {
+      uri: facture.uri,
+      name: facture.name,
+      type: facture.type,
+    } as unknown as Blob);
+  }
+
+  const response = await authenticatedFetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'x-channel': 'MOBILE' },
+    body: formulaire,
+  });
+  const payloadReponse = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const msg = Array.isArray(payloadReponse.message)
+      ? payloadReponse.message.join(' | ')
+      : payloadReponse.message;
+    throw new Error(msg || `Erreur serveur (${response.status}).`);
+  }
+  return (payloadReponse.data ?? payloadReponse) as T;
 }
 
 export const ventesApi = {
@@ -136,7 +180,7 @@ export const ventesApi = {
   },
 
   creerVenteMenageAgent(payload: CreateVenteMenageAgentPayload): Promise<unknown> {
-    return postVente('/api/v1/ventes/menage-agent', payload);
+    return postVenteAvecFacture('/api/v1/ventes/menage-agent', payload);
   },
 
   creerVenteMenageRevendeur(

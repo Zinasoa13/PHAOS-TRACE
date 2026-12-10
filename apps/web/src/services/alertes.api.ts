@@ -6,18 +6,22 @@ import { authenticatedFetch } from './api-client';
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 export type GraviteAlerte = 'faible' | 'moyenne' | 'grave';
-export type CouleurAlerte = 'vert' | 'orange' | 'rouge';
-export type StatutAlerte = 'ouverte' | 'en_cours' | 'resolue';
+export type CouleurAlerte = 'vert' | 'jaune' | 'orange' | 'rouge';
+export type StatutAlerte = 'ouverte' | 'en_cours' | 'resolue' | 'TRAITEE';
+export type NiveauGravite = 'CRITIQUE' | 'ELEVEE' | 'MOYENNE';
 
 export interface AlerteAnomalie {
   id: string;
   type_anomalie: string;
   gravite: GraviteAlerte;
+  niveau_gravite?: NiveauGravite;
   couleur: CouleurAlerte;
   statut: StatutAlerte;
   description: string;
   date_detection: string;
   date_resolution?: string;
+  traitee_le?: string | null;
+  score_risque?: number;
   code_qr_id?: string;
   numero_serie?: string;
   produit_id?: string;

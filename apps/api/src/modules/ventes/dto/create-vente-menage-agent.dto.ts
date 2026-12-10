@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsDateString,
@@ -19,11 +19,13 @@ export class CreateVenteMenageAgentDto {
   menage_id!: string;
 
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? JSON.parse(value) : value))
   @IsArray()
   @IsUUID('4', { each: true })
   produit_ids?: string[];
 
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? JSON.parse(value) : value))
   @IsArray()
   @IsString({ each: true })
   numeros_serie?: string[];
@@ -64,6 +66,7 @@ export class CreateVenteMenageAgentDto {
   date_vente?: string;
 
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? JSON.parse(value) : value))
   @IsArray()
   @IsString({ each: true })
   photos_urls?: string[];

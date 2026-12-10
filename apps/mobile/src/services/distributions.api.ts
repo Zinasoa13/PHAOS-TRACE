@@ -88,6 +88,11 @@ export interface CreationDistribution {
   precision_gps?: number;
   date_capture_appareil: string;
   photos: PhotoPreuveItem[];
+  facture_paiement?: {
+    uri: string;
+    name: string;
+    type: string;
+  } | null;
 }
 
 export interface ResultatCreationDistribution {
@@ -216,10 +221,9 @@ export const distributionsApi = {
   async creer(
     donnees: CreationDistribution,
   ): Promise<ResultatCreationDistribution> {
-    if (donnees.photos.length === 0) {
-      throw new Error("Au moins une photo justificative est obligatoire.");
-    }
-    const photosCompressees = await compresserImages(donnees.photos);
+    const photosCompressees = donnees.photos.length > 0
+      ? await compresserImages(donnees.photos)
+      : [];
     const soumission = { ...donnees, photos: photosCompressees };
     const reseau = await NetInfo.fetch().catch(() => null);
     if (reseau?.isConnected === false) {

@@ -24,7 +24,11 @@ export interface DistributionSyncStatus {
 }
 
 type PhotoLocale = CreationDistribution['photos'][number];
-type PayloadDistribution = Omit<CreationDistribution, 'photos'> & { photos: PhotoLocale[] };
+type FactureLocale = NonNullable<CreationDistribution['facture_paiement']>;
+type PayloadDistribution = Omit<CreationDistribution, 'photos' | 'facture_paiement'> & {
+  photos: PhotoLocale[];
+  facture_paiement?: FactureLocale | null;
+};
 type Listener = (status: DistributionSyncStatus) => void;
 
 const listeners = new Set<Listener>();
@@ -79,6 +83,7 @@ export async function mettreEnFileDistribution(donnees: CreationDistribution): P
   const id = creerId();
   await preparerRepertoire();
   const photos: PhotoLocale[] = [];
+  let facturePaiement: FactureLocale | null | undefined;
   try {
     for (let index = 0; index < donnees.photos.length; index += 1) {
       const photo = donnees.photos[index];
@@ -87,9 +92,24 @@ export async function mettreEnFileDistribution(donnees: CreationDistribution): P
       await FileSystem.copyAsync({ from: photo.uri, to: destination });
       photos.push({ ...photo, uri: destination });
     }
-    await ajouterDistributionEnFile<PayloadDistribution>(id, { ...donnees, photos });
+    if (donnees.facture_paiement) {
+      const extension = donnees.facture_paiement.type.includes('png') ? 'png' : 'jpg';
+      const destination = `${REPERTOIRE_FILE}${id}_facture.${extension}`;
+      await FileSystem.copyAsync({ from: donnees.facture_paiement.uri, to: destination });
+      facturePaiement = { ...donnees.facture_paiement, uri: destination };
+    }
+    await ajouterDistributionEnFile<PayloadDistribution>(id, {
+      ...donnees,
+      photos,
+      ...(facturePaiement ? { facture_paiement: facturePaiement } : {}),
+    });
   } catch (error) {
-    await Promise.all(photos.map((photo) => FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined)));
+    await Promise.all([
+      ...photos.map((photo) => FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined)),
+      ...(facturePaiement
+        ? [FileSystem.deleteAsync(facturePaiement.uri, { idempotent: true }).catch(() => undefined)]
+        : []),
+    ]);
     throw error;
   }
   await rafraichirCompteur();
@@ -106,7 +126,7 @@ export async function envoyerDistributionDirectement(
 ): Promise<ResultatCreationDistribution> {
   const formulaire = new FormData();
   for (const [cle, valeur] of Object.entries(donnees)) {
-    if (cle === 'photos' || valeur === undefined) continue;
+    if (cle === 'photos' || cle === 'facture_paiement' || valeur === undefined || valeur === null) continue;
     formulaire.append(cle, String(valeur));
   }
   donnees.photos.forEach((photo, index) => {
@@ -116,6 +136,13 @@ export async function envoyerDistributionDirectement(
       type: photo.type_mime,
     } as any);
   });
+  if (donnees.facture_paiement) {
+    formulaire.append('facture_paiement', {
+      uri: donnees.facture_paiement.uri,
+      name: donnees.facture_paiement.name,
+      type: donnees.facture_paiement.type,
+    } as any);
+  }
 
   let reponse: Response;
   try {
@@ -181,6 +208,9 @@ export async function synchroniserDistributions(forcer = false): Promise<void> {
       await Promise.all(element.payload.photos.map((photo) =>
         FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined),
       ));
+      if (element.payload.facture_paiement) {
+        await FileSystem.deleteAsync(element.payload.facture_paiement.uri, { idempotent: true }).catch(() => undefined);
+      }
       await rafraichirCompteur();
     }
   } finally {

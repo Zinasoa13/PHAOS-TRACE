@@ -106,6 +106,7 @@ export interface CreationDistributionPayload {
   precision_gps?: number;
   date_capture_appareil: string;
   photos: File[];
+  facture_paiement?: File | null;
 }
 
 function getAuthHeaders(): HeadersInit {
@@ -180,13 +181,16 @@ export const distributionsApi = {
   async creer(payload: CreationDistributionPayload): Promise<DistributionItem> {
     const formulaire = new FormData();
     for (const [cle, valeur] of Object.entries(payload)) {
-      if (cle === 'photos' || valeur === undefined || valeur === null || valeur === '') {
+      if (cle === 'photos' || cle === 'facture_paiement' || valeur === undefined || valeur === null || valeur === '') {
         continue;
       }
       formulaire.append(cle, String(valeur));
     }
     for (const photo of payload.photos) {
       formulaire.append('photos', photo, photo.name);
+    }
+    if (payload.canal === 'subventionne' && payload.facture_paiement) {
+      formulaire.append('facture_paiement', payload.facture_paiement, payload.facture_paiement.name);
     }
 
     const res = await authenticatedFetch(`${API_BASE}/api/v1/distributions`, {

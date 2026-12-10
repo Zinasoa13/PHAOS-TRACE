@@ -89,6 +89,34 @@ export interface ProjetPayload {
   date_fin_distribution?: string;
 }
 
+export interface AlerteDistributionItem {
+  type: 'RETARD_PROJET_DISTRIBUTION'
+    | 'APPROCHE_ECHEANCE_PROJET_DISTRIBUTION'
+    | 'ECART_QUOTA_DISTRIBUTION';
+  projet_id: string;
+  projet: string;
+  region: string;
+  quota_cible: number;
+  foyers_distribues: number;
+  ecart_quota: number;
+  niveau_gravite: 'CRITIQUE' | 'ELEVEE' | 'MOYENNE';
+  gravite: 'grave' | 'moyenne' | 'faible';
+  couleur: 'rouge' | 'orange' | 'jaune';
+  score_risque: number;
+  score_risque_minimum: number;
+  jours_retard?: number | null;
+  jours_restants?: number | null;
+}
+
+export interface AlertesDistribution {
+  alertes: AlerteDistributionItem[];
+  kpis: {
+    retard: number;
+    approche_echeance: number;
+    ecart_quota: number;
+  };
+}
+
 function getAuthHeaders(): HeadersInit {
   return {
     'Content-Type': 'application/json',
@@ -109,6 +137,14 @@ export async function listerProjets(): Promise<Projet[]> {
     headers: getAuthHeaders(),
   });
   return (await lireData<Projet[]>(res)) ?? [];
+}
+
+export async function listerAlertesDistribution(): Promise<AlertesDistribution> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/projets/alertes-distribution`,
+    { headers: getAuthHeaders() },
+  );
+  return lireData<AlertesDistribution>(res);
 }
 
 export async function listerRegions(): Promise<RegionMadagascar[]> {

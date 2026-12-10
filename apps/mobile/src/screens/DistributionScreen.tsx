@@ -17,6 +17,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
 import SyncStatusBanner from '../components/SyncStatusBanner';
 import { distributionsApi, type CanalDistribution, type CreationDistribution, type MenageMobileOption, type ProjetMobileOption, type ProduitDistributionMobileOption } from '../services/distributions.api';
+import { compresserImages } from '../utils/imageCompression';
 
 interface DistributionScreenProps {
   route?: { params?: { productId?: string; numeroSerie?: string; modele?: string } };
@@ -64,6 +65,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   const [prix, setPrix] = useState('');
   const [paiementAcquitte, setPaiementAcquitte] = useState(false);
   const [photos, setPhotos] = useState<PhotoPreuveItem[]>([]);
+  const [facturePaiement, setFacturePaiement] = useState<CreationDistribution['facture_paiement']>(null);
   const [cameraVisible, setCameraVisible] = useState(false);
   const [soumissionEnCours, setSoumissionEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
@@ -270,6 +272,38 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     setPhotos((actuelles) => [...actuelles, ...nouvellesPhotos]);
   }
 
+  async function choisirFacturePaiement() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setErreur('Autorisez l’accès aux photos pour joindre la facture de paiement.');
+      return;
+    }
+    const resultat = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+    });
+    if (resultat.canceled || !resultat.assets[0]) return;
+    const asset = resultat.assets[0];
+    try {
+      const compressee = (await compresserImages([{
+        id: `facture-${Date.now()}`,
+        uri: asset.uri,
+        type_mime: asset.mimeType || 'image/jpeg',
+        date_capture: new Date().toISOString(),
+        width: asset.width,
+        height: asset.height,
+      }]))[0];
+      setFacturePaiement({
+        uri: compressee.uri,
+        name: `facture_paiement_${Date.now()}.jpg`,
+        type: 'image/jpeg',
+      });
+      setErreur('');
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : 'Impossible de préparer la facture.');
+    }
+  }
+
   function validerFormulaire(): string | null {
     if (produitsSelectionnes.length === 0) return 'Sélectionnez au moins un foyer dans la liste ou scannez son QR code.';
     if (!projetIdSelectionne) return 'Sélectionnez le projet auquel rattacher la distribution.';
@@ -279,7 +313,6 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       if (!prix.trim() || !Number.isFinite(montant) || montant <= 0) return 'Saisissez un prix convenu valide.';
       if (!paiementAcquitte) return 'Confirmez l’encaissement avant de soumettre la distribution.';
     }
-    if (photos.length === 0) return 'Ajoutez au moins une photo justificative.';
     if (gpsEnCours || !coordonnees) return 'La position GPS est nécessaire pour enregistrer la distribution.';
     return null;
   }
@@ -307,6 +340,9 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
         : {}),
       date_capture_appareil: new Date().toISOString(),
       photos,
+      ...(canal === 'subventionne' && facturePaiement
+        ? { facture_paiement: facturePaiement }
+        : {}),
     };
 
     let nombreEnregistrees = 0;
@@ -341,6 +377,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
       setPrix('');
       setPaiementAcquitte(false);
       setPhotos([]);
+      setFacturePaiement(null);
       if (navigation?.goBack) navigation.goBack();
       else if (router.canGoBack?.()) router.back();
     } catch (e) {
@@ -370,7 +407,11 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
               ['subventionne', 'Distribution Subventionnée'],
             ] as const).map(([valeur, libelle]) => (
               <Pressable key={valeur} accessibilityRole="button" accessibilityState={{ selected: canal === valeur }}
-                onPress={() => { setCanal(valeur); setErreur(''); }}
+                onPress={() => {
+                  setCanal(valeur);
+                  if (valeur === 'gratuit') setFacturePaiement(null);
+                  setErreur('');
+                }}
                 style={[styles.segmentButton, canal === valeur && styles.segmentActive]}>
                 <Text style={[styles.segmentText, canal === valeur && styles.segmentTextActive]}>{libelle}</Text>
               </Pressable>
@@ -384,6 +425,24 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
               <Switch value={paiementAcquitte} onValueChange={setPaiementAcquitte} accessibilityLabel="Paiement acquitté" />
             </View>
             {!paiementAcquitte && <Text style={styles.helper}>Confirmez l’encaissement pour valider une distribution subventionnée.</Text>}
+            <View style={{ borderTopWidth: 1, borderTopColor: '#bfdbfe', paddingTop: 8, gap: 5 }}>
+              <Text style={styles.label}>Facture de paiement (facultative)</Text>
+              <Text style={styles.helper}>
+                Vous pouvez soumettre sans facture. Son absence créera une anomalie « Manque de preuves — Facture de paiement ».
+              </Text>
+              {facturePaiement ? (
+                <View style={styles.photoActions}>
+                  <Text style={[styles.helper, { flex: 1 }]}>{facturePaiement.name}</Text>
+                  <Pressable onPress={() => setFacturePaiement(null)}>
+                    <Text style={styles.removePhoto}>Retirer</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable onPress={() => void choisirFacturePaiement()}>
+                  <Text style={styles.link}>Ajouter la facture de paiement</Text>
+                </Pressable>
+              )}
+            </View>
           </View>}
         </View>
 
@@ -622,7 +681,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
             <Pressable onPress={() => setCameraVisible(true)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Prendre une photo</Text></Pressable>
             <Pressable onPress={() => void choisirPhoto()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Choisir des photos</Text></Pressable>
           </View>
-          {photos.length === 0 ? <Text style={styles.helper}>Ajoutez au moins une photo justificative.</Text> :
+          {photos.length === 0 ? <Text style={styles.helper}>Aucune photo justificative jointe.</Text> :
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoList}>
               {photos.map((photo) => <Pressable key={photo.id} onPress={() => setPhotos((liste) => liste.filter((item) => item.id !== photo.id))}>
                 <Image source={{ uri: photo.uri }} style={{ width: 76, height: 76, borderRadius: 9 }} />

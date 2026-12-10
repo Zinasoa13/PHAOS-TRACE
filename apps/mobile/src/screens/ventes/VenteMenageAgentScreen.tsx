@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import {
   CameraPreuveModal,
   type PhotoPreuveItem,
@@ -19,6 +20,7 @@ import {
   ventesApi,
   type MenageNonValideItem,
   type MoyenPaiementVente,
+  type FichierFactureMobile,
 } from '../../services/ventes.api';
 import { compresserImages } from '../../utils/imageCompression';
 
@@ -39,6 +41,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
   const [moyenPaiement] = useState<MoyenPaiementVente>('ESPECES');
   const [photos, setPhotos] = useState<PhotoPreuveItem[]>([]);
   const [cameraVisible, setCameraVisible] = useState(false);
+  const [facturePaiement, setFacturePaiement] = useState<FichierFactureMobile | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -102,6 +105,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
         latitude: coordonnees.latitude,
         longitude: coordonnees.longitude,
         photos_urls: compressees.map((p) => p.uri),
+        facture_paiement: facturePaiement || undefined,
       });
 
       setSucces('Vente ménage validée avec succès.');
@@ -109,6 +113,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
       setNumerosSerieText('');
       setPrixUnitaire('');
       setPhotos([]);
+      setFacturePaiement(null);
       setSelectedMenageId(null);
       await chargerMenages();
     } catch (err: unknown) {
@@ -119,6 +124,38 @@ export const VenteMenageAgentScreen: React.FC = () => {
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const choisirFacture = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setErreur('Autorisez l’accès aux photos pour joindre la facture de paiement.');
+      return;
+    }
+    const resultat = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+    });
+    if (resultat.canceled || !resultat.assets[0]) return;
+    const asset = resultat.assets[0];
+    try {
+      const compressee = (await compresserImages([{
+        id: `facture-${Date.now()}`,
+        uri: asset.uri,
+        type_mime: asset.mimeType || 'image/jpeg',
+        date_capture: new Date().toISOString(),
+        width: asset.width,
+        height: asset.height,
+      }]))[0];
+      setFacturePaiement({
+        uri: compressee.uri,
+        name: `facture_paiement_${Date.now()}.jpg`,
+        type: 'image/jpeg',
+      });
+      setErreur(null);
+    } catch (error) {
+      setErreur(error instanceof Error ? error.message : 'Impossible de préparer la facture.');
     }
   };
 
@@ -185,6 +222,25 @@ export const VenteMenageAgentScreen: React.FC = () => {
               );
             })}
           </View>
+        )}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>Facture de paiement (facultative)</Text>
+        <Text style={styles.muted}>
+          Vous pouvez soumettre la vente sans ce document. Son absence créera une anomalie « Manque de preuves — Facture de paiement ».
+        </Text>
+        {facturePaiement ? (
+          <View style={styles.rowBetween}>
+            <Text style={styles.menageMeta}>{facturePaiement.name}</Text>
+            <TouchableOpacity onPress={() => setFacturePaiement(null)}>
+              <Text style={styles.link}>Retirer</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <TouchableOpacity onPress={() => void choisirFacture()}>
+            <Text style={styles.link}>Ajouter la facture de paiement</Text>
+          </TouchableOpacity>
         )}
       </View>
 
