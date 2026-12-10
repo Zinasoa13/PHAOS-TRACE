@@ -18,6 +18,7 @@ import {
 } from '../products/entities/produit.entity';
 import {
   Beneficiaire,
+  CanalMenage,
   StatutAchatMenage,
 } from '../beneficiaires/entities/beneficiaire.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
@@ -867,8 +868,6 @@ export class ImportsService {
     buffer: Buffer,
     options?: { distributionId?: string; projetId?: string },
   ): Promise<ResultatImportMenageDto> {
-    const contexte = await this.resoudreContexteMenages(options);
-
     const { lotImport, empreinte, estDoublon } =
       await this.traiterFichierImport(nomFichier, buffer);
 
@@ -882,6 +881,12 @@ export class ImportsService {
       let menagesLiesOuMisAJour = 0;
       let achatsValides = 0;
       let achatsNonValides = 0;
+      await manager.query(`SELECT pg_advisory_xact_lock(hashtext('menage_numero_serie'))`);
+      const maximum = await beneficiaireRepo
+        .createQueryBuilder('m')
+        .select(`COALESCE(MAX(CAST(SUBSTRING(m.numero_serie FROM 'MEN-([0-9]+)') AS INTEGER)), 0)`, 'maximum')
+        .getRawOne<{ maximum: string }>();
+      let sequence = Number(maximum?.maximum ?? 0);
 
       for (const ligne of parse.menages) {
         const criteres: FindOptionsWhere<Beneficiaire>[] = [];
@@ -908,16 +913,20 @@ export class ImportsService {
           : null;
 
         if (existant) {
-          this.appliquerChampsMenage(existant, ligne, lotImport.id, contexte);
+          this.appliquerChampsMenage(existant, ligne, lotImport.id);
           await beneficiaireRepo.save(existant);
           menagesLiesOuMisAJour += 1;
         } else {
+          sequence += 1;
           const nouveau = this.appliquerChampsMenage(
             beneficiaireRepo.create(),
             ligne,
             lotImport.id,
-            contexte,
           );
+          nouveau.numero_serie = `MEN-${String(sequence).padStart(3, '0')}`;
+          nouveau.canal = CanalMenage.NON_DEFINI;
+          nouveau.distribution_id = null;
+          nouveau.projet_id = null;
           await beneficiaireRepo.save(nouveau);
           menagesCrees += 1;
         }
@@ -949,8 +958,7 @@ export class ImportsService {
     });
 
     this.logger.log(
-      `[IMPORT MÉNAGES] Lot=${lotImport.id} | Distribution=${contexte.distribution.id} | ` +
-        `Projet=${contexte.projet.id} | Feuilles=${parse.feuilles?.length ?? 0} | ` +
+      `[IMPORT MÉNAGES] Lot=${lotImport.id} | Feuilles=${parse.feuilles?.length ?? 0} | ` +
         `Valides=${parse.lignes_valides} | Erreurs=${parse.lignes_invalides} | ` +
         `Créés=${stats.menagesCrees} | Liés/MAJ=${stats.menagesLiesOuMisAJour}`,
     );
@@ -968,14 +976,6 @@ export class ImportsService {
       menages_lies_ou_mis_a_jour: stats.menagesLiesOuMisAJour,
       achats_valides: stats.achatsValides,
       achats_non_valides: stats.achatsNonValides,
-      distribution_id: contexte.distribution.id,
-      distribution_nom: contexte.distribution.nom_projet,
-      distribution_region: contexte.distribution.region,
-      projet_id: contexte.projet.id,
-      projet_titre: contexte.projet.titre,
-      projet_regions: contexte.projet.regions ?? [],
-      ministere_nom: contexte.projet.nom_ministere,
-      bailleur_nom: contexte.projet.nom_bailleur,
       feuilles_detectees: (parse.feuilles ?? []).map((feuille) => feuille.nom),
       colonnes_detectees: parse.colonnes_detectees ?? [],
       menages: parse.menages,
@@ -991,11 +991,9 @@ export class ImportsService {
     cible: Beneficiaire,
     ligne: MenageParseDto,
     lotImportId: string,
-    contexte: { distribution: Distribution; projet: Projet },
   ): Beneficiaire {
     // Champs malagasy (noms de colonnes PostgreSQL conservés en malagasy)
     cible.numero_ordre = tronquer(ligne.numero_ordre, 50);
-    cible.numero_serie = tronquer(ligne.numero_serie, 100);
     cible.faritra = tronquer(ligne.faritra, 150);
     cible.distrika = tronquer(ligne.distrika, 150);
     cible.kaominina = tronquer(ligne.kaominina, 150);
@@ -1023,7 +1021,7 @@ export class ImportsService {
       150,
     ) as string;
     cible.nom = tronquer(ligne.nom, 150);
-    cible.entreprise = tronquer(ligne.entreprise || 'PHAOS', 120) ?? 'PHAOS';
+    cible.entreprise = tronquer(ligne.entreprise, 120);
     cible.telephone = tronquer(
       ligne.telephone ?? ligne.laharana_telefaonina,
       50,
@@ -1047,11 +1045,6 @@ export class ImportsService {
     cible.achat_validee = ligne.achat_validee;
     cible.statut_achat = ligne.statut_achat;
     cible.lot_import_id = lotImportId;
-
-    // Chaînage Ménage → Distribution → Projet → Ministère/Bailleur :
-    // chaque ligne importée hérite du contexte sélectionné pour l'import.
-    cible.distribution_id = contexte.distribution.id;
-    cible.projet_id = contexte.projet.id;
 
     return cible;
   }

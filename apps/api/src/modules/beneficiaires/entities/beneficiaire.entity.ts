@@ -32,6 +32,12 @@ export enum StatutValidationMenage {
   NON_VALIDEE = 'NON_VALIDEE',
 }
 
+export enum CanalMenage {
+  NON_DEFINI = 'non-définis',
+  VENTE = 'vente',
+  DISTRIBUTION = 'distribution',
+}
+
 export enum SourceEnergieMenage {
   CHARBON = 'charbon',
   BOIS_DE_CHAUFFE = 'bois_de_chauffe',
@@ -162,6 +168,10 @@ export class Beneficiaire {
   })
   @Column({ type: 'varchar', length: 100, nullable: true })
   numero_serie?: string | null;
+
+  @Index('IDX_beneficiaires_canal')
+  @Column({ type: 'varchar', length: 30, default: CanalMenage.NON_DEFINI })
+  canal!: CanalMenage;
 
   /** Anarana sy Fanampin'ny Loham-pianakaviana (nom et prénoms du chef de ménage). */
   @Index('IDX_beneficiaires_anarana')

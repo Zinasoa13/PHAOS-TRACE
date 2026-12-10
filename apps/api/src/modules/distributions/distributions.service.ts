@@ -24,6 +24,7 @@ import { Projet, StatutDelaiProjet } from '../projets/entities/projet.entity';
 import { ProjetRegion } from '../projets/entities/projet-region.entity';
 import {
   Beneficiaire,
+  CanalMenage,
   StatutAchatMenage,
   StatutValidationMenage,
   TypeOperationMenage,
@@ -507,6 +508,7 @@ export class DistributionsService {
         menageCible.statut_achat = StatutAchatMenage.VALIDEE;
         menageCible.statut_validation = StatutValidationMenage.VALIDEE;
         menageCible.type_operation = TypeOperationMenage.DISTRIBUTION;
+        menageCible.canal = CanalMenage.DISTRIBUTION;
         menageCible.achat_validee = true;
         menageCible.produit_id = produit.id;
         menageCible.distribution_id = distributionEnregistree.id;

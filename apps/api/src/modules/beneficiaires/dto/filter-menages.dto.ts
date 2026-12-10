@@ -1,9 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
-import {
-  StatutValidationMenage,
-  TypeOperationMenage,
-} from '../entities/beneficiaire.entity';
+import { CanalMenage, TypeOperationMenage } from '../entities/beneficiaire.entity';
 
 export class FilterMenagesDto {
   @IsOptional()
@@ -15,8 +12,8 @@ export class FilterMenagesDto {
   type_operation?: TypeOperationMenage;
 
   @IsOptional()
-  @IsEnum(StatutValidationMenage)
-  statut?: StatutValidationMenage;
+  @IsEnum(CanalMenage)
+  canal?: CanalMenage;
 
   @IsOptional()
   @IsString()

@@ -91,13 +91,13 @@ export interface ResultatImportMenageDto {
   achats_valides: number;
   achats_non_valides: number;
   /** Distribution ciblée par l'import. */
-  distribution_id: string;
-  distribution_nom: string;
-  distribution_region: string;
+  distribution_id?: string;
+  distribution_nom?: string;
+  distribution_region?: string;
   /** Projet (et donc Ministère/Bailleur) hérité par les ménages importés. */
-  projet_id: string;
-  projet_titre: string;
-  projet_regions: string[];
+  projet_id?: string;
+  projet_titre?: string;
+  projet_regions?: string[];
   ministere_nom?: string | null;
   bailleur_nom?: string | null;
   feuilles_detectees: string[];

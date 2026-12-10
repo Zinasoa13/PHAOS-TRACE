@@ -18,6 +18,7 @@ import {
 import { VenteProduit } from './entities/vente-produit.entity';
 import {
   Beneficiaire,
+  CanalMenage,
   StatutAchatMenage,
   StatutValidationMenage,
   StatutVenteMenage,
@@ -407,6 +408,7 @@ export class VentesService {
       menage.statut_achat = StatutAchatMenage.VALIDEE;
       menage.statut_validation = StatutValidationMenage.VALIDEE;
       menage.type_operation = TypeOperationMenage.VENTE;
+      menage.canal = CanalMenage.VENTE;
       menage.achat_validee = true;
       await menageRepo.save(menage);
 

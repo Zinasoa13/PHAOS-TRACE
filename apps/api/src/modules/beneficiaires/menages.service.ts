@@ -4,9 +4,6 @@ import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
 import { FilterMenagesDto } from './dto/filter-menages.dto';
 import {
   Beneficiaire,
-  StatutValidationMenage,
-  StatutVenteMenage,
-  TypeOperationMenage,
 } from './entities/beneficiaire.entity';
 
 export interface MenagesFiltrageReponse {
@@ -16,10 +13,9 @@ export interface MenagesFiltrageReponse {
   limit: number;
   compteurs: {
     total: number;
-    validee: number;
-    non_validee: number;
     vente: number;
     distribution: number;
+    non_defini: number;
   };
 }
 
@@ -83,57 +79,8 @@ export class MenagesService {
       );
     }
 
-    if (filtres.type_operation === TypeOperationMenage.DISTRIBUTION) {
-      qb.andWhere(
-        new Brackets((sub) => {
-          sub
-            .where('m.type_operation = :typeOpDist', {
-              typeOpDist: TypeOperationMenage.DISTRIBUTION,
-            })
-            .orWhere('(m.type_operation IS NULL AND m.distribution_id IS NOT NULL)');
-        }),
-      );
-    } else if (filtres.type_operation === TypeOperationMenage.VENTE) {
-      qb.andWhere(
-        new Brackets((sub) => {
-          sub
-            .where('m.type_operation = :typeOpVente', {
-              typeOpVente: TypeOperationMenage.VENTE,
-            })
-            .orWhere(
-              '(m.type_operation IS NULL AND m.distribution_id IS NULL AND m.statut_vente = :statutVenteValidee)',
-              { statutVenteValidee: StatutVenteMenage.VALIDEE },
-            );
-        }),
-      );
-    }
-
-    if (filtres.statut === StatutValidationMenage.VALIDEE) {
-      qb.andWhere(
-        new Brackets((sub) => {
-          sub
-            .where('m.statut_validation = :statutValidee', {
-              statutValidee: StatutValidationMenage.VALIDEE,
-            })
-            .orWhere('m.achat_validee = true')
-            .orWhere('m.statut_vente = :statutVenteVal', {
-              statutVenteVal: StatutVenteMenage.VALIDEE,
-            });
-        }),
-      );
-    } else if (filtres.statut === StatutValidationMenage.NON_VALIDEE) {
-      qb.andWhere(
-        new Brackets((sub) => {
-          sub
-            .where('m.statut_validation = :statutNonValidee', {
-              statutNonValidee: StatutValidationMenage.NON_VALIDEE,
-            })
-            .andWhere('m.achat_validee = false')
-            .andWhere('m.statut_vente != :statutVenteVal', {
-              statutVenteVal: StatutVenteMenage.VALIDEE,
-            });
-        }),
-      );
+    if (filtres.canal) {
+      qb.andWhere('m.canal = :canal', { canal: filtres.canal });
     }
 
     if (filtres.search?.trim()) {
@@ -181,33 +128,22 @@ export class MenagesService {
 
     const row = await baseQb
       .select('COUNT(*)', 'total')
-      .addSelect(
-        `COUNT(*) FILTER (WHERE m.statut_validation = 'VALIDEE' OR m.achat_validee = true OR m.statut_vente = 'VALIDEE')`,
-        'validee',
-      )
-      .addSelect(
-        `COUNT(*) FILTER (WHERE m.type_operation = 'VENTE' OR (m.type_operation IS NULL AND m.distribution_id IS NULL AND m.statut_vente = 'VALIDEE'))`,
-        'vente',
-      )
-      .addSelect(
-        `COUNT(*) FILTER (WHERE m.type_operation = 'DISTRIBUTION' OR (m.type_operation IS NULL AND m.distribution_id IS NOT NULL))`,
-        'distribution',
-      )
+      .addSelect(`COUNT(*) FILTER (WHERE m.canal = 'vente')`, 'vente')
+      .addSelect(`COUNT(*) FILTER (WHERE m.canal = 'distribution')`, 'distribution')
+      .addSelect(`COUNT(*) FILTER (WHERE m.canal = 'non-définis')`, 'non_defini')
       .getRawOne<{
         total?: string;
-        validee?: string;
         vente?: string;
         distribution?: string;
+        non_defini?: string;
       }>();
 
     const total = Number(row?.total ?? 0);
-    const validee = Number(row?.validee ?? 0);
     return {
       total,
-      validee,
-      non_validee: Math.max(0, total - validee),
       vente: Number(row?.vente ?? 0),
       distribution: Number(row?.distribution ?? 0),
+      non_defini: Number(row?.non_defini ?? 0),
     };
   }
 }
