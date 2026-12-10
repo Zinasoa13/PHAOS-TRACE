@@ -17,6 +17,9 @@ import { CreateAgentTerrainDto } from './dto/create-agent-terrain.dto';
 import { CreateEnterpriseWithManagerDto } from '../auth/dto/create-enterprise-with-manager.dto';
 import { ChangePasswordDto } from '../auth/dto/change-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { CreateMinistereDto } from './dto/create-ministere.dto';
+import { UpdateRevendeurDto } from './dto/update-revendeur.dto';
+import { UpdateOrganizationDto } from '../../organizations/dto/update-organization.dto';
 import { RolesService } from '../roles/roles.service';
 import { OrganizationsService } from '../../organizations/organizations.service';
 import { ProjetsService } from '../../projets/projets.service';
@@ -38,6 +41,8 @@ import {
   AuditAction,
 } from '../../../common/enums';
 import { Organization } from '../../organizations/entities/organization.entity';
+import { CreateOrganizationDto } from '../../organizations/dto/create-organization.dto';
+import { Entrepot } from '../../entrepots/entities/entrepot.entity';
 import { MinistryProfile } from '../../organizations/entities/ministry-profile.entity';
 import { DonorProfile } from '../../organizations/entities/donor-profile.entity';
 import { UserSession } from '../sessions/entities/user-session.entity';
@@ -227,6 +232,7 @@ export class UsersService {
   async createByAdmin(
     dto: CreateUserByAdminDto,
     authorId: string,
+    options: { allowResponsableEntreprise?: boolean } = {},
   ): Promise<{
     utilisateur: User;
     motDePasseTemporaire: string;
@@ -234,6 +240,14 @@ export class UsersService {
     erreurEmail?: string;
   }> {
     const role = await this.resoudreRole(dto.role, dto.id_role);
+    if (
+      role.name === RoleName.RESPONSABLE_ENTREPRISE &&
+      !options.allowResponsableEntreprise
+    ) {
+      throw new BadRequestException(
+        'La création de RESPONSABLE_ENTREPRISE est réservée au flux de création couplée d’entreprise (POST /api/v1/auth/entreprises), et non à POST /api/v1/users.',
+      );
+    }
     const telephone = dto.telephone?.trim() || undefined;
     const prenoms = (dto.prenoms ?? dto.prenom ?? '').trim();
     const estAgentTerrain = role.name === RoleName.AGENT_TERRAIN;
@@ -324,6 +338,7 @@ export class UsersService {
             typeTiers: 'ministere',
             nom: nomTiers,
             identifiantPhaos: organization?.id,
+            identifiantDolibarr: dto.dolibarr_tiers_id || organization?.dolibarrTiersId,
             projetIds: dto.projet_ids,
           });
           dolibarrTiersId = String(tiers.id);
@@ -610,6 +625,7 @@ export class UsersService {
           dolibarr_tiers_id: organisation.dolibarrTiersId,
         },
         authorId,
+        { allowResponsableEntreprise: true },
       );
 
       return {
@@ -635,6 +651,70 @@ export class UsersService {
     emailEnvoye: boolean;
     erreurEmail?: string;
   }> {
+    const roleDemande = dto.role
+      ? dto.role
+      : dto.id_role
+        ? (await this.rolesService.findById(dto.id_role)).name
+        : undefined;
+    if (
+      dto.type === 'MINISTERE' &&
+      roleDemande !== undefined &&
+      roleDemande !== RoleName.MINISTERE
+    ) {
+      throw new BadRequestException(
+        "Le type MINISTERE doit être associé au rôle MINISTERE.",
+      );
+    }
+
+    if (dto.type === 'MINISTERE' || roleDemande === RoleName.MINISTERE) {
+      if (dto.id_organisation && dto.type !== 'MINISTERE') {
+        const nomResponsable = dto.nom_responsable?.trim().split(/\s+/);
+        const nomFamille = nomResponsable?.length
+          ? nomResponsable.length > 1
+            ? nomResponsable.pop() as string
+            : nomResponsable[0]
+          : dto.nom;
+        const prenomsResponsable = nomResponsable?.length
+          ? nomResponsable.join(' ')
+          : dto.prenoms ?? dto.prenom ?? nomFamille;
+        return this.createByAdmin(
+          {
+            nom_utilisateur: dto.nom_utilisateur,
+            email: dto.email,
+            prenoms: prenomsResponsable,
+            nom: nomFamille,
+            telephone: dto.contact ?? dto.telephone,
+            adresse: dto.adresse,
+            code_pin: dto.code_pin,
+            sous_role: dto.sous_role,
+            dolibarr_tiers_id: dto.dolibarr_tiers_id,
+            role: dto.role,
+            id_role: dto.id_role,
+            id_organisation: dto.id_organisation,
+            type_agent: dto.type_agent,
+            lot_produit_id: dto.lot_produit_id,
+            lot_id: dto.lot_id,
+          },
+          authorId || '',
+        );
+      }
+
+      return this.createMinistere(
+        {
+          type: 'MINISTERE',
+          nom: dto.nom,
+          nom_responsable: dto.nom_responsable ?? dto.prenoms ?? dto.prenom ?? '',
+          contact: dto.contact ?? dto.telephone ?? '',
+          adresse: dto.adresse ?? '',
+          email: dto.email ?? '',
+          dolibarr_tiers_id: dto.dolibarr_tiers_id,
+          nom_projet: dto.nom_projet,
+          regions: dto.regions,
+        },
+        authorId || '',
+      );
+    }
+
     return this.createByAdmin(
       {
         nom_utilisateur: dto.nom_utilisateur,
@@ -652,9 +732,126 @@ export class UsersService {
         type_agent: dto.type_agent,
         lot_produit_id: dto.lot_produit_id,
         lot_id: dto.lot_id,
+        adresse: dto.adresse,
       },
       authorId || '',
     );
+  }
+
+  async createMinistere(
+    dto: CreateMinistereDto,
+    authorId: string,
+  ): Promise<{
+    utilisateur: User;
+    motDePasseTemporaire: string;
+    emailEnvoye: boolean;
+    erreurEmail?: string;
+  }> {
+    if (dto.type !== 'MINISTERE') {
+      throw new BadRequestException("Le type d'entité doit être MINISTERE.");
+    }
+
+    const nom = dto.nom.trim();
+    const nomResponsable = dto.nom_responsable.trim();
+    const contact = dto.contact.trim();
+    const email = dto.email.trim();
+    const adresse = dto.adresse.trim();
+    if (!nom || !nomResponsable || !contact || !email || !adresse) {
+      throw new BadRequestException(
+        'Le nom du Ministère, le responsable, le contact, l’adresse et l’e-mail sont obligatoires.',
+      );
+    }
+
+    const compteEmailExistant = await this.userRepository.findOne({
+      where: { email },
+    });
+    if (compteEmailExistant) {
+      throw new ConflictException(`L'adresse email "${email}" est déjà utilisée.`);
+    }
+    const compteTelephoneExistant = await this.userRepository.findOne({
+      where: [{ telephone: contact }, { phoneNumber: contact }],
+    });
+    if (compteTelephoneExistant) {
+      throw new ConflictException(`Le numéro de téléphone "${contact}" est déjà utilisé.`);
+    }
+
+    const partiesNom = nomResponsable.split(/\s+/);
+    const nomFamille = partiesNom.length > 1
+      ? partiesNom.pop() as string
+      : partiesNom[0];
+    const prenoms = partiesNom.length > 0 ? partiesNom.join(' ') : nomFamille;
+    const codeBase = nom
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 24) || 'MINISTERE';
+    const organisationDto: CreateOrganizationDto = {
+      name: nom,
+      code: `MIN-${codeBase}-${randomUUID().slice(0, 8).toUpperCase()}`,
+      type: OrganizationType.MINISTERE,
+      email,
+      phone: contact,
+      address: adresse,
+      responsableNom: nomResponsable,
+      contactResponsable: contact,
+      dolibarrTiersId: dto.dolibarr_tiers_id?.trim() || undefined,
+      synchroniserDolibarr: false,
+    };
+
+    const organisation = await this.organizationsService.create(
+      organisationDto,
+      authorId,
+    );
+
+    let dolibarrTiersId = dto.dolibarr_tiers_id?.trim();
+    if (!dolibarrTiersId) {
+      try {
+        dolibarrTiersId = await this.tiersDolibarrService.synchroniserTiers(
+          nom,
+          'ministere',
+          {
+            email,
+            phone: contact,
+            address: adresse,
+            responsable_nom: nomResponsable,
+            note_public: `PHAOS — Ministère : ${nom}; responsable : ${nomResponsable}`,
+          },
+        );
+      } catch (error: unknown) {
+        await this.organizationsService.deleteById(organisation.id);
+        const message = error instanceof Error ? error.message : String(error);
+        throw new BadGatewayException(
+          `Synchronisation Dolibarr impossible pour le Ministère « ${nom} » : ${message}`,
+        );
+      }
+      await this.organizationsService.enregistrerTiersDolibarr(
+        organisation.id,
+        dolibarrTiersId,
+      );
+      organisation.dolibarrTiersId = dolibarrTiersId;
+    }
+
+    try {
+      return await this.createByAdmin(
+        {
+          role: RoleName.MINISTERE,
+          nom_utilisateur: undefined,
+          email,
+          prenoms,
+          nom: nomFamille,
+          telephone: contact,
+          adresse,
+          dolibarr_tiers_id: dolibarrTiersId,
+          id_organisation: organisation.id,
+        },
+        authorId,
+      );
+    } catch (error: unknown) {
+      await this.organizationsService.deleteById(organisation.id);
+      throw error;
+    }
   }
 
   private validateRoleAndOrganizationCoherence(
@@ -746,6 +943,7 @@ export class UsersService {
         ministryProfile: true,
         donorProfile: true,
       },
+      entrepot: true,
       abonnement: true,
     };
     const user = await this.userRepository.findOne({ where, relations });
@@ -835,20 +1033,60 @@ export class UsersService {
     });
   }
 
-  async update(id: string, dto: UpdateUserDto, authorId?: string): Promise<User> {
-    const user = await this.findById(id);
+  async listerRevendeurs(): Promise<User[]> {
+    return this.userRepository
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.role', 'role')
+      .leftJoinAndSelect('user.organization', 'organization')
+      .where('role.name = :roleName', { roleName: RoleName.REVENDEUR })
+      .orWhere('user.subRole = :subRole', { subRole: 'REVENDEUR' })
+      .orderBy('user.createdAt', 'DESC')
+      .getMany();
+  }
 
-    if (dto.email && dto.email !== user.email) {
-      const existingEmail = await this.userRepository.findOne({ where: { email: dto.email } });
-      if (existingEmail) {
-        throw new ConflictException(`L'email "${dto.email}" est déjà utilisé.`);
-      }
-      user.email = dto.email;
+  async modifierRevendeur(
+    id: string,
+    dto: UpdateRevendeurDto,
+    authorId?: string,
+  ): Promise<User> {
+    const user = await this.findById(id);
+    if (
+      user.role.name !== RoleName.REVENDEUR &&
+      user.subRole !== 'REVENDEUR'
+    ) {
+      throw new NotFoundException(`Revendeur avec l'identifiant "${id}" introuvable.`);
     }
 
-    if (dto.prenom) user.firstName = dto.prenom;
-    if (dto.nom) user.lastName = dto.nom;
-    if (dto.telephone !== undefined) user.phoneNumber = dto.telephone;
+    return this.update(
+      id,
+      {
+        nom: dto.nom,
+        prenoms: dto.prenoms,
+        email: dto.email,
+        telephone: dto.telephone,
+        contact: dto.contact,
+        adresse: dto.adresse,
+        code_pin: dto.code_pin,
+      },
+      authorId,
+    );
+  }
+
+  async update(id: string, dto: UpdateUserDto, authorId?: string): Promise<User> {
+    const user = await this.findById(id);
+    const ancienRoleId = user.roleId;
+    const ancienRole = user.role.name;
+
+    const email = dto.email?.trim();
+    if (email !== undefined && email !== user.email) {
+      const existingEmail = await this.userRepository.findOne({
+        where: { email },
+      });
+      if (existingEmail) {
+        throw new ConflictException(`L'email "${email}" est déjà utilisé.`);
+      }
+      user.email = email;
+    }
 
     let roleName = user.role.name;
     if (dto.id_role && dto.id_role !== user.roleId) {
@@ -856,23 +1094,103 @@ export class UsersService {
       user.roleId = dto.id_role;
       user.role = newRole;
       roleName = newRole.name;
+    }
 
-      await this.auditService.log({
-        userId: authorId,
-        action: AuditAction.ROLE_ASSIGN,
-        entity: 'User',
-        entityId: user.id,
-        organizationId: user.organizationId,
-        details: { oldRoleId: user.roleId, newRoleId: dto.id_role, roleName },
-      });
+    const estRevendeur =
+      roleName === RoleName.REVENDEUR || user.subRole === 'REVENDEUR';
+    const telephone = dto.telephone ?? dto.contact;
+    if (telephone !== undefined) {
+      const numero = telephone.trim();
+      if (numero) {
+        const existingTelephone = await this.userRepository.findOne({
+          where: [{ telephone: numero }, { phoneNumber: numero }],
+        });
+        if (existingTelephone && existingTelephone.id !== user.id) {
+          throw new ConflictException(`Le numéro de téléphone "${numero}" est déjà utilisé.`);
+        }
+      }
+      user.telephone = numero || null;
+      user.phoneNumber = numero || undefined;
+    }
+
+    if (roleName === RoleName.MINISTERE) {
+      if (dto.nom_responsable !== undefined) {
+        const nomResponsable = dto.nom_responsable.trim().split(/\s+/);
+        user.lastName = nomResponsable.pop() || '';
+        user.firstName = nomResponsable.join(' ') || user.lastName;
+      }
+    } else {
+      if (dto.nom !== undefined) user.lastName = dto.nom;
+      if (dto.prenoms !== undefined) user.firstName = dto.prenoms;
+      else if (dto.prenom !== undefined) user.firstName = dto.prenom;
+    }
+
+    if (dto.adresse !== undefined) user.address = dto.adresse;
+
+    if (
+      dto.code_pin !== undefined &&
+      roleName !== RoleName.AGENT_TERRAIN &&
+      !estRevendeur
+    ) {
+      throw new BadRequestException(
+        'La réinitialisation du code PIN est réservée aux Agents terrain et aux Revendeurs.',
+      );
+    }
+    if (dto.code_pin !== undefined) {
+      const codePin = dto.code_pin.trim();
+      if (
+        (roleName === RoleName.AGENT_TERRAIN && !/^\d{4}$/.test(codePin)) ||
+        (estRevendeur && !/^\d{6}$/.test(codePin))
+      ) {
+        throw new BadRequestException(
+          roleName === RoleName.AGENT_TERRAIN
+            ? 'Le code PIN de l’Agent terrain doit contenir exactement 4 chiffres.'
+            : 'Le code PIN du Revendeur doit contenir exactement 6 chiffres.',
+        );
+      }
+      user.code_pin_hash = await this.passwordHashService.hacherMotDePasse(
+        codePin,
+      );
+    }
+
+    if (
+      dto.id_entrepot !== undefined &&
+      roleName !== RoleName.RESPONSABLE_STOCK
+    ) {
+      throw new BadRequestException(
+        "Seul un RESPONSABLE_STOCK peut être rattaché à un entrepôt.",
+      );
+    }
+    if (dto.id_entrepot !== undefined) {
+      if (dto.id_entrepot === null) {
+        user.entrepotId = null;
+      } else {
+        const entrepot = await this.dataSource.getRepository(Entrepot).findOne({
+          where: { id: dto.id_entrepot },
+        });
+        if (!entrepot) {
+          throw new NotFoundException(
+            `Entrepôt avec l'identifiant "${dto.id_entrepot}" introuvable.`,
+          );
+        }
+        user.entrepotId = entrepot.id;
+      }
     }
 
     if (dto.sous_role !== undefined) {
       user.subRole = dto.sous_role;
     }
 
-    if (user.role?.name === RoleName.AGENT_TERRAIN) {
+    if (roleName === RoleName.AGENT_TERRAIN) {
       user.dolibarrTiersId = null;
+    } else if (
+      dto.dolibarr_tiers_id !== undefined &&
+      roleName !== RoleName.MINISTERE &&
+      roleName !== RoleName.RESPONSABLE_ENTREPRISE
+    ) {
+      throw new BadRequestException(
+        'Un ID tiers Dolibarr ne peut être modifié que pour un Ministère ou une Entreprise.',
+      );
     } else if (dto.dolibarr_tiers_id !== undefined) {
       user.dolibarrTiersId = dto.dolibarr_tiers_id;
     }
@@ -896,6 +1214,49 @@ export class UsersService {
         org = await this.organizationsService.findById(user.organizationId);
       }
       this.validateRoleAndOrganizationCoherence(roleName, org);
+    }
+
+    if (
+      (roleName === RoleName.MINISTERE ||
+        roleName === RoleName.RESPONSABLE_ENTREPRISE) &&
+      user.organizationId
+    ) {
+      const organisation = await this.organizationsService.findById(
+        user.organizationId,
+      );
+      const modificationOrganisation: UpdateOrganizationDto = {};
+      if (roleName === RoleName.MINISTERE && dto.nom !== undefined) {
+        modificationOrganisation.name = dto.nom;
+      }
+      if (roleName === RoleName.MINISTERE && dto.email !== undefined) {
+        modificationOrganisation.email = dto.email;
+      }
+      if (dto.adresse !== undefined) {
+        modificationOrganisation.address = dto.adresse;
+      }
+      if (telephone !== undefined) {
+        modificationOrganisation.phone = telephone;
+        modificationOrganisation.contactResponsable = telephone;
+      }
+      if (
+        roleName === RoleName.MINISTERE &&
+        dto.nom_responsable !== undefined
+      ) {
+        modificationOrganisation.responsableNom = dto.nom_responsable;
+      } else if (roleName === RoleName.RESPONSABLE_ENTREPRISE) {
+        modificationOrganisation.responsableNom =
+          `${user.firstName} ${user.lastName}`.trim();
+      }
+      if (dto.dolibarr_tiers_id !== undefined) {
+        modificationOrganisation.dolibarrTiersId = dto.dolibarr_tiers_id;
+      }
+      if (Object.keys(modificationOrganisation).length > 0) {
+        await this.organizationsService.update(
+          organisation.id,
+          modificationOrganisation,
+          authorId,
+        );
+      }
     }
 
     if (dto.est_actif !== undefined) {
@@ -932,6 +1293,17 @@ export class UsersService {
 
     await this.userRepository.save(user);
 
+    if (dto.id_role && ancienRoleId !== dto.id_role) {
+      await this.auditService.log({
+        userId: authorId,
+        action: AuditAction.ROLE_ASSIGN,
+        entity: 'User',
+        entityId: user.id,
+        organizationId: user.organizationId,
+        details: { oldRoleId: ancienRoleId, newRoleId: dto.id_role, oldRole: ancienRole, roleName },
+      });
+    }
+
     // Mise à jour de la liste des projets portés par un compte institutionnel.
     if (
       dto.projet_ids !== undefined &&
@@ -955,7 +1327,10 @@ export class UsersService {
       entity: 'User',
       entityId: user.id,
       organizationId: user.organizationId,
-      details: dto,
+      details: {
+        ...dto,
+        ...(dto.code_pin !== undefined ? { code_pin: '[REDACTED]' } : {}),
+      },
     });
 
     return this.findById(id);

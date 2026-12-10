@@ -19,6 +19,7 @@ import { Organization } from '../../../organizations/entities/organization.entit
 import { UserSession } from '../../sessions/entities/user-session.entity';
 import { AuditLog } from '../../../audit/entities/audit-log.entity';
 import { Abonnement } from '../../../abonnements/entities/abonnement.entity';
+import { Entrepot } from '../../../entrepots/entities/entrepot.entity';
 
 export enum RoleUtilisateur {
   SUPERADMIN = 'SUPERADMIN',
@@ -104,6 +105,14 @@ export class User {
   @ManyToOne(() => Organization, (org) => org.users, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'organizationId' })
   organization?: Organization;
+
+  @Index('IDX_users_entrepot_id')
+  @Column({ type: 'uuid', nullable: true, name: 'entrepot_id' })
+  entrepotId?: string | null;
+
+  @ManyToOne(() => Entrepot, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'entrepot_id' })
+  entrepot?: Entrepot | null;
 
   @OneToOne(() => Abonnement, (abonnement) => abonnement.utilisateur, {
     nullable: true,

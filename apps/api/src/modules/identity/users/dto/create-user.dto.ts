@@ -1,6 +1,8 @@
 import {
+  IsArray,
   IsEmail,
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -66,6 +68,33 @@ export class CreateUserDto {
   @IsString()
   @IsOptional()
   dolibarr_tiers_id?: string;
+
+  /** Type d'entité utilisé par le formulaire dédié Ministère. */
+  @IsIn(['MINISTERE'])
+  @IsOptional()
+  type?: 'MINISTERE';
+
+  @IsString()
+  @IsOptional()
+  nom_responsable?: string;
+
+  @IsString()
+  @IsOptional()
+  contact?: string;
+
+  @IsString()
+  @IsOptional()
+  adresse?: string;
+
+  /** Conservés vides jusqu'au rattachement ultérieur d'un projet. */
+  @IsString()
+  @IsOptional()
+  nom_projet?: string | null;
+
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  regions?: string[];
 
   /** Nom du rôle attribué (`AGENT_TERRAIN`, …), alternative à `id_role`. */
   @IsString()

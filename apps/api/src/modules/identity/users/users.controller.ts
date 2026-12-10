@@ -18,6 +18,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { CreateAgentTerrainDto } from './dto/create-agent-terrain.dto';
 import { ChangePasswordDto } from '../auth/dto/change-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { CreateMinistereDto } from './dto/create-ministere.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
@@ -38,6 +39,26 @@ export class UsersController {
     return {
       success: true,
       message: 'Compte utilisateur créé avec succès.',
+      data: {
+        utilisateur: serialiserUtilisateur(result.utilisateur),
+        motDePasseTemporaire: result.motDePasseTemporaire,
+        emailEnvoye: result.emailEnvoye,
+        ...(result.erreurEmail ? { erreurEmail: result.erreurEmail } : {}),
+      },
+    };
+  }
+
+  @Post('ministeres')
+  @Roles(RoleName.SUPERADMIN)
+  @HttpCode(HttpStatus.CREATED)
+  async createMinistere(
+    @Body() dto: CreateMinistereDto,
+    @CurrentUser() user: User,
+  ) {
+    const result = await this.usersService.createMinistere(dto, user.id);
+    return {
+      success: true,
+      message: 'Compte Ministère créé avec succès.',
       data: {
         utilisateur: serialiserUtilisateur(result.utilisateur),
         motDePasseTemporaire: result.motDePasseTemporaire,
@@ -158,6 +179,21 @@ export class UsersController {
   @Put(':id')
   @Roles(RoleName.SUPERADMIN)
   async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() user: User,
+  ) {
+    const updated = await this.usersService.update(id, dto, user.id);
+    return {
+      success: true,
+      message: 'Utilisateur mis à jour avec succès.',
+      data: serialiserUtilisateur(updated),
+    };
+  }
+
+  @Patch(':id')
+  @Roles(RoleName.SUPERADMIN)
+  async patchUpdate(
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
     @CurrentUser() user: User,
