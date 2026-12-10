@@ -42,9 +42,11 @@ const ADMIN_SECTIONS: SectionId[] = [
 function ProtectedRoute({
   children,
   allowedRoles,
+  strictRoles = false,
 }: {
   children: ReactNode;
   allowedRoles?: string[];
+  strictRoles?: boolean;
 }) {
   const { isAuthenticated, role, isLoading } = useAuthStore();
   const location = useLocation();
@@ -61,11 +63,9 @@ function ProtectedRoute({
     const userRole = (role || "").toUpperCase();
     const isSuperAdmin = userRole === "SUPERADMIN";
 
-    if (!isSuperAdmin) {
-      const isAllowed = allowedRoles.some((r) => r.toUpperCase() === userRole);
-      if (!isAllowed) {
-        return <Navigate to={getRoleDefaultPath(role || undefined)} replace />;
-      }
+    const isAllowed = allowedRoles.some((r) => r.toUpperCase() === userRole);
+    if (!isAllowed && (strictRoles || !isSuperAdmin)) {
+      return <Navigate to={getRoleDefaultPath(role || undefined)} replace />;
     }
   }
 
@@ -137,6 +137,7 @@ export default function App() {
                 "RESPONSABLE_ENTREPRISE",
                 "RESPONSABLE_STOCK",
               ]}
+              strictRoles
             >
               {(role || '').toUpperCase() === 'RESPONSABLE_ENTREPRISE'
                 ? <EnterpriseDashboardPage />
@@ -144,8 +145,8 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/company/dashboard" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]}><EnterpriseDashboardPage /></ProtectedRoute>} />
-        <Route path="/company/rapports" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]}><UnifiedReportsPage /></ProtectedRoute>} />
+        <Route path="/company/dashboard" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EnterpriseDashboardPage /></ProtectedRoute>} />
+        <Route path="/company/rapports" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><UnifiedReportsPage /></ProtectedRoute>} />
         <Route
           path="/company/stock"
           element={
@@ -154,6 +155,7 @@ export default function App() {
                 "RESPONSABLE_ENTREPRISE",
                 "RESPONSABLE_STOCK",
               ]}
+              strictRoles
             >
               <StockPage />
             </ProtectedRoute>
@@ -164,6 +166,7 @@ export default function App() {
           element={
             <ProtectedRoute
               allowedRoles={["RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}
+              strictRoles
             >
               <DistributionsPage />
             </ProtectedRoute>
@@ -174,6 +177,7 @@ export default function App() {
           element={
             <ProtectedRoute
               allowedRoles={["RESPONSABLE_ENTREPRISE"]}
+              strictRoles
             >
               <SalesHistoryPage />
             </ProtectedRoute>
@@ -187,6 +191,7 @@ export default function App() {
                 "RESPONSABLE_ENTREPRISE",
                 "RESPONSABLE_STOCK",
               ]}
+              strictRoles
             >
               <AdminPage />
             </ProtectedRoute>
@@ -198,17 +203,19 @@ export default function App() {
           element={
             <ProtectedRoute
               allowedRoles={["MINISTERE"]}
+              strictRoles
             >
               <MinistryDashboardPage />
             </ProtectedRoute>
           }
         />
-        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE"]}><UnifiedReportsPage /></ProtectedRoute>} />
+        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><UnifiedReportsPage /></ProtectedRoute>} />
         <Route
           path="/institution/:sectionId"
           element={
             <ProtectedRoute
               allowedRoles={["MINISTERE"]}
+              strictRoles
             >
               <DonorMinistryDashboardPage />
             </ProtectedRoute>

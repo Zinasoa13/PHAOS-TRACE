@@ -4,6 +4,7 @@ import { QrCode, Store, ShieldCheck, BarChart3, Factory, SlidersHorizontal, Land
 import TopBar from "../components/layout/TopBar";
 import Footer from "../components/layout/Footer";
 import type { Space } from "../App";
+import { useAuthStore } from "../store/auth.store";
 
 const SPACES: { id: Space; letter: string; icon: ReactNode; title: string; sub: string; text: string; cta: string }[] = [
   { id: "company", letter: "A", icon: <Factory />, title: "ENTREPRISE 1", sub: "Espace de gestion commerciale et opérationnelle", text: "Gérez vos Fatana, vos stocks, vos ventes, vos bénéficiaires et vos résultats en temps réel.", cta: "Accéder à l'espace entreprise" },
@@ -13,10 +14,26 @@ const SPACES: { id: Space; letter: string; icon: ReactNode; title: string; sub: 
 
 export default function HomePage({ onSelect }: { onSelect?: (s: Space) => void }) {
   const navigate = useNavigate();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const role = useAuthStore((state) => state.role);
 
   const handleSelect = (spaceId: Space) => {
     onSelect?.(spaceId);
-    navigate(`/${spaceId}`);
+    if (spaceId === "home") {
+      navigate("/");
+      return;
+    }
+    const destinations = {
+      company: { expectedRole: "RESPONSABLE_ENTREPRISE", targetPath: "/company" },
+      admin: { expectedRole: "SUPERADMIN", targetPath: "/admin" },
+      institution: { expectedRole: "MINISTERE", targetPath: "/institution" },
+    } as const;
+    const destination = destinations[spaceId];
+    if (isAuthenticated && role?.toUpperCase() === destination.expectedRole) {
+      navigate(destination.targetPath);
+      return;
+    }
+    navigate("/login", { state: { authSpace: { expectedRole: destination.expectedRole } } });
   };
 
   return (
@@ -30,7 +47,7 @@ export default function HomePage({ onSelect }: { onSelect?: (s: Space) => void }
         <p style={{ color: "var(--hero-quote)", maxWidth: 640, fontWeight: 600, marginTop: 28 }}>« Une solution numérique proposée par PHAOS pour renforcer la traçabilité, professionnaliser la distribution et mesurer les résultats des initiatives de cuisson propre à Madagascar. »</p>
       </div></section>
       <section className="container" style={{ maxWidth: 900, padding: "36px 16px" }}>
-        <p style={{ textAlign: "center", letterSpacing: ".1em", fontWeight: 700, color: "var(--muted)" }}>CHOISISSEZ UN ESPACE DE DÉMONSTRATION</p>
+        <p style={{ textAlign: "center", letterSpacing: ".1em", fontWeight: 700, color: "var(--muted)" }}>CHOISISSEZ VOTRE ESPACE</p>
         <div className="grid g3">
           {SPACES.map((s) => (
             <div key={s.id} className="card space">
@@ -40,7 +57,7 @@ export default function HomePage({ onSelect }: { onSelect?: (s: Space) => void }
             </div>
           ))}
         </div>
-        <p style={{ textAlign: "center", fontSize: 10, color: "var(--muted)", marginTop: 20 }}>Démonstrateur public sans compte : les trois profils servent à présenter différentes interfaces et ne constituent pas un mécanisme sécurisé de contrôle des accès. Toutes les données sont fictives.</p>
+        <p style={{ textAlign: "center", fontSize: 10, color: "var(--muted)", marginTop: 20 }}>Chaque espace nécessite une authentification avec un compte correspondant au profil sélectionné.</p>
       </section>
       <Footer />
     </>

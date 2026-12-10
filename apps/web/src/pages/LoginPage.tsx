@@ -5,18 +5,38 @@ import { useAuthStore } from '../store/auth.store';
 import TopBar from '../components/layout/TopBar';
 import Footer from '../components/layout/Footer';
 
+type EspaceRole = 'RESPONSABLE_ENTREPRISE' | 'MINISTERE' | 'SUPERADMIN';
+interface LoginNavigationState {
+  from?: { pathname?: string };
+  authSpace?: { expectedRole: EspaceRole };
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { login, isLoading, error, clearError } = useAuthStore();
+  const navigationState = location.state as LoginNavigationState | null;
+  const authSpace = navigationState?.authSpace;
+  const fromLocation = navigationState?.from?.pathname;
+  const spacePaths: Record<EspaceRole, string> = {
+    RESPONSABLE_ENTREPRISE: '/company',
+    MINISTERE: '/institution',
+    SUPERADMIN: '/admin',
+  };
+  const emailRequired = authSpace?.expectedRole === 'RESPONSABLE_ENTREPRISE' ||
+    authSpace?.expectedRole === 'MINISTERE';
+  const spaceTitle = authSpace?.expectedRole === 'RESPONSABLE_ENTREPRISE'
+    ? 'Connexion Responsable Entreprise'
+    : authSpace?.expectedRole === 'MINISTERE'
+      ? 'Connexion Ministère'
+      : authSpace?.expectedRole === 'SUPERADMIN'
+        ? 'Connexion Superadmin'
+        : 'Connexion sécurisée';
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-
-  // Redirection cible si l'utilisateur a été intercepté par une route protégée
-  const fromLocation = (location.state as any)?.from?.pathname;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,7 +44,11 @@ export default function LoginPage() {
     clearError();
 
     if (!identifier.trim()) {
-      setLocalError("Veuillez saisir votre email ou votre nom d'utilisateur.");
+      setLocalError(emailRequired ? 'Veuillez saisir votre adresse e-mail.' : "Veuillez saisir votre email ou votre nom d'utilisateur.");
+      return;
+    }
+    if (emailRequired && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())) {
+      setLocalError('Veuillez saisir une adresse e-mail valide.');
       return;
     }
     if (!password) {
@@ -36,12 +60,14 @@ export default function LoginPage() {
       const defaultRedirect = await login({
         identifier: identifier.trim(),
         password,
-      });
-      // Si une URL de destination initiale existait, on y retourne, sinon route selon le rôle
-      navigate(fromLocation || defaultRedirect, { replace: true });
-    } catch (err: any) {
+      }, authSpace?.expectedRole);
+      navigate(
+        (authSpace && spacePaths[authSpace.expectedRole]) || fromLocation || defaultRedirect,
+        { replace: true },
+      );
+    } catch (err: unknown) {
       // L'erreur est gérée dans le store et affichée dans la bannière
-      setLocalError(err.message || 'Échec de connexion.');
+      setLocalError(err instanceof Error ? err.message : 'Échec de connexion.');
     }
   };
 
@@ -92,9 +118,27 @@ export default function LoginPage() {
               PHAOS COOK<b style={{ color: 'var(--orange, #f97316)' }}>TRACE</b>
             </h1>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--muted, #8892a4)' }}>
-              Accédez à votre espace de gestion et de traçabilité
+              {spaceTitle}
             </p>
           </div>
+
+          {emailRequired && (
+            <div
+              role="note"
+              style={{
+                background: 'rgba(249,115,22,0.08)',
+                border: '1px solid rgba(249,115,22,0.2)',
+                borderRadius: 8,
+                padding: '11px 13px',
+                marginBottom: 18,
+                color: 'var(--muted, #aab2c0)',
+                fontSize: 12,
+                lineHeight: 1.5,
+              }}
+            >
+              Lors de votre première connexion, utilisez le mot de passe reçu par e-mail. Vous pourrez ensuite le personnaliser dans votre section Profil.
+            </div>
+          )}
 
           {/* Bannière d'erreur explicite sans blocage UI */}
           {displayedError && (
@@ -132,7 +176,7 @@ export default function LoginPage() {
                   marginBottom: 6,
                 }}
               >
-                Identifiant (Email ou Nom d'utilisateur)
+                {emailRequired ? 'Adresse e-mail' : 'Identifiant (Email ou Nom d’utilisateur)'}
               </label>
               <div style={{ position: 'relative' }}>
                 <span
@@ -148,10 +192,10 @@ export default function LoginPage() {
                   <UserIcon size={16} />
                 </span>
                 <input
-                  type="text"
+                  type={emailRequired ? 'email' : 'text'}
                   required
                   autoFocus
-                  autoComplete="username"
+                  autoComplete={emailRequired ? 'email' : 'username'}
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
@@ -160,7 +204,7 @@ export default function LoginPage() {
                       clearError();
                     }
                   }}
-                  placeholder="admin@phaos-trace.org ou superadmin"
+                  placeholder={emailRequired ? 'nom@organisation.mg' : 'admin@phaos-trace.org ou superadmin'}
                   style={{
                     width: '100%',
                     padding: '10px 12px 10px 38px',

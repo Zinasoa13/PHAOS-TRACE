@@ -24,12 +24,13 @@ interface AuthState {
   subRole: string | null;
   sous_role: string | null;
   accessToken: string | null;
+  authenticatedAt: number | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
   subscriptionExpired: boolean;
   subscriptionExpiredInfo: SubscriptionExpiredInfo | null;
-  login: (credentials: LoginCredentials) => Promise<string>;
+  login: (credentials: LoginCredentials, expectedRole?: string) => Promise<string>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
   clearError: () => void;
@@ -61,6 +62,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   subRole: null,
   sous_role: null,
   accessToken: null,
+  authenticatedAt: null,
   isAuthenticated: false,
   isLoading: true,
   error: null,
@@ -75,9 +77,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       try {
         const session = await renewWebSession();
         if (session) {
-          set({ ...profileState(session.user), accessToken: session.accessToken, isLoading: false, error: null });
+          set({
+            ...profileState(session.user),
+            accessToken: session.accessToken,
+            authenticatedAt: Date.now(),
+            isLoading: false,
+            error: null,
+          });
         } else {
-          set({ user: null, role: null, subRole: null, sous_role: null, accessToken: null, isAuthenticated: false, isLoading: false });
+          set({
+            user: null,
+            role: null,
+            subRole: null,
+            sous_role: null,
+            accessToken: null,
+            authenticatedAt: null,
+            isAuthenticated: false,
+            isLoading: false,
+          });
         }
       } catch {
         // Temporary network/API failures do not destroy a server-side cookie session.
@@ -87,14 +104,42 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return restaurationEnCours;
   },
 
-  login: async (credentials) => {
+  login: async (credentials, expectedRole) => {
     set({ isLoading: true, error: null });
     try {
       const result = await loginApi(credentials);
+      if (expectedRole && result.user.role?.nom.toUpperCase() !== expectedRole.toUpperCase()) {
+        const roleLabels: Record<string, string> = {
+          RESPONSABLE_ENTREPRISE: 'Responsable Entreprise',
+          MINISTERE: 'Ministère',
+          SUPERADMIN: 'Superadmin',
+        };
+        const requiredRole = roleLabels[expectedRole.toUpperCase()] ?? expectedRole;
+        try {
+          await logoutApi(result.accessToken);
+        } catch {
+          // Keep the mismatch error visible even if the session revocation request fails.
+        } finally {
+          clearLegacyBrowserTokens();
+        }
+        set({
+          user: null,
+          role: null,
+          subRole: null,
+          sous_role: null,
+          accessToken: null,
+          authenticatedAt: null,
+          isAuthenticated: false,
+          isLoading: false,
+          error: `Ce compte n'est pas autorisé à accéder à cet espace. Un compte ${requiredRole} est requis.`,
+        });
+        throw new Error(`Ce compte n'est pas autorisé à accéder à cet espace. Un compte ${requiredRole} est requis.`);
+      }
       clearLegacyBrowserTokens();
       set({
         ...profileState(result.user),
         accessToken: result.accessToken,
+        authenticatedAt: Date.now(),
         isLoading: false,
         error: null,
         subscriptionExpired: false,
@@ -122,6 +167,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           subRole: null,
           sous_role: null,
           accessToken: null,
+          authenticatedAt: null,
           isAuthenticated: false,
           isLoading: false,
           error: null,
@@ -135,7 +181,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
-  setUser: (user) => set(profileState(user)),
+  setUser: (user) => set({ ...profileState(user), authenticatedAt: Date.now() }),
   setSubscriptionExpired: (info) =>
     set({
       subscriptionExpired: true,
