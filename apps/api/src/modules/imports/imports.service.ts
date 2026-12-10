@@ -58,7 +58,7 @@ import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
-import { OrganizationType, RoleName, StatutValidationCompte } from '../../common/enums';
+import { OrganizationType, RoleName } from '../../common/enums';
 
 /**
  * Tronque une valeur texte à la longueur maximale d'une colonne PostgreSQL
@@ -1268,13 +1268,10 @@ export class ImportsService {
     const roleMinistere = this.rolesService
       ? await this.rolesService.findByName(RoleName.MINISTERE)
       : null;
-    const roleBailleur = this.rolesService
-      ? await this.rolesService.findByName(RoleName.BAILLEUR)
-      : null;
 
-    if (!roleMinistere || !roleBailleur) {
+    if (!roleMinistere) {
       throw new BadRequestException(
-        'Les rôles MINISTERE / BAILLEUR doivent être configurés pour importer des comptes institutionnels.',
+        'Le rôle MINISTERE doit être configuré pour importer des comptes institutionnels.',
       );
     }
 
@@ -1449,14 +1446,12 @@ export class ImportsService {
               await ministryProfileRepo.save(
                 ministryProfileRepo.create({
                   organizationId: org.id,
-                  metadata: { statutValidation: StatutValidationCompte.VALIDE },
                 }),
               );
             } else {
               await donorProfileRepo.save(
                 donorProfileRepo.create({
                   organizationId: org.id,
-                  metadata: { statutValidation: StatutValidationCompte.VALIDE },
                 }),
               );
             }
@@ -1472,10 +1467,8 @@ export class ImportsService {
             .slice(0, 36);
           const username = `${usernameBase}_${crypto.randomUUID().slice(0, 4)}`;
 
-          const roleId =
-            typeClient === 'BAILLEUR' ? roleBailleur.id : roleMinistere.id;
-          const roleName =
-            typeClient === 'BAILLEUR' ? RoleName.BAILLEUR : RoleName.MINISTERE;
+          const roleId = roleMinistere.id;
+          const roleName = RoleName.MINISTERE;
 
           const user = await userRepo.save(
             userRepo.create({
@@ -1796,7 +1789,7 @@ export class ImportsService {
         const users = await userRepo
           .createQueryBuilder('user')
           .leftJoin('user.role', 'role')
-          .where('role.name IN (:...roles)', { roles: [RoleName.MINISTERE, RoleName.BAILLEUR] })
+          .where('role.name IN (:...roles)', { roles: [RoleName.MINISTERE] })
           .orWhere(orgIds.length > 0 ? 'user.organizationId IN (:...orgIds)' : '1 = 0', { orgIds })
           .getMany();
         const userIds = users.map((u) => u.id);

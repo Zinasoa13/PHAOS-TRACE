@@ -21,7 +21,6 @@ import {
 
 const ROLE_LABELS: Record<string, string> = {
   RESPONSABLE_ENTREPRISE: 'Responsable entreprise',
-  BAILLEUR: 'Bailleur',
   MINISTERE: 'Ministère',
 };
 
@@ -209,7 +208,7 @@ export const SubscriptionsAdminPage: React.FC = () => {
                 ABONNEMENT — Gestion des accès clients
               </h1>
               <p className="text-sm text-slate-600">
-                Supervision du cycle mensuel (30 jours) pour les comptes Responsable entreprise, Bailleur et Ministère.
+                Supervision du cycle mensuel (30 jours) pour les comptes Responsable entreprise et Ministère.
               </p>
             </div>
           </div>

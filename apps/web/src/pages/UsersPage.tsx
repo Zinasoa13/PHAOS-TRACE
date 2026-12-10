@@ -8,9 +8,7 @@ import {
   createUser,
   listRoles,
   listUsers,
-  validerCompteInstitutionnel,
   type CreateUserPayload,
-  type StatutValidationCompte,
   type UtilisateurDto,
 } from '../services/users.service';
 import { listOrganizations, type OrganisationDto } from '../services/entreprises.service';
@@ -68,13 +66,12 @@ function FormulaireStandard({
   organizations: OrganisationDto[];
   roleName: string;
 }) {
-  const orgRequise = ['RESPONSABLE_STOCK', 'MINISTERE', 'BAILLEUR'].includes(roleName);
-  const estInstitution = roleName === 'MINISTERE' || roleName === 'BAILLEUR';
+  const orgRequise = ['RESPONSABLE_STOCK', 'MINISTERE'].includes(roleName);
+  const estInstitution = roleName === 'MINISTERE';
   const typeAttendu =
     roleName === 'RESPONSABLE_STOCK' ? 'PHAOS'
       : roleName === 'MINISTERE' ? 'MINISTERE'
-        : roleName === 'BAILLEUR' ? 'BAILLEUR'
-          : undefined;
+        : undefined;
   const organisationsDisponibles = typeAttendu
     ? organizations.filter(o => o.type === typeAttendu)
     : organizations;
@@ -108,7 +105,7 @@ function FormulaireStandard({
     {estInstitution && (
       <div className="form-grid-wide">
         <ProjetsInstitutionSelector
-          institution={roleName === 'MINISTERE' ? 'MINISTERE' : 'BAILLEUR'}
+          institution="MINISTERE"
           selection={form.projet_ids ?? []}
           onChange={ids => maj('projet_ids', ids)}
         />
@@ -137,7 +134,6 @@ export default function UsersPage() {
   const [createdCodePin, setCreatedCodePin] = useState<string | undefined>(undefined);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [form, setForm] = useState<CreateUserPayload>(formulaireVide);
-  const [validationEnCours, setValidationEnCours] = useState('');
 
   const refresh = useCallback(async () => {
     setLoading(true); setError('');
@@ -170,7 +166,7 @@ export default function UsersPage() {
 
   const roleName = roles.find(role => role.id === form.id_role)?.nom ?? '';
   const estResponsable = roleName === 'RESPONSABLE_ENTREPRISE';
-  const estInstitution = roleName === 'MINISTERE' || roleName === 'BAILLEUR';
+  const estInstitution = roleName === 'MINISTERE';
   const maj: MiseAJour = (cle, valeur) => setForm(ancien => ({ ...ancien, [cle]: valeur }));
 
   // Reprend les projets déjà portés par l'organisation choisie pour ne pas les
@@ -223,42 +219,8 @@ export default function UsersPage() {
     } finally { setSaving(false); }
   };
 
-  const deciderValidation = async (
-    user: UtilisateurDto,
-    statut: StatutValidationCompte,
-  ) => {
-    const idOrganisation = user.id_organisation;
-    if (!idOrganisation) return;
-    setValidationEnCours(user.id);
-    setError('');
-    try {
-      await validerCompteInstitutionnel(
-        idOrganisation,
-        statut,
-        statut === 'REJETE' ? 'Compte rejeté par le Superadmin.' : undefined,
-      );
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Mise à jour de la validation impossible.');
-    } finally {
-      setValidationEnCours('');
-    }
-  };
-
   const estCompteInstitutionnel = (user: UtilisateurDto) =>
-    user.role?.nom === 'MINISTERE' || user.role?.nom === 'BAILLEUR';
-
-  const libelleValidation: Record<StatutValidationCompte, string> = {
-    EN_ATTENTE: 'En attente',
-    VALIDE: 'Validé',
-    REJETE: 'Rejeté',
-  };
-
-  const classeValidation: Record<StatutValidationCompte, string> = {
-    EN_ATTENTE: 'amber',
-    VALIDE: 'green',
-    REJETE: 'red',
-  };
+    user.role?.nom === 'MINISTERE';
 
   return <WorkspaceLayout tag="· COOKTRACE — Utilisateurs">
     <header className="page-heading"><div><h1>Utilisateurs</h1><p className="sub">Comptes, rôles, rattachement Dolibarr et état d’accès.</p></div><div className="row"><Link className="btn" to="/admin/users/new">Formulaire détaillé</Link><button className="btn primary" onClick={() => setCreateOpen(true)}>Créer un utilisateur</button></div></header>
@@ -268,10 +230,9 @@ export default function UsersPage() {
       <label className="field">Organisation / tiers Dolibarr<input style={inputStyle} value={organizationFilter} onChange={e => setOrganizationFilter(e.target.value)} placeholder="Nom ou identifiant" /></label>
       <label className="field">Statut<select style={inputStyle} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Tous</option><option value="actif">Actifs</option><option value="inactif">Inactifs</option></select></label>
     </div></section>
-    <section className="card table-card"><div className="section-heading"><h2>Comptes ({visibleUsers.length})</h2><button className="btn" onClick={() => void refresh()} disabled={loading}>Actualiser</button></div><div className="table-scroll"><table><thead><tr><th>Nom d’utilisateur</th><th>Email</th><th>Rôle</th><th>Sous-rôle</th><th>Organisation / tiers</th><th>Projets / régions</th><th>Validation</th><th>Statut</th><th>Création</th></tr></thead><tbody>
+    <section className="card table-card"><div className="section-heading"><h2>Comptes ({visibleUsers.length})</h2><button className="btn" onClick={() => void refresh()} disabled={loading}>Actualiser</button></div><div className="table-scroll"><table><thead><tr><th>Nom d’utilisateur</th><th>Email</th><th>Rôle</th><th>Sous-rôle</th><th>Organisation / tiers</th><th>Projets / régions</th><th>Statut</th><th>Création</th></tr></thead><tbody>
       {visibleUsers.map(user => {
         const institution = estCompteInstitutionnel(user);
-        const statut = user.statut_validation ?? 'EN_ATTENTE';
         const regions = user.regions ?? [];
         const projets = user.projet_ids ?? [];
         return <tr key={user.id}>
@@ -283,28 +244,17 @@ export default function UsersPage() {
           <td>{institution
             ? <>{projets.length} projet(s){regions.length > 0 && <small className="cell-secondary">{regions.join(', ')}</small>}</>
             : '—'}</td>
-          <td>{institution
-            ? <div>
-                <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  <span className={`status-pill ${classeValidation[statut]}`}>{libelleValidation[statut]}</span>
-                  <button className="btn" type="button" disabled={validationEnCours === user.id || statut === 'VALIDE'} onClick={() => void deciderValidation(user, 'VALIDE')}>Valider</button>
-                  <button className="btn" type="button" disabled={validationEnCours === user.id || statut === 'REJETE'} onClick={() => void deciderValidation(user, 'REJETE')}>Rejeter</button>
-                </div>
-                {user.date_validation && <small className="cell-secondary">Décision : {new Date(user.date_validation).toLocaleDateString('fr-FR')}</small>}
-                {statut === 'REJETE' && user.motif_rejet && <small className="cell-secondary">Motif : {user.motif_rejet}</small>}
-              </div>
-            : '—'}</td>
           <td><span className={`status-pill ${user.est_actif ? 'green' : 'grey'}`}>{user.est_actif ? 'Actif' : 'Inactif'}</span></td>
           <td>{user.date_creation ? new Date(user.date_creation).toLocaleDateString('fr-FR') : '—'}</td>
         </tr>;
       })}
-      {!loading && visibleUsers.length === 0 && <tr><td colSpan={9} className="empty-cell">Aucun compte ne correspond aux filtres.</td></tr>}{loading && <tr><td colSpan={9} className="empty-cell">Chargement des comptes…</td></tr>}
+      {!loading && visibleUsers.length === 0 && <tr><td colSpan={8} className="empty-cell">Aucun compte ne correspond aux filtres.</td></tr>}{loading && <tr><td colSpan={8} className="empty-cell">Chargement des comptes…</td></tr>}
     </tbody></table></div></section>
   {createOpen && <Modal title={estResponsable ? 'Créer un responsable d’entreprise' : 'Créer un utilisateur'} onClose={() => setCreateOpen(false)} size="wide">
     <p className="sub">Le mot de passe temporaire sera affiché une seule fois après la création.</p>
     {formError && <div role="alert" className="section-error">{formError}</div>}
     <form onSubmit={submit} className="form-grid">
-      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'MINISTERE' && role.nom !== 'BAILLEUR' && role.nom !== 'REVENDEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
+      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'MINISTERE' && role.nom !== 'REVENDEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
       {!form.id_role && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
       {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} lots={lots} />}
       {form.id_role && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}

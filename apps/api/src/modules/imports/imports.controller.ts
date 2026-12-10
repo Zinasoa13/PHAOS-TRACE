@@ -286,7 +286,7 @@ export class ImportsController {
    * Liste les Bailleurs et Ministères avec filtre optionnel (ALL | BAILLEUR | MINISTERE).
    */
   @Get('clients-institutionnels')
-  @Roles(RoleName.SUPERADMIN, RoleName.MINISTERE, RoleName.BAILLEUR)
+  @Roles(RoleName.SUPERADMIN, RoleName.MINISTERE)
   async listerClientsInstitutionnels(
     @Query('type') type?: 'ALL' | 'BAILLEUR' | 'MINISTERE',
   ) {
@@ -303,7 +303,7 @@ export class ImportsController {
    * Exporte le tableau Excel consolidé des Bailleurs / Ministères (nom_projet, description, régions).
    */
   @Get('clients-institutionnels/export')
-  @Roles(RoleName.SUPERADMIN, RoleName.MINISTERE, RoleName.BAILLEUR)
+  @Roles(RoleName.SUPERADMIN, RoleName.MINISTERE)
   async exporterClientsInstitutionnels(
     @Res() res: Response,
     @Query('type') type?: 'ALL' | 'BAILLEUR' | 'MINISTERE',

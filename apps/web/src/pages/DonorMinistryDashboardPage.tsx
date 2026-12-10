@@ -46,16 +46,14 @@ interface OrganizationRecord {
   type: string;
   projet_ids?: string[];
   regions?: string[];
-  statut_validation?: 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
 }
 
 /**
  * Tâche 1.6 — Tableau de bord analytique macro en lecture seule
- * dédié aux rôles BAILLEUR (Bailleur) et MINISTERE (Ministère).
+ * dédié au rôle MINISTERE (Ministère).
  * Aucune action de modification opérationnelle n'est exposée.
  */
 export const DonorMinistryDashboardPage: React.FC = () => {
-  const role = useAuthStore((s) => s.role);
   const organizationId = useAuthStore((s) => s.user?.organisation?.id);
   const subscriptionExpired = useAuthStore((s) => s.subscriptionExpired);
   const subscriptionExpiredInfo = useAuthStore((s) => s.subscriptionExpiredInfo);
@@ -65,10 +63,7 @@ export const DonorMinistryDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const isMinistry = (role || '').toUpperCase().includes('MINISTR');
-  const titreEspace = isMinistry
-    ? 'Tableau de bord Ministère — Suivi National'
-    : 'Tableau de bord Bailleur — Impact & Traçabilité';
+  const titreEspace = 'Tableau de bord Ministère — Suivi National';
 
   const monOrganisation = useMemo(
     () =>
@@ -77,18 +72,6 @@ export const DonorMinistryDashboardPage: React.FC = () => {
         : undefined,
     [organizations, organizationId],
   );
-
-  const statutValidation = monOrganisation?.statut_validation ?? 'EN_ATTENTE';
-  const libelleValidation: Record<string, string> = {
-    EN_ATTENTE: 'Validation Superadmin en attente',
-    VALIDE: 'Compte validé par le Superadmin',
-    REJETE: 'Compte rejeté par le Superadmin',
-  };
-  const classeValidation: Record<string, string> = {
-    EN_ATTENTE: 'border-amber-300 bg-amber-50 text-amber-800',
-    VALIDE: 'border-emerald-300 bg-emerald-50 text-emerald-800',
-    REJETE: 'border-red-300 bg-red-50 text-red-800',
-  };
 
   const chargerDonneesMacro = useCallback(async () => {
     setLoading(true);
@@ -267,11 +250,6 @@ export const DonorMinistryDashboardPage: React.FC = () => {
                       Projets rattachés et union automatique des régions couvertes.
                     </p>
                   </div>
-                  <span
-                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${classeValidation[statutValidation]}`}
-                  >
-                    {libelleValidation[statutValidation]}
-                  </span>
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:max-w-md">

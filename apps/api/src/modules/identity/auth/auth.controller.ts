@@ -251,6 +251,8 @@ export class AuthController {
       data: {
         utilisateur: serialiserUtilisateur(result.utilisateur),
         mot_de_passe_temporaire: result.motDePasseTemporaire,
+        email_envoye: result.emailEnvoye,
+        ...(result.erreurEmail ? { erreur_email: result.erreurEmail } : {}),
       },
     };
   }
@@ -277,6 +279,8 @@ export class AuthController {
         utilisateur: serialiserUtilisateur(result.utilisateur),
         mot_de_passe_temporaire: result.motDePasseTemporaire,
         dolibarr_tiers_id: result.organisation.dolibarrTiersId,
+        email_envoye: result.emailEnvoye,
+        ...(result.erreurEmail ? { erreur_email: result.erreurEmail } : {}),
       },
     };
   }

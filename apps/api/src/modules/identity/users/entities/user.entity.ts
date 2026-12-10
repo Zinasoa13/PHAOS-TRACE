@@ -13,7 +13,6 @@ import {
 } from 'typeorm';
 import {
   AgentType,
-  StatutValidationCompte,
 } from '../../../../common/enums';
 import { Role } from '../../roles/entities/role.entity';
 import { Organization } from '../../../organizations/entities/organization.entity';
@@ -28,7 +27,6 @@ export enum RoleUtilisateur {
   AGENT_TERRAIN = 'AGENT_TERRAIN',
   REVENDEUR = 'REVENDEUR',
   MINISTERE = 'MINISTERE',
-  BAILLEUR = 'BAILLEUR',
 }
 
 @Entity('users')
@@ -80,6 +78,14 @@ export class User {
   @Column({ type: 'boolean', default: false })
   isSuspended!: boolean;
 
+  /**
+   * Indique que l'utilisateur doit définir un nouveau mot de passe.
+   * Vaut `true` à la création par le Superadmin et passe à `false` après
+   * un changement depuis le profil.
+   */
+  @Column({ type: 'boolean', default: true, name: 'doit_changer_mot_de_passe' })
+  doitChangerMotDePasse!: boolean;
+
   @Column({ type: 'enum', enum: AgentType, nullable: true })
   agentType?: AgentType;
 
@@ -123,23 +129,11 @@ export class User {
   deletedAt?: Date;
 
   // ─── Champs calculés (non persistés) pour les comptes institutionnels ──
-  /** Projets portés par l'organisation du compte Ministère/Bailleur. */
+  /** Projets portés par l'organisation du compte Ministère. */
   projet_ids?: string[];
 
   /** Union des régions des projets sélectionnés. */
   regions?: string[];
-
-  /** Statut de validation Superadmin du compte institutionnel. */
-  statut_validation?: StatutValidationCompte;
-
-  /** Superadmin ayant validé ou rejeté le compte. */
-  valide_par?: string | null;
-
-  /** Date ISO de la dernière décision de validation. */
-  date_validation?: string | null;
-
-  /** Motif renseigné en cas de rejet. */
-  motif_rejet?: string | null;
 
   // Accesseurs français (compatibilité diagramme de classe et Tâche 1.1)
   get nom(): string {
@@ -207,6 +201,13 @@ export class User {
   }
   set est_actif(value: boolean) {
     this.isActive = value;
+  }
+
+  get doit_changer_mot_de_passe(): boolean {
+    return this.doitChangerMotDePasse;
+  }
+  set doit_changer_mot_de_passe(value: boolean) {
+    this.doitChangerMotDePasse = value;
   }
 
   get date_creation(): Date {

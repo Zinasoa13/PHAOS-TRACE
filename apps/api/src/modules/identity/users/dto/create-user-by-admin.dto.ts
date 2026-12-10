@@ -49,7 +49,7 @@ export class CreateUserByAdminDto {
   nom!: string;
 
   /**
-   * Nom du rôle attribué (`AGENT_TERRAIN`, `BAILLEUR`, …).
+   * Nom du rôle attribué (`AGENT_TERRAIN`, `MINISTERE`, …).
    * Permet au Superadmin de créer un Agent terrain sans connaître l'UUID interne.
    */
   @IsString()
@@ -92,7 +92,7 @@ export class CreateUserByAdminDto {
   id_organisation?: string | null;
 
   /**
-   * Projets portés par un compte Ministère/Bailleur.
+   * Projets portés par un compte Ministère.
    * Pour les autres rôles, ce champ est ignoré.
    */
   @IsArray()

@@ -45,7 +45,6 @@ export class DolibarrService {
    */
   private static readonly ROLES_SYNCHRONISATION_TIERS: ReadonlySet<string> =
     new Set<string>([
-      RoleName.BAILLEUR,
       RoleName.MINISTERE,
       RoleName.RESPONSABLE_ENTREPRISE,
     ]);

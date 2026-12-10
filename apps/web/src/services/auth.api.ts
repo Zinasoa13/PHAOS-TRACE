@@ -44,6 +44,7 @@ export interface UserProfile {
   dolibarr_tiers_id?: string;
   est_actif?: boolean;
   est_suspendu?: boolean;
+  doit_changer_mot_de_passe?: boolean;
   type_agent?: string;
   id_role?: string;
   id_organisation?: string | null;

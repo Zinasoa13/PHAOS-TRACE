@@ -30,7 +30,6 @@ export class ReportsController {
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
     RoleName.MINISTERE,
-    RoleName.BAILLEUR,
   )
   async obtenirRapportUnifie(
     @Query() filtres: UnifiedReportFilterDto,
@@ -50,7 +49,6 @@ export class ReportsController {
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
     RoleName.MINISTERE,
-    RoleName.BAILLEUR,
   )
   async exporterRapportUnifie(
     @Query() filtres: UnifiedReportFilterDto,

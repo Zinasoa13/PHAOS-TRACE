@@ -4,7 +4,6 @@ export enum RoleName {
   RESPONSABLE_STOCK = 'RESPONSABLE_STOCK',
   AGENT_TERRAIN = 'AGENT_TERRAIN',
   MINISTERE = 'MINISTERE',
-  BAILLEUR = 'BAILLEUR',
   REVENDEUR = 'REVENDEUR',
 }
 
@@ -19,7 +18,6 @@ export enum SystemRole {
   AGENT_TERRAIN = 'AGENT_TERRAIN',
   REVENDEUR = 'REVENDEUR',
   MINISTERE = 'MINISTERE',
-  BAILLEUR = 'BAILLEUR',
 }
 
 /**
@@ -39,18 +37,6 @@ export enum OrganizationType {
   BAILLEUR = 'BAILLEUR',
   REVENDEUR = 'REVENDEUR',
   DISTRIBUTEUR = 'DISTRIBUTEUR',
-}
-
-/**
- * Circuit de validation des comptes institutionnels (Ministère / Bailleur).
- *
- * Le statut est porté par le profil de l'organisation (champ jsonb `metadata`)
- * afin de ne pas nécessiter de migration de schéma.
- */
-export enum StatutValidationCompte {
-  EN_ATTENTE = 'EN_ATTENTE',
-  VALIDE = 'VALIDE',
-  REJETE = 'REJETE',
 }
 
 export enum SubscriptionStatus {

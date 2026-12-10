@@ -8,7 +8,7 @@ export function getRoleDefaultPath(roleName?: string): string {
   if (role === 'RESPONSABLE_STOCK') return '/admin/qrcodes/activation';
   if (role === 'RESPONSABLE_ENTREPRISE') return '/company';
   if (role === 'AGENT_TERRAIN') return '/company/verif';
-  if (role === 'MINISTERE' || role === 'BAILLEUR') return '/institution';
+  if (role === 'MINISTERE') return '/institution';
   return '/';
 }
 

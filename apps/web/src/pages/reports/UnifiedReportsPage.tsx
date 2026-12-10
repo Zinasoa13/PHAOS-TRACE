@@ -11,8 +11,7 @@ export default function UnifiedReportsPage() {
   const estEntreprise =
     normalise === 'RESPONSABLE_ENTREPRISE';
   const estMinistere =
-    normalise === 'MINISTERE' ||
-    normalise === 'BAILLEUR';
+    normalise === 'MINISTERE';
   const basePath = estMinistere
     ? '/institution'
     : estEntreprise

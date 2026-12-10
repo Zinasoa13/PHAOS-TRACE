@@ -52,12 +52,6 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
       description: 'Cartographie institutionnelle, reporting et KPIs autorisés.',
       isSystem: true,
     },
-    {
-      name: RoleName.BAILLEUR,
-      label: 'Bailleur de Fonds',
-      description: 'Suivi des zones financées, subventions, impacts et durabilité.',
-      isSystem: true,
-    },
   ];
 
   const roleRepo = dataSource.getRepository(Role);
@@ -168,13 +162,6 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
       'mapping:institutional',
       'reporting:institutional',
       'products:read',
-      'excel:export',
-    ],
-    [RoleName.BAILLEUR]: [
-      'donor:funding_track',
-      'donor:impact_track',
-      'reporting:donor',
-      'mapping:view',
       'excel:export',
     ],
   };

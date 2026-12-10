@@ -14,6 +14,7 @@ export function serialiserUtilisateur(user: User) {
     dolibarr_tiers_id: user.dolibarrTiersId ?? null,
     est_actif: user.isActive,
     est_suspendu: user.isSuspended,
+    doit_changer_mot_de_passe: user.doitChangerMotDePasse,
     type_agent: user.agentType ?? null,
     id_role: user.roleId,
     id_organisation: user.organizationId ?? null,
@@ -36,9 +37,5 @@ export function serialiserUtilisateur(user: User) {
       : null,
     projet_ids: user.projet_ids,
     regions: user.regions,
-    statut_validation: user.statut_validation,
-    valide_par: user.valide_par,
-    date_validation: user.date_validation,
-    motif_rejet: user.motif_rejet,
   };
 }

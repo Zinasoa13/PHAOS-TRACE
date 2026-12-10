@@ -15,6 +15,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { CreateUserByAdminDto } from './dto/create-user-by-admin.dto';
 import { CreateAgentTerrainDto } from './dto/create-agent-terrain.dto';
 import { CreateEnterpriseWithManagerDto } from '../auth/dto/create-enterprise-with-manager.dto';
+import { ChangePasswordDto } from '../auth/dto/change-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { RolesService } from '../roles/roles.service';
 import { OrganizationsService } from '../../organizations/organizations.service';
@@ -35,7 +36,6 @@ import {
   OrganizationType,
   AgentType,
   AuditAction,
-  StatutValidationCompte,
 } from '../../../common/enums';
 import { Organization } from '../../organizations/entities/organization.entity';
 import { MinistryProfile } from '../../organizations/entities/ministry-profile.entity';
@@ -101,7 +101,7 @@ export class UsersService {
   }
 
   /**
-   * Persiste un utilisateur et, si son rôle est éligible (RESPONSABLE_ENTREPRISE, BAILLEUR, MINISTERE),
+   * Persiste un utilisateur et, si son rôle est éligible (RESPONSABLE_ENTREPRISE, MINISTERE),
    * active automatiquement son abonnement initial d'un mois dans une transaction atomique.
    * Si l'activation de l'abonnement échoue, la création de l'utilisateur est annulée (rollback).
    */
@@ -180,15 +180,14 @@ export class UsersService {
   }
 
   /**
-   * Garde explicite : seuls BAILLEUR, MINISTERE et RESPONSABLE_ENTREPRISE
-   * peuvent être synchronisés comme tiers Dolibarr. Un AGENT_TERRAIN reste
-   * exclusivement local à la base PostgreSQL PHAOS.
+   * Garde explicite : seuls MINISTERE et RESPONSABLE_ENTREPRISE peuvent être
+   * synchronisés comme tiers Dolibarr. Un AGENT_TERRAIN reste exclusivement
+   * local à la base PostgreSQL PHAOS.
    */
   private estRoleSynchronisableDolibarr(roleName: string): boolean {
     const decisionDolibarr = this.dolibarrService?.peutSynchroniserTiers(roleName);
     if (decisionDolibarr !== undefined) return decisionDolibarr;
     return (
-      roleName === RoleName.BAILLEUR ||
       roleName === RoleName.MINISTERE ||
       roleName === RoleName.RESPONSABLE_ENTREPRISE
     );
@@ -228,7 +227,12 @@ export class UsersService {
   async createByAdmin(
     dto: CreateUserByAdminDto,
     authorId: string,
-  ): Promise<{ utilisateur: User; motDePasseTemporaire: string }> {
+  ): Promise<{
+    utilisateur: User;
+    motDePasseTemporaire: string;
+    emailEnvoye: boolean;
+    erreurEmail?: string;
+  }> {
     const role = await this.resoudreRole(dto.role, dto.id_role);
     const telephone = dto.telephone?.trim() || undefined;
     const prenoms = (dto.prenoms ?? dto.prenom ?? '').trim();
@@ -292,10 +296,9 @@ export class UsersService {
     this.validateRoleAndOrganizationCoherence(role.name, organization);
 
     // 4. Synchronisation Dolibarr (non bloquante).
-    // Pour un Ministère/Bailleur, la liaison institutionnelle est privilégiée et
+    // Pour un Ministère, la liaison institutionnelle est privilégiée et
     // le nom de l'organisation sert de raison sociale par défaut.
-    const estInstitution =
-      role.name === RoleName.MINISTERE || role.name === RoleName.BAILLEUR;
+    const estInstitution = role.name === RoleName.MINISTERE;
     // Validation anticipée : aucun utilisateur n'est créé si un projet
     // sélectionné n'existe pas.
     if (estInstitution && dto.projet_ids !== undefined) {
@@ -303,7 +306,7 @@ export class UsersService {
     }
     // Un agent terrain n'est ni un client ni un prospect : aucune
     // synchronisation Dolibarr et aucun ID tiers. La synchronisation est
-    // réservée aux profils BAILLEUR, MINISTERE et RESPONSABLE_ENTREPRISE.
+    // réservée aux profils MINISTERE et RESPONSABLE_ENTREPRISE.
     const synchronisationDolibarrAutorisee =
       this.estRoleSynchronisableDolibarr(role.name);
     const nomTiers = synchronisationDolibarrAutorisee
@@ -318,8 +321,7 @@ export class UsersService {
       try {
         if (estInstitution) {
           const tiers = await this.tiersDolibarrService.recupererOuLierTiersProjet({
-            typeTiers:
-              role.name === RoleName.MINISTERE ? 'ministere' : 'bailleur',
+            typeTiers: 'ministere',
             nom: nomTiers,
             identifiantPhaos: organization?.id,
             projetIds: dto.projet_ids,
@@ -397,6 +399,7 @@ export class UsersService {
           : null,
         isActive: true,
         isSuspended: false,
+        doitChangerMotDePasse: true,
       },
       roleName: role.name,
       authorId,
@@ -413,15 +416,11 @@ export class UsersService {
       },
     });
 
-    // 8. Rattachement des projets au compte Ministère/Bailleur.
+    // 8. Rattachement des projets au compte Ministère.
     if (estInstitution && organization && dto.projet_ids !== undefined) {
-      const typeOrganisation =
-        role.name === RoleName.MINISTERE
-          ? OrganizationType.MINISTERE
-          : OrganizationType.BAILLEUR;
       await this.projetsService.lierProjetsAOrganisation(
         organization.id,
-        typeOrganisation,
+        OrganizationType.MINISTERE,
         dto.projet_ids,
         organization.name,
       );
@@ -438,10 +437,100 @@ export class UsersService {
     }
 
     // Le mot de passe temporaire est retourné une seule fois — JAMAIS journalisé
+    const utilisateurFinal = await this.findById(utilisateur.id);
+
+    // Envoi des accès de première connexion pour les comptes institutionnels.
+    // L'échec SMTP est non bloquant : le compte reste créé et actif.
+    let emailEnvoye = false;
+    let erreurEmail: string | undefined;
+    if (
+      role.name === RoleName.MINISTERE ||
+      role.name === RoleName.RESPONSABLE_ENTREPRISE
+    ) {
+      const envoi = await this.envoyerAccesPremiereConnexion({
+        utilisateur: utilisateurFinal,
+        motDePasse: motDePasseTemporaire,
+        roleName: role.name,
+        organisationNom: organization?.name,
+      });
+      emailEnvoye = envoi.emailEnvoye;
+      erreurEmail = envoi.erreurEmail;
+    }
+
     return {
-      utilisateur: await this.findById(utilisateur.id),
+      utilisateur: utilisateurFinal,
       motDePasseTemporaire,
+      emailEnvoye,
+      ...(erreurEmail ? { erreurEmail } : {}),
     };
+  }
+
+  /**
+   * Envoie par e-mail les identifiants de première connexion d'un compte
+   * institutionnel. Toute erreur SMTP est capturée et retournée à l'appelant
+   * sans remettre en cause la création du compte en base.
+   */
+  private async envoyerAccesPremiereConnexion(params: {
+    utilisateur: User;
+    motDePasse: string;
+    roleName: RoleName;
+    organisationNom?: string;
+  }): Promise<{ emailEnvoye: boolean; erreurEmail?: string }> {
+    if (!this.mailService) {
+      return {
+        emailEnvoye: false,
+        erreurEmail: 'Service e-mail non disponible.',
+      };
+    }
+
+    const { utilisateur, motDePasse, roleName, organisationNom } = params;
+    const roleLabel =
+      roleName === RoleName.MINISTERE
+        ? 'Ministère'
+        : "Responsable d'entreprise";
+    const nomOrganisation =
+      organisationNom?.trim() ||
+      `${utilisateur.firstName} ${utilisateur.lastName}`.trim() ||
+      'PHAOS TRACE';
+
+    try {
+      await this.mailService.sendInstitutionalCredentials({
+        name: `${utilisateur.firstName} ${utilisateur.lastName}`.trim(),
+        email: utilisateur.email,
+        username: utilisateur.username,
+        password: motDePasse,
+        roleLabel,
+        organisationNom: nomOrganisation,
+        dolibarrTiersId: utilisateur.dolibarrTiersId,
+      });
+      await this.auditService.log({
+        userId: utilisateur.id,
+        action: AuditAction.PASSWORD_CHANGE,
+        entity: 'User',
+        entityId: utilisateur.id,
+        organizationId: utilisateur.organizationId,
+        details: { envoiIdentifiantsPremiereConnexion: true, emailEnvoye: true },
+      });
+      return { emailEnvoye: true };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `[Création compte] Envoi des identifiants impossible pour ${utilisateur.email} : ${message}`,
+      );
+      await this.auditService.log({
+        userId: utilisateur.id,
+        action: AuditAction.PASSWORD_CHANGE,
+        entity: 'User',
+        entityId: utilisateur.id,
+        organizationId: utilisateur.organizationId,
+        details: {
+          envoiIdentifiantsPremiereConnexion: true,
+          emailEnvoye: false,
+          erreurEmail: message,
+        },
+      });
+      return { emailEnvoye: false, erreurEmail: message };
+    }
   }
 
   /**
@@ -456,6 +545,8 @@ export class UsersService {
     organisation: Organization;
     utilisateur: User;
     motDePasseTemporaire: string;
+    emailEnvoye: boolean;
+    erreurEmail?: string;
   }> {
     const existingUsername = await this.userRepository.findOne({
       where: { username: dto.responsable.nom_utilisateur },
@@ -525,6 +616,8 @@ export class UsersService {
         organisation,
         utilisateur: result.utilisateur,
         motDePasseTemporaire: result.motDePasseTemporaire,
+        emailEnvoye: result.emailEnvoye,
+        ...(result.erreurEmail ? { erreurEmail: result.erreurEmail } : {}),
       };
     } catch (error: unknown) {
       // Compensation : on ne garde pas une entreprise orpheline de responsable.
@@ -533,112 +626,35 @@ export class UsersService {
     }
   }
 
-  async create(dto: CreateUserDto, authorId?: string): Promise<User> {
-    // 1. Résolution du rôle (nom français ou UUID)
-    const role = await this.resoudreRole(dto.role, dto.id_role);
-    const estAgentTerrain = role.name === RoleName.AGENT_TERRAIN;
-    const prenoms = (dto.prenoms ?? dto.prenom ?? '').trim();
-    const telephone = dto.telephone?.trim() || undefined;
-
-    if (!prenoms) {
-      throw new BadRequestException('Les prénoms sont obligatoires.');
-    }
-
-    if (estAgentTerrain) {
-      if (!telephone) {
-        throw new BadRequestException(
-          'Le numéro de téléphone est obligatoire pour un Agent terrain.',
-        );
-      }
-      if (!dto.code_pin || !/^\d{4}$/.test(dto.code_pin.trim())) {
-        throw new BadRequestException(
-          'Le code PIN doit contenir exactement 4 chiffres.',
-        );
-      }
-    }
-
-    if (telephone) {
-      const existingTel = await this.userRepository.findOne({
-        where: [{ telephone }, { phoneNumber: telephone }],
-      });
-      if (existingTel) {
-        throw new ConflictException(
-          `Le numéro de téléphone "${telephone}" est déjà utilisé.`,
-        );
-      }
-    }
-
-    const baseDigits = telephone ? telephone.replace(/\D/g, '') : '';
-    const username = estAgentTerrain
-      ? `agent_${baseDigits || randomUUID().slice(0, 8)}_${randomUUID().slice(0, 4)}`
-      : dto.nom_utilisateur?.trim() || `user_${Date.now()}`;
-    const email = estAgentTerrain
-      ? `${username}@phaos.local`
-      : dto.email?.trim() || `${username}@phaos.local`;
-
-    // 2. Unicité du username et de l'email
-    const existingUsername = await this.userRepository.findOne({ where: { username } });
-    if (existingUsername) {
-      throw new ConflictException(`Le nom d'utilisateur "${username}" est déjà utilisé.`);
-    }
-
-    const existingEmail = await this.userRepository.findOne({ where: { email } });
-    if (existingEmail) {
-      throw new ConflictException(`L'adresse email "${email}" est déjà utilisée.`);
-    }
-
-    // 3. Validation de l'organisation et cohérence métier
-    let organization: Organization | null = null;
-    if (dto.id_organisation) {
-      organization = await this.organizationsService.findById(dto.id_organisation);
-    }
-
-    const agentType = estAgentTerrain
-      ? dto.type_agent ?? AgentType.INTERNE
-      : dto.type_agent;
-
-    // Règles métier strictes selon le rôle et le type d'organisation
-    this.validateRoleAndOrganizationCoherence(role.name, organization);
-
-    // 4. Hachage du mot de passe avec Argon2id
-    const motDePasse =
-      dto.mot_de_passe ??
-      this.passwordGeneratorService.genererMotDePasse({ length: 16 });
-    const passwordHash = await this.passwordHasher.hash(motDePasse);
-    const codePinHash = dto.code_pin
-      ? await this.passwordHashService.hacherMotDePasse(dto.code_pin.trim())
-      : null;
-
-    // 5. Création atomique de l'utilisateur + activation abonnement 1 mois si rôle éligible
-    return this.persisterUtilisateurAvecAbonnement({
-      userData: {
-        username,
-        email,
-        passwordHash,
-        firstName: prenoms,
-        lastName: dto.nom.trim(),
-        phoneNumber: telephone,
-        telephone: telephone ?? null,
-        code_pin_hash: codePinHash,
-        roleId: role.id,
-        organizationId: dto.id_organisation || undefined,
-        agentType,
-        subRole: dto.sous_role,
-        dolibarrTiersId: this.estRoleSynchronisableDolibarr(role.name)
-          ? dto.dolibarr_tiers_id
-          : null,
-        isActive: true,
-        isSuspended: false,
+  async create(
+    dto: CreateUserDto,
+    authorId?: string,
+  ): Promise<{
+    utilisateur: User;
+    motDePasseTemporaire: string;
+    emailEnvoye: boolean;
+    erreurEmail?: string;
+  }> {
+    return this.createByAdmin(
+      {
+        nom_utilisateur: dto.nom_utilisateur,
+        email: dto.email,
+        prenoms: dto.prenoms,
+        prenom: dto.prenom,
+        nom: dto.nom,
+        telephone: dto.telephone,
+        code_pin: dto.code_pin,
+        sous_role: dto.sous_role,
+        dolibarr_tiers_id: dto.dolibarr_tiers_id,
+        role: dto.role,
+        id_role: dto.id_role,
+        id_organisation: dto.id_organisation,
+        type_agent: dto.type_agent,
+        lot_produit_id: dto.lot_produit_id,
+        lot_id: dto.lot_id,
       },
-      roleName: role.name,
-      authorId,
-      auditDetails: {
-        username,
-        email,
-        roleName: role.name,
-        agentType,
-      },
-    });
+      authorId || '',
+    );
   }
 
   private validateRoleAndOrganizationCoherence(
@@ -692,19 +708,6 @@ export class UsersService {
         }
         break;
 
-      case RoleName.BAILLEUR:
-        if (!organization) {
-          throw new BadRequestException(
-            "Un bailleur de fonds (BAILLEUR) doit être rattaché à une organisation.",
-          );
-        }
-        if (organization.type !== OrganizationType.BAILLEUR) {
-          throw new BadRequestException(
-            `Un bailleur de fonds doit appartenir à une organisation de type BAILLEUR (actuel : ${organization.type}).`,
-          );
-        }
-        break;
-
       default:
         break;
     }
@@ -753,40 +756,25 @@ export class UsersService {
   }
 
   /**
-   * Complète un compte Ministère/Bailleur avec les projets qu'il porte,
-   * l'union des régions correspondantes et son statut de validation.
-   *
-   * Aucun champ n'est persisté sur `users` : la relation est déduite des
-   * colonnes `projets.ministere_id` / `projets.bailleur_id` et le statut est
-   * lu dans le `metadata` du profil de l'organisation.
+   * Complète un compte Ministère avec les projets qu'il porte et l'union
+   * des régions correspondantes. Aucun champ n'est persisté sur `users` :
+   * la relation est déduite de la colonne `projets.ministere_id`.
    */
   private async enrichirCompteInstitutionnel(user: User): Promise<User> {
     const roleName = user.role?.name;
-    if (
-      !roleName ||
-      (roleName !== RoleName.MINISTERE && roleName !== RoleName.BAILLEUR)
-    ) {
+    if (!roleName || roleName !== RoleName.MINISTERE) {
       return user;
     }
     if (!user.organizationId) {
       user.projet_ids = [];
       user.regions = [];
-      user.statut_validation = StatutValidationCompte.EN_ATTENTE;
-      user.valide_par = null;
-      user.date_validation = null;
-      user.motif_rejet = null;
       return user;
     }
-
-    const typeOrganisation =
-      roleName === RoleName.MINISTERE
-        ? OrganizationType.MINISTERE
-        : OrganizationType.BAILLEUR;
 
     try {
       const projets = await this.projetsService.listerParOrganisation(
         user.organizationId,
-        typeOrganisation,
+        OrganizationType.MINISTERE,
       );
       user.projet_ids = projets.map((projet) => projet.id);
       user.regions = [
@@ -800,17 +788,6 @@ export class UsersService {
       user.projet_ids = user.projet_ids ?? [];
       user.regions = user.regions ?? [];
     }
-
-    const metadata =
-      (typeOrganisation === OrganizationType.MINISTERE
-        ? user.organization?.ministryProfile?.metadata
-        : user.organization?.donorProfile?.metadata) ?? {};
-    user.statut_validation =
-      (metadata.statutValidation as StatutValidationCompte) ??
-      StatutValidationCompte.EN_ATTENTE;
-    user.valide_par = (metadata.validePar as string) ?? null;
-    user.date_validation = (metadata.dateValidation as string) ?? null;
-    user.motif_rejet = (metadata.motifRejet as string) ?? null;
 
     return user;
   }
@@ -948,7 +925,7 @@ export class UsersService {
     // Validation anticipée des projets institutionnels avant toute écriture.
     if (
       dto.projet_ids !== undefined &&
-      (roleName === RoleName.MINISTERE || roleName === RoleName.BAILLEUR)
+      roleName === RoleName.MINISTERE
     ) {
       await this.projetsService.verifierProjetsExistants(dto.projet_ids);
     }
@@ -959,16 +936,14 @@ export class UsersService {
     if (
       dto.projet_ids !== undefined &&
       user.organizationId &&
-      (roleName === RoleName.MINISTERE || roleName === RoleName.BAILLEUR)
+      roleName === RoleName.MINISTERE
     ) {
       const organisation = await this.organizationsService.findById(
         user.organizationId,
       );
       await this.projetsService.lierProjetsAOrganisation(
         organisation.id,
-        roleName === RoleName.MINISTERE
-          ? OrganizationType.MINISTERE
-          : OrganizationType.BAILLEUR,
+        OrganizationType.MINISTERE,
         dto.projet_ids,
         organisation.name,
       );
@@ -986,8 +961,48 @@ export class UsersService {
     return this.findById(id);
   }
 
-  async updatePassword(userId: string, newPasswordHash: string): Promise<void> {
-    await this.userRepository.update(userId, { passwordHash: newPasswordHash });
+  async updatePassword(
+    userId: string,
+    newPasswordHash: string,
+    doitChangerMotDePasse = false,
+  ): Promise<void> {
+    await this.userRepository.update(userId, {
+      passwordHash: newPasswordHash,
+      doitChangerMotDePasse,
+    });
+  }
+
+  /**
+   * Changement de mot de passe depuis la section Profil.
+   * Vérifie l'ancien mot de passe, hache le nouveau et positionne
+   * `doit_changer_mot_de_passe` à `false`.
+   */
+  async changerMotDePasseProfil(
+    userId: string,
+    dto: ChangePasswordDto,
+  ): Promise<{ message: string }> {
+    const user = await this.findById(userId);
+    const ancienValide = await this.passwordHasher.compare(
+      user.passwordHash,
+      dto.oldPassword,
+    );
+    if (!ancienValide) {
+      throw new BadRequestException('Le mot de passe actuel est incorrect.');
+    }
+
+    const nouveauHash = await this.passwordHasher.hash(dto.newPassword);
+    await this.updatePassword(userId, nouveauHash, false);
+
+    await this.auditService.log({
+      userId,
+      action: AuditAction.PASSWORD_CHANGE,
+      entity: 'User',
+      entityId: userId,
+      organizationId: user.organizationId,
+      details: { depuisProfil: true },
+    });
+
+    return { message: 'Mot de passe modifié avec succès. Veuillez vous reconnecter.' };
   }
 
   async updateLastLogin(userId: string): Promise<void> {
@@ -1010,20 +1025,15 @@ export class UsersService {
 
   /**
    * Tâche 2.2C — Génère un nouveau mot de passe temporaire pour chaque compte
-   * Ministère / Bailleur, persiste le hash en base (sans altérer dolibarrTiersId),
+   * Ministère, persiste le hash en base (sans altérer dolibarrTiersId),
    * active l'utilisateur et l'abonnement si nécessaire, puis déclenche l'envoi
    * d'e-mail via MailService sans interrompre le lot en cas d'échec unitaire.
    */
   async genererMotsDePasseInstitutionnelsEnMasse(
-    options?: { type?: 'ALL' | 'BAILLEUR' | 'MINISTERE'; userIds?: string[] },
+    options?: { type?: 'ALL' | 'MINISTERE'; userIds?: string[] },
     authorId?: string,
   ) {
-    const rolesCibles: RoleName[] =
-      options?.type === 'BAILLEUR'
-        ? [RoleName.BAILLEUR]
-        : options?.type === 'MINISTERE'
-          ? [RoleName.MINISTERE]
-          : [RoleName.MINISTERE, RoleName.BAILLEUR];
+    const rolesCibles: RoleName[] = [RoleName.MINISTERE];
 
     const qb = this.userRepository
       .createQueryBuilder('user')
@@ -1042,7 +1052,7 @@ export class UsersService {
       id_utilisateur: string;
       id_organisation: string | null;
       nom_organisation: string;
-      type: 'BAILLEUR' | 'MINISTERE';
+      type: 'MINISTERE';
       email: string;
       nom_utilisateur: string;
       mot_de_passe_genere: string;
@@ -1062,6 +1072,7 @@ export class UsersService {
       await this.userRepository.update(user.id, {
         passwordHash: motDePasseHash,
         isActive: true,
+        doitChangerMotDePasse: true,
       });
 
       if (!user.abonnement && this.abonnementsService.estRoleEligible(user.role.name)) {
@@ -1076,8 +1087,7 @@ export class UsersService {
         }
       }
 
-      const estBailleur = user.role?.name === RoleName.BAILLEUR;
-      const roleLabel = estBailleur ? 'Bailleur' : 'Ministère';
+      const roleLabel = 'Ministère';
       const nomOrganisation = user.organization?.name || `${user.firstName} ${user.lastName}`.trim();
       const dolibarrTiersId = user.dolibarrTiersId || user.organization?.dolibarrTiersId || null;
 
@@ -1126,7 +1136,7 @@ export class UsersService {
         id_utilisateur: user.id,
         id_organisation: user.organizationId ?? null,
         nom_organisation: nomOrganisation,
-        type: estBailleur ? 'BAILLEUR' : 'MINISTERE',
+        type: 'MINISTERE',
         email: user.email,
         nom_utilisateur: user.username,
         mot_de_passe_genere: motDePasseClair,
@@ -1146,7 +1156,7 @@ export class UsersService {
   }
 
   /**
-   * Tâche 2.5 — Supprime les comptes et organisations Bailleur / Ministère importés
+   * Tâche 2.5 — Supprime les comptes et organisations institutionnels importés
    * (avec abonnements, sessions et détachement des projets) dans une transaction TypeORM.
    */
   async supprimerComptesInstitutionnelsImportes(): Promise<{
@@ -1181,7 +1191,7 @@ export class UsersService {
       const users = await userRepo
         .createQueryBuilder('user')
         .leftJoin('user.role', 'role')
-        .where('role.name IN (:...roles)', { roles: [RoleName.MINISTERE, RoleName.BAILLEUR] })
+        .where('role.name IN (:...roles)', { roles: [RoleName.MINISTERE] })
         .orWhere(orgIds.length > 0 ? 'user.organizationId IN (:...orgIds)' : '1 = 0', { orgIds })
         .getMany();
       const userIds = users.map((u) => u.id);

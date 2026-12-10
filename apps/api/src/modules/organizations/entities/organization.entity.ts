@@ -11,7 +11,6 @@ import {
 } from 'typeorm';
 import {
   OrganizationType,
-  StatutValidationCompte,
 } from '../../../common/enums';
 import { CompanyProfile } from './company-profile.entity';
 import { MinistryProfile } from './ministry-profile.entity';
@@ -91,18 +90,6 @@ export class Organization {
 
   /** Union des régions couvertes par les projets portés. */
   regions?: string[];
-
-  /** Statut de validation Superadmin, stocké dans le profil (jsonb metadata). */
-  statut_validation?: StatutValidationCompte;
-
-  /** Superadmin ayant validé ou rejeté le compte. */
-  valide_par?: string | null;
-
-  /** Date ISO de la dernière décision de validation. */
-  date_validation?: string | null;
-
-  /** Motif renseigné en cas de rejet. */
-  motif_rejet?: string | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;

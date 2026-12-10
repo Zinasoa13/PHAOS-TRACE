@@ -35,7 +35,7 @@ export default function Sidebar({
   const isSuperAdmin = role === "SUPERADMIN";
   const canViewReports = isSuperAdmin ||
     role === "RESPONSABLE_ENTREPRISE" ||
-    role === "MINISTERE" || role === "BAILLEUR";
+    role === "MINISTERE";
   return (
     <nav className={className ?? "sidebar"} aria-label="Navigation principale">
       {NAV.filter((n) => n.id !== "rapports" || canViewReports).map((n) => (

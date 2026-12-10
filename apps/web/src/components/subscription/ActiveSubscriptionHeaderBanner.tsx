@@ -8,7 +8,6 @@ import {
 
 const CLIENT_SUBSCRIPTION_ROLES = new Set([
   'RESPONSABLE_ENTREPRISE',
-  'BAILLEUR',
   'MINISTERE',
 ]);
 

@@ -22,11 +22,9 @@ import { LotProduit } from '../products/entities/lot-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { UpdateOrganizationDto } from './dto/update-organization.dto';
-import { ValiderCompteInstitutionnelDto } from './dto/valider-compte-institutionnel.dto';
 import {
   OrganizationType,
   AuditAction,
-  StatutValidationCompte,
 } from '../../common/enums';
 import { AuditService } from '../audit/audit.service';
 import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
@@ -257,8 +255,7 @@ export class OrganizationsService {
   /**
    * Complète un compte Ministère/Bailleur avec :
    * - les projets qu'il porte (`projet_ids`) ;
-   * - l'union de leurs régions (`regions`) ;
-   * - son statut de validation Superadmin (stocké dans `metadata`).
+   * - l'union de leurs régions (`regions`).
    *
    * Ces champs sont calculés : aucune colonne supplémentaire n'est nécessaire.
    */
@@ -289,18 +286,6 @@ export class OrganizationsService {
       org.projet_ids = org.projet_ids ?? [];
       org.regions = org.regions ?? [];
     }
-
-    const metadata =
-      (org.type === OrganizationType.MINISTERE
-        ? org.ministryProfile?.metadata
-        : org.donorProfile?.metadata) ?? {};
-
-    org.statut_validation =
-      (metadata.statutValidation as StatutValidationCompte) ??
-      StatutValidationCompte.EN_ATTENTE;
-    org.valide_par = (metadata.validePar as string) ?? null;
-    org.date_validation = (metadata.dateValidation as string) ?? null;
-    org.motif_rejet = (metadata.motifRejet as string) ?? null;
 
     return org;
   }
@@ -575,89 +560,5 @@ export class OrganizationsService {
         `Synchronisation Dolibarr de l'institution « ${org.name} » ignorée : ${message}`,
       );
     }
-  }
-
-  /**
-   * Décision finale du Superadmin sur un compte Ministère ou Bailleur.
-   *
-   * Le statut (EN_ATTENTE / VALIDE / REJETE) est conservé dans le champ jsonb
-   * `metadata` du profil : aucune migration de schéma n'est nécessaire.
-   */
-  async validerCompteInstitutionnel(
-    id: string,
-    dto: ValiderCompteInstitutionnelDto,
-    authorId?: string,
-  ): Promise<Organization> {
-    const org = await this.findById(id);
-    if (
-      org.type !== OrganizationType.MINISTERE &&
-      org.type !== OrganizationType.BAILLEUR
-    ) {
-      throw new BadRequestException(
-        'Seuls les comptes Ministère et Bailleur sont soumis à validation Superadmin.',
-      );
-    }
-
-    const metadata = {
-      ...(org.type === OrganizationType.MINISTERE
-        ? org.ministryProfile?.metadata
-        : org.donorProfile?.metadata),
-      statutValidation: dto.statut,
-      validePar: authorId ?? null,
-      dateValidation: new Date().toISOString(),
-      motifRejet:
-        dto.statut === StatutValidationCompte.REJETE
-          ? dto.motif?.trim() || null
-          : null,
-    };
-
-    if (org.type === OrganizationType.MINISTERE) {
-      let profile = await this.ministryProfileRepository.findOne({
-        where: { organizationId: id },
-      });
-      if (!profile) {
-        profile = this.ministryProfileRepository.create({
-          organizationId: id,
-        });
-      }
-      profile.metadata = metadata;
-      await this.ministryProfileRepository.save(profile);
-    } else {
-      let profile = await this.donorProfileRepository.findOne({
-        where: { organizationId: id },
-      });
-      if (!profile) {
-        profile = this.donorProfileRepository.create({ organizationId: id });
-      }
-      profile.metadata = metadata;
-      await this.donorProfileRepository.save(profile);
-    }
-
-    const estValide = dto.statut === StatutValidationCompte.VALIDE;
-    if (org.isActive !== estValide) {
-      org.isActive = estValide;
-      await this.orgRepository.save(org);
-    }
-
-    // Validation finale : dernière tentative de rattachement du tiers Dolibarr
-    // (projets inclus). L'échec reste non bloquant pour la validation.
-    if (estValide) {
-      await this.synchroniserTiersInstitutionnel(org);
-    }
-
-    await this.auditService.log({
-      userId: authorId,
-      action: AuditAction.ORGANIZATION_UPDATE,
-      entity: 'Organization',
-      entityId: org.id,
-      organizationId: org.id,
-      details: {
-        statutValidation: dto.statut,
-        motif: dto.motif,
-        typeCompte: org.type,
-      },
-    });
-
-    return this.findById(id);
   }
 }

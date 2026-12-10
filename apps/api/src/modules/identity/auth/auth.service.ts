@@ -375,6 +375,7 @@ export class AuthService {
       dolibarr_tiers_id: user.dolibarrTiersId,
       est_actif: user.isActive,
       est_suspendu: user.isSuspended,
+      doit_changer_mot_de_passe: user.doitChangerMotDePasse,
       type_agent: user.agentType,
       id_role: user.roleId,
       id_organisation: user.organizationId ?? null,
@@ -393,13 +394,9 @@ export class AuthService {
             type: user.organization.type,
           }
         : null,
-      // État de validation et rattachement des comptes institutionnels.
-      statut_validation: user.statut_validation,
+      // Rattachement des comptes institutionnels.
       projet_ids: user.projet_ids,
       regions: user.regions,
-      valide_par: user.valide_par,
-      date_validation: user.date_validation,
-      motif_rejet: user.motif_rejet,
       permissions,
       derniere_connexion: user.lastLoginAt,
     };

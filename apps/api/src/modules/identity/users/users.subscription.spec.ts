@@ -127,7 +127,6 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
 
   it.each([
     [RoleName.RESPONSABLE_ENTREPRISE, OrganizationType.ENTREPRISE],
-    [RoleName.BAILLEUR, OrganizationType.BAILLEUR],
     [RoleName.MINISTERE, OrganizationType.MINISTERE],
   ])(
     'active automatiquement un abonnement Actif (30j) et émet user.client.created pour %s',
@@ -216,8 +215,8 @@ describe('UsersService & AuditService - Tâche 1.2 (Activation auto abonnement)'
       eventEmitter,
     } = buildUsersService({ failAbonnement: true });
 
-    rolesService.findById.mockResolvedValue({ id: 'role-id', name: RoleName.BAILLEUR });
-    organizationsService.findById.mockResolvedValue({ id: 'org-id', type: OrganizationType.BAILLEUR });
+    rolesService.findById.mockResolvedValue({ id: 'role-id', name: RoleName.MINISTERE });
+    organizationsService.findById.mockResolvedValue({ id: 'org-id', type: OrganizationType.MINISTERE });
 
     await expect(
       service.createByAdmin(

@@ -15,7 +15,6 @@ export enum StatutAbonnement {
  */
 export const ROLES_ELIGIBLES_ABONNEMENT: readonly RoleName[] = [
   RoleName.RESPONSABLE_ENTREPRISE,
-  RoleName.BAILLEUR,
   RoleName.MINISTERE,
 ];
 

@@ -27,7 +27,7 @@ function roleType(role: string | null): TypeRapport {
   const normalise = (role ?? '').toUpperCase();
   return normalise === 'RESPONSABLE_ENTREPRISE'
     ? 'ENTREPRISE'
-    : normalise === 'MINISTERE' || normalise === 'BAILLEUR'
+    : normalise === 'MINISTERE'
       ? 'MINISTERE'
       : 'ENTREPRISE';
 }

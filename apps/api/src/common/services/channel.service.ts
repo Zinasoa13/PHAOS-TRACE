@@ -31,7 +31,6 @@ export class ChannelService {
       case RoleName.SUPERADMIN:
       case RoleName.RESPONSABLE_STOCK:
       case RoleName.MINISTERE:
-      case RoleName.BAILLEUR:
         return channel === UserChannel.WEB;
       default:
         return false;

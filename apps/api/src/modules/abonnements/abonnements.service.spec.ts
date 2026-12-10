@@ -174,9 +174,8 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       expect(res.pourcentage_restant).toBe(100);
     });
 
-    it('estRoleEligible n’autorise que RESPONSABLE_ENTREPRISE, BAILLEUR et MINISTERE', () => {
+    it('estRoleEligible n’autorise que RESPONSABLE_ENTREPRISE et MINISTERE', () => {
       expect(service.estRoleEligible('RESPONSABLE_ENTREPRISE')).toBe(true);
-      expect(service.estRoleEligible('BAILLEUR')).toBe(true);
       expect(service.estRoleEligible('MINISTERE')).toBe(true);
       expect(service.estRoleEligible('SUPERADMIN')).toBe(false);
       expect(service.estRoleEligible('AGENT_TERRAIN')).toBe(false);

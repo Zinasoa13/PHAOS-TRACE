@@ -19,7 +19,6 @@ const ROLES_LABEL: Record<string, string> = {
   RESPONSABLE_STOCK: "Responsable de stock",
   AGENT_TERRAIN: "Agent terrain",
   MINISTERE: "Ministère",
-  BAILLEUR: "Bailleur de fonds",
 };
 
 const TYPE_CLIENT_OPTIONS = [
@@ -75,14 +74,13 @@ export default function CreateUserPage() {
   }, []);
 
   const roleName = roles.find(r => r.id === form.id_role)?.nom ?? "";
-  const orgObligatoire = ["RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK", "MINISTERE", "BAILLEUR"].includes(roleName);
-  const estInstitution = roleName === "MINISTERE" || roleName === "BAILLEUR";
+  const orgObligatoire = ["RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK", "MINISTERE"].includes(roleName);
+  const estInstitution = roleName === "MINISTERE";
   const typeOrganisationAttendu =
     roleName === "RESPONSABLE_ENTREPRISE" ? "ENTREPRISE"
       : roleName === "RESPONSABLE_STOCK" ? "PHAOS"
         : roleName === "MINISTERE" ? "MINISTERE"
-          : roleName === "BAILLEUR" ? "BAILLEUR"
-            : undefined;
+          : undefined;
   const organisationsDisponibles = typeOrganisationAttendu
     ? organizations.filter((o) => o.type === typeOrganisationAttendu)
     : organizations;
@@ -374,7 +372,7 @@ export default function CreateUserPage() {
           >
             <option value="">— Sélectionner un rôle —</option>
             {roles
-              .filter((r) => r.nom !== "MINISTERE" && r.nom !== "BAILLEUR" && r.nom !== "REVENDEUR")
+              .filter((r) => r.nom !== "MINISTERE" && r.nom !== "REVENDEUR")
               .map((r) => (
               <option key={r.id} value={r.id}>
                 {ROLES_LABEL[r.nom] ?? r.nom}
@@ -420,7 +418,7 @@ export default function CreateUserPage() {
         {estInstitution && (
           <div style={{ marginBottom: 20 }}>
             <ProjetsInstitutionSelector
-              institution={roleName === "MINISTERE" ? "MINISTERE" : "BAILLEUR"}
+              institution="MINISTERE"
               selection={form.projet_ids ?? []}
               onChange={(projetIds) =>
                 setForm((prev) => ({ ...prev, projet_ids: projetIds }))

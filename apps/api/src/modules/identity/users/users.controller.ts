@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Put,
   Delete,
   Param,
@@ -15,6 +16,7 @@ import {
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { CreateAgentTerrainDto } from './dto/create-agent-terrain.dto';
+import { ChangePasswordDto } from '../auth/dto/change-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
@@ -32,11 +34,16 @@ export class UsersController {
   @Post()
   @Roles(RoleName.SUPERADMIN)
   async create(@Body() dto: CreateUserDto, @CurrentUser() user: User) {
-    const newUser = await this.usersService.create(dto, user.id);
+    const result = await this.usersService.create(dto, user.id);
     return {
       success: true,
       message: 'Compte utilisateur créé avec succès.',
-      data: serialiserUtilisateur(newUser),
+      data: {
+        utilisateur: serialiserUtilisateur(result.utilisateur),
+        motDePasseTemporaire: result.motDePasseTemporaire,
+        emailEnvoye: result.emailEnvoye,
+        ...(result.erreurEmail ? { erreurEmail: result.erreurEmail } : {}),
+      },
     };
   }
 
@@ -64,13 +71,13 @@ export class UsersController {
 
   /**
    * POST /api/v1/users/institutions/generate-passwords
-   * Tâche 2.2C — Génère les mots de passe en masse pour les comptes Ministère / Bailleur
+   * Tâche 2.2C — Génère les mots de passe en masse pour les comptes Ministère
    * et déclenche l'envoi des identifiants par e-mail via MailService.
    */
   @Post('institutions/generate-passwords')
   @Roles(RoleName.SUPERADMIN)
   async generateInstitutionalPasswordsBulk(
-    @Body() body: { type?: 'ALL' | 'BAILLEUR' | 'MINISTERE'; userIds?: string[] },
+    @Body() body: { type?: 'ALL' | 'MINISTERE'; userIds?: string[] },
     @CurrentUser() user: User,
   ) {
     const data = await this.usersService.genererMotsDePasseInstitutionnelsEnMasse(
@@ -81,6 +88,23 @@ export class UsersController {
       success: true,
       message: `${data.succes_generation} mot(s) de passe généré(s) (${data.succes_envoi_email} e-mail(s) envoyé(s), ${data.echecs_envoi_email} échec(s)).`,
       data,
+    };
+  }
+
+  /**
+   * PATCH /api/v1/users/me/password
+   * Changement du mot de passe depuis la section Profil.
+   */
+  @Patch('me/password')
+  @HttpCode(HttpStatus.OK)
+  async changerMotDePasseProfil(
+    @Body() dto: ChangePasswordDto,
+    @CurrentUser() user: User,
+  ) {
+    const result = await this.usersService.changerMotDePasseProfil(user.id, dto);
+    return {
+      success: true,
+      ...result,
     };
   }
 
@@ -152,7 +176,7 @@ export class UsersController {
     const data = await this.usersService.supprimerComptesInstitutionnelsImportes();
     return {
       success: true,
-      message: `${data.organisations_supprimees} entité(s) Bailleur / Ministère supprimée(s).`,
+      message: `${data.organisations_supprimees} entité(s) institutionnelle(s) supprimée(s).`,
       data,
     };
   }

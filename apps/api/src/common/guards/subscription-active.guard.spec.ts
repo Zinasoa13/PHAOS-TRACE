@@ -47,7 +47,7 @@ describe('SubscriptionActiveGuard - Tâche 1.4', () => {
     expect(mockAbonnementsService.findByUtilisateurId).not.toHaveBeenCalled();
   });
 
-  it('autorise RESPONSABLE_ENTREPRISE / BAILLEUR / MINISTERE avec un abonnement actif et non expiré', async () => {
+  it('autorise RESPONSABLE_ENTREPRISE / MINISTERE avec un abonnement actif et non expiré', async () => {
     const abo = new Abonnement();
     abo.utilisateur_id = 'cm-1';
     abo.activerCycle30Jours(new Date());
@@ -63,7 +63,7 @@ describe('SubscriptionActiveGuard - Tâche 1.4', () => {
     mockAbonnementsService.findByUtilisateurId.mockResolvedValue(null);
 
     try {
-      await guard.canActivate(mockContext({ id: 'donor-1', role: { name: 'BAILLEUR' } }));
+      await guard.canActivate(mockContext({ id: 'ministere-1', role: { name: 'MINISTERE' } }));
       fail('Devrait lever ForbiddenException');
     } catch (err) {
       expect(err).toBeInstanceOf(ForbiddenException);

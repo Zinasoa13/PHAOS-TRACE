@@ -116,7 +116,8 @@ export class MailService {
   }
 
   /**
-   * Envoie les accès générés (identifiant + mot de passe) à un compte Ministère / Bailleur.
+   * Envoie les accès générés (identifiant + mot de passe) à un compte
+   * institutionnel (Ministère / Responsable d'entreprise).
    */
   async sendInstitutionalCredentials(data: {
     name: string;
@@ -126,9 +127,14 @@ export class MailService {
     roleLabel: string;
     organisationNom: string;
     dolibarrTiersId?: string | null;
+    lienConnexion?: string;
   }): Promise<void> {
     const escapeHtml = (val: string) =>
       val.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+
+    const lien =
+      data.lienConnexion ||
+      this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
 
     const subject = `PHAOS TRACE — Vos accès ${data.roleLabel} (${data.organisationNom})`;
     const html = `
@@ -142,6 +148,7 @@ export class MailService {
           <li><strong>Mot de passe temporaire :</strong> <code>${escapeHtml(data.password)}</code></li>
           ${data.dolibarrTiersId ? `<li><strong>Référence Dolibarr :</strong> ${escapeHtml(data.dolibarrTiersId)}</li>` : ''}
         </ul>
+        <p><a href="${escapeHtml(lien)}" style="display: inline-block; background: #174c70; color: #ffffff; padding: 10px 18px; border-radius: 6px; text-decoration: none;">Accéder à la plateforme</a></p>
         <p>Veuillez modifier votre mot de passe lors de votre première connexion.</p>
       </div>
     `;
@@ -152,6 +159,7 @@ export class MailService {
       `- Nom d'utilisateur : ${data.username}`,
       `- Mot de passe temporaire : ${data.password}`,
       data.dolibarrTiersId ? `- Référence Dolibarr : ${data.dolibarrTiersId}` : '',
+      `- Accès à la plateforme : ${lien}`,
     ]
       .filter(Boolean)
       .join('\n');

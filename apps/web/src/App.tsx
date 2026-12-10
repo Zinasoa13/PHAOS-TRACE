@@ -196,7 +196,7 @@ export default function App() {
           path="/institution"
           element={
             <ProtectedRoute
-              allowedRoles={["MINISTERE", "BAILLEUR"]}
+              allowedRoles={["MINISTERE"]}
             >
               <MinistryDashboardPage />
             </ProtectedRoute>
@@ -207,7 +207,7 @@ export default function App() {
           path="/institution/:sectionId"
           element={
             <ProtectedRoute
-              allowedRoles={["MINISTERE", "BAILLEUR"]}
+              allowedRoles={["MINISTERE"]}
             >
               <DonorMinistryDashboardPage />
             </ProtectedRoute>

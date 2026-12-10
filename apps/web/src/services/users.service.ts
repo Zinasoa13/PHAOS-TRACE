@@ -18,8 +18,6 @@ function getAuthHeaders(): HeadersInit {
 
 export type AgentType = 'INTERNE' | 'DISTRIBUTEUR';
 
-export type StatutValidationCompte = 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
-
 export interface CreateUserPayload {
   nom_utilisateur?: string;
   email?: string;
@@ -75,18 +73,12 @@ export interface UtilisateurDto {
   id_role: string;
   id_organisation: string | null;
   type_agent: AgentType | null;
-  /** Projets portés (comptes Ministère/Bailleur). */
+  /** Projets portés (comptes Ministère). */
   projet_ids?: string[];
   /** Union des régions des projets portés. */
   regions?: string[];
-  /** Statut de validation Superadmin du compte institutionnel. */
-  statut_validation?: StatutValidationCompte;
-  /** Superadmin ayant validé ou rejeté le compte. */
-  valide_par?: string | null;
-  /** Date ISO de la dernière décision de validation. */
-  date_validation?: string | null;
-  /** Motif renseigné en cas de rejet. */
-  motif_rejet?: string | null;
+  /** Indique que l'utilisateur doit définir un nouveau mot de passe. */
+  doit_changer_mot_de_passe?: boolean;
   role: { id: string; nom: string; libelle: string } | null;
   organisation: {
     id: string;
@@ -102,6 +94,8 @@ export interface CreateUserResponse {
   data: {
     utilisateur: UtilisateurDto;
     mot_de_passe_temporaire: string;
+    email_envoye?: boolean;
+    erreur_email?: string;
   };
 }
 
@@ -202,31 +196,31 @@ export async function listRoles(): Promise<{ id: string; nom: string; libelle: s
 }
 
 /**
- * Décision finale du Superadmin sur un compte Ministère/Bailleur.
- * Le statut est conservé côté API dans le profil de l'organisation.
+ * Change le mot de passe de l'utilisateur connecté depuis son profil.
+ * Le drapeau `doit_changer_mot_de_passe` repasse à `false` côté API.
  */
-export async function validerCompteInstitutionnel(
-  organizationId: string,
-  statut: StatutValidationCompte,
-  motif?: string,
-): Promise<void> {
-  const res = await authenticatedFetch(
-    `${API_BASE}/api/v1/organizations/${encodeURIComponent(organizationId)}/validation`,
-    {
-      method: 'PUT',
-      headers: getAuthHeaders(),
-      body: JSON.stringify(nettoyerPayload({ statut, motif })),
-    },
-  );
+export async function changerMotDePasseProfil(payload: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ message: string }> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/users/me/password`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({
+      oldPassword: payload.currentPassword,
+      newPassword: payload.newPassword,
+    }),
+  });
 
   if (!res.ok) throw await readApiError(res);
+  return res.json() as Promise<{ message: string }>;
 }
 
 export interface BulkPasswordAccountResult {
   id_utilisateur: string;
   id_organisation: string | null;
   nom_organisation: string;
-  type: 'BAILLEUR' | 'MINISTERE';
+  type: 'MINISTERE';
   email: string;
   nom_utilisateur: string;
   mot_de_passe_genere: string;
@@ -244,7 +238,7 @@ export interface BulkInstitutionalPasswordResult {
 }
 
 export async function generateInstitutionalPasswordsBulk(
-  type: 'ALL' | 'BAILLEUR' | 'MINISTERE' = 'ALL',
+  type: 'ALL' | 'MINISTERE' = 'ALL',
 ): Promise<BulkInstitutionalPasswordResult> {
   const res = await authenticatedFetch(
     `${API_BASE}/api/v1/users/institutions/generate-passwords`,

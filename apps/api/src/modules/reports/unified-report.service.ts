@@ -33,8 +33,7 @@ import { RoleName } from '../../common/enums';
 type RapportRole =
   | RoleName.SUPERADMIN
   | RoleName.RESPONSABLE_ENTREPRISE
-  | RoleName.MINISTERE
-  | RoleName.BAILLEUR;
+  | RoleName.MINISTERE;
 type ExportFormat = 'csv' | 'xlsx' | 'pdf';
 
 export interface UnifiedReportData {
@@ -696,7 +695,6 @@ export class UnifiedReportService {
     if (role === RoleName.RESPONSABLE_ENTREPRISE)
       return RoleName.RESPONSABLE_ENTREPRISE;
     if (role === RoleName.MINISTERE) return RoleName.MINISTERE;
-    if (role === RoleName.BAILLEUR) return RoleName.BAILLEUR;
     throw new ForbiddenException(
       'Ce rôle ne peut pas consulter le rapport unifié.',
     );
@@ -713,11 +711,11 @@ export class UnifiedReportService {
       );
     }
     if (
-      (role === RoleName.MINISTERE || role === RoleName.BAILLEUR) &&
+      role === RoleName.MINISTERE &&
       type !== TypeRapport.MINISTERE
     ) {
       throw new ForbiddenException(
-        'Les rôles Ministère et Bailleur sont limités à la vue MINISTERE.',
+        'Le rôle Ministère est limité à la vue MINISTERE.',
       );
     }
   }

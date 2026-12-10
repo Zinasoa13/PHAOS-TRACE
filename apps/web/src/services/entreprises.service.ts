@@ -24,15 +24,10 @@ export interface OrganisationDto {
   contactResponsable?: string;
   dolibarrTiersId?: string;
   createdAt?: string;
-  /** Projets portés (comptes MINISTERE/BAILLEUR). */
+  /** Projets portés (comptes MINISTERE). */
   projet_ids?: string[];
   /** Union des régions des projets portés. */
   regions?: string[];
-  /** Statut de validation Superadmin (comptes MINISTERE/BAILLEUR). */
-  statut_validation?: 'EN_ATTENTE' | 'VALIDE' | 'REJETE';
-  valide_par?: string | null;
-  date_validation?: string | null;
-  motif_rejet?: string | null;
 }
 
 export interface ResponsableEntreprisePayload {
