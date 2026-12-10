@@ -18,6 +18,13 @@ function getAuthHeaders(): HeadersInit {
 
 export type AgentType = 'INTERNE' | 'DISTRIBUTEUR';
 
+export type RoleUtilisateur =
+  | 'SUPERADMIN'
+  | 'RESPONSABLE_ENTREPRISE'
+  | 'RESPONSABLE_STOCK'
+  | 'AGENT_TERRAIN'
+  | 'MINISTERE';
+
 export interface CreateUserPayload {
   nom_utilisateur?: string;
   email?: string;
@@ -25,7 +32,7 @@ export interface CreateUserPayload {
   prenoms?: string;
   nom: string;
   id_role?: string;
-  role?: string;
+  role?: RoleUtilisateur;
   telephone?: string;
   code_pin?: string;
   adresse?: string;

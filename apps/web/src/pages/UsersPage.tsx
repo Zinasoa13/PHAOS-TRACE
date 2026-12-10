@@ -83,7 +83,7 @@ function FormulaireStandard({
       <label className="field">Nom<input style={inputStyle} required value={form.nom} onChange={e => maj('nom', e.target.value)} /></label>
       <label className="field">Prénoms<input style={inputStyle} required value={form.prenom} onChange={e => maj('prenom', e.target.value)} /></label>
       <label className="field">Numéro de téléphone<input style={inputStyle} required value={form.telephone ?? ''} onChange={e => maj('telephone', e.target.value)} placeholder="0341234567" /></label>
-      <label className="field">Code PIN (4 chiffres)<input style={inputStyle} type="password" inputMode="numeric" pattern="\d{4}" maxLength={4} required value={form.code_pin ?? ''} onChange={e => maj('code_pin', e.target.value)} placeholder="2584" /></label>
+      <label className="field">Code PIN (4 chiffres)<input style={inputStyle} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required value={form.code_pin ?? ''} onChange={e => maj('code_pin', e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="2584" /></label>
     </div>;
   }
 
@@ -254,7 +254,7 @@ export default function UsersPage() {
     <p className="sub">Le mot de passe temporaire sera affiché une seule fois après la création.</p>
     {formError && <div role="alert" className="section-error">{formError}</div>}
     <form onSubmit={submit} className="form-grid">
-      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'MINISTERE' && role.nom !== 'REVENDEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
+      <label className="field form-grid-wide">Rôle<select style={inputStyle} required value={form.id_role} onChange={e => maj('id_role', e.target.value)}><option value="">Choisir un rôle</option>{roles.filter(role => role.nom !== 'REVENDEUR' && role.nom !== 'BAILLEUR').map(role => <option key={role.id} value={role.id}>{role.libelle}</option>)}</select></label>
       {!form.id_role && <p className="sub form-grid-wide">Sélectionnez d’abord un rôle : le formulaire s’adapte (responsable d’entreprise, agent terrain, etc.).</p>}
       {estResponsable && <FormulaireResponsableEntreprise form={form} maj={maj} organizations={organizations} lots={lots} />}
       {form.id_role && !estResponsable && <FormulaireStandard form={form} maj={maj} organizations={organizations} roleName={roleName} />}

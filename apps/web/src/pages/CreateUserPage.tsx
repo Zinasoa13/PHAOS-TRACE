@@ -341,7 +341,7 @@ export default function CreateUserPage() {
                 pattern="\d{4}"
                 required
                 value={form.code_pin ?? ""}
-                onChange={(e) => updateForm("code_pin", e.target.value)}
+                onChange={(e) => updateForm("code_pin", e.target.value.replace(/\D/g, "").slice(0, 4))}
                 placeholder="ex: 2584"
                 maxLength={4}
               />
@@ -372,7 +372,7 @@ export default function CreateUserPage() {
           >
             <option value="">— Sélectionner un rôle —</option>
             {roles
-              .filter((r) => r.nom !== "MINISTERE" && r.nom !== "REVENDEUR")
+              .filter((r) => r.nom !== "REVENDEUR" && r.nom !== "BAILLEUR")
               .map((r) => (
               <option key={r.id} value={r.id}>
                 {ROLES_LABEL[r.nom] ?? r.nom}
