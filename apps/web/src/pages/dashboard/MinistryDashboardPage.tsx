@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
 import UnifiedReportPanel from '../../components/reports/UnifiedReportPanel';
 import { authenticatedFetch, readApiError } from '../../services/api-client';
@@ -68,7 +69,15 @@ export default function MinistryDashboardPage() {
           </article>
         </section>
       )}
-      <UnifiedReportPanel initialType="MINISTERE" showMaps />
+      <UnifiedReportPanel initialType="MINISTERE" />
+      <div className="row" style={{ gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
+        <Link className="btn primary" to="/institution/carte">
+          Voir la cartographie complète
+        </Link>
+        <Link className="btn" to="/institution/rapports">
+          Ouvrir les rapports
+        </Link>
+      </div>
     </WorkspaceLayout>
   );
 }

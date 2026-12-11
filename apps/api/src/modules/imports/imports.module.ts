@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { LotImport } from './entities/lot-import.entity';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { Produit } from '../products/entities/produit.entity';
@@ -25,6 +26,7 @@ import { RolesModule } from '../identity/roles/roles.module';
       Distribution,
       Projet,
     ]),
+    EventEmitterModule,
     DolibarrModule,
     AbonnementsModule,
     RolesModule,

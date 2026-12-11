@@ -1,0 +1,266 @@
+import { useMemo } from 'react';
+import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
+import type {
+  DonneesCartographie,
+  MenageCartographie,
+  MouvementCartographie,
+  PrecisionPosition,
+  RegionCartographie,
+} from '../../types/cartographie.types';
+
+export const COULEURS_MOUVEMENT: Record<string, string> = {
+  VENTE: '#2563eb',
+  REVENDEUR: '#ea580c',
+  DISTRIBUTION: '#16a34a',
+  SAV: '#7c3aed',
+};
+
+export function couleurMouvement(type: string): string {
+  if (type.startsWith('SAV')) return COULEURS_MOUVEMENT.SAV;
+  return COULEURS_MOUVEMENT[type] ?? '#64748b';
+}
+
+export function libelleTypeMouvement(type: string): string {
+  switch (type) {
+    case 'VENTE':
+      return 'Vente finale';
+    case 'REVENDEUR':
+      return 'Vente par revendeur';
+    case 'DISTRIBUTION':
+      return 'Distribution';
+    case 'SAV_RETOUR':
+      return 'SAV — Retour';
+    case 'SAV_REBUT':
+      return 'SAV — Rebut';
+    case 'SAV_SUIVI':
+      return 'SAV — Suivi usage';
+    default:
+      return type;
+  }
+}
+
+export function libellePrecision(precision: PrecisionPosition): string {
+  if (precision === 'GPS_MOBILE') return 'GPS mobile';
+  if (precision === 'REGION') return 'Position régionale';
+  return 'Position inconnue';
+}
+
+export function cleRegion(region?: string | null): string {
+  return (region ?? '').trim() || 'Non renseignée';
+}
+
+export function formaterDateMouvement(date: string | null | undefined): string {
+  if (!date) return '—';
+  const parsed = new Date(date);
+  if (Number.isNaN(parsed.getTime())) return date;
+  return new Intl.DateTimeFormat('fr-FR', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(parsed);
+}
+
+function estPositionnable(
+  point: { latitude: number | null; longitude: number | null },
+): point is { latitude: number; longitude: number } {
+  return (
+    typeof point.latitude === 'number' &&
+    Number.isFinite(point.latitude) &&
+    typeof point.longitude === 'number' &&
+    Number.isFinite(point.longitude)
+  );
+}
+
+interface CentreRegion {
+  region: string;
+  latitude: number;
+  longitude: number;
+  agregat: RegionCartographie;
+  couleur: string;
+}
+
+function calculerCentresRegions(
+  donnees: DonneesCartographie,
+): CentreRegion[] {
+  const cumuls = new Map<
+    string,
+    { latitude: number; longitude: number; count: number }
+  >();
+
+  const ajouter = (region: string | null | undefined, point: MenageCartographie | MouvementCartographie) => {
+    if (!estPositionnable(point)) return;
+    const cle = cleRegion(region ?? point.region);
+    const cumul = cumuls.get(cle) ?? { latitude: 0, longitude: 0, count: 0 };
+    cumul.latitude += point.latitude;
+    cumul.longitude += point.longitude;
+    cumul.count += 1;
+    cumuls.set(cle, cumul);
+  };
+
+  for (const menage of donnees.menages) ajouter(menage.region, menage);
+  for (const mouvement of donnees.mouvements) ajouter(mouvement.region, mouvement);
+
+  const centres: CentreRegion[] = [];
+  for (const agregat of donnees.regions) {
+    const cumul = cumuls.get(agregat.region);
+    if (!cumul || cumul.count === 0) continue;
+    centres.push({
+      region: agregat.region,
+      latitude: cumul.latitude / cumul.count,
+      longitude: cumul.longitude / cumul.count,
+      agregat,
+      couleur:
+        agregat.taux_couverture >= 60
+          ? '#15803d'
+          : agregat.taux_couverture >= 25
+            ? '#ca8a04'
+            : '#174c70',
+    });
+  }
+  return centres;
+}
+
+interface CarteCartographieProps {
+  donnees: DonneesCartographie;
+  regionSelectionnee: string;
+  onSelectRegion: (region: string) => void;
+  onSelectMouvement: (mouvement: MouvementCartographie) => void;
+}
+
+export default function CarteCartographie({
+  donnees,
+  regionSelectionnee,
+  onSelectRegion,
+  onSelectMouvement,
+}: CarteCartographieProps) {
+  const centresRegions = useMemo(
+    () => calculerCentresRegions(donnees),
+    [donnees],
+  );
+
+  const mouvementsPositionnes = useMemo(
+    () => donnees.mouvements.filter(estPositionnable),
+    [donnees.mouvements],
+  );
+
+  const selectionNorm = regionSelectionnee.trim().toLowerCase();
+
+  return (
+    <div className="card" style={{ padding: 12 }}>
+      <MapContainer
+        center={[-19.5, 46.8]}
+        zoom={6}
+        style={{ height: 480, borderRadius: 10 }}
+        scrollWheelZoom
+      >
+        <TileLayer
+          attribution="© OpenStreetMap contributors"
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+
+        {centresRegions.map((centre) => {
+          const actif =
+            selectionNorm.length > 0 &&
+            centre.region.trim().toLowerCase() === selectionNorm;
+          const rayon = Math.min(
+            34,
+            10 + Math.sqrt(centre.agregat.menages_total + centre.agregat.mouvements_total) * 1.6,
+          );
+          return (
+            <CircleMarker
+              key={`region-${centre.region}`}
+              center={[centre.latitude, centre.longitude]}
+              radius={rayon}
+              pathOptions={{
+                color: actif ? '#f97316' : centre.couleur,
+                weight: actif ? 3 : 1.5,
+                fillColor: centre.couleur,
+                fillOpacity: actif ? 0.45 : 0.22,
+              }}
+              eventHandlers={{ click: () => onSelectRegion(centre.region) }}
+            >
+              <Popup>
+                <strong>{centre.region}</strong>
+                <br />
+                {centre.agregat.menages_total.toLocaleString('fr-FR')} ménage(s)
+                enregistré(s)
+                <br />
+                {centre.agregat.mouvements_total.toLocaleString('fr-FR')}{' '}
+                mouvement(s)
+                <br />
+                Ventes : {centre.agregat.ventes.toLocaleString('fr-FR')} ·
+                Distributions : {centre.agregat.distributions.toLocaleString('fr-FR')}
+              </Popup>
+            </CircleMarker>
+          );
+        })}
+
+        {mouvementsPositionnes.map((mouvement) => (
+          <CircleMarker
+            key={`mouvement-${mouvement.id}`}
+            center={[mouvement.latitude as number, mouvement.longitude as number]}
+            radius={6}
+            pathOptions={{
+              color: couleurMouvement(mouvement.type_mouvement),
+              fillColor: couleurMouvement(mouvement.type_mouvement),
+              fillOpacity: 0.9,
+            }}
+            eventHandlers={{
+              click: () => {
+                if (mouvement.region) onSelectRegion(mouvement.region);
+                onSelectMouvement(mouvement);
+              },
+            }}
+          >
+            <Popup>
+              <strong>{libelleTypeMouvement(mouvement.type_mouvement)}</strong>
+              <br />
+              {mouvement.numero_serie
+                ? `N° série produit : ${mouvement.numero_serie}`
+                : 'Produit non renseigné'}
+              <br />
+              {mouvement.menage
+                ? `Ménage : ${mouvement.menage}`
+                : mouvement.menage_id
+                  ? `Ménage : ${mouvement.menage_id}`
+                  : 'Ménage non renseigné'}
+              {mouvement.menage_numero_serie && (
+                <>
+                  <br />
+                  N° série ménage : {mouvement.menage_numero_serie}
+                </>
+              )}
+              <br />
+              Région : {cleRegion(mouvement.region)}
+              <br />
+              Date : {formaterDateMouvement(mouvement.date_mouvement)}
+              <br />
+              {mouvement.agent
+                ? `Agent : ${mouvement.agent}`
+                : mouvement.revendeur
+                  ? `Revendeur : ${mouvement.revendeur}`
+                  : 'Agent non renseigné'}
+              <br />
+              Précision : {libellePrecision(mouvement.precision_position)}
+            </Popup>
+          </CircleMarker>
+        ))}
+      </MapContainer>
+
+      <div
+        className="row"
+        style={{ flexWrap: 'wrap', gap: 14, marginTop: 10, fontSize: 12 }}
+      >
+        <span>
+          <span style={{ color: '#174c70' }}>●</span> Agrégat régional
+          (taille = volume)
+        </span>
+        {Object.entries(COULEURS_MOUVEMENT).map(([type, couleur]) => (
+          <span key={type}>
+            <span style={{ color: couleur }}>●</span>{' '}
+            {libelleTypeMouvement(type)}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -37,6 +37,29 @@ export class DashboardController {
 export class CartographieController {
   constructor(private readonly cartographieService: CartographieService) {}
 
+  @Get('donnees')
+  @Roles(
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.MINISTERE,
+  )
+  obtenirDonnees(
+    @CurrentUser() user: User,
+    @Query('region') region?: string,
+    @Query('entrepriseId') entrepriseId?: string,
+    @Query('typeMouvement') typeMouvement?: string,
+    @Query('statutMenage') statutMenage?: string,
+    @Query('periode') periode?: string,
+  ) {
+    return this.cartographieService.obtenirDonnees(user, {
+      region,
+      entrepriseId,
+      typeMouvement,
+      statutMenage,
+      periode,
+    });
+  }
+
   @Get('entreprise')
   @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE)
   obtenirEntreprise(

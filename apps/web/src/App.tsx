@@ -8,7 +8,6 @@ import LoginPage from "./pages/LoginPage";
 import ImportReviewPage from "./pages/ImportReviewPage";
 import ActivationQrPage from "./pages/ActivationQrPage";
 import QrCodesPage from "./pages/QrCodesPage";
-import DemoBanner from "./components/layout/DemoBanner";
 import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
@@ -38,6 +37,7 @@ import ProductTraceabilityPage from "./pages/entreprise/ProductTraceabilityPage"
 import InstitutionnelDashboardPage from "./pages/institutionnel/InstitutionnelDashboardPage";
 import InstitutionnelCartographiePage from "./pages/institutionnel/InstitutionnelCartographiePage";
 import InstitutionnelRapportsPage from "./pages/institutionnel/InstitutionnelRapportsPage";
+import CartographiePage from "./pages/cartographie/CartographiePage";
 import AbonnementPage from "./pages/shared/AbonnementPage";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
@@ -45,7 +45,7 @@ import type { SectionId } from "./components/layout/Sidebar";
 export type Space = "home" | "company" | "admin" | "institution";
 
 const ADMIN_SECTIONS: SectionId[] = [
-  "entreprises", "fiches", "menages", "verif", "alertes", "carte", "demo",
+  "entreprises", "fiches", "menages", "verif", "alertes", "demo",
 ];
 
 function ProtectedRoute({
@@ -111,7 +111,6 @@ export default function App() {
   return (
     <ThemeProvider>
       <SessionExpirationRedirect />
-      <DemoBanner />
       <SubscriptionExpiredLockScreen
         isOpen={isAuthenticated && subscriptionExpired}
         message={subscriptionExpiredInfo?.message}
@@ -151,6 +150,7 @@ export default function App() {
         <Route path="/admin/qrcodes" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><QrCodesPage /></ProtectedRoute>} />
         <Route path="/admin/qr" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><Navigate to="/admin/imports" replace /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><Navigate to="/admin/dashboard" replace /></ProtectedRoute>} />
+        <Route path="/admin/carte" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><CartographiePage scope="superadmin" /></ProtectedRoute>} />
         {ADMIN_SECTIONS.map((sectionId) => (
           <Route
             key={sectionId}

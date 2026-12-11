@@ -16,7 +16,7 @@ export default function EnterpriseDashboardPage() {
           </p>
         </div>
       </header>
-      <UnifiedReportPanel initialType="ENTREPRISE" showMaps />
+      <UnifiedReportPanel initialType="ENTREPRISE" />
     </WorkspaceLayout>
   );
 }

@@ -230,7 +230,7 @@ export class ImportsController {
 
   /**
    * POST /api/v1/imports/clients-institutionnels
-   * Tâche 2.2A — Importe un fichier Excel/CSV de clients (Bailleur / Ministère),
+   * Tâche 2.2A — Importe un fichier Excel/CSV de ministères,
    * crée les comptes actifs rattachés au suivi d'abonnement et synchronise vers Dolibarr.
    */
   @Post('clients-institutionnels')
@@ -260,7 +260,7 @@ export class ImportsController {
   )
   async importerClientsInstitutionnels(
     @UploadedFile() file: Express.Multer.File,
-    @Body() options: { typeClient?: 'BAILLEUR' | 'MINISTERE' },
+    @Body() options: { typeClient?: 'MINISTERE' },
   ): Promise<Record<string, unknown>> {
     if (!file) {
       throw new BadRequestException(
@@ -276,7 +276,7 @@ export class ImportsController {
 
     return {
       success: true,
-      message: `${data.comptes_crees} compte(s) Bailleur / Ministère importé(s) et synchronisé(s).`,
+      message: `${data.comptes_crees} compte(s) Ministère importé(s) et synchronisé(s).`,
       data,
     };
   }

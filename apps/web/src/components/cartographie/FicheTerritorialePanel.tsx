@@ -1,0 +1,219 @@
+import type {
+  MouvementCartographie,
+  RegionCartographie,
+} from '../../types/cartographie.types';
+import {
+  cleRegion,
+  couleurMouvement,
+  formaterDateMouvement,
+  libellePrecision,
+  libelleTypeMouvement,
+} from './CarteCartographie';
+
+interface FicheTerritorialePanelProps {
+  regionSelectionnee: string;
+  agregat?: RegionCartographie;
+  mouvements: MouvementCartographie[];
+  mouvementSelectionne: MouvementCartographie | null;
+  onSelectMouvement: (mouvement: MouvementCartographie | null) => void;
+}
+
+function nombre(value: number | null | undefined): string {
+  return (value ?? 0).toLocaleString('fr-FR');
+}
+
+export default function FicheTerritorialePanel({
+  regionSelectionnee,
+  agregat,
+  mouvements,
+  mouvementSelectionne,
+  onSelectMouvement,
+}: FicheTerritorialePanelProps) {
+  const region = regionSelectionnee.trim();
+  const afficherFiche = Boolean(region) || Boolean(mouvementSelectionne);
+
+  return (
+    <aside className="card" style={{ padding: 16, minHeight: 200 }}>
+      <h2 style={{ marginTop: 0, fontSize: 16 }}>Fiche territoriale</h2>
+
+      {!afficherFiche ? (
+        <p style={{ color: 'var(--muted)' }}>
+          Cliquez sur une région ou un marqueur de mouvement pour afficher les
+          données réelles de la base.
+        </p>
+      ) : (
+        <>
+          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <strong style={{ fontSize: 15 }}>
+              {region || 'Mouvement sélectionné'}
+            </strong>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => onSelectMouvement(null)}
+            >
+              Vue région
+            </button>
+          </div>
+
+          {agregat ? (
+            <section
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 8,
+                marginTop: 12,
+              }}
+            >
+              <div className="card" style={{ padding: 10 }}>
+                <span className="cell-secondary">Ménages</span>
+                <strong style={{ display: 'block', fontSize: 20 }}>
+                  {nombre(agregat.menages_total)}
+                </strong>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <span className="cell-secondary">Mouvements</span>
+                <strong style={{ display: 'block', fontSize: 20 }}>
+                  {nombre(agregat.mouvements_total)}
+                </strong>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <span className="cell-secondary">Ventes</span>
+                <strong style={{ display: 'block', fontSize: 18 }}>
+                  {nombre(agregat.menages_vente)}
+                </strong>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <span className="cell-secondary">Distributions</span>
+                <strong style={{ display: 'block', fontSize: 18 }}>
+                  {nombre(agregat.menages_distribution)}
+                </strong>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <span className="cell-secondary">Non définis</span>
+                <strong style={{ display: 'block', fontSize: 18 }}>
+                  {nombre(agregat.menages_non_definis)}
+                </strong>
+              </div>
+              <div className="card" style={{ padding: 10 }}>
+                <span className="cell-secondary">Taux de couverture</span>
+                <strong style={{ display: 'block', fontSize: 18 }}>
+                  {agregat.taux_couverture.toLocaleString('fr-FR')} %
+                </strong>
+              </div>
+            </section>
+          ) : (
+            <p className="cell-secondary" style={{ marginTop: 8 }}>
+              Aucun agrégat régional disponible pour cette sélection.
+            </p>
+          )}
+
+          {mouvementSelectionne && (
+            <section
+              className="card"
+              style={{ padding: 12, marginTop: 12, borderLeft: `4px solid ${couleurMouvement(mouvementSelectionne.type_mouvement)}` }}
+            >
+              <strong>{libelleTypeMouvement(mouvementSelectionne.type_mouvement)}</strong>
+              <p className="cell-secondary" style={{ margin: '4px 0' }}>
+                {formaterDateMouvement(mouvementSelectionne.date_mouvement)}
+              </p>
+              <p style={{ margin: '2px 0', fontSize: 13 }}>
+                <strong>Produit :</strong>{' '}
+                {mouvementSelectionne.numero_serie ?? '—'}
+              </p>
+              <p style={{ margin: '2px 0', fontSize: 13 }}>
+                <strong>Ménage :</strong>{' '}
+                {mouvementSelectionne.menage ??
+                  mouvementSelectionne.menage_id ??
+                  '—'}
+              </p>
+              <p style={{ margin: '2px 0', fontSize: 13 }}>
+                <strong>N° série ménage :</strong>{' '}
+                {mouvementSelectionne.menage_numero_serie ?? '—'}
+              </p>
+              <p style={{ margin: '2px 0', fontSize: 13 }}>
+                <strong>Région :</strong>{' '}
+                {cleRegion(mouvementSelectionne.region)}
+              </p>
+              <p style={{ margin: '2px 0', fontSize: 13 }}>
+                <strong>Agent / revendeur :</strong>{' '}
+                {mouvementSelectionne.agent ??
+                  mouvementSelectionne.revendeur ??
+                  '—'}
+              </p>
+              <p style={{ margin: '2px 0', fontSize: 13 }}>
+                <strong>Position :</strong>{' '}
+                {libellePrecision(mouvementSelectionne.precision_position)}
+              </p>
+            </section>
+          )}
+
+          <section style={{ marginTop: 14 }}>
+            <h3 style={{ fontSize: 14, margin: '0 0 8px' }}>
+              Mouvements enregistrés ({nombre(mouvements.length)})
+            </h3>
+            {mouvements.length === 0 ? (
+              <p className="cell-secondary">
+                Aucun mouvement enregistré dans cette région.
+              </p>
+            ) : (
+              <ul
+                style={{
+                  listStyle: 'none',
+                  padding: 0,
+                  margin: 0,
+                  display: 'grid',
+                  gap: 6,
+                  maxHeight: 320,
+                  overflowY: 'auto',
+                }}
+              >
+                {mouvements.slice(0, 100).map((mouvement) => {
+                  const actif = mouvementSelectionne?.id === mouvement.id;
+                  return (
+                    <li key={mouvement.id}>
+                      <button
+                        type="button"
+                        className={actif ? 'btn primary' : 'btn'}
+                        onClick={() => onSelectMouvement(mouvement)}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          display: 'grid',
+                          gap: 2,
+                          padding: '8px 10px',
+                        }}
+                      >
+                        <span style={{ fontSize: 12, fontWeight: 700 }}>
+                          <span
+                            style={{
+                              color: couleurMouvement(mouvement.type_mouvement),
+                              marginRight: 6,
+                            }}
+                          >
+                            ●
+                          </span>
+                          {libelleTypeMouvement(mouvement.type_mouvement)}
+                        </span>
+                        <span style={{ fontSize: 11 }}>
+                          {mouvement.numero_serie ?? mouvement.produit_id ?? mouvement.id}
+                          {' · '}
+                          {formaterDateMouvement(mouvement.date_mouvement)}
+                        </span>
+                        <span style={{ fontSize: 11 }}>
+                          {cleRegion(mouvement.region)}
+                          {' · '}
+                          {libellePrecision(mouvement.precision_position)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </aside>
+  );
+}

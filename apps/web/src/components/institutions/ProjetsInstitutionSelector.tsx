@@ -18,7 +18,6 @@ interface ProjetsInstitutionSelectorProps {
  * `projets.ministere_id`.
  */
 export default function ProjetsInstitutionSelector({
-  institution,
   selection,
   onChange,
 }: ProjetsInstitutionSelectorProps) {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
 import UnifiedReportPanel from '../../components/reports/UnifiedReportPanel';
 import { fetchStockEntreprise, type StockEntrepriseSummary } from '../../services/stock.api';
@@ -77,13 +78,22 @@ export default function SuperadminDashboardPage() {
       <section style={{ display: 'grid', gap: 28 }}>
         <section aria-labelledby="superadmin-entreprise">
           <h2 id="superadmin-entreprise">Indicateurs Entreprise</h2>
-          <UnifiedReportPanel initialType="ENTREPRISE" showMaps />
+          <UnifiedReportPanel initialType="ENTREPRISE" />
         </section>
         <section aria-labelledby="superadmin-ministere">
           <h2 id="superadmin-ministere">Indicateurs Ministère</h2>
-          <UnifiedReportPanel initialType="MINISTERE" showMaps />
+          <UnifiedReportPanel initialType="MINISTERE" />
         </section>
       </section>
+
+      <div className="row" style={{ gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
+        <Link className="btn primary" to="/admin/carte">
+          Voir la cartographie complète
+        </Link>
+        <Link className="btn" to="/admin/rapports">
+          Ouvrir les rapports
+        </Link>
+      </div>
     </WorkspaceLayout>
   );
 }

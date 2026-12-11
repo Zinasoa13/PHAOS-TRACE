@@ -1,26 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  listerPointsDeVente,
   obtenirRapportUnifie,
   telechargerRapportUnifie,
   type ExportRapportFormat,
   type TypeRapport,
   type UnifiedReportData,
   type UnifiedReportFilters,
-  type UnifiedReportMapPoint,
   type UnifiedReportRegion,
 } from '../../services/reports.service';
 import { useAuthStore } from '../../store/auth.store';
 import EnterpriseSalesReportView from './EnterpriseSalesReportView';
 import MinistryDistributionReportView from './MinistryDistributionReportView';
-import ReportCartography from './ReportCartography';
 
 interface UnifiedReportPanelProps {
   /** Type de rapport contrôlé par le parent (page Rapport). */
   typeRapport?: TypeRapport;
   /** Type initial pour les dashboards qui ne pilotent pas le filtre. */
   initialType?: TypeRapport;
-  showMaps?: boolean;
 }
 
 function roleType(role: string | null): TypeRapport {
@@ -35,7 +31,6 @@ function roleType(role: string | null): TypeRapport {
 export default function UnifiedReportPanel({
   typeRapport: typeRapportControle,
   initialType,
-  showMaps = false,
 }: UnifiedReportPanelProps) {
   const role = useAuthStore((state) => state.role);
   const [typeInterne] = useState<TypeRapport>(initialType ?? roleType(role));
@@ -50,10 +45,7 @@ export default function UnifiedReportPanel({
   const [projetId, setProjetId] = useState('');
   const [entrepriseId, setEntrepriseId] = useState('');
   const [rapport, setRapport] = useState<UnifiedReportData | null>(null);
-  const [rapportReference, setRapportReference] =
-    useState<UnifiedReportData | null>(null);
   const [regionsReference, setRegionsReference] = useState<UnifiedReportRegion[]>([]);
-  const [pointsDeVente, setPointsDeVente] = useState<UnifiedReportMapPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState<ExportRapportFormat | null>(null);
@@ -137,7 +129,6 @@ export default function UnifiedReportPanel({
       try {
         const data = await obtenirRapportUnifie(filtreBase);
         if (!annule && currentRequestId === regionsRequestId.current) {
-          setRapportReference(data);
           setRegionsReference(data.regions);
         }
       } catch {
@@ -151,25 +142,6 @@ export default function UnifiedReportPanel({
       annule = true;
     };
   }, [filtreBase, refreshKey]);
-
-  // Points de vente (entrepôts/sites) pour la cartographie du dashboard Entreprise.
-  useEffect(() => {
-    if (!showMaps || typeRapport !== 'ENTREPRISE') return;
-
-    let actif = true;
-    void listerPointsDeVente()
-      .then((points) => {
-        if (actif) setPointsDeVente(points);
-      })
-      .catch(() => {
-        // La carte reste utilisable avec les positions de vente du rapport.
-        if (actif) setPointsDeVente([]);
-      });
-
-    return () => {
-      actif = false;
-    };
-  }, [showMaps, typeRapport]);
 
   const exporter = async (format: ExportRapportFormat) => {
     setExporting(format);
@@ -200,18 +172,6 @@ export default function UnifiedReportPanel({
   const basculerRegion = (valeur: string) => {
     setRegion((precedente) => (precedente === valeur ? '' : valeur));
   };
-
-  const cartographie =
-    showMaps && rapport ? (
-      <ReportCartography
-        typeRapport={typeRapport}
-        rapport={rapportReference ?? rapport}
-        regions={regionsReference}
-        pointsDeVente={pointsDeVente}
-        regionSelectionnee={region}
-        onSelectRegion={basculerRegion}
-      />
-    ) : null;
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -319,18 +279,14 @@ export default function UnifiedReportPanel({
               regions={regionsReference}
               regionSelectionnee={region}
               onSelectRegion={basculerRegion}
-            >
-              {cartographie}
-            </EnterpriseSalesReportView>
+            />
           ) : (
             <MinistryDistributionReportView
               rapport={rapport}
               regions={regionsReference}
               regionSelectionnee={region}
               onSelectRegion={basculerRegion}
-            >
-              {cartographie}
-            </MinistryDistributionReportView>
+            />
           )}
         </>
       )}

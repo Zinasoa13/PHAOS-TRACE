@@ -133,6 +133,7 @@ export default function EntrepriseDashboardPage() {
       )}
       {!rapport && loading && <p role="status">Chargement du tableau de bord…</p>}
       <div className="row" style={{ gap: 8, marginTop: 16 }}>
+        <button type="button" className="btn primary" onClick={() => navigate('/company/carte')}>Voir la cartographie complète</button>
         <button type="button" className="btn" onClick={() => navigate('/company/stock')}>Voir le stock</button>
         <button type="button" className="btn" onClick={() => navigate('/company/rapports')}>Ouvrir les rapports</button>
       </div>

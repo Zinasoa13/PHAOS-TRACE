@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent, EventEmitter2 } from '@nestjs/event-emitter';
+import { CartographieService } from './cartographie.service';
 
 type MovementPayload = {
   venteId?: string;
@@ -23,7 +24,15 @@ type MovementPayload = {
 
 @Injectable()
 export class DashboardReportsSyncListener {
-  constructor(private readonly eventEmitter: EventEmitter2) {}
+  constructor(
+    private readonly eventEmitter: EventEmitter2,
+    private readonly cartographieService: CartographieService,
+  ) {}
+
+  @OnEvent('vente.validee')
+  handleVenteValidee(payload: MovementPayload): void {
+    this.publierMiseAJour('vente', payload);
+  }
 
   @OnEvent('vente.finale.enregistree')
   handleVenteFinale(payload: MovementPayload): void {
@@ -65,12 +74,18 @@ export class DashboardReportsSyncListener {
     this.publierMiseAJour('sav_rebut', payload);
   }
 
+  @OnEvent('menages.importes')
+  handleMenagesImportes(payload: MovementPayload): void {
+    this.publierMiseAJour('menages_importes', payload);
+  }
+
   @OnEvent('abonnement.mis_a_jour')
   handleAbonnement(payload: MovementPayload): void {
     this.publierMiseAJour('abonnement', payload);
   }
 
   private publierMiseAJour(source: string, payload: MovementPayload): void {
+    this.cartographieService.invalidateCache();
     this.eventEmitter.emit('dashboard.reporting.updated', {
       source,
       reference_id:

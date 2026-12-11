@@ -8,16 +8,18 @@ import FichesTechniquesSection from "../sections/FichesTechniquesSection";
 import MenagesSection from "../sections/MenagesSection";
 import VerificationSection from "../sections/VerificationSection";
 import AlertesSection from "../sections/AlertesSection";
-import CarteSection from "../sections/CarteSection";
+import CartographieContenu from "../components/cartographie/CartographieContenu";
 import RapportsSection from "../sections/RapportsSection";
 import DemoLabSection from "../sections/DemoLabSection";
 import PointsDeVenteMap from "../components/company/PointsDeVenteMap";
+import { useAuthStore } from "../store/auth.store";
 
 export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }: { onChangeView?: () => void; sectionId?: SectionId }) {
   const { sectionId: routeSectionId } = useParams<{ sectionId?: string }>();
   const sectionId = sectionIdOverride ?? routeSectionId;
   const navigate = useNavigate();
   const location = useLocation();
+  const role = useAuthStore((state) => state.role)?.toUpperCase();
 
   const currentPath = location.pathname;
   let basePath = "/admin";
@@ -52,6 +54,11 @@ export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }
   };
 
   const isCompanySpace = basePath === "/company";
+  const cartographieScope = role === "SUPERADMIN"
+    ? "superadmin"
+    : role === "MINISTERE"
+      ? "ministere"
+      : "entreprise";
 
   const views: Record<SectionId, ReactNode> = {
     dashboard: isCompanySpace ? (
@@ -67,7 +74,7 @@ export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }
     menages: <MenagesSection />,
     verif: <VerificationSection />,
     alertes: <AlertesSection />,
-    carte: isCompanySpace ? <PointsDeVenteMap /> : <CarteSection />,
+    carte: <CartographieContenu scope={cartographieScope} />,
     rapports: <RapportsSection />,
     demo: <DemoLabSection onLaunch={handleLaunchDemo} />,
   };

@@ -6,6 +6,7 @@ import {
   BadRequestException,
   Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 import * as crypto from 'crypto';
@@ -149,6 +150,8 @@ export class ImportsService {
     private readonly passwordHasher?: PasswordHasherService,
     @Optional()
     private readonly passwordGenerator?: PasswordGeneratorService,
+    @Optional()
+    private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -962,6 +965,12 @@ export class ImportsService {
         `Valides=${parse.lignes_valides} | Erreurs=${parse.lignes_invalides} | ` +
         `Créés=${stats.menagesCrees} | Liés/MAJ=${stats.menagesLiesOuMisAJour}`,
     );
+    this.eventEmitter?.emit('menages.importes', {
+      import_id: lotImport.id,
+      menages_crees: stats.menagesCrees,
+      menages_mis_a_jour: stats.menagesLiesOuMisAJour,
+      date: new Date(),
+    });
 
     return {
       type_import: 'menages',
@@ -1217,26 +1226,10 @@ export class ImportsService {
     return '';
   }
 
-  private resoudreTypeClientInstitutionnel(
-    rawType: string,
-    fallback?: 'BAILLEUR' | 'MINISTERE',
-  ): 'BAILLEUR' | 'MINISTERE' {
-    const normalized = this.normaliserEnteteClient(rawType);
-    if (
-      normalized.includes('bailleur') ||
-      normalized.includes('donor') ||
-      normalized.includes('partenaire')
-    ) {
-      return 'BAILLEUR';
-    }
-    if (
-      normalized.includes('ministere') ||
-      normalized.includes('ministry') ||
-      normalized.includes('etat')
-    ) {
-      return 'MINISTERE';
-    }
-    return fallback ?? 'MINISTERE';
+  private resoudreTypeClientInstitutionnel(): 'MINISTERE' {
+    // Les comptes institutionnels importés sont toujours des ministères :
+    // le rôle BAILLEUR a été retiré de l'application Web.
+    return 'MINISTERE';
   }
 
   /**
@@ -1248,7 +1241,7 @@ export class ImportsService {
   async importerClientsInstitutionnels(
     nomFichier: string,
     buffer: Buffer,
-    options?: { typeClient?: 'BAILLEUR' | 'MINISTERE' },
+    _options?: { typeClient?: 'MINISTERE' },
   ) {
     const empreinte = this.calculerEmpreinte(buffer);
     const lignes = await this.lireLignesTableurClients(nomFichier, buffer);
@@ -1272,7 +1265,7 @@ export class ImportsService {
     const crees: {
       organization_id: string;
       user_id: string;
-      type: 'BAILLEUR' | 'MINISTERE';
+      type: 'MINISTERE';
       nom: string;
       nom_responsable: string;
       email: string;
@@ -1294,7 +1287,6 @@ export class ImportsService {
         const lotRepo = manager.getRepository(LotImport);
         const orgRepo = manager.getRepository(Organization);
         const ministryProfileRepo = manager.getRepository(MinistryProfile);
-        const donorProfileRepo = manager.getRepository(DonorProfile);
         const userRepo = manager.getRepository(User);
 
         const lot = await lotRepo.save(
@@ -1309,7 +1301,7 @@ export class ImportsService {
         const createdEntries: {
           org: Organization;
           user: User;
-          type: 'BAILLEUR' | 'MINISTERE';
+          type: 'MINISTERE';
           nomResponsable: string;
           contact: string;
           adresse: string;
@@ -1320,15 +1312,7 @@ export class ImportsService {
           const row = lignes[i];
           const numeroLigne = i + 2;
 
-          const typeClient = this.resoudreTypeClientInstitutionnel(
-            this.extraireChampClient(row, [
-              'type',
-              'type_client',
-              'categorie',
-              'role',
-            ]),
-            options?.typeClient,
-          );
+          const typeClient = this.resoudreTypeClientInstitutionnel();
           const nom = this.extraireChampClient(row, [
             'nom',
             'organisation',
@@ -1394,10 +1378,7 @@ export class ImportsService {
             continue;
           }
 
-          const orgType =
-            typeClient === 'BAILLEUR'
-              ? OrganizationType.BAILLEUR
-              : OrganizationType.MINISTERE;
+          const orgType = OrganizationType.MINISTERE;
 
           const existingOrg = await orgRepo.findOne({
             where: { name: nom },
@@ -1418,7 +1399,7 @@ export class ImportsService {
             }
             org = existingOrg;
           } else {
-            const prefixe = typeClient === 'BAILLEUR' ? 'BAI' : 'MIN';
+            const prefixe = 'MIN';
             const codeUnique = `${prefixe}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
             org = await orgRepo.save(
@@ -1435,19 +1416,11 @@ export class ImportsService {
               }),
             );
 
-            if (orgType === OrganizationType.MINISTERE) {
-              await ministryProfileRepo.save(
-                ministryProfileRepo.create({
-                  organizationId: org.id,
-                }),
-              );
-            } else {
-              await donorProfileRepo.save(
-                donorProfileRepo.create({
-                  organizationId: org.id,
-                }),
-              );
-            }
+            await ministryProfileRepo.save(
+              ministryProfileRepo.create({
+                organizationId: org.id,
+              }),
+            );
           }
 
           const parts = (nomResponsable || nom).trim().split(/\s+/);
@@ -1513,7 +1486,7 @@ export class ImportsService {
         try {
           dolibarrId = await this.tiersDolibarrService.synchroniserTiers(
             entry.org.name,
-            entry.type === 'BAILLEUR' ? 'bailleur' : 'ministere',
+            'ministere',
             {
               email: entry.org.email,
               phone: entry.contact || undefined,
