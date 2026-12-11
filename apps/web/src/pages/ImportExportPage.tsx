@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import SexeBadge from '../components/ui/SexeBadge';
 import QrCodesTab from '../components/importexport/QrCodesTab';
 import DistributionTab from '../components/importexport/DistributionTab';
 import {
@@ -352,7 +353,7 @@ export default function ImportExportPage() {
                     <td>{m.numero_ordre ?? '-'}</td>
                     <td className="mono">{m.numero_serie ?? '-'}</td>
                     <td>{m.nom_chef_menage || m.nom}</td>
-                    <td>{m.sexe ?? m.lahy_vavy ?? '-'}</td>
+                    <td><SexeBadge valeur={m.sexe || m.lahy_vavy} /></td>
                     <td>{m.region ?? m.faritra ?? '-'}</td>
                     <td>{m.district ?? m.distrika ?? '-'}</td>
                     <td>{m.commune ?? m.kaominina ?? '-'}</td>

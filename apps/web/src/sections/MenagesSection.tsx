@@ -3,8 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import PageHeader from "../components/ui/PageHeader";
 import KpiCard from "../components/ui/KpiCard";
 import Badge from "../components/ui/Badge";
+import SexeBadge from "../components/ui/SexeBadge";
 import Modal from "../components/ui/Modal";
 import { REGIONS_MADAGASCAR } from "../constants/regions-madagascar";
+import { normaliserSexe } from "../utils/normaliserSexe";
 import { deleteImportedMenages } from "../services/imports.api";
 import {
   fetchMenages,
@@ -30,6 +32,7 @@ export default function MenagesSection() {
   const [search, setSearch] = useState("");
   const [regionFilter, setRegionFilter] = useState("");
   const [canalFilter, setCanalFilter] = useState<Exclude<CanalMenage, "non-définis"> | "">("");
+  const [sexeFilter, setSexeFilter] = useState<"" | "FEMME" | "HOMME" | "INCONNU">("");
 
   const chargerMenages = useCallback(async () => {
     setLoading(true);
@@ -62,6 +65,7 @@ export default function MenagesSection() {
     setSearch("");
     setRegionFilter("");
     setCanalFilter("");
+    setSexeFilter("");
     if (lotFilter) {
       setSearchParams({});
     }
@@ -88,8 +92,14 @@ export default function MenagesSection() {
   };
 
   const aDesFiltresActifs = Boolean(
-    search || regionFilter || canalFilter || lotFilter,
+    search || regionFilter || canalFilter || sexeFilter || lotFilter,
   );
+
+  const menagesAffiches = sexeFilter
+    ? menages.filter(
+        (m) => normaliserSexe(m.lahy_vavy || m.sexe).code === sexeFilter,
+      )
+    : menages;
 
   return (
     <>
@@ -151,6 +161,25 @@ export default function MenagesSection() {
           <option value="">Tous les canaux</option>
           <option value="vente">Vente</option>
           <option value="distribution">Distribution</option>
+        </select>
+        <select
+          aria-label="Filtrer par sexe"
+          value={sexeFilter}
+          onChange={(e) =>
+            setSexeFilter(
+              e.target.value as "" | "FEMME" | "HOMME" | "INCONNU",
+            )
+          }
+          style={{
+            padding: "0.5rem 0.75rem",
+            borderRadius: "0.5rem",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <option value="">Tous les sexes</option>
+          <option value="FEMME">♀ Femme (Vavy)</option>
+          <option value="HOMME">♂ Homme (Lahy)</option>
+          <option value="INCONNU">— Non précisé</option>
         </select>
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           {aDesFiltresActifs && (
@@ -249,7 +278,7 @@ export default function MenagesSection() {
             </tr>
           </thead>
           <tbody>
-            {menages.map((m) => {
+            {menagesAffiches.map((m) => {
               const canal = m.canal ?? "non-définis";
               return (
               <tr key={m.id}>
@@ -261,7 +290,7 @@ export default function MenagesSection() {
                     m.nom ||
                     "-"}
                 </td>
-                <td>{m.lahy_vavy ?? m.sexe ?? "-"}</td>
+                <td><SexeBadge valeur={m.lahy_vavy || m.sexe} /></td>
                 <td>
                   {m.faritra ?? m.region ? (
                     <Badge tone="grey">{m.faritra ?? m.region}</Badge>
@@ -298,12 +327,14 @@ export default function MenagesSection() {
               </tr>
               );
             })}
-            {!menages.length && (
+            {!menagesAffiches.length && (
               <tr>
                 <td colSpan={17} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
-                    : "Aucun ménage importé via Excel."}
+                    : sexeFilter
+                      ? "Aucun ménage ne correspond au sexe sélectionné."
+                      : "Aucun ménage importé via Excel."}
                 </td>
               </tr>
             )}
