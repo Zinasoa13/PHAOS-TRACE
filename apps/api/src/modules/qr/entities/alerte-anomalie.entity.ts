@@ -28,6 +28,8 @@ export enum StatutAlerte {
 
 export enum TypeAnomalie {
   DOUBLON_QR = 'DOUBLON_QR',
+  DOUBLON_QR_CODE = 'DOUBLON_QR_CODE',
+  QR_CODE_INCONNU = 'QR_CODE_INCONNU',
   LOT_INSUFFISANT = 'LOT_INSUFFISANT',
   STOCK_NEGATIF = 'STOCK_NEGATIF',
   MANQUE_PREUVE_FACTURE = 'MANQUE_PREUVE_FACTURE',
@@ -100,6 +102,15 @@ export class AlerteAnomalie {
 
   @Column({ type: 'uuid', nullable: true })
   produit_id?: string;
+
+  /** Mouvement métier à l'origine de l'anomalie (vente, distribution, retour, rebut). */
+  @Index('IDX_alertes_anomalies_mouvement_id')
+  @Column({ type: 'uuid', nullable: true })
+  mouvement_id?: string | null;
+
+  @Index('IDX_alertes_anomalies_mouvement_type')
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  mouvement_type?: string | null;
 
   @Column({ type: 'jsonb', nullable: true })
   metadata?: Record<string, any>;

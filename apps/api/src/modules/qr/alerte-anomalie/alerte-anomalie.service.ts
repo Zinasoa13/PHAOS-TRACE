@@ -18,6 +18,8 @@ export interface DeclencherAlerteParams {
   code_qr_id?: string;
   numero_serie?: string;
   produit_id?: string;
+  mouvement_id?: string;
+  mouvement_type?: string;
   metadata?: Record<string, unknown>;
   userId?: string;
 }
@@ -75,6 +77,8 @@ export class AlerteAnomalieService {
       code_qr_id: params.code_qr_id,
       numero_serie: params.numero_serie,
       produit_id: params.produit_id,
+      mouvement_id: params.mouvement_id,
+      mouvement_type: params.mouvement_type,
       metadata: {
         ...(params.metadata ?? {}),
         niveau_gravite: gravite.niveau_gravite,

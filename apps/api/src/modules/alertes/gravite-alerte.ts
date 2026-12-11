@@ -4,6 +4,8 @@ export type CouleurGravite = 'rouge' | 'orange' | 'jaune';
 const GRAVITES: Record<string, NiveauGravite> = {
   STOCK_NEGATIF: 'CRITIQUE',
   DOUBLON_QR: 'CRITIQUE',
+  DOUBLON_QR_CODE: 'CRITIQUE',
+  QR_CODE_INCONNU: 'CRITIQUE',
   COLLISION_PRODUIT: 'CRITIQUE',
   CORRUPTED_PAYLOAD: 'CRITIQUE',
   UNAUTHORIZED_ACTIVATION: 'CRITIQUE',

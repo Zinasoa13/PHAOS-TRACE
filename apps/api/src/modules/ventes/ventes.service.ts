@@ -48,6 +48,7 @@ import { CreateVenteRevendeurDto } from './dto/create-vente-revendeur.dto';
 import { CreateVenteMenageAgentDto } from './dto/create-vente-menage-agent.dto';
 import { CreateVenteMenageRevendeurDto } from './dto/create-vente-menage-revendeur.dto';
 import { definirGravite } from '../alertes/gravite-alerte';
+import { controlerIntegriteQrMouvement } from '../qr/qr-integrity.helper';
 
 @Injectable()
 export class VentesService {
@@ -69,6 +70,8 @@ export class VentesService {
     private readonly produitRepository: Repository<Produit>,
     @InjectRepository(CodeQR)
     private readonly codeQrRepository: Repository<CodeQR>,
+    @InjectRepository(AlerteAnomalie)
+    private readonly alerteRepository: Repository<AlerteAnomalie>,
     private readonly passwordHasher: PasswordHasherService,
     private readonly eventEmitter: EventEmitter2,
     private readonly dolibarrService: DolibarrService,
@@ -135,6 +138,16 @@ export class VentesService {
       }
     }
 
+    // Contrôle systématique d'intégrité QR : inconnu / doublon bloquant.
+    for (const p of produits) {
+      await controlerIntegriteQrMouvement({
+        produit: p,
+        codeQrRepository: this.codeQrRepository,
+        alerteRepository: this.alerteRepository,
+        typeMouvement: 'VENTE',
+      });
+    }
+
     return produits;
   }
 
@@ -177,6 +190,8 @@ export class VentesService {
       couleur: gravite.couleur as CouleurAlerte,
       statut: StatutAlerte.OUVERTE,
       description: `Facture de paiement manquante pour le mouvement ${mouvement}.`,
+      mouvement_id: mouvementId,
+      mouvement_type: mouvement,
       metadata: {
         mouvement,
         mouvement_id: mouvementId,

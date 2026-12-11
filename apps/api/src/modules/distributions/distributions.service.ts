@@ -46,6 +46,11 @@ import {
   TypeAnomalie,
 } from '../qr/entities/alerte-anomalie.entity';
 import { definirGravite } from '../alertes/gravite-alerte';
+import {
+  controlerIntegriteQrMouvement,
+  signalerAnomalieQr,
+  signalerQrInconnu,
+} from '../qr/qr-integrity.helper';
 
 interface FichierDistributionStocke {
   nom: string;
@@ -130,6 +135,12 @@ export class DistributionsService {
       produit_id: references.produitId,
       code_qr_id: references.codeQrId,
       numero_serie: references.numeroSerie,
+      mouvement_id:
+        typeof metadata.mouvement_id === 'string'
+          ? metadata.mouvement_id
+          : undefined,
+      mouvement_type:
+        typeof metadata.mouvement === 'string' ? metadata.mouvement : undefined,
       metadata: {
         ...metadata,
         niveau_gravite: gravite.niveau_gravite,
@@ -339,7 +350,21 @@ export class DistributionsService {
           const qr = await codesQr.findOne({
             where: [{ code: dto.code_qr }, ...(this.estUuid(dto.code_qr) ? [{ id: dto.code_qr }] : [])],
           });
-          if (!qr) throw new NotFoundException('Produit non trouvé');
+          if (!qr) {
+            await signalerQrInconnu(
+              this.dataSource.getRepository(AlerteAnomalie),
+              {
+                codeQr: dto.code_qr,
+                produitId,
+                numeroSerie: dto.numero_serie,
+                typeMouvement: 'DISTRIBUTION',
+                userId: utilisateur?.id,
+              },
+            );
+            throw new ConflictException(
+              `QR code inconnu "${dto.code_qr}" : aucune correspondance en base PHAOS. La validation est bloquée.`,
+            );
+          }
           qrIdFourni = qr.id;
           const idDepuisQr = qr.produit_id || (await produits.findOne({ where: { code_qr_id: qr.id } }))?.id;
           if (!idDepuisQr) throw new NotFoundException('Produit non trouvé');
@@ -369,7 +394,29 @@ export class DistributionsService {
         if (qrIdFourni && qrProduit?.id !== qrIdFourni) {
           throw new ConflictException('Le QR code fourni n’est pas celui rattaché à ce produit.');
         }
+
+        // Contrôle d'intégrité QR : inconnu ou doublon bloquant avant toute validation.
+        await controlerIntegriteQrMouvement({
+          produit,
+          codeQrRepository: this.dataSource.getRepository(CodeQR),
+          alerteRepository: this.dataSource.getRepository(AlerteAnomalie),
+          typeMouvement: 'DISTRIBUTION',
+          userId: utilisateur?.id,
+        });
+
         if (produit.statut_stock === StatutStock.DISTRIBUE || qrProduit?.statut === StatutCodeQr.DISTRIBUE) {
+          await signalerAnomalieQr(
+            {
+              produit,
+              codeQrRepository: this.dataSource.getRepository(CodeQR),
+              alerteRepository: this.dataSource.getRepository(AlerteAnomalie),
+              typeMouvement: 'DISTRIBUTION',
+              userId: utilisateur?.id,
+            },
+            TypeAnomalie.DOUBLON_QR_CODE,
+            `Doublon de QR code détecté pour le produit ${produit.numero_serie} : déjà distribué.`,
+            qrProduit,
+          );
           throw new ConflictException('Ce produit a déjà été distribué.');
         }
         if (produit.statut_stock !== StatutStock.EN_STOCK) {
@@ -568,6 +615,8 @@ export class DistributionsService {
               volume_requis: unitesDistribuees,
               solde_calcule: soldeCalcule,
               distribution_id: distributionEnregistree.id,
+              mouvement: 'DISTRIBUTION',
+              mouvement_id: distributionEnregistree.id,
             };
             await this.enregistrerAnomalie(
               manager,
@@ -596,6 +645,8 @@ export class DistributionsService {
                 volume_sortie: unitesDistribuees,
                 solde_calcule: soldeCalcule,
                 distribution_id: distributionEnregistree.id,
+                mouvement: 'DISTRIBUTION',
+                mouvement_id: distributionEnregistree.id,
                 regularisation_requise: true,
               },
               { produitId: produit.id, codeQrId: qrProduit.id, numeroSerie: produit.numero_serie },

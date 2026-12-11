@@ -36,6 +36,7 @@ import { GarantiesModule } from './modules/garanties/garanties.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { MenagesModule } from './modules/beneficiaires/menages.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { VerificationModule } from './modules/verification/verification.module';
 
 @Module({
   imports: [
@@ -93,6 +94,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
     ReportsModule,
     MenagesModule,
     DashboardModule,
+    VerificationModule,
 
 	// Sender mail
 	MailModule,
