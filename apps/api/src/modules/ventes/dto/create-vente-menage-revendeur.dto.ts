@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   Min,
 } from 'class-validator';
@@ -30,6 +31,11 @@ export class CreateVenteMenageRevendeurDto {
   @IsString()
   @IsNotEmpty({ message: "L'adresse (village / fokontany) est obligatoire." })
   adresse_village_fokontany!: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'La région du point de vente est obligatoire.' })
+  @Matches(/\S/, { message: 'La région ne peut pas être vide.' })
+  region!: string;
 
   @IsOptional()
   @Type(() => Number)

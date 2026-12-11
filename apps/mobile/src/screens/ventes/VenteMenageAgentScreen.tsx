@@ -35,6 +35,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
   const [menages, setMenages] = useState<MenageNonValideItem[]>([]);
   const [loadingMenages, setLoadingMenages] = useState(true);
   const [selectedMenageId, setSelectedMenageId] = useState<string | null>(null);
+  const [regionSaisie, setRegionSaisie] = useState('');
 
   const [numerosSerieText, setNumerosSerieText] = useState('');
   const [prixUnitaire, setPrixUnitaire] = useState('');
@@ -79,6 +80,17 @@ export const VenteMenageAgentScreen: React.FC = () => {
       setErreur('Veuillez sélectionner un ménage en attente de validation.');
       return;
     }
+    const menageSelectionne = menages.find(
+      (menage) => menage.id === selectedMenageId,
+    );
+    const region =
+      regionSaisie.trim() ||
+      menageSelectionne?.faritra?.trim() ||
+      menageSelectionne?.region?.trim();
+    if (!region) {
+      setErreur('La région du ménage est requise pour enregistrer la vente.');
+      return;
+    }
     if (!coordonnees) {
       setErreur('La position GPS est requise.');
       return;
@@ -99,6 +111,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
       const compressees = photos.length > 0 ? await compresserImages(photos) : [];
       await ventesApi.creerVenteMenageAgent({
         menage_id: selectedMenageId,
+        region,
         numeros_serie: numerosSerie.length > 0 ? numerosSerie : undefined,
         prix_unitaire: prix,
         moyen_paiement: moyenPaiement,
@@ -115,6 +128,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
       setPhotos([]);
       setFacturePaiement(null);
       setSelectedMenageId(null);
+      setRegionSaisie('');
       await chargerMenages();
     } catch (err: unknown) {
       setErreur(
@@ -242,6 +256,20 @@ export const VenteMenageAgentScreen: React.FC = () => {
             <Text style={styles.link}>Ajouter la facture de paiement</Text>
           </TouchableOpacity>
         )}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.label}>Région du ménage *</Text>
+        <TextInput
+          style={styles.input}
+          value={regionSaisie}
+          onChangeText={setRegionSaisie}
+          placeholder={
+            menages.find((menage) => menage.id === selectedMenageId)?.faritra ||
+            menages.find((menage) => menage.id === selectedMenageId)?.region ||
+            'ex: Analamanga'
+          }
+        />
       </View>
 
       <View style={styles.card}>

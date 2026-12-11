@@ -210,7 +210,7 @@ export class VentesService {
   }
 
   private emettreEvenementVenteValidee(vente: Vente, produits: Produit[]): void {
-    this.eventEmitter.emit('vente.validee', {
+    const payload = {
       venteId: vente.id,
       typeVente: vente.type_vente,
       vendeurAgentId: vente.vendeur_agent_id,
@@ -219,6 +219,27 @@ export class VentesService {
       produitIds: produits.map((p) => p.id),
       montantTotal: Number(vente.montant_total),
       dateVente: vente.date_vente,
+      latitude: vente.latitude,
+      longitude: vente.longitude,
+      region: vente.region ?? null,
+    };
+    this.eventEmitter.emit('vente.validee', payload);
+
+    const evenement =
+      vente.type_vente === TypeVente.VENTE_REVENDEUR
+        ? 'vente.revendeur.enregistree'
+        : vente.type_vente === TypeVente.VENTE_MENAGE_REVENDEUR
+          ? 'vente.par_revendeur.enregistree'
+          : 'vente.finale.enregistree';
+    this.eventEmitter.emit(evenement, payload);
+    this.eventEmitter.emit('stock.mouvement', {
+      mouvement_id: vente.id,
+      type: 'sortie_vente',
+      produit_ids: payload.produitIds,
+      latitude: payload.latitude,
+      longitude: payload.longitude,
+      region: payload.region,
+      date: payload.dateVente,
     });
   }
 
@@ -337,6 +358,7 @@ export class VentesService {
           statut_paiement: StatutPaiementVente.PAYE,
           latitude: dto.latitude,
           longitude: dto.longitude,
+          region: dto.region.trim(),
           date_vente: dateVente,
           facture_paiement_url: dto.facture_paiement_url || null,
         }),
@@ -386,11 +408,11 @@ export class VentesService {
       return { vente, revendeur, compteCree };
     });
 
+    this.emettreEvenementVenteValidee(tx.vente, produits);
     const dolibarrSynchronise = await this.synchroniserVersDolibarr(
       tx.vente,
       produits,
     );
-    this.emettreEvenementVenteValidee(tx.vente, produits);
 
     return {
       vente: tx.vente,
@@ -442,6 +464,13 @@ export class VentesService {
       if (!menage) {
         throw new NotFoundException(`Ménage "${dto.menage_id}" introuvable.`);
       }
+      const region =
+        dto.region?.trim() || menage.faritra?.trim() || menage.region?.trim();
+      if (!region) {
+        throw new BadRequestException(
+          'La région du ménage est requise pour enregistrer la vente.',
+        );
+      }
       if (menage.statut_vente === StatutVenteMenage.VALIDEE) {
         throw new BadRequestException(
           'Ce ménage a déjà une vente validée.',
@@ -481,6 +510,7 @@ export class VentesService {
           statut_paiement: StatutPaiementVente.PAYE,
           latitude: dto.latitude,
           longitude: dto.longitude,
+          region,
           date_vente: dateVente,
           facture_paiement_url: factureUrl,
         }),
@@ -498,6 +528,9 @@ export class VentesService {
       menage.type_operation = TypeOperationMenage.VENTE;
       menage.canal = CanalMenage.VENTE;
       menage.achat_validee = true;
+      menage.latitude = dto.latitude;
+      menage.longitude = dto.longitude;
+      menage.region = region;
       await menageRepo.save(menage);
 
       for (const produit of produits) {
@@ -552,11 +585,11 @@ export class VentesService {
       throw error;
     }
 
+    this.emettreEvenementVenteValidee(tx.vente, produits);
     const dolibarrSynchronise = await this.synchroniserVersDolibarr(
       tx.vente,
       produits,
     );
-    this.emettreEvenementVenteValidee(tx.vente, produits);
 
     return {
       vente: tx.vente,
@@ -610,6 +643,7 @@ export class VentesService {
           statut_paiement: StatutPaiementVente.PAYE,
           latitude: dto.latitude,
           longitude: dto.longitude,
+          region: dto.region.trim(),
           date_vente: dateVente,
           facture_paiement_url: dto.facture_paiement_url || null,
         }),
@@ -659,11 +693,11 @@ export class VentesService {
       return savedVente;
     });
 
+    this.emettreEvenementVenteValidee(vente, produits);
     const dolibarrSynchronise = await this.synchroniserVersDolibarr(
       vente,
       produits,
     );
-    this.emettreEvenementVenteValidee(vente, produits);
 
     return {
       vente,

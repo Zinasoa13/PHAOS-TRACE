@@ -443,13 +443,17 @@ export class DistributionsService {
             'Non renseignée',
           120,
         );
-        const regionMenage = this.tronquer(
-          menageCible.faritra ||
-            menageCible.region ||
-            projetAssocie.regions?.[0] ||
-            'Non renseignée',
-          150,
-        );
+        const regionMenageSource =
+          dto.region?.trim() ||
+          menageCible.faritra?.trim() ||
+          menageCible.region?.trim() ||
+          projetAssocie.regions?.[0]?.trim();
+        if (!regionMenageSource) {
+          throw new BadRequestException(
+            'La région du ménage ou du projet est requise pour enregistrer la distribution.',
+          );
+        }
+        const regionMenage = this.tronquer(regionMenageSource, 150);
         const districtMenage = this.tronquer(
           menageCible.distrika || menageCible.district || 'Non renseigné',
           150,
@@ -615,6 +619,9 @@ export class DistributionsService {
         menageCible.produit_id = produit.id;
         menageCible.distribution_id = distributionEnregistree.id;
         menageCible.projet_id = projetAssocie.id;
+        menageCible.latitude = dto.latitude;
+        menageCible.longitude = dto.longitude;
+        menageCible.region = regionMenage;
         await beneficiaireRepo.save(menageCible);
 
         const projetRegion = await manager
@@ -670,6 +677,27 @@ export class DistributionsService {
         return distributionEnregistree;
       });
       distributionPersisted = true;
+      const eventPayload = {
+        distribution_id: distributionEnregistree.id,
+        produit_id: distributionEnregistree.produit_id,
+        acteur_id: utilisateur.id,
+        beneficiaire_id: distributionEnregistree.menage_id ?? null,
+        projet_id: dto.projet_id,
+        date_distribution: distributionEnregistree.date_distribution,
+        latitude: distributionEnregistree.latitude,
+        longitude: distributionEnregistree.longitude,
+        region: distributionEnregistree.region,
+      };
+      this.eventEmitter.emit('distribution.enregistree', eventPayload);
+      this.eventEmitter.emit('stock.mouvement', {
+        mouvement_id: distributionEnregistree.id,
+        type: 'sortie_distribution',
+        produit_ids: [distributionEnregistree.produit_id],
+        latitude: distributionEnregistree.latitude,
+        longitude: distributionEnregistree.longitude,
+        region: distributionEnregistree.region,
+        date: distributionEnregistree.date_distribution,
+      });
       const distributionSynchronisee =
         await this.distributionDolibarrSyncProcessor?.synchroniserDistribution(
           distributionEnregistree.id,
@@ -679,10 +707,7 @@ export class DistributionsService {
       }
       try {
         this.eventEmitter.emit('distribution.confirmed', {
-          distribution_id: distributionEnregistree.id,
-          produit_id: distributionEnregistree.produit_id,
-          acteur_id: utilisateur.id,
-          date_distribution: distributionEnregistree.date_distribution,
+          ...eventPayload,
         });
       } catch (error) {
         this.logger.error(

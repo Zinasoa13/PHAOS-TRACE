@@ -168,7 +168,6 @@ export class GarantiesService {
     }
   }
 
-  @OnEvent('distribution.enregistree')
   @OnEvent('distribution.confirmed')
   async handleDistributionEnregistree(payload: {
     distribution_id?: string;

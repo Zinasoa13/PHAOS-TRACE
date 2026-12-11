@@ -111,6 +111,17 @@ export class ProductsController {
     return this.productsService.listerLotsProduit(entrepriseId, user);
   }
 
+  @Get('tracabilite/:numeroSerie')
+  obtenirTracabiliteParNumeroSerie(
+    @Param('numeroSerie') numeroSerie: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.productHistoryService.obtenirHistoriqueParNumeroSerie(
+      numeroSerie,
+      user,
+    );
+  }
+
   @Get(':id/details')
   obtenirDetails(@Param('id') id: string, @CurrentUser() user: User) {
     return this.productsService.obtenirDetails(id, user);

@@ -106,6 +106,12 @@ export class RetoursService {
         `Entrepôt de réintégration "${dto.entrepot_id}" introuvable.`,
       );
     }
+    const region = dto.region?.trim() || entrepot.region?.trim();
+    if (!region) {
+      throw new BadRequestException(
+        'La région du lieu de retour doit être renseignée.',
+      );
+    }
 
     const urlsPhotos: Array<{ url: string; mime: string }> = [];
     for (const f of fichiers ?? []) {
@@ -138,6 +144,7 @@ export class RetoursService {
             motif: dto.motif.trim(),
             latitude: dto.latitude,
             longitude: dto.longitude,
+            region,
             date_retour: dateRetour,
           }),
         );
@@ -196,6 +203,7 @@ export class RetoursService {
         motif: retourEnregistre.motif,
         latitude: retourEnregistre.latitude,
         longitude: retourEnregistre.longitude,
+        region: retourEnregistre.region,
         date_retour: retourEnregistre.date_retour,
       },
     });
@@ -208,6 +216,18 @@ export class RetoursService {
       stockDisponibleEntrepot: entrepot.stock_disponible,
       agentId,
       dateRetour: retourEnregistre.date_retour,
+      latitude: retourEnregistre.latitude,
+      longitude: retourEnregistre.longitude,
+      region: retourEnregistre.region,
+    });
+    this.eventEmitter.emit('stock.mouvement', {
+      mouvement_id: retourEnregistre.id,
+      type: 'entree_sav_retour',
+      produit_ids: [produit.id],
+      latitude: retourEnregistre.latitude,
+      longitude: retourEnregistre.longitude,
+      region: retourEnregistre.region,
+      date: retourEnregistre.date_retour,
     });
 
     this.logger.log(

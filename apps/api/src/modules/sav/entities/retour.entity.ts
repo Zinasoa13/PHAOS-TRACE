@@ -52,6 +52,9 @@ export class Retour {
   @Column({ type: 'double precision' })
   longitude!: number;
 
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  region?: string | null;
+
   @Index('IDX_retours_date_retour')
   @Column({ type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' })
   date_retour!: Date;

@@ -4,9 +4,12 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository, InjectDataSource } from '@nestjs/typeorm';
 import { Brackets, DataSource, In, IsNull, Repository } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import { CodeQR, StatutCodeQr } from './entities/code-qr.entity';
 import {
@@ -30,6 +33,8 @@ import {
   CodeQrValideItem,
 } from './dto/verification-doublon-result.dto';
 import { ActivateQrCodeDto } from './dto/activate-qr-code.dto';
+import { RoleName } from '../../common/enums';
+import { User } from '../identity/users/entities/user.entity';
 
 /**
  * Résultat de la génération par lot des QR codes.
@@ -63,11 +68,37 @@ export class QrService {
     private readonly alerteAnomalieService: AlerteAnomalieService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
+    @Optional()
+    private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   // ---------------------------------------------------------------------------
   // API publique
   // ---------------------------------------------------------------------------
+
+  async listerPourEntreprise(user: User): Promise<CodeQR[]> {
+    const role = typeof user.role === 'string' ? user.role : user.role?.name;
+    const estSuperAdmin = role === RoleName.SUPERADMIN;
+    if (!estSuperAdmin && !user.organizationId) {
+      throw new ForbiddenException(
+        'Aucune entreprise n’est associée à ce compte.',
+      );
+    }
+
+    const qb = this.codeQrRepository
+      .createQueryBuilder('codeQr')
+      .leftJoinAndSelect('codeQr.produit', 'produit')
+      .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
+      .leftJoinAndSelect('produit.distribution', 'distribution')
+      .orderBy('codeQr.date_generation', 'DESC');
+
+    if (!estSuperAdmin) {
+      qb.andWhere('lotProduit.id_entreprise_ref = :organizationId', {
+        organizationId: user.organizationId,
+      });
+    }
+    return qb.getMany();
+  }
 
   /**
    * Génère des charges utiles signées en mémoire, sans stocker d'image ni créer
@@ -967,6 +998,19 @@ export class QrService {
         },
       });
 
+      this.eventEmitter?.emit('produit.active', {
+        produit_id: resultat.produit.id,
+        numero_serie: numeroSerie,
+        qr_id: resultat.codeQr.id,
+        date_activation: dateActivation,
+      });
+      this.eventEmitter?.emit('stock.mouvement', {
+        mouvement_id: resultat.codeQr.id,
+        type: 'entree_activation_produit',
+        produit_ids: [resultat.produit.id],
+        date: dateActivation,
+      });
+
       return {
         qr_id: resultat.codeQr.id,
         code: resultat.codeQr.code,
@@ -1026,6 +1070,7 @@ export class QrService {
     }
 
     const dateActivation = new Date();
+    let idsProduitsActives: string[] = [];
 
     // 1. Exécution sous transaction ACID (rollback total si la moindre erreur survient)
     await this.dataSource.transaction(async (manager) => {
@@ -1064,6 +1109,7 @@ export class QrService {
             .filter((id): id is string => Boolean(id)),
         ),
       ];
+      idsProduitsActives = idsProduits;
       const produits = await produitRepo.find({
         where: { id: In(idsProduits) },
         select: {
@@ -1188,6 +1234,18 @@ export class QrService {
     this.logger.log(
       `[QrService] Activation en masse réussie pour ${cleanIds.length} élément(s). Statuts basculés à 'active' et 'en_stock'.`,
     );
+    this.eventEmitter?.emit('produit.active', {
+      qr_ids: cleanIds,
+      produit_ids: idsProduitsActives,
+      date_activation: dateActivation,
+    });
+    this.eventEmitter?.emit('stock.mouvement', {
+      mouvement_id: `activation:${dateActivation.toISOString()}`,
+      type: 'entree_activation_produit',
+      qr_ids: cleanIds,
+      produit_ids: idsProduitsActives,
+      date: dateActivation,
+    });
 
     return {
       success: true,

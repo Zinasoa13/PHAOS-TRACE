@@ -20,6 +20,8 @@ export interface MenageNonValideItem {
   telephone?: string | null;
   laharana_telefaonina?: string | null;
   fokontany?: string | null;
+  region?: string | null;
+  faritra?: string | null;
   village?: string | null;
   commune?: string | null;
   adresse?: string | null;
@@ -32,6 +34,7 @@ export interface CreateVenteRevendeurPayload {
   nom_acheteur: string;
   telephone_acheteur: string;
   adresse_village_fokontany: string;
+  region: string;
   produit_ids?: string[];
   numeros_serie?: string[];
   prix_unitaire: number;
@@ -61,6 +64,7 @@ export interface CreateVenteMenageAgentPayload {
   moyen_paiement?: MoyenPaiementVente;
   latitude: number;
   longitude: number;
+  region?: string;
   photos_urls?: string[];
   facture_paiement?: FichierFactureMobile | null;
 }
@@ -70,6 +74,7 @@ export interface CreateVenteMenageRevendeurPayload {
   nom_acheteur: string;
   telephone_acheteur: string;
   adresse_village_fokontany: string;
+  region: string;
   taille_menage?: number;
   produit_ids?: string[];
   numeros_serie?: string[];

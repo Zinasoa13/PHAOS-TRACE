@@ -12,6 +12,11 @@ import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { QrModule } from '../qr/qr.module';
+import { VenteProduit } from '../ventes/entities/vente-produit.entity';
+import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
+import { Retour } from '../sav/entities/retour.entity';
+import { Rebut } from '../sav/entities/rebut.entity';
+import { ProductTraceController } from './product-trace.controller';
 
 @Module({
   imports: [
@@ -22,12 +27,16 @@ import { QrModule } from '../qr/qr.module';
       CodeQR,
       Entrepot,
       PiecePreuve,
+      VenteProduit,
+      Distribution,
+      Retour,
+      Rebut,
     ]),
     DolibarrModule,
     QrModule,
   ],
   exports: [TypeOrmModule, ProductsService, ProductHistoryService],
-  controllers: [ProductsController],
+  controllers: [ProductsController, ProductTraceController],
   providers: [ProductsService, ProductHistoryService, RolesGuard],
 })
 export class ProductsModule {}

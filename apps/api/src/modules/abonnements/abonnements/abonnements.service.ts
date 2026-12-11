@@ -3,9 +3,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { EntityManager } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   AbonnementsRepository,
   CreateAbonnementOptions,
@@ -61,7 +63,10 @@ export interface AbonnementClientEnrichi {
 export class AbonnementsService {
   private readonly logger = new Logger(AbonnementsService.name);
 
-  constructor(private readonly abonnementsRepository: AbonnementsRepository) {}
+  constructor(
+    private readonly abonnementsRepository: AbonnementsRepository,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   /**
    * Indique si le rôle est soumis au cycle d'abonnement client.
@@ -166,12 +171,14 @@ export class AbonnementsService {
       return repo.save(abonnement);
     }
 
-    return this.createForUtilisateur({
+    const abonnement = await this.createForUtilisateur({
       utilisateurId,
       dateDebut,
       dureeJours,
       statut: StatutAbonnement.ACTIF,
     });
+    this.emettreMiseAJour(abonnement);
+    return abonnement;
   }
 
   /**
@@ -196,6 +203,9 @@ export class AbonnementsService {
     }
 
     await this.abonnementsRepository.saveMany(echus);
+    for (const abonnement of echus) {
+      this.emettreMiseAJour(abonnement);
+    }
     this.logger.warn(
       `[CRON ABONNEMENTS] ${echus.length} abonnement(s) arrivé(s) à échéance basculé(s) en statut EXPIRE.`,
     );
@@ -234,6 +244,7 @@ export class AbonnementsService {
 
     abonnement.activerCycle30Jours(referenceDate, DUREE_ABONNEMENT_JOURS);
     const sauvegarde = await this.abonnementsRepository.save(abonnement);
+    this.emettreMiseAJour(sauvegarde);
 
     // Conserve les relations utilisateur chargées pour la réponse enrichie
     sauvegarde.utilisateur = abonnement.utilisateur;
@@ -243,6 +254,16 @@ export class AbonnementsService {
     );
 
     return this.mapperAbonnementEnrichi(sauvegarde, referenceDate);
+  }
+
+  private emettreMiseAJour(abonnement: Abonnement): void {
+    this.eventEmitter?.emit('abonnement.mis_a_jour', {
+      abonnement_id: abonnement.id,
+      utilisateur_id: abonnement.utilisateur_id,
+      statut: abonnement.statut,
+      date_debut: abonnement.date_debut,
+      date_expiration: abonnement.date_expiration,
+    });
   }
 
   /**

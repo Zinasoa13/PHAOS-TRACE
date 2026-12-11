@@ -40,6 +40,7 @@ export const VenteRevendeurScreen: React.FC = () => {
   const [nomAcheteur, setNomAcheteur] = useState('');
   const [telephone, setTelephone] = useState('');
   const [adresse, setAdresse] = useState('');
+  const [region, setRegion] = useState('');
   const [numerosSerieText, setNumerosSerieText] = useState('');
   const [prixUnitaire, setPrixUnitaire] = useState('');
   const [moyenPaiement, setMoyenPaiement] =
@@ -54,9 +55,14 @@ export const VenteRevendeurScreen: React.FC = () => {
 
   const handleSoumettre = async () => {
     setErreur(null);
-    if (!nomAcheteur.trim() || !telephone.trim() || !adresse.trim()) {
+    if (
+      !nomAcheteur.trim() ||
+      !telephone.trim() ||
+      !adresse.trim() ||
+      !region.trim()
+    ) {
       setErreur(
-        'Nom, téléphone et adresse (village / fokontany) du revendeur sont obligatoires.',
+        'Nom, téléphone, adresse et région du revendeur sont obligatoires.',
       );
       return;
     }
@@ -86,6 +92,7 @@ export const VenteRevendeurScreen: React.FC = () => {
         nom_acheteur: nomAcheteur.trim(),
         telephone_acheteur: telephone.trim(),
         adresse_village_fokontany: adresse.trim(),
+        region: region.trim(),
         numeros_serie: numerosSerie.length > 0 ? numerosSerie : undefined,
         prix_unitaire: prix,
         moyen_paiement: moyenPaiement,
@@ -98,6 +105,7 @@ export const VenteRevendeurScreen: React.FC = () => {
       setNomAcheteur('');
       setTelephone('');
       setAdresse('');
+      setRegion('');
       setNumerosSerieText('');
       setPrixUnitaire('');
       setPhotos([]);
@@ -188,6 +196,13 @@ export const VenteRevendeurScreen: React.FC = () => {
           value={adresse}
           onChangeText={setAdresse}
           placeholder="Fokontany / Village"
+        />
+        <Text style={styles.label}>Région *</Text>
+        <TextInput
+          style={styles.input}
+          value={region}
+          onChangeText={setRegion}
+          placeholder="ex: Analamanga"
         />
       </View>
 

@@ -113,6 +113,10 @@ export class Vente {
   @Column({ type: 'double precision' })
   longitude!: number;
 
+  @Index('IDX_ventes_region')
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  region?: string | null;
+
   @Column({ type: 'text', nullable: true })
   facture_paiement_url?: string | null;
 

@@ -192,11 +192,11 @@ export class UnifiedReportService {
     if (filtres.region?.trim()) {
       if (this.normaliser(filtres.region) === 'non renseignée') {
         qb.andWhere(
-          "NULLIF(TRIM(COALESCE(menage.faritra, menage.region)), '') IS NULL",
+          "NULLIF(TRIM(COALESCE(vente.region, menage.faritra, menage.region)), '') IS NULL",
         );
       } else {
         qb.andWhere(
-          "COALESCE(NULLIF(TRIM(menage.faritra), ''), NULLIF(TRIM(menage.region), '')) ILIKE :region",
+          "COALESCE(NULLIF(TRIM(vente.region), ''), NULLIF(TRIM(menage.faritra), ''), NULLIF(TRIM(menage.region), '')) ILIKE :region",
           { region: `%${filtres.region.trim()}%` },
         );
       }
@@ -611,6 +611,7 @@ export class UnifiedReportService {
 
   private regionVente(vente: Vente): string {
     return (
+      vente.region?.trim() ||
       vente.menage?.faritra?.trim() ||
       vente.menage?.region?.trim() ||
       'Non renseignée'

@@ -159,6 +159,15 @@ export class QrController {
     };
   }
 
+  @Get('entreprise')
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE)
+  async listerQrEntreprise(@CurrentUser() user: User) {
+    return {
+      success: true,
+      data: await this.qrService.listerPourEntreprise(user),
+    };
+  }
+
   /**
    * POST /api/v1/qrcodes/activate-batch
    *

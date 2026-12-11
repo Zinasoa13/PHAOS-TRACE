@@ -52,6 +52,9 @@ export class Rebut {
   @Column({ type: 'double precision' })
   longitude!: number;
 
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  region?: string | null;
+
   @Index('IDX_rebuts_date_rebut')
   @Column({ type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' })
   date_rebut!: Date;

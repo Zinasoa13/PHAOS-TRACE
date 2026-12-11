@@ -20,6 +20,20 @@ import { User } from '../../identity/users/entities/user.entity';
 export class EntrepotsController {
   constructor(private readonly entrepotsService: EntrepotsService) {}
 
+  @Get('mon-stock')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_STOCK,
+  )
+  async obtenirMonStock(@CurrentUser() user: User) {
+    return {
+      success: true,
+      data: await this.entrepotsService.obtenirMonStock(user),
+    };
+  }
+
   @Get()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(

@@ -127,6 +127,12 @@ export class Beneficiaire {
   @Column({ type: 'varchar', length: 150, nullable: true })
   region?: string | null;
 
+  @Column({ type: 'double precision', nullable: true })
+  latitude?: number | null;
+
+  @Column({ type: 'double precision', nullable: true })
+  longitude?: number | null;
+
   /** Code, référence ou libellé du foyer / ménage. */
   @Index()
   @Column({ type: 'varchar', length: 150, nullable: true })

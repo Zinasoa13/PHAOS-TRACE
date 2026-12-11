@@ -107,6 +107,12 @@ export class RebutsService {
         `Entrepôt "${dto.entrepot_id}" introuvable.`,
       );
     }
+    const region = dto.region?.trim() || entrepot.region?.trim();
+    if (!region) {
+      throw new BadRequestException(
+        'La région du lieu de mise au rebut doit être renseignée.',
+      );
+    }
 
     const urlsPhotos: Array<{ url: string; mime: string }> = [];
     for (const f of fichiers ?? []) {
@@ -137,6 +143,7 @@ export class RebutsService {
             motif: dto.motif.trim(),
             latitude: dto.latitude,
             longitude: dto.longitude,
+            region,
             date_rebut: dateRebut,
           }),
         );
@@ -191,6 +198,7 @@ export class RebutsService {
         motif: rebutEnregistre.motif,
         latitude: rebutEnregistre.latitude,
         longitude: rebutEnregistre.longitude,
+        region: rebutEnregistre.region,
         date_rebut: rebutEnregistre.date_rebut,
       },
     });
@@ -204,6 +212,18 @@ export class RebutsService {
       motifBlocageQr: 'Matériel rebuté',
       agentId,
       dateRebut: rebutEnregistre.date_rebut,
+      latitude: rebutEnregistre.latitude,
+      longitude: rebutEnregistre.longitude,
+      region: rebutEnregistre.region,
+    });
+    this.eventEmitter.emit('stock.mouvement', {
+      mouvement_id: rebutEnregistre.id,
+      type: 'sortie_sav_rebut',
+      produit_ids: [produit.id],
+      latitude: rebutEnregistre.latitude,
+      longitude: rebutEnregistre.longitude,
+      region: rebutEnregistre.region,
+      date: rebutEnregistre.date_rebut,
     });
 
     this.logger.warn(

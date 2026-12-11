@@ -62,6 +62,11 @@ export class CreateDistributionDto {
   @IsUUID('all', { message: 'beneficiaire_id doit être un UUID valide.' })
   beneficiaire_id?: string;
 
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty({ message: 'La région ne peut pas être vide.' })
+  region?: string;
+
   @ValidateIf((dto: CreateDistributionDto) => dto.canal === CanalDistribution.SUBVENTIONNE)
   @Type(() => Number)
   @IsNumber({ allowNaN: false, allowInfinity: false })

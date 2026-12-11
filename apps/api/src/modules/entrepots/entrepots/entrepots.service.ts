@@ -6,9 +6,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import {
   ENTREPOT_DEFAUT_ID,
@@ -32,6 +34,7 @@ export class EntrepotsService {
     private readonly produitRepository: Repository<Produit>,
     private readonly dataSource: DataSource,
     private readonly dolibarrService: DolibarrService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async lister(user: User): Promise<Entrepot[]> {
@@ -60,6 +63,39 @@ export class EntrepotsService {
       .orderBy('entrepot.is_default', 'DESC')
       .addOrderBy('entrepot.nom', 'ASC')
       .getMany();
+  }
+
+  async obtenirMonStock(user: User) {
+    const entrepots = await this.lister(user);
+    const entrepotIds = entrepots.map((entrepot) => entrepot.id);
+    if (entrepotIds.length === 0) {
+      return {
+        stock_total: 0,
+        nombre_produits: 0,
+        produits: [],
+      };
+    }
+
+    const produits = await this.produitRepository
+      .createQueryBuilder('produit')
+      .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
+      .leftJoinAndSelect('produit.codeQr', 'codeQr')
+      .leftJoinAndSelect('produit.entrepot', 'entrepot')
+      .where('produit.entrepot_id IN (:...entrepotIds)', { entrepotIds })
+      .andWhere('produit.statut_stock = :statut', {
+        statut: StatutStock.EN_STOCK,
+      })
+      .orderBy('produit.date_creation', 'DESC')
+      .getMany();
+
+    return {
+      stock_total: produits.reduce(
+        (total, produit) => total + (produit.unites ?? 1),
+        0,
+      ),
+      nombre_produits: produits.length,
+      produits,
+    };
   }
 
   async listerLotsDisponibles(user: User): Promise<
@@ -139,10 +175,11 @@ export class EntrepotsService {
     }> = [];
     let entrepotDolibarrId: string | undefined;
     let entrepotDolibarrCree = false;
+    let produitsAffectes: string[] = [];
     const id = randomUUID();
 
     try {
-      return await this.dataSource.transaction(async (manager) => {
+      const entrepotCree = await this.dataSource.transaction(async (manager) => {
         const entrepotRepo = manager.getRepository(Entrepot);
         const produitRepo = manager.getRepository(Produit);
         const organisationRepo = manager.getRepository(Organization);
@@ -184,6 +221,7 @@ export class EntrepotsService {
               .setLock('pessimistic_write')
               .getMany()
           : [];
+        produitsAffectes = produits.map((produit) => produit.id);
 
         const lotsDisponibles = new Set(
           produits.map((produit) => produit.reference_lot).filter(Boolean),
@@ -351,6 +389,16 @@ export class EntrepotsService {
 
         return savedEntrepot;
       });
+      if (produitsAffectes.length > 0) {
+        this.eventEmitter?.emit('stock.mouvement', {
+          mouvement_id: `affectation:${entrepotCree.id}`,
+          type: 'transfert_entrepot',
+          produit_ids: produitsAffectes,
+          entrepot_id: entrepotCree.id,
+          date: new Date(),
+        });
+      }
+      return entrepotCree;
     } catch (error) {
       const erreursCompensation: string[] = [];
       if (entrepotDolibarrId) {

@@ -19,6 +19,11 @@ export class CreateVenteMenageAgentDto {
   menage_id!: string;
 
   @IsOptional()
+  @IsString()
+  @IsNotEmpty({ message: 'La région ne peut pas être vide.' })
+  region?: string;
+
+  @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? JSON.parse(value) : value))
   @IsArray()
   @IsUUID('4', { each: true })

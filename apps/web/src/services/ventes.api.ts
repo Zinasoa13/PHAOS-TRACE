@@ -56,6 +56,7 @@ export interface VenteItem {
   statut_paiement: string;
   latitude: number;
   longitude: number;
+  region?: string | null;
   date_vente: string;
   produits?: VenteProduitItem[];
   piecesPreuve?: VentePiecePreuveItem[];

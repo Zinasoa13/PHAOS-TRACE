@@ -35,6 +35,11 @@ export class CreateReturnDto {
   @IsNotEmpty({ message: "L'entrepôt de réintégration est obligatoire." })
   entrepot_id!: string;
 
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty({ message: 'La région ne peut pas être vide.' })
+  region?: string;
+
   @Type(() => Number)
   @IsNumber()
   @Min(-90)

@@ -37,6 +37,7 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
   const [nomAcheteur, setNomAcheteur] = useState('');
   const [telephoneAcheteur, setTelephoneAcheteur] = useState('');
   const [villageFokontany, setVillageFokontany] = useState('');
+  const [region, setRegion] = useState('');
   const [tailleMenage, setTailleMenage] = useState('');
   const [prixUnitaire, setPrixUnitaire] = useState('');
   const [moyenPaiement, setMoyenPaiement] =
@@ -62,10 +63,11 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
     if (
       !nomAcheteur.trim() ||
       !telephoneAcheteur.trim() ||
-      !villageFokontany.trim()
+      !villageFokontany.trim() ||
+      !region.trim()
     ) {
       setErreur(
-        "Le nom de l'acheteur, le téléphone et le Village / Fokontany sont obligatoires.",
+        "Le nom de l'acheteur, le téléphone, le Village / Fokontany et la région sont obligatoires.",
       );
       return;
     }
@@ -88,6 +90,7 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
         nom_acheteur: nomAcheteur.trim(),
         telephone_acheteur: telephoneAcheteur.trim(),
         adresse_village_fokontany: villageFokontany.trim(),
+        region: region.trim(),
         taille_menage:
           typeof taille === 'number' && Number.isFinite(taille) && taille > 0
             ? taille
@@ -107,6 +110,7 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
       setNomAcheteur('');
       setTelephoneAcheteur('');
       setVillageFokontany('');
+      setRegion('');
       setTailleMenage('');
       setPrixUnitaire('');
     } catch (err: unknown) {
@@ -187,6 +191,14 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
           value={villageFokontany}
           onChangeText={setVillageFokontany}
           placeholder="Village / Fokontany"
+        />
+
+        <Text style={styles.label}>Région *</Text>
+        <TextInput
+          style={styles.input}
+          value={region}
+          onChangeText={setRegion}
+          placeholder="ex: Analamanga"
         />
 
         <Text style={styles.label}>Taille du ménage</Text>
