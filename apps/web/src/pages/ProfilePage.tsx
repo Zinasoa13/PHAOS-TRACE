@@ -5,6 +5,8 @@ import { changerMotDePasseProfil } from '../services/users.service';
 
 export default function ProfilePage() {
   const user = useAuthStore((state) => state.user);
+  const role = useAuthStore((state) => state.role)?.toUpperCase();
+  const basePath = role === 'MINISTERE' ? '/institution' : role === 'RESPONSABLE_ENTREPRISE' ? '/company' : '/admin';
   const roleName = user?.role?.nom?.toUpperCase();
   const peutChangerMotDePasse =
     roleName === 'MINISTERE' || roleName === 'RESPONSABLE_ENTREPRISE';
@@ -38,7 +40,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <WorkspaceLayout tag="· PHAOS TRACE — Profil">
+    <WorkspaceLayout basePath={basePath} tag="· PHAOS TRACE — Profil">
       <header className="page-heading">
         <div>
           <h1>Profil</h1>

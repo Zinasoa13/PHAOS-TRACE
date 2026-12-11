@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
 import type {
   TypeRapport,
@@ -16,7 +16,7 @@ interface ReportCartographyProps {
   onSelectRegion: (region: string) => void;
 }
 
-type TypeCouche = 'operations' | 'menages' | 'revendeurs';
+type TypeCouche = 'operations' | 'menages' | 'clients' | 'revendeurs';
 
 interface PointCarte {
   type: TypeCouche;
@@ -27,12 +27,14 @@ interface StatsRegion {
   region: string;
   operations: number;
   menages: number;
+  clients: number;
   revendeurs: number;
 }
 
 const COULEURS: Record<TypeCouche, string> = {
   operations: '#2563eb',
   menages: '#16a34a',
+  clients: '#7c3aed',
   revendeurs: '#ea580c',
 };
 
@@ -61,13 +63,24 @@ export default function ReportCartography({
   onSelectRegion,
 }: ReportCartographyProps) {
   const estEntreprise = typeRapport === 'ENTREPRISE';
+  const [couchesActives, setCouchesActives] = useState<Record<TypeCouche, boolean>>({
+    operations: true,
+    menages: true,
+    clients: true,
+    revendeurs: true,
+  });
+  const [statutMinistere, setStatutMinistere] = useState<'tous' | 'menages' | 'distributions'>('tous');
 
   // Les points de vente proviennent des entrepôts/sites de l'organisation.
   // À défaut, on retombe sur les positions de vente géolocalisées du rapport.
-  const sourceOperations =
-    estEntreprise && pointsDeVente.length > 0
+  const sourceClients = estEntreprise
+    ? rapport.cartographie.operations.filter((point) => point.type === 'VENTE_MENAGE_REVENDEUR')
+    : [];
+  const sourceOperations = estEntreprise
+    ? pointsDeVente.length > 0
       ? pointsDeVente
-      : rapport.cartographie.operations;
+      : rapport.cartographie.operations.filter((point) => point.type !== 'VENTE_MENAGE_REVENDEUR')
+    : rapport.cartographie.operations;
   const labelOperations = estEntreprise
     ? pointsDeVente.length > 0
       ? 'Point de vente'
@@ -84,12 +97,16 @@ export default function ReportCartography({
         type: 'menages' as const,
         point,
       })),
+      ...sourceClients.map((point) => ({
+        type: 'clients' as const,
+        point,
+      })),
       ...rapport.cartographie.revendeurs.map((point) => ({
         type: 'revendeurs' as const,
         point,
       })),
     ],
-    [sourceOperations, rapport.cartographie],
+    [sourceOperations, sourceClients, rapport.cartographie],
   );
 
   const statsParRegion = useMemo(() => {
@@ -102,6 +119,7 @@ export default function ReportCartography({
         region: cle,
         operations: 0,
         menages: 0,
+        clients: 0,
         revendeurs: 0,
       };
       stats.set(cle, nouvelle);
@@ -113,6 +131,7 @@ export default function ReportCartography({
     for (const point of rapport.cartographie.menages_valides) {
       obtenir(point.region).menages += 1;
     }
+    for (const point of sourceClients) obtenir(point.region).clients += 1;
     for (const point of rapport.cartographie.revendeurs) {
       obtenir(point.region).revendeurs += 1;
     }
@@ -120,14 +139,22 @@ export default function ReportCartography({
     return Array.from(stats.values()).sort(
       (a, b) =>
         b.menages - a.menages ||
+        b.clients - a.clients ||
         b.operations - a.operations ||
         a.region.localeCompare(b.region, 'fr'),
     );
-  }, [regions, sourceOperations, rapport.cartographie]);
+  }, [regions, sourceOperations, sourceClients, rapport.cartographie]);
 
+  const pointsFiltresStatut = estEntreprise
+    ? points.filter(({ type }) => couchesActives[type])
+    : points.filter(({ type }) => {
+        if (statutMinistere === 'menages') return type === 'menages';
+        if (statutMinistere === 'distributions') return type === 'operations';
+        return type !== 'revendeurs';
+      });
   const pointsAffiches = regionSelectionnee
-    ? points.filter(({ point }) => memeRegion(point.region, regionSelectionnee))
-    : points;
+    ? pointsFiltresStatut.filter(({ point }) => memeRegion(point.region, regionSelectionnee))
+    : pointsFiltresStatut;
 
   const compteur = (type: TypeCouche) =>
     pointsAffiches.filter((point) => point.type === type).length;
@@ -171,6 +198,63 @@ export default function ReportCartography({
         </label>
       </div>
 
+      {!estEntreprise && (
+        <div className="card" style={{ padding: 12, marginTop: 12 }}>
+          <strong>
+            Ménages totaux :{' '}
+            {(rapport.kpis.menages_total_distribution ?? rapport.kpis.menages_statut_distribution_validee ?? 0)
+              .toLocaleString('fr-FR')}
+          </strong>
+        </div>
+      )}
+
+      {estEntreprise ? (
+        <div role="group" aria-label="Couches de la carte" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+          {([
+            ['operations', 'Ventes / distributions'],
+            ['menages', 'Ménages après vente / distribution'],
+            ['clients', 'Clients de revendeurs'],
+            ['revendeurs', 'Revendeurs'],
+          ] as Array<[TypeCouche, string]>).map(([type, label]) => (
+            <button
+              key={type}
+              type="button"
+              className={couchesActives[type] ? 'btn primary' : 'btn'}
+              aria-pressed={couchesActives[type]}
+              onClick={() => setCouchesActives((current) => ({ ...current, [type]: !current[type] }))}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <fieldset style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
+          <legend className="field">Filtre de statut</legend>
+          <div role="group" aria-label="Statut des opérations" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {([
+              ['tous', 'Tous les statuts'],
+              ['menages', 'Ménage enregistré après distribution'],
+              ['distributions', 'Distribution effectuée'],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={statutMinistere === value ? 'btn primary' : 'btn'}
+                aria-pressed={statutMinistere === value}
+                onClick={() => setStatutMinistere(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {!estEntreprise && (
+        <p className="cell-secondary" aria-live="polite">
+          Ménages affichés : {pointsAffiches.filter(({ type }) => type === 'menages').length.toLocaleString('fr-FR')}
+        </p>
+      )}
+
       <div style={{ marginTop: 14 }}>
         <h3 style={{ fontSize: 14, margin: '0 0 8px' }}>
           {estEntreprise
@@ -208,9 +292,14 @@ export default function ReportCartography({
                     {estEntreprise ? 'point(s) de vente' : 'distribution(s)'}
                   </span>
                   {estEntreprise && (
-                    <span style={{ fontSize: 11 }}>
-                      {stat.revendeurs.toLocaleString('fr-FR')} revendeur(s)
-                    </span>
+                    <>
+                      <span style={{ fontSize: 11 }}>
+                        {stat.clients.toLocaleString('fr-FR')} client(s) de revendeur
+                      </span>
+                      <span style={{ fontSize: 11 }}>
+                        {stat.revendeurs.toLocaleString('fr-FR')} revendeur(s)
+                      </span>
+                    </>
                   )}
                 </button>
               );
@@ -240,7 +329,9 @@ export default function ReportCartography({
                   ? labelOperations
                   : type === 'menages'
                     ? 'Ménage validé'
-                    : 'Revendeur';
+                    : type === 'clients'
+                      ? 'Client enregistré par un revendeur'
+                      : 'Revendeur';
               return (
                 <CircleMarker
                   key={`${type}-${point.id}`}
@@ -284,6 +375,12 @@ export default function ReportCartography({
           <b style={{ color: COULEURS.menages }}>●</b> Ménages validés (
           {compteur('menages').toLocaleString('fr-FR')})
         </span>
+        {estEntreprise && (
+          <span>
+            <b style={{ color: COULEURS.clients }}>●</b> Clients enregistrés par un revendeur (
+            {compteur('clients').toLocaleString('fr-FR')})
+          </span>
+        )}
         {estEntreprise && (
           <span>
             <b style={{ color: COULEURS.revendeurs }}>●</b> Revendeurs enregistrés

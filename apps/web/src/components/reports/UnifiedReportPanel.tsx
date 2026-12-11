@@ -55,6 +55,7 @@ export default function UnifiedReportPanel({
   const [regionsReference, setRegionsReference] = useState<UnifiedReportRegion[]>([]);
   const [pointsDeVente, setPointsDeVente] = useState<UnifiedReportMapPoint[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState<ExportRapportFormat | null>(null);
   const [error, setError] = useState('');
   const requestId = useRef(0);
@@ -112,7 +113,19 @@ export default function UnifiedReportPanel({
       annule = true;
       if (currentRequestId === requestId.current) requestId.current += 1;
     };
-  }, [filtre, region]);
+  }, [filtre, region, refreshKey]);
+
+  useEffect(() => {
+    const refresh = () => setRefreshKey((current) => current + 1);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, 30_000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
 
   // Référentiel régional non filtré : le BarChart et la liste des régions
   // restent complets même lorsqu'une région est sélectionnée.
@@ -137,7 +150,7 @@ export default function UnifiedReportPanel({
     return () => {
       annule = true;
     };
-  }, [filtreBase]);
+  }, [filtreBase, refreshKey]);
 
   // Points de vente (entrepôts/sites) pour la cartographie du dashboard Entreprise.
   useEffect(() => {

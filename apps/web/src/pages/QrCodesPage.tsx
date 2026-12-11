@@ -2,10 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import QrCodeImage from '../components/products/QrCodeImage';
 import { qrcodesApi, type QrActivationItem } from '../services/qrcodes.api';
+import { useAuthStore } from '../store/auth.store';
 
 const TAILLE_PAGE = 24;
 
+function formaterDate(value?: string): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime())
+    ? value
+    : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(parsed);
+}
+
 export default function QrCodesPage() {
+  const isEntreprise = useAuthStore((state) => state.role)?.toUpperCase() === 'RESPONSABLE_ENTREPRISE';
   const [qrcodes, setQrCodes] = useState<QrActivationItem[]>([]);
   const [recherche, setRecherche] = useState('');
   const [page, setPage] = useState(0);
@@ -15,34 +25,20 @@ export default function QrCodesPage() {
   const charger = useCallback(() => {
     setChargement(true);
     setErreur('');
-    void qrcodesApi
-      .listerPourActivation()
+    const request = isEntreprise
+      ? qrcodesApi.listerPourEntreprise()
+      : qrcodesApi.listerPourActivation();
+    void request
       .then(setQrCodes)
       .catch((e: unknown) => {
         setErreur(e instanceof Error ? e.message : 'Impossible de charger les QR codes.');
       })
       .finally(() => setChargement(false));
-  }, []);
+  }, [isEntreprise]);
 
   useEffect(() => {
-    let actif = true;
-    qrcodesApi
-      .listerPourActivation()
-      .then((items) => {
-        if (actif) setQrCodes(items);
-      })
-      .catch((e: unknown) => {
-        if (actif) {
-          setErreur(e instanceof Error ? e.message : 'Impossible de charger les QR codes.');
-        }
-      })
-      .finally(() => {
-        if (actif) setChargement(false);
-      });
-    return () => {
-      actif = false;
-    };
-  }, []);
+    charger();
+  }, [charger]);
 
   const qrcodesFiltres = useMemo(() => {
     const terme = recherche.trim().toLocaleLowerCase();
@@ -97,25 +93,37 @@ export default function QrCodesPage() {
 
         {!chargement && qrcodesPage.length > 0 && (
           <>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {qrcodesPage.map((qr) => (
-                <article key={qr.id} className="flex flex-col items-center gap-3 rounded-xl border p-4 text-center">
-                  <QrCodeImage
-                    code={qr.code}
-                    alt={`QR code du produit ${qr.numero_serie}`}
-                    size={168}
-                  />
-                  <div>
-                    <h2 className="font-semibold">{qr.numero_serie}</h2>
-                    <p className="text-sm text-slate-600">{qr.modele || 'Modèle non renseigné'}</p>
-                    <p className="mt-1 break-all font-mono text-xs text-slate-500">{qr.code}</p>
-                    {qr.reference_lot && (
-                      <p className="mt-1 text-xs text-slate-500">Lot : {qr.reference_lot}</p>
-                    )}
-                  </div>
-                  <span className="status-pill">{qr.statut}</span>
-                </article>
-              ))}
+            <div className="mt-5 table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>QR Code</th>
+                    <th>Produit</th>
+                    <th>Lot</th>
+                    <th>Statut</th>
+                    <th>Date d’activation / création</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {qrcodesPage.map((qr) => (
+                    <tr key={qr.id}>
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <QrCodeImage code={qr.code} alt={`QR code ${qr.numero_serie}`} size={48} />
+                          <code className="break-all text-xs">{qr.code}</code>
+                        </div>
+                      </td>
+                      <td>
+                        <strong>{qr.numero_serie}</strong>
+                        <div className="cell-secondary">{qr.modele || 'Modèle non renseigné'}</div>
+                      </td>
+                      <td>{qr.reference_lot || '—'}</td>
+                      <td><span className="status-pill">{qr.statut}</span></td>
+                      <td>{formaterDate(qr.date_activation || qr.date_generation)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
             {nombrePages > 1 && (
               <nav className="mt-5 flex items-center justify-center gap-3" aria-label="Pagination des QR codes">

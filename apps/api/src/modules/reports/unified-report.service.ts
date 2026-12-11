@@ -218,6 +218,33 @@ export class UnifiedReportService {
     }
 
     const ventes = await qb.getMany();
+    const distributionsQb = this.distributionRepository
+      .createQueryBuilder('distribution')
+      .leftJoin('distribution.produit', 'distributionProduit')
+      .leftJoin('distributionProduit.lotProduit', 'distributionLot')
+      .leftJoin('distribution.menage', 'distributionMenage');
+    this.appliquerDates(
+      distributionsQb,
+      'distribution.date_distribution',
+      filtres,
+    );
+    if (entrepriseId) {
+      distributionsQb.andWhere(
+        'distributionLot.id_entreprise_ref = :entrepriseId',
+        { entrepriseId },
+      );
+    }
+    if (filtres.region?.trim()) {
+      distributionsQb.andWhere('distribution.region ILIKE :region', {
+        region: `%${filtres.region.trim()}%`,
+      });
+    }
+    if (filtres.projet_id) {
+      distributionsQb.andWhere('distributionMenage.projet_id = :projetId', {
+        projetId: filtres.projet_id,
+      });
+    }
+    const distributions = await distributionsQb.getMany();
     const menagesVente = new Map<string, Beneficiaire>();
     const revendeurs = new Set<string>();
     const parRegion = new Map<
@@ -296,6 +323,17 @@ export class UnifiedReportService {
     const pointsVentes = Array.from(ventesParCanal.values()).sort(
       this.trierParDate,
     );
+    const distributionsParDate = new Map<string, number>();
+    for (const distribution of distributions) {
+      const periode = this.periode(distribution.date_distribution, filtres);
+      distributionsParDate.set(
+        periode,
+        (distributionsParDate.get(periode) ?? 0) + 1,
+      );
+    }
+    const pointsDistributions = Array.from(distributionsParDate.entries())
+      .map(([date, count]) => ({ date, distributions_effectuees: count }))
+      .sort(this.trierParDate);
     const pointsEcoulement = Array.from(ecoulement.values()).sort(
       this.trierParDate,
     );
@@ -342,6 +380,7 @@ export class UnifiedReportService {
       filtres: { ...filtres, entreprise_id: entrepriseId },
       kpis: {
         ventes_effectuees: ventes.length,
+        distributions_effectuees: distributions.length,
         chiffre_affaires_encaisse: Number(chiffreAffaires.toFixed(2)),
         menages_total_vente: menagesVente.size,
         menages_statut_vente_validee: Array.from(menagesVente.values()).filter(
@@ -352,6 +391,7 @@ export class UnifiedReportService {
       linecharts: {
         ventes_par_canal: pointsVentes,
         ecoulement_revendeurs: pointsEcoulement,
+        distributions_effectuees: pointsDistributions,
       },
       regions: Array.from(parRegion.entries())
         .map(([region, stats]) => ({

@@ -150,6 +150,49 @@ export const qrcodesApi = {
     return json.data ?? json ?? [];
   },
 
+  async listerPourEntreprise(): Promise<QrActivationItem[]> {
+    const res = await authenticatedFetch(`${API_BASE}/api/v1/qrcodes/entreprise`, {
+      headers: getAuthHeaders(),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const message = Array.isArray(json.message) ? json.message.join(', ') : json.message;
+      throw new Error(message || `Erreur chargement des QR codes: ${res.statusText}`);
+    }
+
+    const records = (json.data ?? json) as Array<{
+      id: string;
+      code: string;
+      statut: StatutQrItem;
+      url_image?: string;
+      date_generation?: string;
+      date_activation?: string;
+      produit_id?: string;
+      produit?: {
+        id: string;
+        numero_serie: string;
+        modele?: string;
+        reference_lot?: string;
+        statut_stock?: string;
+        statut_conformite?: string;
+      } | null;
+    }>;
+    return records.map((qr) => ({
+      id: qr.id,
+      code: qr.code,
+      statut: qr.statut,
+      url_image: qr.url_image,
+      date_generation: qr.date_generation,
+      date_activation: qr.date_activation,
+      produit_id: qr.produit?.id ?? qr.produit_id ?? '',
+      numero_serie: qr.produit?.numero_serie ?? '',
+      modele: qr.produit?.modele,
+      reference_lot: qr.produit?.reference_lot,
+      statut_stock: qr.produit?.statut_stock,
+      statut_conformite: qr.produit?.statut_conformite,
+    }));
+  },
+
   async obtenirImage(code: string): Promise<Blob> {
     const res = await authenticatedFetch(
       `${API_BASE}/api/v1/qrcodes/images/${encodeURIComponent(code)}`,

@@ -1,4 +1,4 @@
-import { LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, CreditCard, Home, FolderOpen, Package, Boxes, Store } from "lucide-react";
+import { LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, CreditCard, Home, FolderOpen, Package, Boxes, Store, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/auth.store";
@@ -33,12 +33,52 @@ export default function Sidebar({
   const role = useAuthStore((state) => state.role)?.toUpperCase();
   const location = useLocation();
   const isSuperAdmin = role === "SUPERADMIN";
-  const canViewReports = isSuperAdmin ||
-    role === "RESPONSABLE_ENTREPRISE" ||
-    role === "MINISTERE";
+  const isEntreprise = role === "RESPONSABLE_ENTREPRISE";
+  const isMinistere = role === "MINISTERE";
+
+  if (isEntreprise || isMinistere) {
+    const base = isMinistere ? "/institution" : "/company";
+    const items = isMinistere
+      ? [
+          { path: base, label: "Tableau de bord", icon: <LayoutGrid size={14} />, end: true },
+          { path: `${base}/carte`, label: "Cartographie", icon: <Map size={14} /> },
+          { path: `${base}/rapports`, label: "Rapports Ministère", icon: <FileText size={14} /> },
+          { path: `${base}/abonnement`, label: "Abonnement", icon: <CreditCard size={14} /> },
+          { path: `${base}/profile`, label: "Profil", icon: <UserRound size={14} /> },
+        ]
+      : [
+          { path: base, label: "Tableau de bord", icon: <LayoutGrid size={14} />, end: true },
+          { path: `${base}/stock`, label: "Produits & Stock Entrepôt", icon: <Boxes size={14} /> },
+          { path: `${base}/qrcodes`, label: "QR Codes", icon: <ScanLine size={14} /> },
+          { path: `${base}/traceabilite`, label: "Traçabilité Produit", icon: <Search size={14} /> },
+          { path: `${base}/carte`, label: "Cartographie", icon: <Map size={14} /> },
+          { path: `${base}/rapports`, label: "Rapports Entreprise", icon: <FileText size={14} /> },
+          { path: `${base}/abonnement`, label: "Abonnement", icon: <CreditCard size={14} /> },
+          { path: `${base}/profile`, label: "Profil", icon: <UserRound size={14} /> },
+        ];
+
+    return (
+      <nav className={className ?? "sidebar"} aria-label="Navigation principale">
+        {items.map((item) => (
+          <NavLink
+            key={item.path}
+            to={item.path}
+            end={"end" in item ? item.end : false}
+            onClick={onNavigate}
+            className={({ isActive }) => `nav ${isActive ? "on" : ""}`}
+            style={{ textDecoration: "none" }}
+          >
+            {item.icon}
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
+    );
+  }
+
   return (
     <nav className={className ?? "sidebar"} aria-label="Navigation principale">
-      {NAV.filter((n) => n.id !== "rapports" || canViewReports).map((n) => (
+      {NAV.map((n) => (
         <NavLink
           key={n.id}
           to={`${basePath}/${n.id}`}

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import { fetchStockEntreprise, type StockEntrepriseSummary } from '../services/stock.api';
 import { listEnterprises, type OrganisationDto } from '../services/entreprises.service';
+import { produitsApi, type Produit } from '../services/produits.api';
 import { useAuthStore } from '../store/auth.store';
 
 export default function StockPage() {
@@ -11,9 +12,12 @@ export default function StockPage() {
   const [error, setError] = useState('');
   const [organisations, setOrganisations] = useState<OrganisationDto[]>([]);
   const [erreurOrganisations, setErreurOrganisations] = useState('');
+  const [produits, setProduits] = useState<Produit[]>([]);
+  const [erreurProduits, setErreurProduits] = useState('');
   const [organisationId, setOrganisationId] = useState('');
   const role = useAuthStore((state) => state.role)?.toUpperCase();
   const isSuperAdmin = role === 'SUPERADMIN';
+  const isEntreprise = role === 'RESPONSABLE_ENTREPRISE';
   const location = useLocation();
   const basePath = location.pathname.startsWith('/company') ? '/company' : '/admin';
 
@@ -22,12 +26,20 @@ export default function StockPage() {
     setError('');
     try {
       setStock(await fetchStockEntreprise(idOrganisation || undefined));
+      if (isEntreprise) {
+        try {
+          setProduits(await produitsApi.lister());
+          setErreurProduits('');
+        } catch (e: unknown) {
+          setErreurProduits(e instanceof Error ? e.message : 'Liste des produits indisponible.');
+        }
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Chargement du stock impossible.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isEntreprise]);
 
   useEffect(() => {
     void charger(organisationId);
@@ -81,6 +93,9 @@ export default function StockPage() {
       {error && <div role="alert" className="section-error">{error}</div>}
       {erreurOrganisations && (
         <div role="alert" className="section-error">{erreurOrganisations}</div>
+      )}
+      {erreurProduits && (
+        <div role="alert" className="section-error">{erreurProduits}</div>
       )}
       {isSuperAdmin && (
         <label className="field" style={{ maxWidth: 420, marginBottom: 20 }}>
@@ -155,6 +170,34 @@ export default function StockPage() {
               </table>
             )}
           </section>
+          {isEntreprise && (
+            <section className="card table-card" aria-label="Produits de l’entrepôt">
+              <div className="section-heading">
+                <h2>Produits de votre entrepôt</h2>
+                <span className="cell-secondary">{produits.length.toLocaleString('fr-FR')} produit(s)</span>
+              </div>
+              {produits.length === 0 ? (
+                <p className="sub">Aucun produit disponible dans l’entrepôt.</p>
+              ) : (
+                <div className="table-scroll">
+                  <table>
+                    <thead><tr><th>Numéro de série</th><th>Modèle</th><th>Lot</th><th>Statut stock</th><th>Unités</th></tr></thead>
+                    <tbody>
+                      {produits.map((produit) => (
+                        <tr key={produit.id}>
+                          <td><code>{produit.numero_serie}</code></td>
+                          <td>{produit.modele}</td>
+                          <td>{produit.reference_lot || produit.lotProduit?.code_lot || '—'}</td>
+                          <td>{produit.statut_stock || '—'}</td>
+                          <td>{(produit.unites ?? 0).toLocaleString('fr-FR')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
         </>
       )}
     </WorkspaceLayout>

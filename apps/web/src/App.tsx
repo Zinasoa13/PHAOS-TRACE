@@ -22,21 +22,30 @@ import ProjetsPage from "./pages/ProjetsPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
 import DonorMinistryDashboardPage from "./pages/DonorMinistryDashboardPage";
-import ProfilePage from "./pages/ProfilePage";
+import ProfilePage from "./pages/shared/ProfilePage";
 import SalesHistoryPage from "./pages/ventes/SalesHistoryPage";
 import WarrantySupervisionPage from "./pages/admin/WarrantySupervisionPage";
 import SavArbitrationPage from "./pages/admin/SavArbitrationPage";
 import SuperadminReportPage from "./pages/admin/SuperadminReportPage";
+import SuperadminDashboardPage from "./pages/admin/SuperadminDashboardPage";
 import UnifiedReportsPage from "./pages/reports/UnifiedReportsPage";
-import EnterpriseDashboardPage from "./pages/dashboard/EnterpriseDashboardPage";
-import MinistryDashboardPage from "./pages/dashboard/MinistryDashboardPage";
+import EntrepriseDashboardPage from "./pages/entreprise/EntrepriseDashboardPage";
+import EntrepriseCartographiePage from "./pages/entreprise/EntrepriseCartographiePage";
+import EntrepriseStockPage from "./pages/entreprise/EntrepriseStockPage";
+import EntrepriseQrCodesPage from "./pages/entreprise/EntrepriseQrCodesPage";
+import EntrepriseRapportsPage from "./pages/entreprise/EntrepriseRapportsPage";
+import ProductTraceabilityPage from "./pages/entreprise/ProductTraceabilityPage";
+import InstitutionnelDashboardPage from "./pages/institutionnel/InstitutionnelDashboardPage";
+import InstitutionnelCartographiePage from "./pages/institutionnel/InstitutionnelCartographiePage";
+import InstitutionnelRapportsPage from "./pages/institutionnel/InstitutionnelRapportsPage";
+import AbonnementPage from "./pages/shared/AbonnementPage";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
 export type Space = "home" | "company" | "admin" | "institution";
 
 const ADMIN_SECTIONS: SectionId[] = [
-  "dashboard", "entreprises", "fiches", "menages", "verif", "alertes", "carte", "demo",
+  "entreprises", "fiches", "menages", "verif", "alertes", "carte", "demo",
 ];
 
 function ProtectedRoute({
@@ -117,6 +126,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/entreprise" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><Navigate to="/company" replace /></ProtectedRoute>} />
+        <Route path="/ministere" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><Navigate to="/institution" replace /></ProtectedRoute>} />
 
         <Route path="/products/search" element={<ProtectedRoute><RechercheProduitPage /></ProtectedRoute>} />
         <Route path="/products/:id" element={<ProtectedRoute><ProduitDetailPage /></ProtectedRoute>} />
@@ -125,6 +136,7 @@ export default function App() {
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/revendeurs" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><RevendeursPage /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+        <Route path="/admin/dashboard" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SuperadminDashboardPage /></ProtectedRoute>} />
         <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />
         <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
         <Route path="/admin/entrepots" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><EntrepotsPage /></ProtectedRoute>} />
@@ -158,13 +170,18 @@ export default function App() {
               strictRoles
             >
               {(role || '').toUpperCase() === 'RESPONSABLE_ENTREPRISE'
-                ? <EnterpriseDashboardPage />
+                ? <EntrepriseDashboardPage />
                 : <AdminPage />}
             </ProtectedRoute>
           }
         />
-        <Route path="/company/dashboard" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EnterpriseDashboardPage /></ProtectedRoute>} />
-        <Route path="/company/rapports" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><UnifiedReportsPage /></ProtectedRoute>} />
+        <Route path="/company/dashboard" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseDashboardPage /></ProtectedRoute>} />
+        <Route path="/company/rapports" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseRapportsPage /></ProtectedRoute>} />
+        <Route path="/company/carte" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseCartographiePage /></ProtectedRoute>} />
+        <Route path="/company/traceabilite" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><ProductTraceabilityPage /></ProtectedRoute>} />
+        <Route path="/company/qrcodes" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseQrCodesPage /></ProtectedRoute>} />
+        <Route path="/company/abonnement" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><AbonnementPage /></ProtectedRoute>} />
+        <Route path="/company/profile" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><ProfilePage /></ProtectedRoute>} />
         <Route
           path="/company/stock"
           element={
@@ -175,7 +192,9 @@ export default function App() {
               ]}
               strictRoles
             >
-              <StockPage />
+              {(role || '').toUpperCase() === 'RESPONSABLE_ENTREPRISE'
+                ? <EntrepriseStockPage />
+                : <StockPage />}
             </ProtectedRoute>
           }
         />
@@ -223,11 +242,15 @@ export default function App() {
               allowedRoles={["MINISTERE"]}
               strictRoles
             >
-              <MinistryDashboardPage />
+              <InstitutionnelDashboardPage />
             </ProtectedRoute>
           }
         />
-        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><UnifiedReportsPage /></ProtectedRoute>} />
+        <Route path="/institution/dashboard" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelDashboardPage /></ProtectedRoute>} />
+        <Route path="/institution/carte" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelCartographiePage /></ProtectedRoute>} />
+        <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelRapportsPage /></ProtectedRoute>} />
+        <Route path="/institution/abonnement" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><AbonnementPage /></ProtectedRoute>} />
+        <Route path="/institution/profile" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><ProfilePage /></ProtectedRoute>} />
         <Route
           path="/institution/:sectionId"
           element={

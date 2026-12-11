@@ -13,6 +13,7 @@ import type { ReportBarSerie, ReportSerie } from './unifiedReportConfig';
 
 const KPIS_VENTES = [
   'ventes_effectuees',
+  'distributions_effectuees',
   'chiffre_affaires_encaisse',
   'menages_total_vente',
   'menages_statut_vente_validee',
