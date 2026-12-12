@@ -55,15 +55,54 @@ export default function SuperadminDashboardPage() {
             <article className="card"><span>Produits suivis</span><strong>{stock.total_produits.toLocaleString('fr-FR')}</strong></article>
           </section>
           <section className="card table-card" style={{ marginTop: 16 }}>
+            <div className="section-heading"><h2>Stock par regroupement (modèle + type de foyer)</h2></div>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Modèle</th><th>Type de foyer</th><th>Lots</th><th>Produits</th><th>Stock total</th></tr></thead>
+                <tbody>
+                  {stock.regroupements.map((groupe) => (
+                    <tr key={groupe.cle}>
+                      <td><strong>{groupe.modele}</strong></td>
+                      <td>{groupe.type_foyer}</td>
+                      <td>{groupe.nombre_lots}</td>
+                      <td>{groupe.nombre_produits.toLocaleString('fr-FR')}</td>
+                      <td>{groupe.stock_total.toLocaleString('fr-FR')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="card table-card" style={{ marginTop: 16 }}>
+            <div className="section-heading"><h2>Stock par entrepôt</h2></div>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Entrepôt</th><th>Lots</th><th>Produits</th><th>Stock total</th></tr></thead>
+                <tbody>
+                  {stock.entrepots.map((entrepot) => (
+                    <tr key={entrepot.entrepot_id ?? 'sans-entrepot'}>
+                      <td>{entrepot.entrepot_nom || 'Non rattaché'}</td>
+                      <td>{entrepot.nombre_lots}</td>
+                      <td>{entrepot.nombre_produits.toLocaleString('fr-FR')}</td>
+                      <td>{entrepot.stock_total.toLocaleString('fr-FR')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="card table-card" style={{ marginTop: 16 }}>
             <div className="section-heading"><h2>Stock par lot</h2></div>
             <div className="table-scroll">
               <table>
-                <thead><tr><th>Lot</th><th>Modèle</th><th>Entreprise</th><th>Produits</th><th>Stock</th></tr></thead>
+                <thead><tr><th>Lot</th><th>Modèle</th><th>Type de foyer</th><th>Entrepôt</th><th>Entreprise</th><th>Produits</th><th>Stock</th></tr></thead>
                 <tbody>
                   {stock.lots.map((lot) => (
-                    <tr key={`${lot.entreprise_id ?? 'sans-entreprise'}:${lot.numero_lot}`}>
+                    <tr key={`${lot.entrepot_id ?? 'sans-entrepot'}:${lot.entreprise_id ?? 'sans-entreprise'}:${lot.numero_lot}`}>
                       <td><code>{lot.numero_lot}</code></td>
                       <td>{lot.modele}</td>
+                      <td>{lot.type_foyer || '—'}</td>
+                      <td>{lot.entrepot_nom || '—'}</td>
                       <td>{lot.entreprise_nom || '—'}</td>
                       <td>{lot.nombre_produits.toLocaleString('fr-FR')}</td>
                       <td>{lot.total_unites.toLocaleString('fr-FR')}</td>

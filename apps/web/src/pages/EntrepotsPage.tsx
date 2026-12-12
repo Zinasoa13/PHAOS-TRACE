@@ -4,6 +4,7 @@ import {
   creerEntrepot,
   listerEntrepots,
   listerLotsEntrepotDefaut,
+  mettreAJourEntrepot,
   type EntrepotDto,
   type LotDisponibleDto,
 } from '../services/entrepots.api';
@@ -27,6 +28,12 @@ export default function EntrepotsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [entrepotEdition, setEntrepotEdition] = useState<EntrepotDto | null>(
+    null,
+  );
+  const [lotsAjout, setLotsAjout] = useState<string[]>([]);
+  const [rechercheLotAjout, setRechercheLotAjout] = useState('');
+  const [savingEdition, setSavingEdition] = useState(false);
 
   const charger = useCallback(async () => {
     const [entrepotsCharges, lotsCharges, entreprisesChargees] =
@@ -106,6 +113,72 @@ export default function EntrepotsPage() {
     [lots, lotsSelectionnes],
   );
 
+  const lotsFiltresAjout = useMemo(() => {
+    const filtre = rechercheLotAjout.trim().toLocaleLowerCase();
+    return lots.filter((lot) =>
+      lot.numero_lot.toLocaleLowerCase().includes(filtre),
+    );
+  }, [lots, rechercheLotAjout]);
+
+  const resumeLotsAjout = useMemo(
+    () =>
+      lots
+        .filter((lot) => lotsAjout.includes(lot.numero_lot))
+        .reduce(
+          (resume, lot) => ({
+            produits: resume.produits + lot.nombre_produits,
+            unites: resume.unites + lot.unites,
+          }),
+          { produits: 0, unites: 0 },
+        ),
+    [lots, lotsAjout],
+  );
+
+  const ouvrirEdition = (entrepot: EntrepotDto) => {
+    setEntrepotEdition(entrepot);
+    setLotsAjout([]);
+    setRechercheLotAjout('');
+    setError('');
+    setSuccess('');
+  };
+
+  const affecterLots = async () => {
+    if (!entrepotEdition) return;
+    setError('');
+    setSuccess('');
+    if (lotsAjout.length === 0) {
+      setError('Sélectionnez au moins un lot à rattacher à cet entrepôt.');
+      return;
+    }
+
+    setSavingEdition(true);
+    try {
+      await mettreAJourEntrepot(entrepotEdition.id, {
+        lots: lotsAjout,
+        lotIds: lots
+          .filter(
+            (lot) => lotsAjout.includes(lot.numero_lot) && Boolean(lot.id),
+          )
+          .map((lot) => lot.id as string),
+      });
+      setSuccess(
+        `Lots rattachés à « ${entrepotEdition.nom} » : produits déplacés et entrepôt synchronisé avec Dolibarr.`,
+      );
+      setEntrepotEdition(null);
+      setLotsAjout([]);
+      setRechercheLotAjout('');
+      await actualiser();
+    } catch (e: unknown) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : 'Le rattachement des lots a échoué.',
+      );
+    } finally {
+      setSavingEdition(false);
+    }
+  };
+
   const soumettre = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
@@ -124,6 +197,12 @@ export default function EntrepotsPage() {
         ...(description.trim() ? { description: description.trim() } : {}),
         entrepriseIds,
         lots: lotsSelectionnes,
+        lotIds: lots
+          .filter(
+            (lot) =>
+              lotsSelectionnes.includes(lot.numero_lot) && Boolean(lot.id),
+          )
+          .map((lot) => lot.id as string),
       });
       setSuccess('Entrepôt créé et affectations de stock synchronisées avec Dolibarr.');
       setNom('');
@@ -215,7 +294,9 @@ export default function EntrepotsPage() {
             >
               {lotsFiltres.map((lot) => (
                 <option key={lot.numero_lot} value={lot.numero_lot}>
-                  {lot.numero_lot} — {lot.nombre_produits} produit(s), {lot.unites} unité(s)
+                  {lot.numero_lot}
+                  {lot.regroupement ? ` — ${lot.regroupement}` : ''} —{' '}
+                  {lot.nombre_produits} produit(s), {lot.unites} unité(s)
                 </option>
               ))}
             </select>
@@ -247,7 +328,7 @@ export default function EntrepotsPage() {
         ) : (
           <table className="table" style={{ width: '100%' }}>
             <thead>
-              <tr><th>Nom</th><th>Code</th><th>Entreprises</th><th>Stock (unités)</th><th>Dolibarr</th></tr>
+              <tr><th>Nom</th><th>Code</th><th>Entreprises</th><th>Stock (unités)</th><th>Dolibarr</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {entrepots.map((entrepot) => (
@@ -257,12 +338,108 @@ export default function EntrepotsPage() {
                   <td>{entrepot.organizations?.map((organisation) => organisation.name).join(', ') || '—'}</td>
                   <td>{entrepot.stock_disponible}</td>
                   <td>{entrepot.dolibarr_warehouse_id || '—'}</td>
+                  <td>
+                    {entrepot.is_default ? (
+                      <span className="sub">—</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => ouvrirEdition(entrepot)}
+                        disabled={savingEdition || loading}
+                      >
+                        Affecter des lots
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </section>
+
+      {entrepotEdition && (
+        <section
+          className="card"
+          style={{ padding: 20, marginTop: 24 }}
+          aria-label={`Rattacher des lots à ${entrepotEdition.nom}`}
+        >
+          <h2>Rattacher des lots à « {entrepotEdition.nom} »</h2>
+          <p className="sub">
+            Les produits des lots sélectionnés seront déplacés depuis l’entrepôt
+            par défaut vers cet entrepôt, puis l’entrepôt sera synchronisé dans
+            Dolibarr.
+          </p>
+          <div style={{ display: 'grid', gap: 16 }}>
+            <label className="field">
+              Rechercher un lot
+              <input
+                type="search"
+                value={rechercheLotAjout}
+                onChange={(event) => setRechercheLotAjout(event.target.value)}
+                placeholder="Numéro de lot"
+              />
+            </label>
+            <label className="field">
+              Lots disponibles dans l’entrepôt par défaut
+              <select
+                multiple
+                size={6}
+                value={lotsAjout}
+                onChange={(event) =>
+                  setLotsAjout(
+                    Array.from(
+                      event.currentTarget.selectedOptions,
+                      (option) => option.value,
+                    ),
+                  )
+                }
+              >
+                {lotsFiltresAjout.map((lot) => (
+                  <option key={lot.numero_lot} value={lot.numero_lot}>
+                    {lot.numero_lot}
+                    {lot.regroupement ? ` — ${lot.regroupement}` : ''} —{' '}
+                    {lot.nombre_produits} produit(s), {lot.unites} unité(s)
+                  </option>
+                ))}
+              </select>
+              {lotsFiltresAjout.length === 0 && (
+                <small className="sub">
+                  Aucun lot disponible correspondant.
+                </small>
+              )}
+            </label>
+          </div>
+          <div className="card" aria-live="polite" style={{ padding: 14 }}>
+            <strong>Récapitulatif</strong>
+            <p className="sub" style={{ marginBottom: 0 }}>
+              {lotsAjout.length} lot(s) · {resumeLotsAjout.produits} produit(s) ·{' '}
+              {resumeLotsAjout.unites} unité(s)
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 12, marginTop: 16 }}>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => void affecterLots()}
+              disabled={savingEdition || lotsAjout.length === 0}
+            >
+              {savingEdition
+                ? 'Rattachement et synchronisation…'
+                : 'Rattacher et synchroniser'}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setEntrepotEdition(null)}
+              disabled={savingEdition}
+            >
+              Annuler
+            </button>
+          </div>
+        </section>
+      )}
     </WorkspaceLayout>
   );
 }

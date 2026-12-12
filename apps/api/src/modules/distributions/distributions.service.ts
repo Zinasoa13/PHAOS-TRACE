@@ -18,6 +18,7 @@ import {
   StatutStock,
 } from '../products/entities/produit.entity';
 import { verifierAccesProduit } from '../products/product-access';
+import { RoleName } from '../../common/enums';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { PiecePreuve, TypeSourcePiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { Projet, StatutDelaiProjet } from '../projets/entities/projet.entity';
@@ -29,7 +30,7 @@ import {
   StatutValidationMenage,
   TypeOperationMenage,
 } from '../beneficiaires/entities/beneficiaire.entity';
-import { Entrepot } from '../entrepots/entities/entrepot.entity';
+import { Entrepot, ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 import {
   CanalDistribution,
   Distribution,
@@ -384,7 +385,29 @@ export class DistributionsService {
           where: { id: produit.id },
           relations: { lotProduit: true },
         });
-        verifierAccesProduit(utilisateur, produitAvecLot?.lotProduit?.id_entreprise_ref);
+        const roleUtilisateur =
+          typeof utilisateur.role === 'string'
+            ? utilisateur.role
+            : utilisateur.role?.name;
+        const entrepriseProduit =
+          produitAvecLot?.lotProduit?.id_entreprise_ref ?? null;
+        const agentTerrainSansOrganisation =
+          String(roleUtilisateur) === RoleName.AGENT_TERRAIN &&
+          !utilisateur.organizationId;
+        const produitEncoreSurEntrepotDefaut =
+          produit.entrepot_id === ENTREPOT_DEFAUT_ID;
+        if (entrepriseProduit) {
+          verifierAccesProduit(utilisateur, entrepriseProduit);
+        } else if (
+          !agentTerrainSansOrganisation ||
+          !produitEncoreSurEntrepotDefaut
+        ) {
+          // Produit non rattaché à une entreprise : seul un agent terrain sans
+          // organisation peut le distribuer tant qu'il est encore sur
+          // l'entrepôt Dolibarr par défaut. L'agent terrain reste sans
+          // organisation et n'est jamais synchronisé vers les tiers Dolibarr.
+          verifierAccesProduit(utilisateur, null);
+        }
 
         const qrProduit = produit.code_qr_id
           ? await codesQr.createQueryBuilder('qr').where('qr.id = :id', { id: produit.code_qr_id })

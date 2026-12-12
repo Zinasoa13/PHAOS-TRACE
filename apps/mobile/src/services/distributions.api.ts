@@ -3,14 +3,13 @@ import { authenticatedFetch } from "./api-client";
 import { authStorage } from "./auth.storage";
 import type { PhotoPreuveItem } from "../components/CameraPreuveModal";
 import { compresserImages } from "../utils/imageCompression";
-import NetInfo from "@react-native-community/netinfo";
 import {
   envoyerDistributionDirectement,
   ErreurTransportDistribution,
   mettreEnFileDistribution,
 } from "./distribution-sync.service";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || "http://192.168.42.75:3000";
+import { API_BASE_URL as API_BASE } from "./api-base";
 
 function messageErreurRequete(response: Response, ressource: string): string {
   if (response.status === 401) {
@@ -225,29 +224,19 @@ export const distributionsApi = {
       ? await compresserImages(donnees.photos)
       : [];
     const soumission = { ...donnees, photos: photosCompressees };
-    const reseau = await NetInfo.fetch().catch(() => null);
-    if (reseau?.isConnected === false) {
-      const id = await mettreEnFileDistribution(soumission);
-      return {
-        id,
-        enAttenteSync: true,
-        statut_sync: "en_attente",
-        message:
-          "Distribution enregistrée localement, en attente de synchronisation.",
-      };
-    }
     try {
       const resultat = await envoyerDistributionDirectement(soumission);
       return { ...resultat, enAttenteSync: false, statut_sync: "synchronisee" };
     } catch (error) {
       if (!(error instanceof ErreurTransportDistribution)) throw error;
       const id = await mettreEnFileDistribution(soumission);
+      const detail =
+        error instanceof Error && error.message ? ` (${error.message})` : "";
       return {
         id,
         enAttenteSync: true,
         statut_sync: "en_attente",
-        message:
-          "Réseau interrompu : distribution enregistrée localement pour envoi ultérieur.",
+        message: `Réseau indisponible${detail} : distribution enregistrée localement pour envoi ultérieur.`,
       };
     }
   },

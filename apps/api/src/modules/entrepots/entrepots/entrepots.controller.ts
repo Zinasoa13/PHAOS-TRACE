@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -11,6 +13,7 @@ import { RoleName } from '../../../common/enums';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { CreateEntrepotDto } from '../dto/create-entrepot.dto';
+import { UpdateEntrepotDto } from '../dto/update-entrepot.dto';
 import { EntrepotsService } from './entrepots.service';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { User } from '../../identity/users/entities/user.entity';
@@ -67,6 +70,20 @@ export class EntrepotsController {
       success: true,
       message: 'Entrepôt créé et stock synchronisé avec Dolibarr.',
       data: await this.entrepotsService.creer(dto),
+    };
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(RoleName.SUPERADMIN)
+  async mettreAJour(
+    @Param('id') id: string,
+    @Body() dto: UpdateEntrepotDto,
+  ) {
+    return {
+      success: true,
+      message: 'Entrepôt mis à jour et stock synchronisé avec Dolibarr.',
+      data: await this.entrepotsService.mettreAJour(id, dto),
     };
   }
 

@@ -5,7 +5,7 @@ import WorkspaceLayout from "../components/layout/WorkspaceLayout";
 import DashboardSection from "../sections/DashboardSection";
 import EntreprisesSection from "../sections/EntreprisesSection";
 import FichesTechniquesSection from "../sections/FichesTechniquesSection";
-import MenagesSection from "../sections/MenagesSection";
+import MenagesPage from "./menages/MenagesPage";
 import VerificationPage from "./admin/VerificationPage";
 import AlertesSection from "../sections/AlertesSection";
 import CartographieContenu from "../components/cartographie/CartographieContenu";
@@ -71,7 +71,7 @@ export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }
     ),
     entreprises: <EntreprisesSection />,
     fiches: <FichesTechniquesSection />,
-    menages: <MenagesSection />,
+    menages: <MenagesPage />,
     verif: <VerificationPage />,
     alertes: <AlertesSection />,
     carte: <CartographieContenu scope={cartographieScope} />,

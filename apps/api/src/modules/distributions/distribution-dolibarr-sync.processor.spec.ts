@@ -52,7 +52,7 @@ describe('DistributionDolibarrSyncProcessor', () => {
     });
     expect(
       dolibarrService.enregistrerDistributionProduitDolibarr,
-    ).toHaveBeenCalledWith('distribution-1', distribution.produit);
+    ).toHaveBeenCalledWith('distribution-1', distribution.produit, null);
     expect(repository.save).toHaveBeenCalledTimes(1);
   });
 

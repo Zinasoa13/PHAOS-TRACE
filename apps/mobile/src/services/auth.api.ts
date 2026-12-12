@@ -1,14 +1,4 @@
-function resolveApiBase(): string {
-  const envUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (envUrl) {
-    return envUrl.replace(/\/+$/, '');
-  }
-
-  // IPv4 Wi-Fi locale de la machine de développement par défaut
-  return 'http://192.168.42.75:3000';
-}
-
-const API_BASE = resolveApiBase();
+import { API_BASE_URL, baseApiActive } from './api-base';
 
 export interface MobileSessionRefresh {
   accessToken: string;
@@ -26,7 +16,8 @@ export function refreshMobileSession(
   if (refreshMobileInFlight) return refreshMobileInFlight;
 
   refreshMobileInFlight = (async () => {
-    const response = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+    const base = baseApiActive() ?? API_BASE_URL;
+    const response = await fetch(`${base}/api/v1/auth/refresh`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -70,7 +61,7 @@ export async function logoutApi(
 
   try {
     const envoyerLogout = (bearer: string, jetonRefresh: string | null) =>
-      fetch(`${API_BASE}/api/v1/auth/logout`, {
+      fetch(`${baseApiActive() ?? API_BASE_URL}/api/v1/auth/logout`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

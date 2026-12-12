@@ -1,4 +1,5 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -36,6 +37,8 @@ export class AlerteAnomalieService {
     private readonly alerteRepository: Repository<AlerteAnomalie>,
     private readonly auditService: AuditService,
     private readonly qrAlertsGateway: QrAlertsGateway,
+    @Optional()
+    private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /**
@@ -184,6 +187,7 @@ export class AlerteAnomalieService {
     }
     const alerteMiseAJour = await this.alerteRepository.save(alerte);
     this.qrAlertsGateway.emettreAlerteMiseAJour(alerteMiseAJour);
+    this.eventEmitter?.emit('alerte.updated', alerteMiseAJour);
     return alerteMiseAJour;
   }
 
@@ -194,6 +198,7 @@ export class AlerteAnomalieService {
     alerte.date_resolution = alerte.traitee_le;
     const alerteTraitee = await this.alerteRepository.save(alerte);
     this.qrAlertsGateway.emettreAlerteMiseAJour(alerteTraitee);
+    this.eventEmitter?.emit('anomalie.traitee', alerteTraitee);
     return alerteTraitee;
   }
 

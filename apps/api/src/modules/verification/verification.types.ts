@@ -63,6 +63,9 @@ export interface MouvementVerification {
   motif: string | null;
   facture_paiement_url: string | null;
   preuve_disponible: boolean;
+  qr_inconnu: boolean;
+  qr_doublon: boolean;
+  facture_manquante: boolean;
   produit: ProduitMouvement;
   statut_metier: StatutMetierMouvement;
   statut: StatutVerification;

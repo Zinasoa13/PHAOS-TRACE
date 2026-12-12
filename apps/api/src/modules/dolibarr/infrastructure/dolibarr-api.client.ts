@@ -420,7 +420,9 @@ export class DolibarrApiClient {
       : undefined;
     const idExistant = existant?.id ?? existant?.rowid;
     if (typeof idExistant === 'number' || typeof idExistant === 'string') {
-      return { id: String(idExistant), cree: false };
+      const id = String(idExistant);
+      await this.mettreAJourEntrepot(id, payload);
+      return { id, cree: false };
     }
 
     const reponse = await this.post<unknown, EntrepotDolibarrPayload>(
@@ -445,13 +447,20 @@ export class DolibarrApiClient {
     );
   }
 
+  async mettreAJourEntrepot(
+    id: string,
+    payload: EntrepotDolibarrPayload,
+  ): Promise<void> {
+    await this.put(`/warehouses/${encodeURIComponent(id)}`, payload);
+  }
+
   async creerMouvementStock(
     payload: MouvementStockDolibarrPayload,
   ): Promise<void> {
     const mouvements = await this.get<Array<Record<string, unknown>>>(
       '/stockmovements',
       {
-        sqlfilters: `(t.movementcode:=:'${payload.movementcode}')`,
+        sqlfilters: `(t.inventorycode:=:'${payload.movementcode}')`,
         limit: 1,
       },
     );

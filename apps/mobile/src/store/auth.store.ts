@@ -7,7 +7,7 @@ import type { MobileUserProfile } from '../types/auth';
 
 export type { MobileUserProfile } from '../types/auth';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000';
+import { API_BASE_URL as API_BASE } from '../services/api-base';
 let logoutEnCours: Promise<void> | null = null;
 
 interface MobileAuthState {

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useAuthStore } from '../store/auth.store';
+import { normaliserTelephoneMalagasy } from '../utils/telephone';
 import { useColorScheme } from '@/components/useColorScheme';
 
 type LoginMode = 'pin' | 'password';
@@ -35,8 +36,11 @@ export default function LoginScreen() {
     clearError();
 
     if (mode === 'pin') {
-      if (!telephone.trim()) {
-        setLocalError('Veuillez saisir votre numéro de téléphone.');
+      const telephoneNormalise = normaliserTelephoneMalagasy(telephone);
+      if (!telephoneNormalise.valide) {
+        setLocalError(
+          telephoneNormalise.message ?? 'Numéro de téléphone invalide.',
+        );
         return;
       }
       if (!codePin.trim()) {
@@ -44,8 +48,19 @@ export default function LoginScreen() {
         return;
       }
 
+      const pin = codePin.trim();
+      if (!/^\d+$/.test(pin) || (pin.length !== 4 && pin.length !== 6)) {
+        setLocalError(
+          'Le code PIN doit contenir 4 chiffres (agent terrain) ou 6 chiffres (revendeur).',
+        );
+        return;
+      }
+
       try {
-        const nextRoute = await loginWithPin(telephone.trim(), codePin.trim());
+        const nextRoute = await loginWithPin(
+          telephoneNormalise.valeur,
+          pin,
+        );
         router.replace(nextRoute as any);
       } catch (err: any) {
         setLocalError(err.message || 'Échec de connexion.');

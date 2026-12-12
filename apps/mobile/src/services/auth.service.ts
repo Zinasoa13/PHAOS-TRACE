@@ -2,9 +2,10 @@ import { authenticatedFetch } from './api-client';
 import { logoutApi, refreshMobileSession, type MobileSessionRefresh } from './auth.api';
 import { authStorage } from './auth.storage';
 import { getRoleInitialRoute } from '../navigation/roleRoutes';
+import { normaliserTelephoneMalagasy } from '../utils/telephone';
 import type { MobileUserProfile } from '../types/auth';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000';
+import { API_BASE_URL as API_BASE } from './api-base';
 
 export interface MobileLoginResult {
   accessToken: string;
@@ -114,6 +115,13 @@ export async function loginMobileByPin(
   telephone: string,
   codePin: string,
 ): Promise<MobileLoginResult> {
+  const telephoneNormalise = normaliserTelephoneMalagasy(telephone);
+  if (!telephoneNormalise.valide) {
+    throw new Error(
+      telephoneNormalise.message ?? 'Numéro de téléphone invalide.',
+    );
+  }
+
   const response = await fetch(`${API_BASE}/api/v1/auth/login-pin`, {
     method: 'POST',
     headers: {
@@ -121,7 +129,7 @@ export async function loginMobileByPin(
       'x-channel': 'MOBILE',
     },
     body: JSON.stringify({
-      telephone: telephone.trim(),
+      telephone: telephoneNormalise.valeur,
       code_pin: codePin.trim(),
     }),
   });

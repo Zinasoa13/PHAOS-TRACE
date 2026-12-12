@@ -12,6 +12,7 @@ import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import * as ExcelJS from 'exceljs';
 import { Readable } from 'stream';
+import { normaliserSymboleSexe } from '../../common/utils/normaliser-sexe';
 import { LotImport, StatutLotImport } from './entities/lot-import.entity';
 import {
   AspectsTechniquesProduit,
@@ -1011,7 +1012,8 @@ export class ImportsService {
       ligne.anarana_sy_fanampiny_loham_pianakaviana ?? ligne.nom_chef_menage,
       255,
     );
-    cible.lahy_vavy = tronquer(ligne.lahy_vavy, 30);
+    const sexeNormalise = normaliserSymboleSexe(ligne.sexe ?? ligne.lahy_vavy);
+    cible.lahy_vavy = tronquer(sexeNormalise, 30);
     cible.asa_fanao = tronquer(ligne.asa_fanao, 150);
     cible.laharana_telefaonina = tronquer(ligne.laharana_telefaonina, 50);
     cible.laharan_ny_karapanondro = tronquer(
@@ -1040,7 +1042,7 @@ export class ImportsService {
     cible.district = tronquer(ligne.district ?? ligne.distrika, 150);
     cible.commune = tronquer(ligne.commune ?? ligne.kaominina, 150);
     cible.menage = tronquer(ligne.menage, 150);
-    cible.sexe = tronquer(ligne.sexe ?? ligne.lahy_vavy, 30);
+    cible.sexe = tronquer(sexeNormalise, 30);
     cible.situation_professionnelle = tronquer(
       ligne.situation_professionnelle ?? ligne.asa_fanao,
       150,
@@ -1059,7 +1061,7 @@ export class ImportsService {
   }
 
   async listerMenages(): Promise<Beneficiaire[]> {
-    return this.beneficiaireRepository.find({
+    const menages = await this.beneficiaireRepository.find({
       relations: {
         distribution: true,
         projet: {
@@ -1069,6 +1071,16 @@ export class ImportsService {
       },
       order: { date_creation: 'DESC' },
     });
+    for (const menage of menages) {
+      const sexeNormalise = normaliserSymboleSexe(
+        menage.sexe ?? menage.lahy_vavy,
+      );
+      if (sexeNormalise) {
+        menage.sexe = sexeNormalise;
+        menage.lahy_vavy = sexeNormalise;
+      }
+    }
+    return menages;
   }
 
   /**

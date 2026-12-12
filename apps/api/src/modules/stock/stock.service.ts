@@ -2,15 +2,69 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Organization } from '../organizations/entities/organization.entity';
 import { OrganizationType, RoleName } from '../../common/enums';
-import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
 import { User } from '../identity/users/entities/user.entity';
+
+export interface StockLotDetail {
+  numero_lot: string;
+  modele: string;
+  type_foyer: string;
+  entreprise_id: string | null;
+  entreprise_nom: string | null;
+  entrepot_id: string | null;
+  entrepot_nom: string | null;
+  nombre_produits: number;
+  total_unites: number;
+  stock_dolibarr: number;
+  source_stock: 'dolibarr' | 'local';
+}
+
+export interface StockRegroupement {
+  cle: string;
+  modele: string;
+  type_foyer: string;
+  nombre_lots: number;
+  nombre_produits: number;
+  total_unites: number;
+  stock_total: number;
+  lots: Array<{
+    numero_lot: string;
+    entrepot_id: string | null;
+    entrepot_nom: string | null;
+    entreprise_id: string | null;
+    entreprise_nom: string | null;
+    nombre_produits: number;
+    total_unites: number;
+    stock_dolibarr: number;
+  }>;
+}
+
+export interface StockEntrepotDetail {
+  entrepot_id: string | null;
+  entrepot_nom: string | null;
+  nombre_lots: number;
+  nombre_produits: number;
+  total_unites: number;
+  stock_total: number;
+  lots: StockLotDetail[];
+}
+
+export interface StockEntrepriseSummary {
+  total_stock: number;
+  total_produits: number;
+  source: 'dolibarr' | 'mixte' | 'local';
+  erreurs_dolibarr: string[];
+  lots: StockLotDetail[];
+  /** Lots regroupés par type de modèle + type de foyer. */
+  regroupements: StockRegroupement[];
+  /** Détail du stock par entrepôt. */
+  entrepots: StockEntrepotDetail[];
+}
 
 @Injectable()
 export class StockService {
@@ -19,11 +73,12 @@ export class StockService {
     private readonly produitsRepository: Repository<Produit>,
     @InjectRepository(Organization)
     private readonly organizationsRepository: Repository<Organization>,
-    @Optional()
-    private readonly dolibarrService?: DolibarrService,
   ) {}
 
-  async obtenirStockEntreprise(user: User, organizationIdParam?: string) {
+  async obtenirStockEntreprise(
+    user: User,
+    organizationIdParam?: string,
+  ): Promise<StockEntrepriseSummary> {
     const role = typeof user.role === 'string' ? user.role : user.role?.name;
     const estSuperAdmin = String(role) === RoleName.SUPERADMIN;
 
@@ -51,6 +106,7 @@ export class StockService {
     const qb = this.produitsRepository
       .createQueryBuilder('produit')
       .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
+      .leftJoinAndSelect('produit.entrepot', 'entrepot')
       .orderBy('produit.date_creation', 'DESC');
 
     if (entrepriseCible) {
@@ -63,22 +119,8 @@ export class StockService {
     const orgs = await this.organizationsRepository.find();
     const orgsMap = new Map(orgs.map((o) => [o.id, o]));
 
-    const lotsMap = new Map<
-      string,
-      {
-        numero_lot: string;
-        modele: string;
-        entreprise_id: string | null;
-        entreprise_nom: string | null;
-        nombre_produits: number;
-        total_unites: number;
-        stock_dolibarr: number;
-        source_stock: 'dolibarr' | 'local';
-      }
-    >();
+    const lotsMap = new Map<string, StockLotDetail>();
 
-    let hasDolibarr = false;
-    let hasLocal = false;
     const erreurs_dolibarr: string[] = [];
 
     for (const p of produits) {
@@ -87,43 +129,33 @@ export class StockService {
         p.statut_stock !== StatutStock.REFORME;
       const unitesProduit = actifEnStock ? (p.unites ?? 1) : 0;
 
-      let stockDolibarr: number | null = null;
-      if (this.dolibarrService && p.id_produit_dolibarr && actifEnStock) {
-        try {
-          stockDolibarr = await this.dolibarrService.recupererStockProduit(
-            p.id_produit_dolibarr,
-            true,
-          );
-        } catch {
-          erreurs_dolibarr.push(
-            `Stock Dolibarr indisponible pour le produit ${p.numero_serie}; estimation locale utilisée.`,
-          );
-        }
-      }
-
-      if (stockDolibarr !== null) hasDolibarr = true;
-      else hasLocal = true;
-
       const numeroLot = p.lotProduit?.code_lot || p.reference_lot || 'SANS-LOT';
       const entId = p.lotProduit?.id_entreprise_ref ?? null;
-      const entNom = entId ? (orgsMap.get(entId)?.name ?? p.entreprise ?? null) : (p.entreprise ?? null);
-      const cleLot = `${entId ?? 'sans-entreprise'}:${numeroLot}`;
+      const entNom = entId
+        ? (orgsMap.get(entId)?.name ?? p.entreprise ?? null)
+        : (p.entreprise ?? null);
+      const entrepotId = p.entrepot_id ?? null;
+      const entrepotNom = p.entrepot?.nom ?? null;
+      const cleLot = `${entrepotId ?? 'sans-entrepot'}:${entId ?? 'sans-entreprise'}:${numeroLot}`;
 
       const courant = lotsMap.get(cleLot) ?? {
         numero_lot: numeroLot,
-        modele: p.modele,
+        modele: p.modele || 'Non renseigné',
+        type_foyer:
+          p.aspects_techniques?.type_foyer || p.combustible || 'Non renseigné',
         entreprise_id: entId,
         entreprise_nom: entNom,
+        entrepot_id: entrepotId,
+        entrepot_nom: entrepotNom,
         nombre_produits: 0,
         total_unites: 0,
         stock_dolibarr: 0,
-        source_stock: stockDolibarr !== null ? ('dolibarr' as const) : ('local' as const),
+        source_stock: 'local',
       };
 
-      courant.nombre_produits += 1;
+      courant.nombre_produits += actifEnStock ? 1 : 0;
       courant.total_unites += unitesProduit;
-      courant.stock_dolibarr += stockDolibarr !== null ? stockDolibarr : unitesProduit;
-      if (stockDolibarr !== null) courant.source_stock = 'dolibarr';
+      courant.stock_dolibarr += unitesProduit;
 
       lotsMap.set(cleLot, courant);
     }
@@ -133,10 +165,86 @@ export class StockService {
 
     return {
       total_stock,
-      total_produits: produits.length,
-      source: hasDolibarr && hasLocal ? 'mixte' : hasDolibarr ? 'dolibarr' : 'local',
+      total_produits: lots.reduce((acc, lot) => acc + lot.nombre_produits, 0),
+      source: 'local',
       erreurs_dolibarr,
       lots,
+      regroupements: this.regrouperParModeleEtFoyer(lots),
+      entrepots: this.regrouperParEntrepot(lots),
     };
+  }
+
+  /** Regroupe les lots par clé combinée type de modèle + type de foyer. */
+  private regrouperParModeleEtFoyer(
+    lots: StockLotDetail[],
+  ): StockRegroupement[] {
+    const regroupements = new Map<string, StockRegroupement>();
+
+    for (const lot of lots) {
+      const modele = lot.modele || 'Non renseigné';
+      const typeFoyer = lot.type_foyer || 'Non renseigné';
+      const cle = `${modele}::${typeFoyer}`;
+      const courant = regroupements.get(cle) ?? {
+        cle,
+        modele,
+        type_foyer: typeFoyer,
+        nombre_lots: 0,
+        nombre_produits: 0,
+        total_unites: 0,
+        stock_total: 0,
+        lots: [],
+      };
+
+      courant.nombre_lots += 1;
+      courant.nombre_produits += lot.nombre_produits;
+      courant.total_unites += lot.total_unites;
+      courant.stock_total += lot.stock_dolibarr;
+      courant.lots.push({
+        numero_lot: lot.numero_lot,
+        entrepot_id: lot.entrepot_id,
+        entrepot_nom: lot.entrepot_nom,
+        entreprise_id: lot.entreprise_id,
+        entreprise_nom: lot.entreprise_nom,
+        nombre_produits: lot.nombre_produits,
+        total_unites: lot.total_unites,
+        stock_dolibarr: lot.stock_dolibarr,
+      });
+
+      regroupements.set(cle, courant);
+    }
+
+    return Array.from(regroupements.values()).sort((a, b) =>
+      a.cle.localeCompare(b.cle),
+    );
+  }
+
+  /** Agrège le stock par entrepôt avec le détail de ses lots. */
+  private regrouperParEntrepot(lots: StockLotDetail[]): StockEntrepotDetail[] {
+    const entrepots = new Map<string, StockEntrepotDetail>();
+
+    for (const lot of lots) {
+      const cleEntrepot = lot.entrepot_id ?? 'sans-entrepot';
+      const courant = entrepots.get(cleEntrepot) ?? {
+        entrepot_id: lot.entrepot_id,
+        entrepot_nom: lot.entrepot_nom,
+        nombre_lots: 0,
+        nombre_produits: 0,
+        total_unites: 0,
+        stock_total: 0,
+        lots: [],
+      };
+
+      courant.nombre_lots += 1;
+      courant.nombre_produits += lot.nombre_produits;
+      courant.total_unites += lot.total_unites;
+      courant.stock_total += lot.stock_dolibarr;
+      courant.lots.push(lot);
+
+      entrepots.set(cleEntrepot, courant);
+    }
+
+    return Array.from(entrepots.values()).sort(
+      (a, b) => b.stock_total - a.stock_total,
+    );
   }
 }

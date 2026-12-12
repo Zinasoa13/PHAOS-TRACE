@@ -44,7 +44,7 @@ export class DistributionDolibarrSyncProcessor
   async synchroniserDistribution(id: string): Promise<Distribution> {
     const distribution = await this.distributionsRepository.findOne({
       where: { id },
-      relations: { produit: true },
+      relations: { produit: { entrepot: true } },
     });
     if (!distribution) {
       throw new Error(`Distribution "${id}" introuvable pour synchronisation.`);
@@ -60,6 +60,7 @@ export class DistributionDolibarrSyncProcessor
       await this.dolibarrService.enregistrerDistributionProduitDolibarr(
         distribution.id,
         distribution.produit,
+        distribution.produit?.entrepot?.dolibarr_warehouse_id ?? null,
       );
       distribution.dolibarr_sync_status =
         StatutSynchronisationDolibarr.SYNCHRONISEE;

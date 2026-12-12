@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { authenticatedFetch } from '../services/api-client';
 import { useAuthStore } from '../store/auth.store';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000';
+import { API_BASE_URL as API_BASE } from '../services/api-base';
 
 const CLIENT_ROLES = new Set([
   'RESPONSABLE_ENTREPRISE',

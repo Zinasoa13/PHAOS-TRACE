@@ -1,8 +1,6 @@
 import { authStorage } from './auth.storage';
 
-const API_BASE =
-  process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '') ||
-  'http://192.168.42.75:3000';
+import { API_BASE_URL as API_BASE } from './api-base';
 
 export async function activerQrPhysique(payload: {
   qrCode?: string;

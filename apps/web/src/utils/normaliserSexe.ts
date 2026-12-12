@@ -9,6 +9,7 @@
  */
 
 export const VARIANTES_SEXE_FEMME: string[] = [
+  '♀',
   'VAVY', 'Vavy', 'vavy',
   'V', 'v',
   'V.', 'v.',
@@ -22,6 +23,7 @@ export const VARIANTES_SEXE_FEMME: string[] = [
 ];
 
 export const VARIANTES_SEXE_HOMME: string[] = [
+  '♂',
   'LAHY', 'Lahy', 'lahy',
   'L', 'l',
   'L.', 'l.',

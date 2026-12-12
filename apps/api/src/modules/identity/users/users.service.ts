@@ -1020,8 +1020,23 @@ export class UsersService {
 
   async findByTelephone(telephone: string): Promise<User | null> {
     const clean = telephone.trim();
+    const compact = clean.replace(/[\s\-().]/g, '');
+    const candidats = new Set<string>([clean, compact]);
+
+    if (compact.startsWith('+261') && compact.length > 4) {
+      candidats.add(`0${compact.slice(4)}`);
+      candidats.add(compact.slice(1));
+    } else if (compact.startsWith('261') && compact.length > 3) {
+      candidats.add(`0${compact.slice(3)}`);
+      candidats.add(`+${compact}`);
+    } else if (compact.startsWith('0') && compact.length > 1) {
+      candidats.add(`+261${compact.slice(1)}`);
+      candidats.add(`261${compact.slice(1)}`);
+    }
+
+    const valeurs = Array.from(candidats).filter(Boolean);
     return this.userRepository.findOne({
-      where: [{ telephone: clean }, { phoneNumber: clean }],
+      where: valeurs.flatMap((v) => [{ telephone: v }, { phoneNumber: v }]),
       relations: {
         role: {
           rolePermissions: {

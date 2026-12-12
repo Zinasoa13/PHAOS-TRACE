@@ -641,9 +641,11 @@ export class DolibarrService {
   async enregistrerDistributionProduitDolibarr(
     distributionId: string,
     produit: Pick<Produit, 'id_produit_dolibarr' | 'numero_serie' | 'unites'>,
+    warehouseIdOverride?: number | string | null,
   ): Promise<void> {
     const warehouseId = Number(
-      this.configService.get<string>('dolibarr.warehouseId') ??
+      warehouseIdOverride ??
+        this.configService.get<string>('dolibarr.warehouseId') ??
         process.env.DOLIBARR_WAREHOUSE_ID,
     );
     const productId = Number(produit.id_produit_dolibarr);
@@ -682,7 +684,7 @@ export class DolibarrService {
         this.httpService.get<Array<Record<string, unknown>>>(movementUrl, {
           ...requestConfig,
           params: {
-            sqlfilters: `(t.movementcode:=:'${movementCode}')`,
+            sqlfilters: `(t.inventorycode:=:'${movementCode}')`,
             limit: 1,
           },
         }),
@@ -734,6 +736,18 @@ export class DolibarrService {
       );
     }
     return this.dolibarrApiClient.creerEntrepot(payload);
+  }
+
+  async mettreAJourEntrepotDolibarr(
+    id: string,
+    payload: EntrepotDolibarrPayload,
+  ): Promise<void> {
+    if (!this.dolibarrApiClient) {
+      throw new BadGatewayException(
+        'Le client Dolibarr est indisponible pour mettre à jour l’entrepôt.',
+      );
+    }
+    await this.dolibarrApiClient.mettreAJourEntrepot(id, payload);
   }
 
   async enregistrerMouvementEntrepotDolibarr(

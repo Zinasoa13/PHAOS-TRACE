@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 import { Readable } from 'stream';
+import { normaliserSymboleSexe } from '../../common/utils/normaliser-sexe';
 import { ProduitParseDto } from './dto/produit-parse.dto';
 import { ErreurParseDto } from './dto/erreur-parse.dto';
 import { ResultatParseDto } from './dto/resultat-parse.dto';
@@ -976,7 +977,8 @@ export class ExcelParserService {
     const distrika = meta('distrika');
     const kaominina = meta('kaominina');
     const fokontany = meta('fokontany');
-    const lahyVavy = texte('lahy_vavy');
+    const lahyVavyBrut = texte('lahy_vavy');
+    const lahyVavy = normaliserSymboleSexe(lahyVavyBrut) ?? '';
     const asaFanao = texte('asa_fanao');
     const cin = texte('laharan_ny_karapanondro');
     const telephone = texte('laharana_telefaonina');

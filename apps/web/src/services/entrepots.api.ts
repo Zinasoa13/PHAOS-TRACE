@@ -16,7 +16,11 @@ export interface EntrepotDto {
 }
 
 export interface LotDisponibleDto {
+  id?: string | null;
   numero_lot: string;
+  modele?: string;
+  type_foyer?: string;
+  regroupement?: string;
   nombre_produits: number;
   unites: number;
 }
@@ -27,8 +31,13 @@ export interface CreerEntrepotPayload {
   adresse?: string;
   description?: string;
   entrepriseIds: string[];
-  lots: string[];
+  lots?: string[];
+  lotIds?: string[];
 }
+
+export type MettreAJourEntrepotPayload = Partial<CreerEntrepotPayload> & {
+  est_actif?: boolean;
+};
 
 async function demander<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await authenticatedFetch(`${API_BASE}${path}`, {
@@ -57,6 +66,17 @@ export function creerEntrepot(
 ): Promise<EntrepotDto> {
   return demander('/api/v1/entrepots', {
     method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/** Met à jour un entrepôt et rattache d'éventuels lots (déplacement + Dolibarr). */
+export function mettreAJourEntrepot(
+  id: string,
+  payload: MettreAJourEntrepotPayload,
+): Promise<EntrepotDto> {
+  return demander(`/api/v1/entrepots/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
     body: JSON.stringify(payload),
   });
 }

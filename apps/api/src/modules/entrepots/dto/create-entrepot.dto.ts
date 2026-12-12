@@ -31,6 +31,15 @@ export class CreateEntrepotDto {
   @IsString({ each: true })
   lots?: string[];
 
+  /**
+   * Identifiants UUID des lots (nouvelle API) ; `lots` reste accepté pour
+   * les références de lot envoyées par le formulaire web existant.
+   */
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  lotIds?: string[];
+
   @IsOptional()
   @IsString()
   @MaxLength(255)

@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { RedisService } from '../../infrastructure/redis/redis.service';
 import {
   AlerteAnomalie,
   StatutAlerte,
@@ -74,8 +75,13 @@ const STATUTS_ANOMALIE_ACTIVE = [
   StatutAlerte.EN_COURS,
 ];
 
+const CACHE_MOUVEMENTS_CLE = 'verification:mouvements:all';
+const CACHE_MOUVEMENTS_TTL_SEC = 120;
+
 @Injectable()
 export class VerificationService {
+  private readonly logger = new Logger(VerificationService.name);
+
   constructor(
     @InjectRepository(VenteProduit)
     private readonly venteProduitRepository: Repository<VenteProduit>,
@@ -87,7 +93,22 @@ export class VerificationService {
     private readonly rebutRepository: Repository<Rebut>,
     @InjectRepository(AlerteAnomalie)
     private readonly alerteRepository: Repository<AlerteAnomalie>,
+    @InjectRepository(CodeQR)
+    private readonly codeQrRepository: Repository<CodeQR>,
+    @Optional()
+    private readonly redisService?: RedisService,
   ) {}
+
+  async invaliderCache(): Promise<void> {
+    if (!this.redisService) return;
+    try {
+      await this.redisService.del(CACHE_MOUVEMENTS_CLE);
+    } catch (error) {
+      this.logger.warn(
+        `Impossible d'invalider le cache Redis vérification: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
+      );
+    }
+  }
 
   private nomUtilisateur(user?: User | null): string {
     if (!user) return 'Non renseigné';
@@ -195,31 +216,75 @@ export class VerificationService {
   private appliquerStatut(
     mouvement: Omit<
       MouvementVerification,
-      'statut' | 'statut_libelle' | 'bloque' | 'anomalies'
+      | 'statut'
+      | 'statut_libelle'
+      | 'bloque'
+      | 'anomalies'
+      | 'qr_inconnu'
+      | 'qr_doublon'
+      | 'facture_manquante'
     >,
     anomalies: AlerteAnomalie[],
+    controle?: {
+      qrInconnu?: boolean;
+      qrDoublon?: boolean;
+    },
   ): MouvementVerification {
     const anomaliesMappees = anomalies.map((alerte) =>
       this.mapperAnomalie(alerte),
     );
     const actives = anomaliesMappees.filter((anomalie) => anomalie.active);
 
+    const qrInconnu =
+      Boolean(controle?.qrInconnu) ||
+      actives.some((a) => a.type_anomalie === TypeAnomalie.QR_CODE_INCONNU);
+    const qrDoublon =
+      Boolean(controle?.qrDoublon) ||
+      actives.some(
+        (a) =>
+          a.type_anomalie === TypeAnomalie.DOUBLON_QR_CODE ||
+          a.type_anomalie === TypeAnomalie.DOUBLON_QR,
+      );
+
+    const factureRequise =
+      mouvement.type === 'VENTE' ||
+      mouvement.canal === 'DISTRIBUTION_SUBVENTIONNEE';
+    const factureResolue = anomaliesMappees.some(
+      (a) =>
+        a.type_anomalie === TypeAnomalie.MANQUE_PREUVE_FACTURE && !a.active,
+    );
+    const factureManquante =
+      actives.some(
+        (a) => a.type_anomalie === TypeAnomalie.MANQUE_PREUVE_FACTURE,
+      ) ||
+      (factureRequise && !mouvement.facture_paiement_url && !factureResolue);
+
     let statut: StatutVerification = mouvement.statut_metier;
     let statutLibelle = this.libelleStatutMetier(mouvement.statut_metier);
 
-    if (actives.length > 0) {
+    const motifsAnomalie = new Set<string>(
+      actives.map((anomalie) => anomalie.type_libelle),
+    );
+    if (qrInconnu) motifsAnomalie.add('QR code inconnu');
+    if (qrDoublon) motifsAnomalie.add('Doublon de QR code');
+    if (factureManquante) motifsAnomalie.add('Facture de paiement manquante');
+
+    if (motifsAnomalie.size > 0) {
       statut = 'anomalie';
-      const libelles = Array.from(
-        new Set(actives.map((anomalie) => anomalie.type_libelle)),
-      );
-      statutLibelle = `Anomalie — ${libelles.join(', ')}`;
+      statutLibelle = `Anomalie — ${Array.from(motifsAnomalie).join(', ')}`;
     }
 
     return {
       ...mouvement,
+      qr_inconnu: qrInconnu,
+      qr_doublon: qrDoublon,
+      facture_manquante: factureManquante,
       statut,
       statut_libelle: statutLibelle,
-      bloque: actives.some((anomalie) => anomalie.bloquante),
+      bloque:
+        qrInconnu ||
+        qrDoublon ||
+        actives.some((anomalie) => anomalie.bloquante),
       anomalies: anomaliesMappees,
     };
   }
@@ -516,9 +581,22 @@ export class VerificationService {
     });
   }
 
-  async listerMouvements(
-    filtres: FiltresMouvements = {},
-  ): Promise<ReponseMouvements> {
+  private async chargerTousMouvementsEnrichis(): Promise<
+    MouvementVerification[]
+  > {
+    if (this.redisService) {
+      try {
+        const cached = await this.redisService.get(CACHE_MOUVEMENTS_CLE);
+        if (cached) {
+          return JSON.parse(cached) as MouvementVerification[];
+        }
+      } catch (error) {
+        this.logger.warn(
+          `Lecture cache Redis vérification ignorée: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
+        );
+      }
+    }
+
     const [mouvements, anomalies] = await Promise.all([
       this.chargerMouvements(),
       this.alerteRepository.find({
@@ -528,12 +606,95 @@ export class VerificationService {
       }),
     ]);
 
+    const qrIds = Array.from(
+      new Set(
+        mouvements
+          .map((m) => m.produit.code_qr_id)
+          .filter((v): v is string => Boolean(v)),
+      ),
+    );
+    const qrCodes = Array.from(
+      new Set(
+        mouvements
+          .map((m) => m.produit.code_qr)
+          .filter((v): v is string => Boolean(v)),
+      ),
+    );
+
+    const qrExistants =
+      qrIds.length > 0 || qrCodes.length > 0
+        ? await this.codeQrRepository.find({
+            where: [
+              ...(qrIds.length > 0 ? [{ id: In(qrIds) }] : []),
+              ...(qrCodes.length > 0 ? [{ code: In(qrCodes) }] : []),
+            ],
+            select: { id: true, code: true },
+          })
+        : [];
+
+    const qrIdsValides = new Set(qrExistants.map((q) => q.id));
+    const qrCodesValides = new Set(qrExistants.map((q) => q.code));
+
+    const compteurParQrId = new Map<string, number>();
+    const compteurParQrCode = new Map<string, number>();
+    for (const m of mouvements) {
+      if (m.produit.code_qr_id) {
+        compteurParQrId.set(
+          m.produit.code_qr_id,
+          (compteurParQrId.get(m.produit.code_qr_id) ?? 0) + 1,
+        );
+      }
+      if (m.produit.code_qr) {
+        compteurParQrCode.set(
+          m.produit.code_qr,
+          (compteurParQrCode.get(m.produit.code_qr) ?? 0) + 1,
+        );
+      }
+    }
+
     const enrichis = mouvements.map((mouvement) => {
       const liees = anomalies.filter((alerte) =>
         this.correspondAnomalie(alerte, mouvement),
       );
-      return this.appliquerStatut(mouvement, liees);
+      const idQr = mouvement.produit.code_qr_id;
+      const codeQr = mouvement.produit.code_qr;
+
+      const qrInconnu =
+        (!idQr && !codeQr) ||
+        (Boolean(idQr) && !qrIdsValides.has(idQr!)) ||
+        (Boolean(codeQr) && !qrCodesValides.has(codeQr!));
+
+      const qrDoublon =
+        (Boolean(idQr) && (compteurParQrId.get(idQr!) ?? 0) > 1) ||
+        (Boolean(codeQr) && (compteurParQrCode.get(codeQr!) ?? 0) > 1);
+
+      return this.appliquerStatut(mouvement, liees, {
+        qrInconnu,
+        qrDoublon,
+      });
     });
+
+    if (this.redisService) {
+      try {
+        await this.redisService.set(
+          CACHE_MOUVEMENTS_CLE,
+          JSON.stringify(enrichis),
+          CACHE_MOUVEMENTS_TTL_SEC,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Écriture cache Redis vérification ignorée: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
+        );
+      }
+    }
+
+    return enrichis;
+  }
+
+  async listerMouvements(
+    filtres: FiltresMouvements = {},
+  ): Promise<ReponseMouvements> {
+    const enrichis = await this.chargerTousMouvementsEnrichis();
 
     const filtresAppliques = this.appliquerFiltres(enrichis, filtres);
     const triees = filtresAppliques.sort(
@@ -664,6 +825,19 @@ export class VerificationService {
     }
 
     const anomalies = await this.chargerAnomaliesLiees(mouvement);
-    return this.appliquerStatut(mouvement, anomalies);
+    const idQr = mouvement.produit.code_qr_id;
+    const codeQr = mouvement.produit.code_qr;
+    const qrExistant =
+      idQr || codeQr
+        ? await this.codeQrRepository.findOne({
+            where: [
+              ...(idQr ? [{ id: idQr }] : []),
+              ...(codeQr ? [{ code: codeQr }] : []),
+            ],
+            select: { id: true, code: true },
+          })
+        : null;
+    const qrInconnu = !qrExistant;
+    return this.appliquerStatut(mouvement, anomalies, { qrInconnu });
   }
 }

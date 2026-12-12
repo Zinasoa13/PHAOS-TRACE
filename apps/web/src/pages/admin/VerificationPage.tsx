@@ -79,9 +79,12 @@ function factureMouvement(mouvement: MouvementVerification): {
   if (mouvement.type === 'RETOUR' || mouvement.type === 'REBUT') {
     return { libelle: 'Non applicable', tone: 'grey' };
   }
+  if (mouvement.facture_manquante) {
+    return { libelle: 'Manquante', tone: 'red' };
+  }
   return mouvement.facture_paiement_url
     ? { libelle: 'Fournie', tone: 'green' }
-    : { libelle: 'Manquante', tone: 'red' };
+    : { libelle: 'Non requise', tone: 'grey' };
 }
 
 function controleQr(mouvement: MouvementVerification): {
@@ -93,7 +96,7 @@ function controleQr(mouvement: MouvementVerification): {
     .filter((anomalie) => anomalie.active)
     .map((anomalie) => anomalie.type_anomalie);
 
-  if (types.includes('QR_CODE_INCONNU')) {
+  if (mouvement.qr_inconnu || types.includes('QR_CODE_INCONNU')) {
     return {
       libelle: 'QR inconnu',
       tone: 'red',
@@ -102,6 +105,7 @@ function controleQr(mouvement: MouvementVerification): {
     };
   }
   if (
+    mouvement.qr_doublon ||
     types.includes('DOUBLON_QR_CODE') ||
     types.includes('DOUBLON_QR')
   ) {
@@ -127,12 +131,16 @@ function controleQr(mouvement: MouvementVerification): {
 }
 
 function qrBloquant(mouvement: MouvementVerification): boolean {
-  return mouvement.anomalies.some(
-    (anomalie) =>
-      anomalie.active &&
-      (anomalie.type_anomalie === 'QR_CODE_INCONNU' ||
-        anomalie.type_anomalie === 'DOUBLON_QR_CODE' ||
-        anomalie.type_anomalie === 'DOUBLON_QR'),
+  return (
+    Boolean(mouvement.qr_inconnu) ||
+    Boolean(mouvement.qr_doublon) ||
+    mouvement.anomalies.some(
+      (anomalie) =>
+        anomalie.active &&
+        (anomalie.type_anomalie === 'QR_CODE_INCONNU' ||
+          anomalie.type_anomalie === 'DOUBLON_QR_CODE' ||
+          anomalie.type_anomalie === 'DOUBLON_QR'),
+    )
   );
 }
 

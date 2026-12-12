@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import NetInfo from '@react-native-community/netinfo';
 import { distributionsApi, type CreationDistribution } from './distributions.api';
 import {
   envoyerDistributionDirectement,
@@ -8,10 +7,6 @@ import {
 } from './distribution-sync.service';
 import { compresserImages } from '../utils/imageCompression';
 
-jest.mock('@react-native-community/netinfo', () => ({
-  __esModule: true,
-  default: { fetch: jest.fn() },
-}));
 jest.mock('./api-client', () => ({ authenticatedFetch: jest.fn() }));
 jest.mock('./auth.storage', () => ({ authStorage: { getAccessToken: jest.fn() } }));
 jest.mock('../utils/imageCompression', () => ({
@@ -41,17 +36,12 @@ const payload: CreationDistribution = {
   }],
 };
 
-const networkFetch = jest.mocked(NetInfo.fetch);
 const envoyerDirect = jest.mocked(envoyerDistributionDirectement);
 const mettreEnFile = jest.mocked(mettreEnFileDistribution);
 
 describe('distributionsApi.creer', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    networkFetch.mockResolvedValue({
-      isConnected: true,
-      isInternetReachable: false,
-    } as Awaited<ReturnType<typeof NetInfo.fetch>>);
   });
 
   it('TU-01 envoie en ligne sur un réseau local même si Internet public est injoignable', async () => {
@@ -84,22 +74,17 @@ describe('distributionsApi.creer', () => {
     expect(mettreEnFile).not.toHaveBeenCalled();
   });
 
-  it('TU-07 met en file une distribution sans tenter de requête si le réseau est déconnecté', async () => {
-    networkFetch.mockResolvedValue({
-      isConnected: false,
-      isInternetReachable: false,
-    } as Awaited<ReturnType<typeof NetInfo.fetch>>);
-    mettreEnFile.mockResolvedValue('offline-1');
+  it('TU-07 ne met pas en file une erreur HTTP métier', async () => {
+    envoyerDirect.mockRejectedValue(
+      new Error('Distribution refusée par le serveur.'),
+    );
 
-    const resultat = await distributionsApi.creer(payload);
+    await expect(distributionsApi.creer(payload)).rejects.toThrow(
+      'Distribution refusée par le serveur.',
+    );
 
-    expect(envoyerDirect).not.toHaveBeenCalled();
-    expect(mettreEnFile).toHaveBeenCalledWith(payload);
-    expect(resultat).toMatchObject({
-      id: 'offline-1',
-      enAttenteSync: true,
-      statut_sync: 'en_attente',
-    });
+    expect(envoyerDirect).toHaveBeenCalledWith(payload);
+    expect(mettreEnFile).not.toHaveBeenCalled();
   });
 
   it('TU-08 met en file uniquement une erreur de transport sans réponse HTTP', async () => {

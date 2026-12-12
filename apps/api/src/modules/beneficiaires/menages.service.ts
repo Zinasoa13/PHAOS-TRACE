@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
+import { normaliserSymboleSexe } from '../../common/utils/normaliser-sexe';
 import { FilterMenagesDto } from './dto/filter-menages.dto';
 import {
   Beneficiaire,
@@ -44,6 +45,14 @@ export class MenagesService {
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
+
+    for (const item of items) {
+      const sexeNormalise = normaliserSymboleSexe(item.sexe ?? item.lahy_vavy);
+      if (sexeNormalise) {
+        item.sexe = sexeNormalise;
+        item.lahy_vavy = sexeNormalise;
+      }
+    }
 
     const compteursBruts = await this.calculerCompteurs(filtres);
 

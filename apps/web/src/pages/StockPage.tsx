@@ -137,6 +137,68 @@ export default function StockPage() {
             </article>
           </section>
 
+          <section className="card" style={{ padding: 20, overflowX: 'auto', marginBottom: 20 }}>
+            <h2>Stock par regroupement (modèle + type de foyer)</h2>
+            {stock.regroupements.length === 0 ? (
+              <p className="sub">Aucun regroupement disponible pour le moment.</p>
+            ) : (
+              <table className="table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th>Modèle</th>
+                    <th>Type de foyer</th>
+                    <th>Lots</th>
+                    <th>Produits</th>
+                    <th>Unités</th>
+                    <th>Stock total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stock.regroupements.map((groupe) => (
+                    <tr key={groupe.cle}>
+                      <td><strong>{groupe.modele}</strong></td>
+                      <td>{groupe.type_foyer}</td>
+                      <td>{groupe.nombre_lots}</td>
+                      <td>{groupe.nombre_produits}</td>
+                      <td>{groupe.total_unites.toLocaleString('fr-FR')}</td>
+                      <td><strong>{groupe.stock_total.toLocaleString('fr-FR')}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          <section className="card" style={{ padding: 20, overflowX: 'auto', marginBottom: 20 }}>
+            <h2>Stock par entrepôt</h2>
+            {stock.entrepots.length === 0 ? (
+              <p className="sub">Aucun entrepôt avec du stock pour le moment.</p>
+            ) : (
+              <table className="table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th>Entrepôt</th>
+                    <th>Lots</th>
+                    <th>Produits</th>
+                    <th>Unités</th>
+                    <th>Stock total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stock.entrepots.map((entrepot) => (
+                    <tr key={entrepot.entrepot_id ?? 'sans-entrepot'}>
+                      <td>{entrepot.entrepot_nom || 'Non rattaché'}</td>
+                      <td>{entrepot.nombre_lots}</td>
+                      <td>{entrepot.nombre_produits}</td>
+                      <td>{entrepot.total_unites.toLocaleString('fr-FR')}</td>
+                      <td><strong>{entrepot.stock_total.toLocaleString('fr-FR')}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
           <section className="card" style={{ padding: 20, overflowX: 'auto' }}>
             <h2>Détail du stock par lot</h2>
             {stock.lots.length === 0 ? (
@@ -147,6 +209,8 @@ export default function StockPage() {
                   <tr>
                     <th>Numéro de lot</th>
                     <th>Modèle</th>
+                    <th>Type de foyer</th>
+                    <th>Entrepôt</th>
                     <th>Entreprise</th>
                     <th>Produits</th>
                     <th>Unités locales</th>
@@ -156,9 +220,11 @@ export default function StockPage() {
                 </thead>
                 <tbody>
                   {stock.lots.map((lot) => (
-                    <tr key={`${lot.entreprise_id ?? 'sans-entreprise'}:${lot.numero_lot}`}>
+                    <tr key={`${lot.entrepot_id ?? 'sans-entrepot'}:${lot.entreprise_id ?? 'sans-entreprise'}:${lot.numero_lot}`}>
                       <td><code>{lot.numero_lot}</code></td>
                       <td>{lot.modele}</td>
+                      <td>{lot.type_foyer || '—'}</td>
+                      <td>{lot.entrepot_nom || '—'}</td>
                       <td>{lot.entreprise_nom || '—'}</td>
                       <td>{lot.nombre_produits}</td>
                       <td>{lot.total_unites}</td>

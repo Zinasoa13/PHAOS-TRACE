@@ -1,8 +1,6 @@
 import { authenticatedFetch } from './api-client';
 
-const API_BASE = (
-  process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000'
-).replace(/\/+$/, '');
+import { API_BASE_URL as API_BASE } from './api-base';
 
 export const ENTREPOT_DEFAUT_ID = '00000000-0000-4000-8000-000000000001';
 

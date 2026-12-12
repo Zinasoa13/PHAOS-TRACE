@@ -2,7 +2,7 @@ import { authenticatedFetch } from './api-client';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Notifications from 'expo-notifications';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { authStorage } from './auth.storage';
 import {
   ajouterDistributionEnFile,
@@ -13,8 +13,14 @@ import {
 } from '../database/offline-db';
 import type { CreationDistribution, ResultatCreationDistribution } from './distributions.api';
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.42.75:3000';
+import {
+  API_BASE_URL,
+  baseApiActive,
+  detecterBaseApi,
+  invaliderBaseApi,
+} from './api-base';
 const REPERTOIRE_FILE = `${FileSystem.documentDirectory || ''}distribution-queue/`;
+const DELAI_REQUETE_API_MS = 120_000;
 
 export interface DistributionSyncStatus {
   enLigne: boolean | null;
@@ -85,8 +91,9 @@ export async function mettreEnFileDistribution(donnees: CreationDistribution): P
   const photos: PhotoLocale[] = [];
   let facturePaiement: FactureLocale | null | undefined;
   try {
-    for (let index = 0; index < donnees.photos.length; index += 1) {
-      const photo = donnees.photos[index];
+    const photosSource = donnees.photos ?? [];
+    for (let index = 0; index < photosSource.length; index += 1) {
+      const photo = photosSource[index];
       const extension = photo.type_mime.includes('png') ? 'png' : 'jpg';
       const destination = `${REPERTOIRE_FILE}${id}_${index}.${extension}`;
       await FileSystem.copyAsync({ from: photo.uri, to: destination });
@@ -121,39 +128,141 @@ async function entetesAuthentification(): Promise<Record<string, string>> {
   return { 'x-channel': 'MOBILE', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 }
 
-export async function envoyerDistributionDirectement(
+/** Un fichier local absent ne doit pas bloquer la distribution (photos optionnelles). */
+async function fichierLocalExiste(uri: string): Promise<boolean> {
+  if (Platform.OS === 'web' || /^https?:\/\//i.test(uri)) return true;
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists;
+  } catch {
+    return false;
+  }
+}
+
+/** Motifs d'échec réseau renvoyés par React Native, Android et iOS. */
+const MOTIFS_ERREUR_TRANSPORT =
+  /network request failed|failed to fetch|fetch failed|networkerror|network error|no route to host|host unreachable|connection (?:refused|reset|closed)|econnrefused|econnreset|unable to resolve host|could not retrieve file|aborted|abort|timed? ?out|timeout/i;
+
+function messageErreur(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return 'Connexion au serveur impossible.';
+}
+
+function estErreurTransport(error: unknown): boolean {
+  return MOTIFS_ERREUR_TRANSPORT.test(messageErreur(error));
+}
+
+/** Un abandon (timeout) ne doit pas être rejoué : le serveur a peut-être déjà traité. */
+function estErreurExpiration(error: unknown): boolean {
+  return /aborted|abort|timed? ?out|timeout/i.test(messageErreur(error));
+}
+
+/**
+ * Construit le multipart exactement comme les ventes (`FormData` + fichiers).
+ * Les photos et la facture sont optionnelles : un fichier local disparu est ignoré.
+ */
+async function construireFormulaireDistribution(
   donnees: CreationDistribution,
-): Promise<ResultatCreationDistribution> {
+): Promise<FormData> {
   const formulaire = new FormData();
   for (const [cle, valeur] of Object.entries(donnees)) {
-    if (cle === 'photos' || cle === 'facture_paiement' || valeur === undefined || valeur === null) continue;
+    if (cle === 'photos' || cle === 'facture_paiement') continue;
+    if (valeur === undefined || valeur === null || valeur === '') continue;
     formulaire.append(cle, String(valeur));
   }
-  donnees.photos.forEach((photo, index) => {
+
+  const photos: PhotoLocale[] = donnees.photos ?? [];
+  for (let index = 0; index < photos.length; index += 1) {
+    const photo = photos[index];
+    if (!photo?.uri || !(await fichierLocalExiste(photo.uri))) {
+      if (photo?.uri) {
+        console.warn(`[PHAOS] Photo locale introuvable, ignorée : ${photo.uri}`);
+      }
+      continue;
+    }
     formulaire.append('photos', {
       uri: photo.uri,
       name: `preuve_distribution_${Date.now()}_${index}.jpg`,
-      type: photo.type_mime,
-    } as any);
-  });
-  if (donnees.facture_paiement) {
-    formulaire.append('facture_paiement', {
-      uri: donnees.facture_paiement.uri,
-      name: donnees.facture_paiement.name,
-      type: donnees.facture_paiement.type,
+      type: photo.type_mime || 'image/jpeg',
     } as any);
   }
 
-  let reponse: Response;
+  const facture = donnees.facture_paiement;
+  if (facture?.uri && (await fichierLocalExiste(facture.uri))) {
+    formulaire.append('facture_paiement', {
+      uri: facture.uri,
+      name: facture.name || `facture_${Date.now()}.jpg`,
+      type: facture.type || 'image/jpeg',
+    } as any);
+  } else if (facture?.uri) {
+    console.warn(`[PHAOS] Facture locale introuvable, ignorée : ${facture.uri}`);
+  }
+
+  return formulaire;
+}
+
+/** Envoi brut, identique aux ventes : `authenticatedFetch` + `FormData`. */
+async function posterDistribution(
+  donnees: CreationDistribution,
+): Promise<Response> {
+  const controleur = new AbortController();
+  const minuteur = setTimeout(() => controleur.abort(), DELAI_REQUETE_API_MS);
   try {
-    reponse = await authenticatedFetch(`${API_BASE}/api/v1/distributions`, {
+    return await authenticatedFetch(`${API_BASE_URL}/api/v1/distributions`, {
       method: 'POST',
       headers: await entetesAuthentification(),
-      body: formulaire,
+      body: await construireFormulaireDistribution(donnees),
+      signal: controleur.signal,
     });
-  } catch {
-    throw new ErreurTransportDistribution();
+  } finally {
+    clearTimeout(minuteur);
   }
+}
+
+/**
+ * Envoie une distribution de la même manière qu'une vente : aucun pré-contrôle
+ * réseau bloquant, on tente réellement le POST multipart. Une seule relance est
+ * faite sur une autre adresse LAN si la première tentative échoue en connexion.
+ */
+export async function envoyerDistributionDirectement(
+  donnees: CreationDistribution,
+): Promise<ResultatCreationDistribution> {
+  let reponse: Response;
+  try {
+    reponse = await posterDistribution(donnees);
+  } catch (error) {
+    const detail = messageErreur(error);
+
+    if (!estErreurTransport(error)) {
+      // Erreur applicative (stockage sécurisé, construction du formulaire…) :
+      // remonter le vrai message plutôt qu'un faux « serveur inaccessible ».
+      publierEtat({ dernierErreur: detail });
+      throw error;
+    }
+
+    if (estErreurExpiration(error)) {
+      publierEtat({ enLigne: false, dernierErreur: detail });
+      throw new ErreurTransportDistribution(detail);
+    }
+
+    // Deuxième chance sur une autre adresse du réseau (ex. changement Wi-Fi/USB).
+    const baseDetectee = await detecterBaseApi(true).catch(() => null);
+    const adresseReessai = baseApiActive();
+    if (baseDetectee && adresseReessai && adresseReessai !== API_BASE_URL) {
+      try {
+        reponse = await posterDistribution(donnees);
+      } catch (erreurReessai) {
+        const detailReessai = messageErreur(erreurReessai);
+        publierEtat({ enLigne: false, dernierErreur: detailReessai });
+        throw new ErreurTransportDistribution(detailReessai);
+      }
+    } else {
+      publierEtat({ enLigne: false, dernierErreur: detail });
+      throw new ErreurTransportDistribution(detail);
+    }
+  }
+
+  publierEtat({ enLigne: true, dernierErreur: null });
 
   const resultat = await reponse.json().catch(() => ({}));
   if (!reponse.ok) {
@@ -197,7 +306,11 @@ export async function synchroniserDistributions(forcer = false): Promise<void> {
       } catch (error) {
         await incrementerTentativeDistribution(element.id);
         if (error instanceof ErreurTransportDistribution) {
-          publierEtat({ dernierErreur: `Serveur API inaccessible (${API_BASE})` });
+          const baseAffichee = baseApiActive() ?? API_BASE_URL;
+          invaliderBaseApi();
+          publierEtat({
+            dernierErreur: `Serveur API inaccessible (${baseAffichee}). ${error.message}`,
+          });
           break;
         }
         const msg = error instanceof Error ? error.message : 'Erreur HTTP lors de la synchronisation.';
@@ -205,7 +318,7 @@ export async function synchroniserDistributions(forcer = false): Promise<void> {
         continue;
       }
       await supprimerDistributionDeLaFile(element.id);
-      await Promise.all(element.payload.photos.map((photo) =>
+      await Promise.all((element.payload.photos ?? []).map((photo) =>
         FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined),
       ));
       if (element.payload.facture_paiement) {
@@ -241,6 +354,7 @@ export async function demarrerSynchronisationDistributions(): Promise<() => void
       }),
     });
   }
+  void detecterBaseApi();
   await rafraichirCompteur();
   if (!unsubscribeNetInfo) {
     unsubscribeNetInfo = NetInfo.addEventListener(mettreAJourEtatReseau);

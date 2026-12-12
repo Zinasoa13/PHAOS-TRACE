@@ -18,6 +18,7 @@ import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPre
 import SyncStatusBanner from '../components/SyncStatusBanner';
 import { distributionsApi, type CanalDistribution, type CreationDistribution, type MenageMobileOption, type ProjetMobileOption, type ProduitDistributionMobileOption } from '../services/distributions.api';
 import { compresserImages } from '../utils/imageCompression';
+import { API_BASE_URL as API_BASE } from '../services/api-base';
 
 interface DistributionScreenProps {
   route?: { params?: { productId?: string; numeroSerie?: string; modele?: string } };
@@ -30,7 +31,7 @@ interface DistributionScreenProps {
 function messageErreurChargement(erreur: unknown, ressource: string): string {
   const detail = erreur instanceof Error ? erreur.message : '';
   if (/NoRouteToHost|Network request failed|Failed to fetch|fetch failed|Host unreachable/i.test(detail)) {
-    return `Serveur inaccessible (${detail}). Vérifiez que le téléphone et le backend sont sur le même réseau Wi-Fi, que l’adresse IP 192.168.42.75 est correcte, et que le port 3000 est autorisé.`;
+    return `Serveur inaccessible (${detail}). Vérifiez que le téléphone et le backend sont sur le même réseau Wi-Fi, que l’adresse ${API_BASE} est correcte, et que le port 3000 est autorisé.`;
   }
   return detail || `Impossible de charger ${ressource}.`;
 }
@@ -349,6 +350,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     const produitsRestants = [...produitsSelectionnes];
     try {
       let nombreEnAttenteSync = 0;
+      const messagesEnAttente: string[] = [];
       for (const produit of produitsSelectionnes) {
         const resultat = await distributionsApi.creer({
           ...donneesCommunes,
@@ -358,14 +360,22 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
         setProduitsDisponibles((disponibles) =>
           disponibles.filter((item) => item.id !== produit.id),
         );
-        if (resultat.enAttenteSync) nombreEnAttenteSync += 1;
+        if (resultat.enAttenteSync) {
+          nombreEnAttenteSync += 1;
+          if (typeof resultat.message === 'string') {
+            messagesEnAttente.push(resultat.message);
+          }
+        }
         produitsRestants.shift();
         setProduitsSelectionnes([...produitsRestants]);
       }
       if (nombreEnAttenteSync > 0) {
+        const detail = messagesEnAttente[0]
+          ? `\n\nDétail : ${messagesEnAttente[0]}`
+          : '';
         Alert.alert(
           'Distribution enregistrée hors ligne',
-          `${nombreEnAttenteSync} distribution(s) sur ${nombreEnregistrees} conservée(s) sur cet appareil. Elles seront envoyées automatiquement au retour du réseau.`,
+          `${nombreEnAttenteSync} distribution(s) sur ${nombreEnregistrees} conservée(s) sur cet appareil. Elles seront envoyées automatiquement au retour du réseau.${detail}`,
         );
       } else {
         Alert.alert(
