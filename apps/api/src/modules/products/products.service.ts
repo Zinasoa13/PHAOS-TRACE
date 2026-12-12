@@ -890,6 +890,7 @@ export class ProductsService {
       rendement?: number;
       economie_combustible?: number;
       dimensions?: string;
+      norme_reference?: string;
       chambre_combustion?: string;
       epaisseur_insert?: number;
       epaisseur_coque?: number;
@@ -919,6 +920,11 @@ export class ProductsService {
       if (!numeroSerie || !payload || !codeQr || !numeroLot) {
         throw new BadRequestException(
           'Chaque produit doit avoir un numéro de série, un lot et un QR code généré avant validation.',
+        );
+      }
+      if (item.unites !== undefined && item.unites !== 1) {
+        throw new BadRequestException(
+          `Le produit "${numeroSerie}" doit représenter une seule unité. Envoyez une entrée et un QR code par unité.`,
         );
       }
       if (codeQr.length > 100) {
@@ -1026,13 +1032,17 @@ export class ProductsService {
               rendement: item.rendement,
               economie_combustible: item.economie_combustible,
               dimensions: item.dimensions,
+              norme_reference:
+                item.norme_reference ??
+                item.aspects_techniques?.norme_reference ??
+                null,
               aspects_techniques: item.aspects_techniques,
               chambre_combustion: item.chambre_combustion,
               epaisseur_insert: item.epaisseur_insert,
               epaisseur_coque: item.epaisseur_coque,
               hauteur_pose_marmite: item.hauteur_pose_marmite,
               duree_vie: item.duree_vie,
-              unites: item.unites ?? 1,
+              unites: 1,
               statut_conformite:
                 (item.statut_conformite as StatutConformite) ||
                 StatutConformite.CONFORME,

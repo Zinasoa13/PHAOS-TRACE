@@ -29,11 +29,13 @@ export class ProduitParseDto {
   rendement?: number;
   economie_combustible?: number;
   dimensions?: string;
+  norme_reference?: string;
   chambre_combustion?: string;
   epaisseur_insert?: number;
   epaisseur_coque?: number;
   hauteur_pose_marmite?: number;
   duree_vie?: string;
+  quantite?: number;
   unites?: number;
   reference_lot?: string;
   numero_ligne!: number;

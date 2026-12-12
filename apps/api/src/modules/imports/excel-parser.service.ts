@@ -19,11 +19,28 @@ import {
 // ---------------------------------------------------------------------------
 
 /**
- * Seuls les 12 intitulés prévus par le modèle technique sont reconnus.
+ * Les intitulés du modèle technique actuel et ceux du format produit historique sont reconnus.
  * Les variations de casse, d'accents et de tirets sont prises en charge par
  * normaliserNomColonne.
  */
 const COLUMN_ALIASES: Record<string, string> = {
+  categorie: 'categorie',
+  combustible: 'combustible',
+  materiau: 'materiau',
+  prix_indicatif_ar: 'prix_indicatif',
+  masse_kg: 'masse',
+  rendement_pct: 'rendement',
+  economie_combustible_pct: 'economie_combustible',
+  chambre_combustion_g: 'chambre_combustion',
+  epaisseur_insert_mm: 'epaisseur_insert',
+  epaisseur_coque_mm: 'epaisseur_coque',
+  hauteur_pose_marmite_mm: 'hauteur_pose_marmite',
+  dimensions: 'dimensions',
+  duree_vie: 'duree_vie',
+  norme_reference: 'norme_reference',
+  quantite: 'quantite',
+  modele: 'modele',
+  model: 'modele',
   type_de_foyer: 'type_foyer',
   materiaux_utilises: 'materiaux_utilises',
   modeles_disponibles: 'modeles_disponibles',
@@ -324,7 +341,7 @@ export class ExcelParserService {
         erreur.numero_ligne = rowNumber - 1;
         erreur.donnees_brutes = {};
         erreur.erreurs = [
-          'Aucune des 12 colonnes techniques attendues n’a été reconnue.',
+          'Aucune colonne produit attendue n’a été reconnue.',
         ];
         erreurs.push(erreur);
       });
@@ -1119,33 +1136,52 @@ export class ExcelParserService {
     numeroLigne: number,
   ): { produit: ProduitParseDto | null; champsEnErreur: string[] } {
     const champsEnErreur: string[] = [];
-
-    // Vérification des champs obligatoires
-    for (const champ of CHAMPS_OBLIGATOIRES) {
-      const valeur = donnees[champ];
-      const estVide =
-        valeur === null ||
-        valeur === undefined ||
-        String(valeur).trim() === '';
-
-      if (estVide) {
-        champsEnErreur.push(
-          `Champ obligatoire manquant ou vide : "${champ}"`,
-        );
-      }
-    }
-
-    // Si des champs obligatoires manquent, on rejette la ligne
-    if (champsEnErreur.length > 0) {
-      return { produit: null, champsEnErreur };
-    }
-
     const texte = (champ: string): string => {
       const valeur = donnees[champ];
       return valeur === null || valeur === undefined
         ? ''
         : String(valeur).replace(/\s+/g, ' ').trim();
     };
+
+    const schemaProduit = [
+      'categorie',
+      'combustible',
+      'materiau',
+      'prix_indicatif',
+      'masse',
+      'rendement',
+      'economie_combustible',
+      'chambre_combustion',
+      'epaisseur_insert',
+      'epaisseur_coque',
+      'hauteur_pose_marmite',
+      'dimensions',
+      'duree_vie',
+      'norme_reference',
+      'quantite',
+    ].some((champ) => Object.prototype.hasOwnProperty.call(donnees, champ));
+
+    if (schemaProduit) {
+      if (
+        !texte('categorie') &&
+        !texte('modele') &&
+        !texte('modeles_disponibles') &&
+        !texte('type_foyer')
+      ) {
+        champsEnErreur.push(
+          'Champ obligatoire manquant ou vide : "categorie".',
+        );
+      }
+    } else {
+      for (const champ of CHAMPS_OBLIGATOIRES) {
+        if (!texte(String(champ))) {
+          champsEnErreur.push(
+            `Champ obligatoire manquant ou vide : "${String(champ)}"`,
+          );
+        }
+      }
+    }
+
     const conformiteSaisie = texte('conformite');
     const conformiteNormalisee = conformiteSaisie
       .normalize('NFD')
@@ -1153,26 +1189,102 @@ export class ExcelParserService {
       .toLowerCase()
       .replace(/[\s_-]+/g, '');
     if (
+      conformiteSaisie &&
       conformiteNormalisee !== 'conforme' &&
       conformiteNormalisee !== 'nonconforme'
     ) {
-      return {
-        produit: null,
-        champsEnErreur: [
-          `Valeur invalide pour "Conformité" : "${conformiteSaisie}". Valeurs acceptées : CONFORME ou NON CONFORME.`,
-        ],
-      };
+      champsEnErreur.push(
+        `Valeur invalide pour "Conformité" : "${conformiteSaisie}". Valeurs acceptées : CONFORME ou NON CONFORME.`,
+      );
     }
+
+    const nombre = (
+      champ: string,
+      libelle: string,
+      maximum?: number,
+    ): number | undefined => {
+      const valeur = donnees[champ];
+      if (
+        valeur === null ||
+        valeur === undefined ||
+        String(valeur).trim() === ''
+      ) {
+        return undefined;
+      }
+      const resultat = this.convertirFlottant(valeur);
+      if (
+        resultat === null ||
+        resultat < 0 ||
+        (maximum !== undefined && resultat > maximum)
+      ) {
+        champsEnErreur.push(
+          `Valeur invalide pour "${libelle}" : "${String(valeur)}".`,
+        );
+        return undefined;
+      }
+      return resultat;
+    };
+
+    const quantiteSaisie = donnees.quantite;
+    const quantite =
+      quantiteSaisie === null ||
+      quantiteSaisie === undefined ||
+      String(quantiteSaisie).trim() === ''
+        ? 1
+        : this.convertirFlottant(quantiteSaisie);
+    if (
+      quantite === null ||
+      quantite <= 0 ||
+      !Number.isSafeInteger(quantite)
+    ) {
+      champsEnErreur.push(
+        `Valeur invalide pour "quantite" : "${String(quantiteSaisie)}". Une quantité entière positive est requise.`,
+      );
+    }
+
+    const prixIndicatif = nombre('prix_indicatif', 'prix_indicatif_ar');
+    const masse = nombre('masse', 'masse_kg');
+    const rendement = nombre('rendement', 'rendement_pct', 100);
+    const economieCombustible = nombre(
+      'economie_combustible',
+      'economie_combustible_pct',
+      100,
+    );
+    const epaisseurInsert = nombre('epaisseur_insert', 'epaisseur_insert_mm');
+    const epaisseurCoque = nombre('epaisseur_coque', 'epaisseur_coque_mm');
+    const hauteurPoseMarmite = nombre(
+      'hauteur_pose_marmite',
+      'hauteur_pose_marmite_mm',
+    );
+
+    if (champsEnErreur.length > 0) {
+      return { produit: null, champsEnErreur };
+    }
+
+    const categorie = texte('categorie') || texte('type_foyer');
+    const modele =
+      texte('modele') ||
+      texte('modeles_disponibles') ||
+      categorie;
+    const materiau =
+      texte('materiau') || texte('materiaux_utilises');
+    const combustionChambre =
+      texte('chambre_combustion') || undefined;
+    const dimensions =
+      texte('dimensions') || texte('dimensions_principales') || undefined;
+    const dureeVie = texte('duree_vie') || texte('durabilite') || undefined;
 
     const produit = new ProduitParseDto();
     produit.numero_ligne = numeroLigne;
     produit.numero_serie = '';
-    produit.type_foyer = texte('type_foyer');
-    produit.materiaux_utilises = texte('materiaux_utilises');
-    produit.modeles_disponibles = texte('modeles_disponibles');
-    produit.masse_foyer = texte('masse_foyer') || undefined;
+    produit.type_foyer = texte('type_foyer') || categorie;
+    produit.materiaux_utilises = texte('materiaux_utilises') || materiau;
+    produit.modeles_disponibles =
+      texte('modeles_disponibles') || modele;
+    produit.masse_foyer =
+      texte('masse_foyer') || (masse === undefined ? undefined : String(masse));
     produit.dimensions_principales =
-      texte('dimensions_principales') || undefined;
+      texte('dimensions_principales') || dimensions;
     produit.performance_bois_de_feu =
       texte('performance_bois_de_feu') || undefined;
     produit.performance_charbon_de_bois =
@@ -1185,16 +1297,27 @@ export class ExcelParserService {
     produit.capacite_de_stockage =
       texte('capacite_de_stockage') || undefined;
     produit.conformite =
-      conformiteNormalisee === 'conforme' ? 'conforme' : 'non_conforme';
+      conformiteNormalisee === 'nonconforme'
+        ? 'non_conforme'
+        : 'conforme';
 
     // Compatibilité avec les champs de l'entité Produit encore consommés ailleurs.
-    produit.modele = produit.modeles_disponibles;
-    produit.combustible = '';
-    produit.categorie = produit.type_foyer;
-    produit.materiau = produit.materiaux_utilises;
-    produit.masse = this.convertirFlottant(produit.masse_foyer) ?? undefined;
-    produit.dimensions = produit.dimensions_principales;
-    produit.duree_vie = produit.durabilite;
+    produit.modele = modele;
+    produit.combustible = texte('combustible');
+    produit.categorie = categorie || modele;
+    produit.materiau = materiau;
+    produit.prix_indicatif = prixIndicatif;
+    produit.masse = masse ?? this.convertirFlottant(produit.masse_foyer) ?? undefined;
+    produit.rendement = rendement;
+    produit.economie_combustible = economieCombustible;
+    produit.dimensions = dimensions;
+    produit.norme_reference = texte('norme_reference') || undefined;
+    produit.chambre_combustion = combustionChambre;
+    produit.epaisseur_insert = epaisseurInsert;
+    produit.epaisseur_coque = epaisseurCoque;
+    produit.hauteur_pose_marmite = hauteurPoseMarmite;
+    produit.duree_vie = dureeVie;
+    produit.quantite = quantite ?? 1;
     produit.unites = 1;
 
     return { produit, champsEnErreur: [] };

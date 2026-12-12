@@ -16,6 +16,7 @@ export interface AspectsTechniquesProduit {
   capacite_totale_de_production: string | null;
   capacite_de_stockage: string | null;
   conformite: 'conforme' | 'non_conforme';
+  norme_reference?: string | null;
 }
 
 export interface Produit {
@@ -27,6 +28,12 @@ export interface Produit {
   combustible?: string;
   materiau?: string;
   dimensions?: string;
+  norme_reference?: string | null;
+  chambre_combustion?: string;
+  epaisseur_insert?: number;
+  epaisseur_coque?: number;
+  hauteur_pose_marmite?: number;
+  duree_vie?: string;
   prix_indicatif?: number;
   masse?: number;
   rendement?: number;

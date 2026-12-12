@@ -10,7 +10,11 @@ const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 function construireQuery(filtres: FiltresCartographie): string {
   const params = new URLSearchParams();
   for (const [cle, valeur] of Object.entries(filtres)) {
-    if (typeof valeur === 'string' && valeur.trim()) {
+    if (
+      typeof valeur === 'string' &&
+      valeur.trim() &&
+      !(cle === 'periode' && valeur.trim().toUpperCase() === 'ALL')
+    ) {
       params.set(cle, valeur.trim());
     }
   }
@@ -27,7 +31,7 @@ export async function obtenirDonneesCartographie(
 ): Promise<DonneesCartographie> {
   const res = await authenticatedFetch(
     `${API_BASE}/api/v1/cartographie/donnees${construireQuery(filtres)}`,
-    { method: 'GET' },
+    { method: 'GET', cache: 'no-store' },
   );
 
   if (!res.ok) throw await readApiError(res);

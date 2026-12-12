@@ -106,6 +106,7 @@ function creerAspectsTechniques(
       produit.capacite_totale_de_production ?? null,
     capacite_de_stockage: produit.capacite_de_stockage ?? null,
     conformite: produit.conformite,
+    norme_reference: produit.norme_reference ?? null,
   };
 }
 
@@ -440,67 +441,52 @@ export class ImportsService {
     const produitsValides = parse.produits;
 
     const codeEnt = (codeEntreprise || 'PHAOS').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'PHAOS';
-    const produitsParModele = new Map<string, typeof produitsValides>();
-    const signatureParProduit = new Map<
-      (typeof produitsValides)[number],
-      string
+    const lignesParModele = new Map<
+      string,
+      Array<{ ligne: ProduitParseDto; unites: ProduitParseDto[] }>
     >();
-    const groupesLotsParModele = new Map<string, Set<string>>();
-
-    for (const produit of produitsValides) {
+    for (const ligne of produitsValides) {
       const codeModele = this.serialLotGeneratorService.normaliserCodeModele(
-        produit.modeles_disponibles ?? produit.modele,
+        ligne.modeles_disponibles ?? ligne.modele,
       );
-      const signature = [
-        produit.type_foyer ?? '',
-        produit.materiaux_utilises ?? '',
-        produit.modeles_disponibles ?? '',
-        produit.dimensions_principales ?? '',
-      ]
-        .map((valeur) => valeur.trim().toLowerCase().replace(/\s+/g, ''))
-        .join('|');
-      const cleLot = `${codeModele}|${signature}`;
-      signatureParProduit.set(produit, cleLot);
-
-      const produitsDuModele = produitsParModele.get(codeModele) ?? [];
-      produitsDuModele.push(produit);
-      produitsParModele.set(codeModele, produitsDuModele);
-
-      const groupesLots = groupesLotsParModele.get(codeModele) ?? new Set();
-      groupesLots.add(cleLot);
-      groupesLotsParModele.set(codeModele, groupesLots);
+      const quantite = ligne.quantite ?? 1;
+      const unites = Array.from({ length: quantite }, () => ({
+        ...ligne,
+        quantite: 1,
+        unites: 1,
+        numero_serie: '',
+      }));
+      const lignes = lignesParModele.get(codeModele) ?? [];
+      lignes.push({ ligne, unites });
+      lignesParModele.set(codeModele, lignes);
     }
 
     const sequencesParModele = new Map<
       string,
       { numerosSerie: number[]; numerosLot: number[] }
     >();
-    for (const [codeModele, produitsDuModele] of produitsParModele) {
-      const groupesLots = groupesLotsParModele.get(codeModele);
-      if (!groupesLots) {
-        throw new Error(
-          `Aucun groupe de lots trouvé pour le modèle "${codeModele}".`,
-        );
-      }
+    for (const [codeModele, lignes] of lignesParModele) {
+      const nombreUnites = lignes.reduce(
+        (total, entree) => total + entree.unites.length,
+        0,
+      );
       sequencesParModele.set(
         codeModele,
         await this.serialLotGeneratorService.reserverIdentifiantsModele(
           codeModele,
-          produitsDuModele.length,
-          groupesLots.size,
+          nombreUnites,
+          lignes.length,
         ),
       );
     }
 
-    const indexSerieParModele = new Map<string, number>();
-    const indexLotParModele = new Map<string, number>();
-    const numeroLotParSignature = new Map<string, string>();
-    const produitsEnrichis = produitsValides.map((produit) => {
-      const cleLot = signatureParProduit.get(produit);
-      if (!cleLot) {
-        throw new Error('Signature de lot absente pour une ligne importée.');
+    const produitsEnrichis: Array<
+      ProduitParseDto & {
+        numero_serie_genere: string;
+        reference_lot_generee: string;
       }
-      const codeModele = cleLot.slice(0, cleLot.indexOf('|'));
+    > = [];
+    for (const [codeModele, lignes] of lignesParModele) {
       const sequences = sequencesParModele.get(codeModele);
       if (!sequences) {
         throw new Error(
@@ -508,45 +494,42 @@ export class ImportsService {
         );
       }
 
-      let numeroLot = numeroLotParSignature.get(cleLot);
-      if (!numeroLot) {
-        const indexLot = indexLotParModele.get(codeModele) ?? 0;
-        const sequenceLot = sequences.numerosLot[indexLot];
+      let indexSerie = 0;
+      let indexLot = 0;
+      for (const { ligne, unites } of lignes) {
+        const sequenceLot = sequences.numerosLot[indexLot++];
         if (sequenceLot === undefined) {
           throw new Error(
             `Séquence de lot manquante pour le modèle "${codeModele}".`,
           );
         }
-        numeroLot = this.serialLotGeneratorService.formaterNumeroLot(
+        const numeroLot = this.serialLotGeneratorService.formaterNumeroLot(
           codeModele,
           sequenceLot,
         );
-        numeroLotParSignature.set(cleLot, numeroLot);
-        indexLotParModele.set(codeModele, indexLot + 1);
-      }
 
-      const indexSerie = indexSerieParModele.get(codeModele) ?? 0;
-      const sequenceSerie = sequences.numerosSerie[indexSerie];
-      if (sequenceSerie === undefined) {
-        throw new Error(
-          `Séquence de série manquante pour le modèle "${codeModele}".`,
-        );
+        for (const unite of unites) {
+          const sequenceSerie = sequences.numerosSerie[indexSerie++];
+          if (sequenceSerie === undefined) {
+            throw new Error(
+              `Séquence de série manquante pour le modèle "${codeModele}".`,
+            );
+          }
+          produitsEnrichis.push({
+            ...unite,
+            numero_serie_genere:
+              this.serialLotGeneratorService.formaterNumeroSerie(
+                codeModele,
+                sequenceSerie,
+              ),
+            reference_lot_generee: numeroLot,
+            entreprise: unite.entreprise || codeEnt,
+            quantite: 1,
+            unites: 1,
+          });
+        }
       }
-      indexSerieParModele.set(codeModele, indexSerie + 1);
-
-      return {
-        ...produit,
-        numero_serie_genere:
-          produit.numero_serie?.trim() ||
-          this.serialLotGeneratorService.formaterNumeroSerie(
-            codeModele,
-            sequenceSerie,
-          ),
-        reference_lot_generee: numeroLot,
-        entreprise: produit.entreprise || codeEnt,
-        unites: produit.unites ?? 1,
-      };
-    });
+    }
 
     const conformite = this.evaluerConformiteLot(produitsEnrichis as unknown as ProduitEnrichi[]);
 
@@ -582,7 +565,8 @@ export class ImportsService {
         epaisseur_coque: produit.epaisseur_coque,
         hauteur_pose_marmite: produit.hauteur_pose_marmite,
         duree_vie: produit.duree_vie,
-        unites: produit.unites ?? 1,
+        norme_reference: produit.norme_reference,
+        unites: 1,
         statut_conformite,
         score_risque,
         motifs_non_conformite: motifs,
@@ -660,7 +644,10 @@ export class ImportsService {
       produit.hauteur_pose_marmite = updateDto.hauteur_pose_marmite;
     }
     if (updateDto.duree_vie !== undefined) produit.duree_vie = updateDto.duree_vie;
-    if (updateDto.unites !== undefined) produit.unites = updateDto.unites;
+    if (updateDto.norme_reference !== undefined) {
+      produit.norme_reference = updateDto.norme_reference;
+    }
+    if (updateDto.unites !== undefined) produit.unites = 1;
     if (updateDto.reference_lot !== undefined) produit.reference_lot = updateDto.reference_lot;
     if (!produit.entrepot_id) produit.entrepot_id = ENTREPOT_DEFAUT_ID;
 

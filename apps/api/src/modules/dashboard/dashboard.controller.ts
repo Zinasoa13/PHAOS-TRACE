@@ -1,4 +1,4 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
@@ -38,6 +38,7 @@ export class CartographieController {
   constructor(private readonly cartographieService: CartographieService) {}
 
   @Get('donnees')
+  @Header('Cache-Control', 'no-store')
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,

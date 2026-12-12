@@ -93,9 +93,15 @@ export class UpdateImportRowDto {
   duree_vie?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  norme_reference?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(1)
+  @Max(1)
   unites?: number;
 
   @IsOptional()

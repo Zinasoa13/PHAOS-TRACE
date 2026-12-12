@@ -31,6 +31,7 @@ export interface AspectsTechniquesProduit {
   capacite_totale_de_production: string | null;
   capacite_de_stockage: string | null;
   conformite: 'conforme' | 'non_conforme';
+  norme_reference?: string | null;
 }
 
 export enum StatutConformite {
@@ -137,6 +138,9 @@ export class Produit {
   /** Durée de vie estimée (ex: « 5 ans »). */
   @Column({ type: 'varchar', length: 100, nullable: true })
   duree_vie?: string;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  norme_reference?: string | null;
 
   /** Nombre d'unités représentées par cette ligne produit. */
   @Column({ type: 'integer', default: 1 })

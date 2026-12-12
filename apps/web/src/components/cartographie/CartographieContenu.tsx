@@ -27,7 +27,7 @@ function moisCourant(): string {
 }
 
 const PERIODES: Array<{ value: string; label: string }> = [
-  { value: '', label: 'Toutes les périodes' },
+  { value: 'ALL', label: "Tout l'historique" },
   { value: moisCourant(), label: 'Mois en cours' },
   { value: dateIlYA(30), label: '30 derniers jours' },
   { value: dateIlYA(90), label: '90 derniers jours' },
@@ -71,6 +71,7 @@ export default function CartographieContenu({
   const estMinistere = scope === 'ministere';
   const [filtres, setFiltres] = useState<FiltresCartographie>(() => ({
     typeMouvement: typeMouvementInitial(scope),
+    periode: 'ALL',
   }));
   const [donnees, setDonnees] = useState<DonneesCartographie | null>(null);
   const [chargement, setChargement] = useState(true);
@@ -194,6 +195,7 @@ export default function CartographieContenu({
     setFiltres({
       typeMouvement: typeMouvementInitial(scope),
       statutMenage: 'TOUS',
+      periode: 'ALL',
     });
     setRegionSelectionnee('');
     setMouvementSelectionne(null);
@@ -286,7 +288,7 @@ export default function CartographieContenu({
           <label className="field">
             Période
             <select
-              value={filtres.periode ?? ''}
+              value={filtres.periode ?? 'ALL'}
               onChange={(event) => majFiltre('periode', event.target.value)}
             >
               {PERIODES.map((periode) => (

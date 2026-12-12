@@ -90,102 +90,107 @@ export class SerialLotGeneratorService implements OnModuleInit {
       return { produits: [], lots_crees: 0, lots_reutilises: 0 };
     }
 
-    const annee = new Date().getFullYear();
     const codeEnt = this.normaliserCodeEntreprise(codeEntreprise);
-
-    this.logger.log(
-      `Enrichissement de ${produits.length} produit(s) — ` +
-        `entreprise="${codeEnt}", année=${annee}`,
-    );
-
-    // 1. Regrouper les produits par signature technique
-    const groupesParSignature = this.grouperParSignature(produits);
-    const nbGroupes = Object.keys(groupesParSignature).length;
-    const codeModeleParSignature = new Map<string, string>();
-
-    // 2. Pour chaque groupe : créer ou récupérer un LotProduit
-    const mapSignatureVersLot: Record<string, LotProduit> = {};
-    let lotsCrees = 0;
-    let lotsReutilises = 0;
-
-    for (const [signature, _lignes] of Object.entries(groupesParSignature)) {
-      const codeModele = this.normaliserCodeModele(
-        _lignes[0].modeles_disponibles ?? _lignes[0].modele,
-      );
-      codeModeleParSignature.set(signature, codeModele);
-      const { lot, estNouveau } = await this.obtenirOuCreerLotProduit(
-        signature,
-        codeEnt,
-        annee,
-        idEntreprise,
-        codeModele,
-      );
-      mapSignatureVersLot[signature] = lot;
-      if (estNouveau) {
-        lotsCrees++;
-      } else {
-        lotsReutilises++;
+    const lignesParModele = new Map<
+      string,
+      Array<{ ligne: ProduitParseDto; unites: ProduitParseDto[] }>
+    >();
+    for (const ligne of produits) {
+      const quantite = ligne.quantite ?? ligne.unites ?? 1;
+      if (!Number.isSafeInteger(quantite) || quantite <= 0) {
+        throw new BadRequestException(
+          `La quantité de la ligne ${ligne.numero_ligne} doit être un entier positif.`,
+        );
       }
+      const codeModele = this.normaliserCodeModele(
+        ligne.modeles_disponibles ?? ligne.modele,
+      );
+      const unites = Array.from({ length: quantite }, () => ({
+        ...ligne,
+        quantite: 1,
+        unites: 1,
+        numero_serie: '',
+      }));
+      const lignes = lignesParModele.get(codeModele) ?? [];
+      lignes.push({ ligne, unites });
+      lignesParModele.set(codeModele, lignes);
     }
 
     this.logger.log(
-      `${nbGroupes} groupe(s) de signature : ` +
-        `${lotsCrees} lot(s) créé(s), ${lotsReutilises} réutilisé(s)`,
+      `Enrichissement de ${produits.length} ligne(s) — ` +
+        `entreprise="${codeEnt}"`,
     );
 
-    // 3. Réserver des séquences atomiques par code modèle
-    const produitsParModele = new Map<string, ProduitParseDto[]>();
-    for (const produit of produits) {
-      const codeModele = this.normaliserCodeModele(
-        produit.modeles_disponibles ?? produit.modele,
-      );
-      const groupe = produitsParModele.get(codeModele) ?? [];
-      groupe.push(produit);
-      produitsParModele.set(codeModele, groupe);
-    }
-
-    const sequencesParModele = new Map<string, number[]>();
-    for (const [codeModele, groupe] of produitsParModele) {
-      const reserves = await this.reserverIdentifiantsModele(
-        codeModele,
-        groupe.length,
+    const sequencesParModele = new Map<
+      string,
+      IdentifiantsModeleReserves
+    >();
+    for (const [codeModele, lignes] of lignesParModele) {
+      const nombreUnites = lignes.reduce(
+        (total, entree) => total + entree.unites.length,
         0,
       );
-      sequencesParModele.set(codeModele, reserves.numerosSerie);
+      sequencesParModele.set(
+        codeModele,
+        await this.reserverIdentifiantsModele(
+          codeModele,
+          nombreUnites,
+          lignes.length,
+        ),
+      );
     }
-    const indexParModele = new Map<string, number>();
 
-    // 4. Assembler les produits enrichis
     const produitsEnrichis: ProduitEnrichi[] = [];
-
-    for (const produit of produits) {
-      const signature = this.calculerSignature(produit);
-      const lot = mapSignatureVersLot[signature];
-      const codeModele = codeModeleParSignature.get(signature);
-      if (!lot || !codeModele) {
-        throw new Error(
-          `Lot ou code modèle absent pour la signature "${signature}".`,
-        );
-      }
-      const indexModele = indexParModele.get(codeModele) ?? 0;
+    for (const [codeModele, lignes] of lignesParModele) {
       const sequences = sequencesParModele.get(codeModele);
-      const seq = sequences?.[indexModele];
-      if (seq === undefined) {
+      if (!sequences) {
         throw new Error(
-          `Séquence de série absente pour le modèle "${codeModele}".`,
+          `Aucune séquence réservée pour le modèle "${codeModele}".`,
         );
       }
-      indexParModele.set(codeModele, indexModele + 1);
 
-      const numeroSerie = this.formaterNumeroSerie(codeModele, seq);
-      const referenceLot = lot.code_lot;
+      let indexSerie = 0;
+      let indexLot = 0;
+      for (const { ligne, unites } of lignes) {
+        const sequenceLot = sequences.numerosLot[indexLot++];
+        if (sequenceLot === undefined) {
+          throw new Error(
+            `Séquence de lot absente pour le modèle "${codeModele}".`,
+          );
+        }
+        const codeLot = this.formaterNumeroLot(codeModele, sequenceLot);
+        const lot = await this.lotProduitRepository.save(
+          this.lotProduitRepository.create({
+            code_lot: codeLot,
+            signature_caracteristiques:
+              this.calculerSignature(ligne),
+            id_entreprise_ref: idEntreprise,
+          }),
+        );
 
-      produitsEnrichis.push({
-        ...produit,
-        numero_serie_genere: numeroSerie,
-        lot_produit_id: lot.id,
-        reference_lot_generee: referenceLot,
-      });
+        for (const unite of unites) {
+          const sequenceSerie = sequences.numerosSerie[indexSerie++];
+          if (sequenceSerie === undefined) {
+            throw new Error(
+              `Séquence de série absente pour le modèle "${codeModele}".`,
+            );
+          }
+          const numeroSerie = this.formaterNumeroSerie(
+            codeModele,
+            sequenceSerie,
+          );
+          produitsEnrichis.push({
+            ...unite,
+            numero_serie: numeroSerie,
+            numero_serie_genere: numeroSerie,
+            lot_produit_id: lot.id,
+            reference_lot_generee: codeLot,
+            entreprise: unite.entreprise || codeEnt,
+            quantite: 1,
+            unites: 1,
+          });
+        }
+      }
     }
 
     this.logger.log(
@@ -194,8 +199,8 @@ export class SerialLotGeneratorService implements OnModuleInit {
 
     return {
       produits: produitsEnrichis,
-      lots_crees: lotsCrees,
-      lots_reutilises: lotsReutilises,
+      lots_crees: produits.length,
+      lots_reutilises: 0,
     };
   }
 

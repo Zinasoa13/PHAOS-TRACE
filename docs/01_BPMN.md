@@ -25,7 +25,7 @@ flowchart TB
         PH_AUTH_GW{"Identifiants et droits valides ? (X)"}
         PH_REDIRECT["Rediriger selon rôle"]
         PH_HIST_IMP["Enregistrer historique upload Excel"]
-        PH_MAP_REF["Mapper données + générer n° série et n° lot"]
+        PH_MAP_REF["Lire les colonnes produit, créer 1 lot par ligne et 1 produit/QR par unité"]
         PH_CTRL_AUTO["Contrôle automatique et scoring risque (Conforme / Mineur / Majeur)"]
         PH_SAVE_LOCAL["Sauvegarder localement le tableau"]
         PH_GEN_QR["Générer QR codes (image + code) via API QR"]

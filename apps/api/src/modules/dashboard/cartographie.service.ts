@@ -104,11 +104,6 @@ export interface DonneesCartographie {
 
 @Injectable()
 export class CartographieService {
-  private readonly cache = new Map<
-    string,
-    { expiresAt: number; data: DonneesCartographie }
-  >();
-
   constructor(
     @InjectRepository(Vente)
     private readonly venteRepository: Repository<Vente>,
@@ -127,10 +122,6 @@ export class CartographieService {
     @InjectRepository(SuiviUsageSAV)
     private readonly suiviSavRepository: Repository<SuiviUsageSAV>,
   ) {}
-
-  invalidateCache(): void {
-    this.cache.clear();
-  }
 
   async obtenirDonnees(
     user: User,
@@ -159,18 +150,6 @@ export class CartographieService {
         ? 'DISTRIBUTION'
         : this.normaliserTypeMouvement(filtres.typeMouvement, role);
     const statutMenage = this.normaliserStatutMenage(filtres.statutMenage);
-    const cacheKey = JSON.stringify({
-      userId: user.id,
-      role,
-      entrepriseId,
-      filtres: { ...filtres, typeMouvement, statutMenage },
-    });
-    for (const [key, entry] of this.cache) {
-      if (entry.expiresAt <= Date.now()) this.cache.delete(key);
-    }
-    const cached = this.cache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) return cached.data;
-    if (cached) this.cache.delete(cacheKey);
 
     let projetIds: string[] | undefined;
     if (role === RoleName.MINISTERE) {
@@ -365,11 +344,6 @@ export class CartographieService {
       total_menages: menagesFiltres.length,
       total_mouvements: mouvements.length,
     };
-    if (this.cache.size >= 200) {
-      const oldestKey = this.cache.keys().next().value;
-      if (oldestKey) this.cache.delete(oldestKey);
-    }
-    this.cache.set(cacheKey, { data: result, expiresAt: Date.now() + 10_000 });
     return result;
   }
 
@@ -775,7 +749,7 @@ export class CartographieService {
     dateValue: Date | string | null | undefined,
     periode: string | undefined,
   ): boolean {
-    if (!periode?.trim()) return true;
+    if (!periode?.trim() || periode.trim().toUpperCase() === 'ALL') return true;
     if (!dateValue) return false;
     const date = new Date(dateValue);
     if (Number.isNaN(date.getTime())) return false;
