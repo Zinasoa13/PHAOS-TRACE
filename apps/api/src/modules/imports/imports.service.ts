@@ -105,7 +105,7 @@ function creerAspectsTechniques(
     capacite_totale_de_production:
       produit.capacite_totale_de_production ?? null,
     capacite_de_stockage: produit.capacite_de_stockage ?? null,
-    conformite: produit.conformite,
+    conformite: produit.conformite || 'Non renseignée',
     norme_reference: produit.norme_reference ?? null,
   };
 }
@@ -637,6 +637,9 @@ export class ImportsService {
       produit.economie_combustible = updateDto.economie_combustible;
     }
     if (updateDto.dimensions !== undefined) produit.dimensions = updateDto.dimensions;
+    if (updateDto.conformite !== undefined) {
+      produit.conformite = updateDto.conformite.trim() || 'Non renseignée';
+    }
     if (updateDto.chambre_combustion !== undefined) produit.chambre_combustion = updateDto.chambre_combustion;
     if (updateDto.epaisseur_insert !== undefined) produit.epaisseur_insert = updateDto.epaisseur_insert;
     if (updateDto.epaisseur_coque !== undefined) produit.epaisseur_coque = updateDto.epaisseur_coque;

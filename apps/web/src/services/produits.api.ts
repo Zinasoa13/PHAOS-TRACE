@@ -29,6 +29,7 @@ export interface Produit {
   combustible?: string;
   materiau?: string;
   dimensions?: string;
+  conformite?: string | null;
   norme_reference?: string | null;
   chambre_combustion?: string;
   epaisseur_insert?: number;

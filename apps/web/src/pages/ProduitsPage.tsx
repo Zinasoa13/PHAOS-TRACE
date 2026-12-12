@@ -26,6 +26,7 @@ interface ProduitBrouillon {
   rendement?: number;
   economie_combustible?: number;
   dimensions?: string;
+  conformite?: string | null;
   quantite?: number;
   norme_reference?: string;
   chambre_combustion?: string;
@@ -45,6 +46,39 @@ interface ProduitBrouillon {
   id_produit_dolibarr?: string | null;
   dolibarr_synchronise?: boolean;
   dolibarr_erreur?: string;
+}
+
+function BadgeConformite({ value }: { value?: string | null }) {
+  const libelle = value?.trim() || "Non renseignée";
+  const valeurNormalisee = libelle
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+  const estNonConforme = valeurNormalisee.includes("nonconforme");
+  const estConforme =
+    !estNonConforme &&
+    (valeurNormalisee === "conforme" ||
+      valeurNormalisee.startsWith("conformitedocumentee"));
+  const couleur = estConforme
+    ? { background: "#dcfce7", color: "#166534" }
+    : estNonConforme
+      ? { background: "#fee2e2", color: "#991b1b" }
+      : { background: "#f1f5f9", color: "#475569" };
+
+  return (
+    <span
+      style={{
+        ...couleur,
+        borderRadius: 999,
+        display: "inline-block",
+        padding: "3px 8px",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {libelle}
+    </span>
+  );
 }
 
 function TableauProduitsImportes({
@@ -75,6 +109,7 @@ function TableauProduitsImportes({
             <th>Dimensions</th>
             <th>Durée de vie</th>
             <th>Norme de référence</th>
+            <th>Conformité</th>
             <th>Quantité</th>
             {afficherQr && <th>QR code</th>}
           </tr>
@@ -98,6 +133,9 @@ function TableauProduitsImportes({
               <td>{produit.dimensions || "—"}</td>
               <td>{produit.duree_vie || "—"}</td>
               <td>{produit.norme_reference || "—"}</td>
+              <td>
+                <BadgeConformite value={produit.conformite} />
+              </td>
               <td>{produit.quantite ?? produit.unites ?? 1}</td>
               {afficherQr && (
                 <td>
@@ -666,6 +704,7 @@ export default function ProduitsPage() {
                   <th>Numéro de série</th>
                   <th>Numéro de lot</th>
                   <th>Modèle</th>
+                  <th>Conformité</th>
                   <th>Unités</th>
                   <th>Code QR (DB)</th>
                   <th>ID Dolibarr</th>
@@ -689,6 +728,13 @@ export default function ProduitsPage() {
                       </code>
                     </td>
                     <td>{p.modele}</td>
+                    <td>
+                      <BadgeConformite
+                        value={
+                          p.conformite ?? p.aspects_techniques?.conformite
+                        }
+                      />
+                    </td>
                     <td>{p.unites ?? 1}</td>
                     <td>
                       <code>{p.codeQr?.code || "—"}</code>

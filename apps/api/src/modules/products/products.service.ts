@@ -890,6 +890,7 @@ export class ProductsService {
       rendement?: number;
       economie_combustible?: number;
       dimensions?: string;
+      conformite?: string;
       norme_reference?: string;
       chambre_combustion?: string;
       epaisseur_insert?: number;
@@ -1032,6 +1033,7 @@ export class ProductsService {
               rendement: item.rendement,
               economie_combustible: item.economie_combustible,
               dimensions: item.dimensions,
+              conformite: item.conformite?.trim() || 'Non renseignée',
               norme_reference:
                 item.norme_reference ??
                 item.aspects_techniques?.norme_reference ??

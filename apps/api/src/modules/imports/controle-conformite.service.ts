@@ -67,8 +67,17 @@ export class ControleConformiteService {
    * le statut : CONFORME, NON_CONFORME_MINEUR ou NON_CONFORME_MAJEUR.
    */
   evaluerLigne<T extends ProduitParseDto | ProduitEnrichi>(produit: T): ResultatControleLigne<T> {
-    if (produit.conformite === 'conforme' || produit.conformite === 'non_conforme') {
-      const estConforme = produit.conformite === 'conforme';
+     const conformiteNormalisee = produit.conformite
+       ?.normalize('NFD')
+       .replace(/[\u0300-\u036f]/g, '')
+       .toLowerCase()
+       .replace(/[\s_-]+/g, '');
+     const estNonConforme = conformiteNormalisee?.includes('nonconforme') ?? false;
+     const estConformiteDocumentee =
+       conformiteNormalisee === 'conforme' ||
+       conformiteNormalisee?.startsWith('conformitedocumentee') === true;
+     if (estConformiteDocumentee || estNonConforme) {
+       const estConforme = estConformiteDocumentee && !estNonConforme;
       return {
         produit,
         statut_conformite: estConforme

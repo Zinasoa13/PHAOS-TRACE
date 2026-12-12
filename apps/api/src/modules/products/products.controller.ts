@@ -50,6 +50,7 @@ export class ProductsController {
         rendement?: number;
         economie_combustible?: number;
         dimensions?: string;
+        conformite?: string;
         norme_reference?: string;
         chambre_combustion?: string;
         epaisseur_insert?: number;

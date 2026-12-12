@@ -53,13 +53,13 @@ const COLUMN_ALIASES: Record<string, string> = {
   capacite_totale_de_production: 'capacite_totale_de_production',
   capacite_de_stockage: 'capacite_de_stockage',
   conformite: 'conformite',
+  statut_conformite: 'conformite',
 };
 
 const CHAMPS_OBLIGATOIRES: (keyof ProduitParseDto)[] = [
   'type_foyer',
   'materiaux_utilises',
   'modeles_disponibles',
-  'conformite',
 ];
 
 /**
@@ -1159,6 +1159,7 @@ export class ExcelParserService {
       'duree_vie',
       'norme_reference',
       'quantite',
+      'conformite',
     ].some((champ) => Object.prototype.hasOwnProperty.call(donnees, champ));
 
     if (schemaProduit) {
@@ -1183,20 +1184,6 @@ export class ExcelParserService {
     }
 
     const conformiteSaisie = texte('conformite');
-    const conformiteNormalisee = conformiteSaisie
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[\s_-]+/g, '');
-    if (
-      conformiteSaisie &&
-      conformiteNormalisee !== 'conforme' &&
-      conformiteNormalisee !== 'nonconforme'
-    ) {
-      champsEnErreur.push(
-        `Valeur invalide pour "Conformité" : "${conformiteSaisie}". Valeurs acceptées : CONFORME ou NON CONFORME.`,
-      );
-    }
 
     const nombre = (
       champ: string,
@@ -1296,10 +1283,7 @@ export class ExcelParserService {
       texte('capacite_totale_de_production') || undefined;
     produit.capacite_de_stockage =
       texte('capacite_de_stockage') || undefined;
-    produit.conformite =
-      conformiteNormalisee === 'nonconforme'
-        ? 'non_conforme'
-        : 'conforme';
+    produit.conformite = conformiteSaisie || 'Non renseignée';
 
     // Compatibilité avec les champs de l'entité Produit encore consommés ailleurs.
     produit.modele = modele;

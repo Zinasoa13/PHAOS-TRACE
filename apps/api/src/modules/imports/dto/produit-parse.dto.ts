@@ -15,7 +15,7 @@ export class ProduitParseDto {
   capacite_de_production_par_atelier?: string;
   capacite_totale_de_production?: string;
   capacite_de_stockage?: string;
-  conformite?: 'conforme' | 'non_conforme';
+  conformite?: string;
 
   id_produit?: string;
   entreprise?: string;

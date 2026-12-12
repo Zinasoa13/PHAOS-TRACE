@@ -67,6 +67,11 @@ export class UpdateImportRowDto {
   @IsOptional()
   @IsString()
   @MaxLength(150)
+  conformite?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
   chambre_combustion?: string;
 
   @IsOptional()

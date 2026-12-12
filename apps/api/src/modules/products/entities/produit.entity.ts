@@ -30,7 +30,7 @@ export interface AspectsTechniquesProduit {
   capacite_de_production_par_atelier: string | null;
   capacite_totale_de_production: string | null;
   capacite_de_stockage: string | null;
-  conformite: 'conforme' | 'non_conforme';
+  conformite: string;
   norme_reference?: string | null;
 }
 
@@ -115,6 +115,9 @@ export class Produit {
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   dimensions?: string;
+
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  conformite?: string | null;
 
   @Column({ type: 'jsonb', nullable: true })
   aspects_techniques?: AspectsTechniquesProduit;

@@ -27,6 +27,7 @@ export interface ImportRow {
   rendement?: number;
   economie_combustible?: number;
   dimensions?: string;
+  conformite?: string | null;
   norme_reference?: string;
   chambre_combustion?: string;
   epaisseur_insert?: number;
@@ -105,6 +106,7 @@ export async function previewImportProductsFile(file: File, codeEntreprise = 'PH
       rendement?: number;
       economie_combustible?: number;
       dimensions?: string;
+      conformite?: string | null;
       norme_reference?: string;
       chambre_combustion?: string;
       epaisseur_insert?: number;
