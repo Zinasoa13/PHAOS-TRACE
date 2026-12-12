@@ -9,9 +9,11 @@ import {
   libellePrecision,
   libelleTypeMouvement,
 } from './CarteCartographie';
+import InformationsAcheteur from './InformationsAcheteur';
 
 interface FicheTerritorialePanelProps {
   modeMinistere?: boolean;
+  modeEntreprise?: boolean;
   regionSelectionnee: string;
   agregat?: RegionCartographie;
   mouvements: MouvementCartographie[];
@@ -25,6 +27,7 @@ function nombre(value: number | null | undefined): string {
 
 export default function FicheTerritorialePanel({
   modeMinistere = false,
+  modeEntreprise = false,
   regionSelectionnee,
   agregat,
   mouvements,
@@ -75,7 +78,11 @@ export default function FicheTerritorialePanel({
               </div>
               <div className="card" style={{ padding: 10 }}>
                 <span className="cell-secondary">
-                  {modeMinistere ? 'Distributions' : 'Mouvements'}
+                  {modeMinistere
+                    ? 'Distributions'
+                    : modeEntreprise
+                      ? 'Ventes'
+                      : 'Mouvements'}
                 </span>
                 <strong style={{ display: 'block', fontSize: 20 }}>
                   {nombre(
@@ -85,7 +92,7 @@ export default function FicheTerritorialePanel({
                   )}
                 </strong>
               </div>
-              {!modeMinistere && (
+              {!modeMinistere && !modeEntreprise && (
                 <div className="card" style={{ padding: 10 }}>
                   <span className="cell-secondary">Ventes</span>
                   <strong style={{ display: 'block', fontSize: 18 }}>
@@ -93,14 +100,16 @@ export default function FicheTerritorialePanel({
                   </strong>
                 </div>
               )}
-              <div className="card" style={{ padding: 10 }}>
-                <span className="cell-secondary">
-                  {modeMinistere ? 'Ménages distribués' : 'Distributions'}
-                </span>
-                <strong style={{ display: 'block', fontSize: 18 }}>
-                  {nombre(agregat.menages_distribution)}
-                </strong>
-              </div>
+              {!modeEntreprise && (
+                <div className="card" style={{ padding: 10 }}>
+                  <span className="cell-secondary">
+                    {modeMinistere ? 'Ménages distribués' : 'Distributions'}
+                  </span>
+                  <strong style={{ display: 'block', fontSize: 18 }}>
+                    {nombre(agregat.menages_distribution)}
+                  </strong>
+                </div>
+              )}
               {!modeMinistere && (
                 <div className="card" style={{ padding: 10 }}>
                   <span className="cell-secondary">Non définis</span>
@@ -159,6 +168,7 @@ export default function FicheTerritorialePanel({
                 <strong>Position :</strong>{' '}
                 {libellePrecision(mouvementSelectionne.precision_position)}
               </p>
+              <InformationsAcheteur mouvement={mouvementSelectionne} />
             </section>
           )}
 

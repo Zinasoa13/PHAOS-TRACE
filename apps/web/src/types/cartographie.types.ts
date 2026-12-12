@@ -7,9 +7,30 @@ export type PrecisionPosition = 'GPS_MOBILE' | 'REGION' | 'INCONNUE';
 
 export type TypeMouvementFiltre =
   | 'TOUS'
+  | 'TOUTES_VENTES'
   | 'VENTE'
   | 'DISTRIBUTION'
-  | 'REVENDEUR';
+  | 'REVENDEUR'
+  | 'VENTE_FINALE'
+  | 'VENTE_A_REVENDEUR'
+  | 'VENTE_FINALE_PAR_REVENDEUR';
+
+export interface AcheteurCartographie {
+  id: string | null;
+  type: 'REVENDEUR' | 'CLIENT';
+  nom_complet: string | null;
+  raison_sociale: string | null;
+  telephone: string | null;
+  contact: string | null;
+  adresse: string | null;
+  point_vente: string | null;
+  identifiant: string | null;
+  cin: string | null;
+  organisation: string | null;
+  region: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
 
 export interface PointCartographie {
   latitude: number | null;
@@ -35,6 +56,8 @@ export interface MouvementCartographie extends PointCartographie {
   numero_serie?: string | null;
   agent?: string | null;
   revendeur?: string | null;
+  acheteur?: AcheteurCartographie | null;
+  revendeur_vendeur?: AcheteurCartographie | null;
   menage_id?: string | null;
   menage?: string | null;
   menage_numero_serie?: string | null;

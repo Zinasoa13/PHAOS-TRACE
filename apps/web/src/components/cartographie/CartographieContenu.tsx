@@ -34,19 +34,43 @@ const PERIODES: Array<{ value: string; label: string }> = [
   { value: dateIlYA(365), label: '12 derniers mois' },
 ];
 
-const TYPES_MOUVEMENT: Array<{ value: TypeMouvementFiltre; label: string }> = [
-  { value: 'TOUS', label: 'Tous les mouvements' },
-  { value: 'VENTE', label: 'Ventes finales' },
-  { value: 'DISTRIBUTION', label: 'Distributions' },
-  { value: 'REVENDEUR', label: 'Revendeurs' },
-];
+const TYPES_MOUVEMENT: Record<
+  CartographieScope,
+  Array<{ value: TypeMouvementFiltre; label: string }>
+> = {
+  superadmin: [
+    { value: 'TOUS', label: 'Tous les mouvements' },
+    { value: 'DISTRIBUTION', label: 'Distribution' },
+    { value: 'VENTE_FINALE', label: 'Vente finale' },
+    { value: 'VENTE_A_REVENDEUR', label: 'Vente à revendeur' },
+    {
+      value: 'VENTE_FINALE_PAR_REVENDEUR',
+      label: 'Vente finale par revendeur',
+    },
+  ],
+  entreprise: [
+    { value: 'TOUTES_VENTES', label: 'Toutes les ventes' },
+    { value: 'VENTE_FINALE', label: 'Vente finale' },
+    { value: 'VENTE_A_REVENDEUR', label: 'Vente à revendeur' },
+    {
+      value: 'VENTE_FINALE_PAR_REVENDEUR',
+      label: 'Vente finale par revendeur',
+    },
+  ],
+  ministere: [{ value: 'DISTRIBUTION', label: 'Distribution' }],
+};
+
+function typeMouvementInitial(scope: CartographieScope): TypeMouvementFiltre {
+  if (scope === 'ministere') return 'DISTRIBUTION';
+  return scope === 'entreprise' ? 'TOUTES_VENTES' : 'TOUS';
+}
 
 export default function CartographieContenu({
   scope,
 }: CartographieContenuProps) {
   const estMinistere = scope === 'ministere';
   const [filtres, setFiltres] = useState<FiltresCartographie>(() => ({
-    typeMouvement: estMinistere ? 'DISTRIBUTION' : 'TOUS',
+    typeMouvement: typeMouvementInitial(scope),
   }));
   const [donnees, setDonnees] = useState<DonneesCartographie | null>(null);
   const [chargement, setChargement] = useState(true);
@@ -168,7 +192,7 @@ export default function CartographieContenu({
 
   const reinitialiser = () => {
     setFiltres({
-      typeMouvement: estMinistere ? 'DISTRIBUTION' : 'TOUS',
+      typeMouvement: typeMouvementInitial(scope),
       statutMenage: 'TOUS',
     });
     setRegionSelectionnee('');
@@ -222,26 +246,25 @@ export default function CartographieContenu({
             </label>
           )}
 
-          {!estMinistere && (
-            <label className="field">
-              Type de mouvement
-              <select
-                value={filtres.typeMouvement ?? 'TOUS'}
-                onChange={(event) =>
-                  majFiltre(
-                    'typeMouvement',
-                    event.target.value as TypeMouvementFiltre,
-                  )
-                }
-              >
-                {TYPES_MOUVEMENT.map((type) => (
-                  <option key={type.value} value={type.value}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <label className="field">
+            Type de mouvement
+            <select
+              value={filtres.typeMouvement ?? typeMouvementInitial(scope)}
+              disabled={estMinistere}
+              onChange={(event) =>
+                majFiltre(
+                  'typeMouvement',
+                  event.target.value as TypeMouvementFiltre,
+                )
+              }
+            >
+              {TYPES_MOUVEMENT[scope].map((type) => (
+                <option key={type.value} value={type.value}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {estMinistere && (
             <label className="field">
@@ -315,6 +338,7 @@ export default function CartographieContenu({
           <CarteCartographie
             donnees={donneesAffichees}
             modeMinistere={estMinistere}
+            modeEntreprise={scope === 'entreprise'}
             regionSelectionnee={regionSelectionnee}
             onSelectRegion={(region) => {
               setRegionSelectionnee(region);
@@ -326,6 +350,7 @@ export default function CartographieContenu({
           />
           <FicheTerritorialePanel
             modeMinistere={estMinistere}
+            modeEntreprise={scope === 'entreprise'}
             regionSelectionnee={regionSelectionnee}
             agregat={agregatSelectionne}
             mouvements={mouvementsRegion}

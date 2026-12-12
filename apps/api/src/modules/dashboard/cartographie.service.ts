@@ -21,8 +21,33 @@ import { Retour } from '../sav/entities/retour.entity';
 import { SuiviUsageSAV } from '../sav/entities/suivi-usage-sav.entity';
 import { TypeVente, Vente } from '../ventes/entities/vente.entity';
 
-type TypeMouvement = 'TOUS' | 'VENTE' | 'DISTRIBUTION' | 'REVENDEUR';
+type TypeMouvement =
+  | 'TOUS'
+  | 'TOUTES_VENTES'
+  | 'DISTRIBUTION'
+  | 'VENTE_FINALE'
+  | 'VENTE_A_REVENDEUR'
+  | 'VENTE_FINALE_PAR_REVENDEUR'
+  | 'VENTE'
+  | 'REVENDEUR';
 type StatutMenage = 'TOUS' | 'MENAGE_ENREGISTRE' | 'DISTRIBUTION_EFFECTUEE';
+
+export interface AcheteurCarte {
+  id: string | null;
+  type: 'REVENDEUR' | 'CLIENT';
+  nom_complet: string | null;
+  raison_sociale: string | null;
+  telephone: string | null;
+  contact: string | null;
+  adresse: string | null;
+  point_vente: string | null;
+  identifiant: string | null;
+  cin: string | null;
+  organisation: string | null;
+  region: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
 
 export interface FiltresCartographie {
   region?: string;
@@ -46,6 +71,8 @@ export interface MouvementCarte extends PointPosition {
   numero_serie?: string | null;
   agent?: string | null;
   revendeur?: string | null;
+  acheteur?: AcheteurCarte | null;
+  revendeur_vendeur?: AcheteurCarte | null;
   menage_id?: string | null;
   menage?: string | null;
   menage_numero_serie?: string | null;
@@ -130,7 +157,7 @@ export class CartographieService {
     const typeMouvement =
       role === RoleName.MINISTERE
         ? 'DISTRIBUTION'
-        : this.normaliserTypeMouvement(filtres.typeMouvement);
+        : this.normaliserTypeMouvement(filtres.typeMouvement, role);
     const statutMenage = this.normaliserStatutMenage(filtres.statutMenage);
     const cacheKey = JSON.stringify({
       userId: user.id,
@@ -176,11 +203,18 @@ export class CartographieService {
       projetIds,
       role,
     );
+    const ventesMouvements = ventes.filter((vente) =>
+      this.venteCorrespondAuFiltre(vente.type_vente, typeMouvement),
+    );
+    const distributionsMouvements =
+      typeMouvement === 'TOUS' || typeMouvement === 'DISTRIBUTION'
+        ? distributions
+        : [];
     const menageIdsMouvements = new Set<string>();
-    for (const vente of ventes) {
+    for (const vente of ventesMouvements) {
       if (vente.menage_id) menageIdsMouvements.add(vente.menage_id);
     }
-    for (const distribution of distributions) {
+    for (const distribution of distributionsMouvements) {
       if (distribution.menage_id) menageIdsMouvements.add(distribution.menage_id);
     }
 
@@ -216,18 +250,18 @@ export class CartographieService {
 
     const mouvements: MouvementCarte[] = [];
     if (role !== RoleName.MINISTERE && typeMouvement !== 'DISTRIBUTION') {
-      for (const vente of ventes) {
-        const estRevendeur = vente.type_vente === TypeVente.VENTE_REVENDEUR;
-        if (typeMouvement === 'REVENDEUR' && !estRevendeur) continue;
-        if (typeMouvement === 'VENTE' && estRevendeur) continue;
+      for (const vente of ventesMouvements) {
+        const estVenteRevendeur =
+          vente.type_vente === TypeVente.VENTE_REVENDEUR;
         const region = this.regionVente(vente);
         if (!this.regionCorrespond(region, filtres.region)) continue;
         if (!this.periodeCorrespond(vente.date_vente, filtres.periode)) continue;
+        const typeVente = this.typeMouvementVente(vente.type_vente);
         mouvements.push({
           id: vente.id,
           ...this.resoudrePosition(vente.latitude, vente.longitude, region, vente.id),
           date_mouvement: vente.date_vente,
-          type_mouvement: estRevendeur ? 'REVENDEUR' : 'VENTE',
+          type_mouvement: typeVente,
           produit_id: vente.produits?.[0]?.produit?.id ?? null,
           numero_serie: vente.produits?.[0]?.produit?.numero_serie ?? null,
           agent: vente.vendeurAgent
@@ -236,6 +270,16 @@ export class CartographieService {
           revendeur: vente.revendeurCree
             ? `${vente.revendeurCree.firstName} ${vente.revendeurCree.lastName}`.trim()
             : null,
+          acheteur:
+            estVenteRevendeur
+              ? this.acheteurRevendeur(vente, region)
+              : vente.type_vente === TypeVente.VENTE_MENAGE_REVENDEUR
+                ? this.acheteurClient(vente, region)
+                : null,
+          revendeur_vendeur:
+            vente.type_vente === TypeVente.VENTE_MENAGE_REVENDEUR
+              ? this.revendeurVendeur(vente)
+              : null,
           menage_id: vente.menage_id ?? null,
           menage: vente.menage?.nom_chef_menage ?? vente.nom_acheteur,
           menage_numero_serie: vente.menage?.numero_serie ?? null,
@@ -245,8 +289,11 @@ export class CartographieService {
       }
     }
 
-    if (typeMouvement === 'TOUS' || typeMouvement === 'DISTRIBUTION') {
-      for (const distribution of distributions) {
+    if (
+      typeMouvement === 'TOUS' ||
+      typeMouvement === 'DISTRIBUTION'
+    ) {
+      for (const distribution of distributionsMouvements) {
         if (!this.regionCorrespond(distribution.region, filtres.region)) continue;
         if (!this.periodeCorrespond(distribution.date_distribution, filtres.periode)) continue;
         mouvements.push({
@@ -271,7 +318,7 @@ export class CartographieService {
       }
     }
 
-    if (role !== RoleName.MINISTERE && typeMouvement === 'TOUS') {
+    if (role === RoleName.SUPERADMIN && typeMouvement === 'TOUS') {
       mouvements.push(...await this.chargerMouvementsSav(entrepriseId, role, filtres));
     }
 
@@ -364,7 +411,9 @@ export class CartographieService {
       .createQueryBuilder('vente')
       .leftJoinAndSelect('vente.menage', 'menage')
       .leftJoinAndSelect('vente.vendeurAgent', 'vendeurAgent')
+      .leftJoinAndSelect('vendeurAgent.organization', 'vendeurOrganisation')
       .leftJoinAndSelect('vente.revendeurCree', 'revendeurCree')
+      .leftJoinAndSelect('revendeurCree.organization', 'revendeurOrganisation')
       .leftJoinAndSelect('vente.produits', 'venteProduit')
       .leftJoinAndSelect('venteProduit.produit', 'produit');
     if (role === RoleName.RESPONSABLE_ENTREPRISE && entrepriseId) {
@@ -383,6 +432,116 @@ export class CartographieService {
       );
     }
     return query.orderBy('vente.date_vente', 'DESC').getMany();
+  }
+
+  private typeMouvementVente(typeVente: TypeVente): string {
+    const types: Record<TypeVente, string> = {
+      [TypeVente.VENTE_MENAGE_AGENT]: 'VENTE_FINALE',
+      [TypeVente.VENTE_REVENDEUR]: 'VENTE_A_REVENDEUR',
+      [TypeVente.VENTE_MENAGE_REVENDEUR]: 'VENTE_FINALE_PAR_REVENDEUR',
+    };
+    return types[typeVente];
+  }
+
+  private venteCorrespondAuFiltre(
+    typeVente: TypeVente,
+    filtre: TypeMouvement,
+  ): boolean {
+    if (filtre === 'TOUS' || filtre === 'TOUTES_VENTES') return true;
+    if (filtre === 'VENTE') {
+      return typeVente !== TypeVente.VENTE_REVENDEUR;
+    }
+    if (filtre === 'REVENDEUR') {
+      return typeVente === TypeVente.VENTE_REVENDEUR;
+    }
+    return this.typeMouvementVente(typeVente) === filtre;
+  }
+
+  private acheteurRevendeur(
+    vente: Vente,
+    region: string | null,
+  ): AcheteurCarte {
+    const revendeur = vente.revendeurCree;
+    const nomComplet =
+      vente.nom_acheteur ||
+      [revendeur?.firstName, revendeur?.lastName].filter(Boolean).join(' ') ||
+      null;
+    const adresse =
+      vente.adresse_village_fokontany || revendeur?.address || null;
+
+    return {
+      id: revendeur?.id ?? vente.revendeur_cree_id ?? null,
+      type: 'REVENDEUR',
+      nom_complet: nomComplet,
+      raison_sociale: revendeur?.organization?.name ?? vente.nom_acheteur ?? null,
+      telephone:
+        vente.telephone_acheteur ||
+        revendeur?.phoneNumber ||
+        revendeur?.telephone ||
+        null,
+      contact:
+        revendeur?.phoneNumber ||
+        revendeur?.telephone ||
+        vente.telephone_acheteur ||
+        null,
+      adresse,
+      point_vente: vente.adresse_village_fokontany || null,
+      identifiant:
+        revendeur?.username ??
+        revendeur?.id ??
+        vente.revendeur_cree_id ??
+        null,
+      cin: null,
+      organisation: revendeur?.organization?.name ?? null,
+      region,
+      latitude: vente.latitude ?? null,
+      longitude: vente.longitude ?? null,
+    };
+  }
+
+  private acheteurClient(
+    vente: Vente,
+    region: string | null,
+  ): AcheteurCarte {
+    return {
+      id: null,
+      type: 'CLIENT',
+      nom_complet: vente.nom_acheteur || null,
+      raison_sociale: null,
+      telephone: vente.telephone_acheteur || null,
+      contact: vente.telephone_acheteur || null,
+      adresse: vente.adresse_village_fokontany || null,
+      point_vente: null,
+      identifiant: null,
+      cin: null,
+      organisation: null,
+      region,
+      latitude: vente.latitude ?? null,
+      longitude: vente.longitude ?? null,
+    };
+  }
+
+  private revendeurVendeur(vente: Vente): AcheteurCarte {
+    const revendeur = vente.vendeurAgent;
+    return {
+      id: revendeur?.id ?? vente.vendeur_agent_id ?? null,
+      type: 'REVENDEUR',
+      nom_complet: revendeur
+        ? `${revendeur.firstName} ${revendeur.lastName}`.trim()
+        : null,
+      raison_sociale: revendeur?.organization?.name ?? null,
+      telephone: revendeur?.phoneNumber ?? revendeur?.telephone ?? null,
+      contact: revendeur?.phoneNumber ?? revendeur?.telephone ?? null,
+      adresse: revendeur?.address ?? null,
+      point_vente: null,
+      identifiant:
+        revendeur?.username ?? revendeur?.id ?? vente.vendeur_agent_id ?? null,
+      cin: null,
+      organisation: revendeur?.organization?.name ?? null,
+      region: null,
+      latitude: null,
+      longitude: null,
+    };
   }
 
   private async chargerDistributions(
@@ -634,13 +793,52 @@ export class CartographieService {
     return date >= dateFiltre;
   }
 
-  private normaliserTypeMouvement(value?: string): TypeMouvement {
-    const type = (value ?? 'TOUS').trim().toUpperCase();
-    if (['TOUS', 'VENTE', 'DISTRIBUTION', 'REVENDEUR'].includes(type)) {
-      return type as TypeMouvement;
+  private normaliserTypeMouvement(
+    value: string | undefined,
+    role: string,
+  ): TypeMouvement {
+    const type = (value ?? '').trim().toUpperCase();
+    if (role === RoleName.RESPONSABLE_ENTREPRISE) {
+      if (!type || type === 'TOUS' || type === 'TOUTES_VENTES') {
+        return 'TOUTES_VENTES';
+      }
+      if (type === 'DISTRIBUTION') {
+        throw new ForbiddenException(
+          'La cartographie entreprise ne donne pas accès aux distributions.',
+        );
+      }
+      if (
+        [
+          'VENTE_FINALE',
+          'VENTE_A_REVENDEUR',
+          'VENTE_FINALE_PAR_REVENDEUR',
+          'VENTE',
+          'REVENDEUR',
+        ].includes(type)
+      ) {
+        return type as TypeMouvement;
+      }
+      throw new BadRequestException(
+        'Le filtre entreprise doit correspondre à un type de vente.',
+      );
+    }
+
+    const typeAdmin = type || 'TOUS';
+    if (
+      [
+        'TOUS',
+        'DISTRIBUTION',
+        'VENTE_FINALE',
+        'VENTE_A_REVENDEUR',
+        'VENTE_FINALE_PAR_REVENDEUR',
+        'VENTE',
+        'REVENDEUR',
+      ].includes(typeAdmin)
+    ) {
+      return typeAdmin as TypeMouvement;
     }
     throw new BadRequestException(
-      'Le typeMouvement doit être TOUS, VENTE, DISTRIBUTION ou REVENDEUR.',
+      'Le filtre cartographique est invalide.',
     );
   }
 

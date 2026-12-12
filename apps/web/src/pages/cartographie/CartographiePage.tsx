@@ -76,7 +76,7 @@ export default function CartographiePage({
         </div>
       </header>
 
-      <CartographieContenu scope={scopeEffectif} />
+      <CartographieContenu key={scopeEffectif} scope={scopeEffectif} />
     </WorkspaceLayout>
   );
 }

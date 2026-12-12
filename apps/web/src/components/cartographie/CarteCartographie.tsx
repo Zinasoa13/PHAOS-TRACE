@@ -7,10 +7,12 @@ import type {
   PrecisionPosition,
   RegionCartographie,
 } from '../../types/cartographie.types';
+import InformationsAcheteur from './InformationsAcheteur';
 
 export const COULEURS_MOUVEMENT: Record<string, string> = {
-  VENTE: '#2563eb',
-  REVENDEUR: '#ea580c',
+  VENTE_FINALE: '#2563eb',
+  VENTE_A_REVENDEUR: '#ea580c',
+  VENTE_FINALE_PAR_REVENDEUR: '#db2777',
   DISTRIBUTION: '#16a34a',
   SAV: '#7c3aed',
 };
@@ -23,9 +25,13 @@ export function couleurMouvement(type: string): string {
 export function libelleTypeMouvement(type: string): string {
   switch (type) {
     case 'VENTE':
+    case 'VENTE_FINALE':
       return 'Vente finale';
     case 'REVENDEUR':
-      return 'Vente par revendeur';
+    case 'VENTE_A_REVENDEUR':
+      return 'Vente à revendeur';
+    case 'VENTE_FINALE_PAR_REVENDEUR':
+      return 'Vente finale par revendeur';
     case 'DISTRIBUTION':
       return 'Distribution';
     case 'SAV_RETOUR':
@@ -122,6 +128,7 @@ function calculerCentresRegions(
 interface CarteCartographieProps {
   donnees: DonneesCartographie;
   modeMinistere?: boolean;
+  modeEntreprise?: boolean;
   regionSelectionnee: string;
   onSelectRegion: (region: string) => void;
   onSelectMouvement: (mouvement: MouvementCartographie) => void;
@@ -130,6 +137,7 @@ interface CarteCartographieProps {
 export default function CarteCartographie({
   donnees,
   modeMinistere = false,
+  modeEntreprise = false,
   regionSelectionnee,
   onSelectRegion,
   onSelectMouvement,
@@ -144,9 +152,11 @@ export default function CarteCartographie({
       donnees.mouvements.filter(
         (mouvement) =>
           (!modeMinistere || mouvement.type_mouvement === 'DISTRIBUTION') &&
+          (!modeEntreprise ||
+            mouvement.type_mouvement.startsWith('VENTE_')) &&
           estPositionnable(mouvement),
       ),
-    [donnees.mouvements, modeMinistere],
+    [donnees.mouvements, modeEntreprise, modeMinistere],
   );
 
   const selectionNorm = regionSelectionnee.trim().toLowerCase();
@@ -196,7 +206,12 @@ export default function CarteCartographie({
                   ? centre.agregat.distributions
                   : centre.agregat.mouvements_total
                 ).toLocaleString('fr-FR')}
-                {!modeMinistere && (
+                {modeEntreprise ? (
+                  <>
+                    <br />
+                    Ventes : {centre.agregat.ventes.toLocaleString('fr-FR')}
+                  </>
+                ) : !modeMinistere ? (
                   <>
                     <br />
                     Ventes : {centre.agregat.ventes.toLocaleString('fr-FR')} ·
@@ -256,6 +271,7 @@ export default function CarteCartographie({
                   : 'Agent non renseigné'}
               <br />
               Précision : {libellePrecision(mouvement.precision_position)}
+              <InformationsAcheteur mouvement={mouvement} />
             </Popup>
           </CircleMarker>
         ))}
@@ -270,7 +286,13 @@ export default function CarteCartographie({
           (taille = volume)
         </span>
         {Object.entries(COULEURS_MOUVEMENT)
-          .filter(([type]) => !modeMinistere || type === 'DISTRIBUTION')
+          .filter(([type]) =>
+            modeMinistere
+              ? type === 'DISTRIBUTION'
+              : modeEntreprise
+                ? type.startsWith('VENTE_')
+                : true,
+          )
           .map(([type, couleur]) => (
             <span key={type}>
               <span style={{ color: couleur }}>●</span>{' '}
