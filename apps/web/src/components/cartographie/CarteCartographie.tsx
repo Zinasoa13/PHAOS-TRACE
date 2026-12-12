@@ -218,7 +218,7 @@ export default function CarteCartographie({
                     Distributions :{' '}
                     {centre.agregat.distributions.toLocaleString('fr-FR')}
                   </>
-                )}
+                ) : null}
               </Popup>
             </CircleMarker>
           );

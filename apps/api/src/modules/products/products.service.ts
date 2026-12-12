@@ -28,8 +28,15 @@ import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
+import { Vente } from '../ventes/entities/vente.entity';
+import { VenteProduit } from '../ventes/entities/vente-produit.entity';
+import { Retour } from '../sav/entities/retour.entity';
+import { Rebut } from '../sav/entities/rebut.entity';
+import { SuiviUsageSAV } from '../sav/entities/suivi-usage-sav.entity';
+import { Garantie } from '../garanties/entities/garantie.entity';
+import { Alerte } from '../alertes/entities/alerte.entity';
 import { RoleName } from '../../common/enums';
-import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
+import { ENTREPOT_DEFAUT_ID, Entrepot } from '../entrepots/entities/entrepot.entity';
 import {
   DolibarrApiClient,
   FicheProduitDolibarr,
@@ -682,33 +689,21 @@ export class ProductsService {
       );
     }
 
-    const produitsASupprimer = await this.produitsRepository.find({
-      where: { lot_import_id: identifiantLotImport },
-    });
-    for (const produit of produitsASupprimer) {
-      const idDolibarr = produit.id_produit_dolibarr?.trim();
-      if (!idDolibarr) continue;
-      if (!this.dolibarrService) {
-        throw new BadGatewayException(
-          `Impossible de supprimer "${produit.numero_serie}" de Dolibarr : service Dolibarr indisponible.`,
-        );
-      }
-      try {
-        await this.dolibarrService.supprimerFicheProduit(idDolibarr);
-      } catch (error) {
-        throw new BadGatewayException(
-          `Suppression interrompue pour "${produit.numero_serie}". Les données PHAOS sont conservées; les fiches Dolibarr précédentes du lot peuvent déjà avoir été supprimées. ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-    }
-
     const ds = this.dataSource ?? this.produitsRepository.manager.connection;
-    return ds.transaction(async (manager) => {
+    const produitsDolibarr = await ds.transaction(async (manager) => {
       const produitRepo = manager.getRepository(Produit);
       const qrRepo = manager.getRepository(CodeQR);
       const distRepo = manager.getRepository(Distribution);
       const preuveRepo = manager.getRepository(PiecePreuve);
       const alerteRepo = manager.getRepository(AlerteAnomalie);
+      const alerteUsageRepo = manager.getRepository(Alerte);
+      const venteProduitRepo = manager.getRepository(VenteProduit);
+      const venteRepo = manager.getRepository(Vente);
+      const retourRepo = manager.getRepository(Retour);
+      const rebutRepo = manager.getRepository(Rebut);
+      const suiviUsageRepo = manager.getRepository(SuiviUsageSAV);
+      const garantieRepo = manager.getRepository(Garantie);
+      const entrepotRepo = manager.getRepository(Entrepot);
       const lotProduitRepo = manager.getRepository(LotProduit);
       const lotImportRepo = manager.getRepository(LotImport);
 
@@ -723,7 +718,47 @@ export class ProductsService {
         ...new Set(produits.map((p) => p.lot_produit_id).filter(Boolean)),
       ] as string[];
 
+      const produitsDisponiblesParEntrepot = new Map<string, number>();
+      for (const produit of produits) {
+        if (produit.statut_stock !== StatutStock.EN_STOCK) continue;
+        const quantite = produit.unites ?? 1;
+        produitsDisponiblesParEntrepot.set(
+          produit.entrepot_id,
+          (produitsDisponiblesParEntrepot.get(produit.entrepot_id) ?? 0) +
+            quantite,
+        );
+      }
+
       if (produitIds.length > 0) {
+        const lignesVente = await venteProduitRepo.find({
+          where: { produit_id: In(produitIds) },
+          select: { id: true, vente_id: true },
+        });
+        const venteIds = [...new Set(lignesVente.map((ligne) => ligne.vente_id))];
+        if (lignesVente.length > 0) {
+          await venteProduitRepo.delete({
+            id: In(lignesVente.map((ligne) => ligne.id)),
+          });
+        }
+
+        if (venteIds.length > 0) {
+          const ventesOrphelines = await venteRepo
+            .createQueryBuilder('vente')
+            .select('vente.id', 'id')
+            .where('vente.id IN (:...venteIds)', { venteIds })
+            .andWhere(
+              'NOT EXISTS (SELECT 1 FROM vente_produits vp WHERE vp.vente_id = vente.id)',
+            )
+            .getRawMany<{ id: string }>();
+          const venteIdsOrphelines = ventesOrphelines.map((vente) => vente.id);
+          if (venteIdsOrphelines.length > 0) {
+            await preuveRepo.delete({
+              vente_id: In(venteIdsOrphelines),
+            });
+            await venteRepo.delete({ id: In(venteIdsOrphelines) });
+          }
+        }
+
         const dists = await distRepo.find({
           where: { produit_id: In(produitIds) },
         });
@@ -747,10 +782,51 @@ export class ProductsService {
 
         if (qrIds.length > 0) {
           await alerteRepo.delete({ code_qr_id: In(qrIds) });
+          await alerteUsageRepo.delete({ code_qr_id: In(qrIds) });
           await qrRepo.delete({ id: In(qrIds) });
         }
 
+        const retours = await retourRepo.find({
+          where: { produit_id: In(produitIds) },
+          select: { id: true },
+        });
+        const retourIds = retours.map((retour) => retour.id);
+        if (retourIds.length > 0) {
+          await preuveRepo.delete({ retour_id: In(retourIds) });
+          await retourRepo.delete({ id: In(retourIds) });
+        }
+
+        const rebuts = await rebutRepo.find({
+          where: { produit_id: In(produitIds) },
+          select: { id: true },
+        });
+        const rebutIds = rebuts.map((rebut) => rebut.id);
+        if (rebutIds.length > 0) {
+          await preuveRepo.delete({ rebut_id: In(rebutIds) });
+          await rebutRepo.delete({ id: In(rebutIds) });
+        }
+
+        await suiviUsageRepo.delete({ produit_id: In(produitIds) });
+        await garantieRepo.delete({ produit_id: In(produitIds) });
+        await alerteUsageRepo.delete({ produit_id: In(produitIds) });
+        await alerteRepo.delete({ produit_id: In(produitIds) });
+
         await produitRepo.delete({ id: In(produitIds) });
+      }
+
+      for (const entrepotId of produitsDisponiblesParEntrepot.keys()) {
+        const stockRestant = await produitRepo
+          .createQueryBuilder('produit')
+          .select('COALESCE(SUM(produit.unites), 0)', 'stock')
+          .where('produit.entrepot_id = :entrepotId', { entrepotId })
+          .andWhere('produit.statut_stock = :statut', {
+            statut: StatutStock.EN_STOCK,
+          })
+          .getRawOne<{ stock: string | number }>();
+        await entrepotRepo.update(
+          { id: entrepotId },
+          { stock_disponible: Number(stockRestant?.stock ?? 0) },
+        );
       }
 
       for (const lpId of lotProduitIds) {
@@ -763,7 +839,7 @@ export class ProductsService {
       }
 
       let lotsSupprimes = 0;
-      for (const liId of lotImportIds) {
+      for (const liId of new Set([...lotImportIds, identifiantLotImport])) {
         const restantsProd = await produitRepo.count({
           where: { lot_import_id: liId },
         });
@@ -779,10 +855,35 @@ export class ProductsService {
       this.cacheDolibarr.clear();
 
       return {
-        produits_supprimes: produitIds.length,
-        lots_supprimes: lotsSupprimes,
+        idsDolibarr: produits
+          .map((produit) => produit.id_produit_dolibarr?.trim())
+          .filter((id): id is string => Boolean(id)),
+        resultat: {
+          produits_supprimes: produitIds.length,
+          lots_supprimes: lotsSupprimes,
+        },
       };
     });
+
+    if (produitsDolibarr.idsDolibarr.length > 0 && !this.dolibarrService) {
+      this.logger.warn(
+        `Suppression locale effectuée, mais ${produitsDolibarr.idsDolibarr.length} fiche(s) Dolibarr n’ont pas été supprimées : service indisponible.`,
+      );
+    } else if (this.dolibarrService) {
+      for (const id of produitsDolibarr.idsDolibarr) {
+        try {
+          await this.dolibarrService.supprimerFicheProduit(id);
+        } catch (error) {
+          this.logger.warn(
+            `Suppression locale effectuée; suppression Dolibarr ignorée pour le produit ${id}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+    }
+
+    return produitsDolibarr.resultat;
   }
 
   /** Liste les produits enregistrés (filtrés par entreprise si non SuperAdmin). */
