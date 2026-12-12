@@ -329,6 +329,35 @@ export class EntrepotsService {
           throw new ConflictException(`Le code d’entrepôt "${code}" existe déjà.`);
         }
 
+        let resultatEntrepot: { id: string; cree: boolean };
+        try {
+          resultatEntrepot =
+            await this.dolibarrService.creerEntrepotDolibarr({
+              ref: code,
+              label: nom,
+              description: dto.description?.trim() || undefined,
+              statut: 1,
+            });
+        } catch (dolibarrError) {
+          this.logger.error(
+            `Échec création entrepôt "${code}" dans Dolibarr: ${
+              dolibarrError instanceof Error
+                ? dolibarrError.message
+                : String(dolibarrError)
+            }`,
+          );
+          throw new BadGatewayException(
+            `Impossible de créer l’entrepôt "${nom}" dans Dolibarr.`,
+          );
+        }
+        entrepotDolibarrId = resultatEntrepot.id;
+        entrepotDolibarrCree = resultatEntrepot.cree;
+        if (!/^[1-9]\d*$/.test(entrepotDolibarrId)) {
+          throw new BadGatewayException(
+            'Dolibarr a retourné un identifiant d’entrepôt invalide.',
+          );
+        }
+
         if (produits.length > 0) {
           const dolibarrWarehouseSourceId =
             entrepotDefaut.dolibarr_warehouse_id ||
@@ -336,35 +365,6 @@ export class EntrepotsService {
           if (!/^[1-9]\d*$/.test(dolibarrWarehouseSourceId ?? '')) {
             throw new BadGatewayException(
               'L’identifiant Dolibarr de l’entrepôt par défaut est manquant ou invalide.',
-            );
-          }
-
-          let resultatEntrepot: { id: string; cree: boolean };
-          try {
-            resultatEntrepot =
-              await this.dolibarrService.creerEntrepotDolibarr({
-                ref: code,
-                label: nom,
-                description: dto.description?.trim() || undefined,
-                statut: 1,
-              });
-          } catch (dolibarrError) {
-            this.logger.error(
-              `Échec création entrepôt "${code}" dans Dolibarr: ${
-                dolibarrError instanceof Error
-                  ? dolibarrError.message
-                  : String(dolibarrError)
-              }`,
-            );
-            throw new BadGatewayException(
-              `Impossible de créer l’entrepôt "${nom}" dans Dolibarr.`,
-            );
-          }
-          entrepotDolibarrId = resultatEntrepot.id;
-          entrepotDolibarrCree = resultatEntrepot.cree;
-          if (!/^[1-9]\d*$/.test(entrepotDolibarrId)) {
-            throw new BadGatewayException(
-              'Dolibarr a retourné un identifiant d’entrepôt invalide.',
             );
           }
 
