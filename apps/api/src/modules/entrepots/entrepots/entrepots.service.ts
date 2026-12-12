@@ -815,6 +815,12 @@ export class EntrepotsService {
               }
             }
 
+            if (!entrepotDolibarrId) {
+              throw new BadGatewayException(
+                'L’identifiant de l’entrepôt dans Dolibarr est introuvable.',
+              );
+            }
+
             try {
               await this.dolibarrService.mettreAJourEntrepotDolibarr(
                 entrepotDolibarrId,

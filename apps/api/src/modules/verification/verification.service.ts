@@ -262,7 +262,9 @@ export class VerificationService {
     let statut: StatutVerification = mouvement.statut_metier;
     let statutLibelle =
       mouvement.type === 'VENTE'
-        ? mouvement.canal_libelle
+        ? mouvement.canal_libelle ||
+          mouvement.canal ||
+          this.libelleStatutMetier(mouvement.statut_metier)
         : this.libelleStatutMetier(mouvement.statut_metier);
 
     const motifsAnomalie = new Set<string>(
