@@ -69,7 +69,7 @@ export default function StockPage() {
   );
 
   return (
-    <WorkspaceLayout basePath={basePath} tag="· COOKTRACE — Stock Dolibarr">
+    <WorkspaceLayout basePath={basePath} tag="· COOKTRACE — Stock">
       <header className="page-heading">
         <div>
           <h1>STOCK</h1>
@@ -77,7 +77,7 @@ export default function StockPage() {
             Stock total {isSuperAdmin
               ? organisationSelectionnee?.name ?? 'de toutes les entreprises'
               : 'de votre entreprise'}{' '}
-            calculé à partir des données synchronisées avec Dolibarr.
+            calculé à partir des produits suivis dans chaque entrepôt.
           </p>
         </div>
         <button
@@ -214,7 +214,7 @@ export default function StockPage() {
                     <th>Entreprise</th>
                     <th>Produits</th>
                     <th>Unités locales</th>
-                    <th>Stock Dolibarr</th>
+                    <th>Stock total</th>
                     <th>Source</th>
                   </tr>
                 </thead>

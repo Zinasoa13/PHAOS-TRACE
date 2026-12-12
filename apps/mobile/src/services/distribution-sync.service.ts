@@ -148,6 +148,10 @@ function messageErreur(error: unknown): string {
   return 'Connexion au serveur impossible.';
 }
 
+function estObjetJson(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 function estErreurTransport(error: unknown): boolean {
   return MOTIFS_ERREUR_TRANSPORT.test(messageErreur(error));
 }
@@ -264,17 +268,40 @@ export async function envoyerDistributionDirectement(
 
   publierEtat({ enLigne: true, dernierErreur: null });
 
-  const resultat = await reponse.json().catch(() => ({}));
+  const resultatInconnu: unknown = await reponse.json().catch(() => null);
   if (!reponse.ok) {
-    const message = Array.isArray(resultat.message) ? resultat.message.join(', ') : resultat.message;
+    const resultat = estObjetJson(resultatInconnu) ? resultatInconnu : {};
+    const message = Array.isArray(resultat.message)
+      ? resultat.message.join(', ')
+      : resultat.message;
     const messageHttp = reponse.status === 401
       ? 'Session expirée ou invalide. Reconnectez-vous pour synchroniser la distribution.'
       : reponse.status === 403
         ? 'Accès refusé. Vérifiez vos droits ou l’état de votre abonnement.'
-        : message || `Échec de l’enregistrement (${reponse.status}).`;
+        : typeof message === 'string' && message
+          ? message
+          : `Échec de l’enregistrement (${reponse.status}).`;
     throw new ErreurHttpDistribution(messageHttp);
   }
-  return (resultat.data ?? resultat) as ResultatCreationDistribution;
+
+  if (!estObjetJson(resultatInconnu)) {
+    throw new ErreurHttpDistribution(
+      'Réponse API invalide : la distribution n’a pas été confirmée.',
+    );
+  }
+  const donnees = 'data' in resultatInconnu
+    ? resultatInconnu.data
+    : resultatInconnu;
+  if (
+    !estObjetJson(donnees) ||
+    typeof donnees.id !== 'string' ||
+    !donnees.id.trim()
+  ) {
+    throw new ErreurHttpDistribution(
+      'Réponse API invalide : identifiant de distribution manquant.',
+    );
+  }
+  return { ...donnees, id: donnees.id };
 }
 
 async function notifierSynchronisationTerminee(): Promise<void> {
@@ -326,11 +353,24 @@ export async function synchroniserDistributions(forcer = false): Promise<void> {
       }
       await rafraichirCompteur();
     }
+  } catch (error) {
+    publierEtat({
+      dernierErreur: `Synchronisation interrompue : ${messageErreur(error)}`,
+    });
   } finally {
     synchronisationActive = false;
-    const restant = await rafraichirCompteur();
-    publierEtat({ synchronisationEnCours: false });
-    if (avaitDesElements && restant === 0) await notifierSynchronisationTerminee();
+    try {
+      const restant = await rafraichirCompteur();
+      publierEtat({ synchronisationEnCours: false });
+      if (avaitDesElements && restant === 0) {
+        await notifierSynchronisationTerminee();
+      }
+    } catch (error) {
+      publierEtat({
+        synchronisationEnCours: false,
+        dernierErreur: `Impossible d’actualiser le compteur : ${messageErreur(error)}`,
+      });
+    }
   }
 }
 
