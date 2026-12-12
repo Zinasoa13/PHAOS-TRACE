@@ -218,7 +218,7 @@ export class Produit {
   // Identifiant Dolibarr (Tâche 3.3) — null tant que la fiche n'a pas été synchronisée
   @Index()
   @Column({ type: 'varchar', length: 100, nullable: true })
-  id_produit_dolibarr?: string;
+  id_produit_dolibarr?: string | null;
 
   // Clé étrangère et relation vers CodeQR actif (Tâches 3.2 & 4.3)
   @Index()
@@ -362,10 +362,10 @@ export class Produit {
     this.code_qr_id = value;
   }
 
-  get idProduitDolibarr(): string | undefined {
+  get idProduitDolibarr(): string | null | undefined {
     return this.id_produit_dolibarr;
   }
-  set idProduitDolibarr(value: string | undefined) {
+  set idProduitDolibarr(value: string | null | undefined) {
     this.id_produit_dolibarr = value;
   }
 

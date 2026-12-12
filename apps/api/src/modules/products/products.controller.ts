@@ -36,6 +36,8 @@ export class ProductsController {
     body: {
       nom_fichier?: string;
       produits: Array<{
+        id?: string;
+        lot_import_id?: string;
         numero_serie: string;
         numero_lot: string;
         payload_qr: string;

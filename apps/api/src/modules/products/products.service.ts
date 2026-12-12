@@ -976,6 +976,8 @@ export class ProductsService {
    */
   async validerEtSynchroniserProduits(
     items: Array<{
+      id?: string;
+      lot_import_id?: string;
       numero_serie: string;
       numero_lot: string;
       payload_qr?: string;
@@ -1007,6 +1009,19 @@ export class ProductsService {
   ) {
     if (!items || items.length === 0) {
       throw new BadRequestException('Aucun produit à valider.');
+    }
+
+    const lotImportIds = [
+      ...new Set(
+        items
+          .map((item) => item.lot_import_id?.trim())
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (lotImportIds.length > 1) {
+      throw new BadRequestException(
+        'Les produits à valider doivent provenir du même lot d’import.',
+      );
     }
 
     const seriesVues = new Set<string>();
@@ -1073,15 +1088,30 @@ export class ProductsService {
         qrsExistants.map((qr) => [qr.code, qr]),
       );
 
-      const lotImport = await lotImportRepo.save(
-        lotImportRepo.create({
-          nom_fichier: nomFichier,
-          empreinte_fichier:
-            randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''),
-          nombre_lignes: items.length,
-          statut: StatutLotImport.VALIDE,
-        }),
-      );
+      let lotImport: LotImport;
+      const lotImportId = lotImportIds[0];
+      if (lotImportId) {
+        const importExistant = await lotImportRepo.findOne({
+          where: { id: lotImportId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!importExistant) {
+          throw new BadRequestException(
+            `Le lot d’import "${lotImportId}" n’existe plus.`,
+          );
+        }
+        lotImport = importExistant;
+      } else {
+        lotImport = await lotImportRepo.save(
+          lotImportRepo.create({
+            nom_fichier: nomFichier,
+            empreinte_fichier:
+              randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''),
+            nombre_lignes: items.length,
+            statut: StatutLotImport.EN_COURS,
+          }),
+        );
+      }
 
       const lotsCache = new Map<string, LotProduit>();
       const result: Produit[] = [];
@@ -1116,6 +1146,17 @@ export class ProductsService {
           relations: { codeQr: true },
         });
 
+        if (item.id && produit && produit.id !== item.id) {
+          throw new BadRequestException(
+            `Le numéro de série "${item.numero_serie}" ne correspond pas à l’identifiant PostgreSQL fourni.`,
+          );
+        }
+        if (item.id && !produit) {
+          throw new BadRequestException(
+            `Le produit PostgreSQL "${item.id}" n’existe plus.`,
+          );
+        }
+
         if (!produit) {
           produit = await produitRepo.save(
             produitRepo.create({
@@ -1124,7 +1165,7 @@ export class ProductsService {
               entreprise: item.entreprise || 'PHAOS',
               reference_lot: codeLot,
               lot_produit_id: lotProduit.id,
-              lot_import_id: lotImport.id,
+              lot_import_id: item.lot_import_id ?? lotImport.id,
               modele: item.modele,
               categorie: item.categorie,
               combustible: item.combustible,
@@ -1246,6 +1287,10 @@ export class ProductsService {
 
         result.push(produit);
       }
+
+      lotImport.statut = StatutLotImport.VALIDE;
+      lotImport.nombre_lignes = Math.max(lotImport.nombre_lignes, items.length);
+      await lotImportRepo.save(lotImport);
 
       return result;
     });

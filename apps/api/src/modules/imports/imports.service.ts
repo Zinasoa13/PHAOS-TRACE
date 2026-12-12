@@ -17,6 +17,7 @@ import { LotImport, StatutLotImport } from './entities/lot-import.entity';
 import {
   AspectsTechniquesProduit,
   Produit,
+  StatutStock,
 } from '../products/entities/produit.entity';
 import {
   Beneficiaire,
@@ -532,6 +533,83 @@ export class ImportsService {
     }
 
     const conformite = this.evaluerConformiteLot(produitsEnrichis as unknown as ProduitEnrichi[]);
+    const produitsPersistees = await this.dataSource.transaction(
+      async (manager) => {
+        const lotImportRepo = manager.getRepository(LotImport);
+        const lotProduitRepo = manager.getRepository(LotProduit);
+        const produitRepo = manager.getRepository(Produit);
+        const lotImport = await lotImportRepo.save(
+          lotImportRepo.create({
+            nom_fichier: nomFichier,
+            empreinte_fichier: this.calculerEmpreinte(buffer),
+            nombre_lignes: parse.total_lignes,
+            statut: StatutLotImport.EN_COURS,
+          }),
+        );
+        const lotsParCode = new Map<string, LotProduit>();
+        const produitsParSerie = new Map<string, Produit>();
+
+        for (const {
+          produit,
+          statut_conformite,
+          score_risque,
+          motifs,
+        } of conformite.details) {
+          const codeLot = produit.reference_lot_generee;
+          let lotProduit = lotsParCode.get(codeLot);
+          if (!lotProduit) {
+            lotProduit =
+              (await lotProduitRepo.findOne({ where: { code_lot: codeLot } })) ??
+              (await lotProduitRepo.save(
+                lotProduitRepo.create({
+                  code_lot: codeLot,
+                  signature_caracteristiques:
+                    this.serialLotGeneratorService.calculerSignature(produit),
+                }),
+              ));
+            lotsParCode.set(codeLot, lotProduit);
+          }
+
+          const enregistrement = await produitRepo.save(
+            produitRepo.create({
+              numero_serie: produit.numero_serie_genere,
+              id_produit: produit.numero_serie_genere.split('-').pop(),
+              entreprise: produit.entreprise || codeEnt,
+              reference_lot: codeLot,
+              lot_produit_id: lotProduit.id,
+              lot_import_id: lotImport.id,
+              modele: produit.modele,
+              categorie: produit.categorie,
+              combustible: produit.combustible,
+              materiau: produit.materiau,
+              prix_indicatif: produit.prix_indicatif,
+              masse: produit.masse,
+              rendement: produit.rendement,
+              economie_combustible: produit.economie_combustible,
+              dimensions: produit.dimensions,
+              conformite: produit.conformite || 'Non renseignée',
+              norme_reference: produit.norme_reference ?? null,
+              aspects_techniques: creerAspectsTechniques(produit),
+              chambre_combustion: produit.chambre_combustion,
+              epaisseur_insert: produit.epaisseur_insert,
+              epaisseur_coque: produit.epaisseur_coque,
+              hauteur_pose_marmite: produit.hauteur_pose_marmite,
+              duree_vie: produit.duree_vie,
+              unites: 1,
+              statut_conformite,
+              statut_stock: StatutStock.EN_ATTENTE,
+              entrepot_id: ENTREPOT_DEFAUT_ID,
+              score_risque,
+              motifs_non_conformite: motifs,
+              id_produit_dolibarr: null,
+            }),
+          );
+          produitsParSerie.set(enregistrement.numero_serie, enregistrement);
+        }
+
+        return { lotImportId: lotImport.id, produitsParSerie };
+      },
+    );
 
     return {
       nom_fichier: nomFichier,
@@ -545,34 +623,48 @@ export class ImportsService {
         nb_non_conformes_mineur: conformite.nb_non_conformes_mineur,
         nb_non_conformes_majeur: conformite.nb_non_conformes_majeur,
       },
-      produits: conformite.details.map(({ produit, statut_conformite, score_risque, motifs }) => ({
-        numero_serie: produit.numero_serie_genere,
-        numero_lot: produit.reference_lot_generee,
-        entreprise: produit.entreprise || codeEnt,
-        aspects_techniques: creerAspectsTechniques(produit),
-        conformite: produit.conformite,
-        categorie: produit.categorie,
-        modele: produit.modele,
-        combustible: produit.combustible,
-        materiau: produit.materiau,
-        prix_indicatif: produit.prix_indicatif,
-        masse: produit.masse,
-        rendement: produit.rendement,
-        economie_combustible: produit.economie_combustible,
-        dimensions: produit.dimensions,
-        chambre_combustion: produit.chambre_combustion,
-        epaisseur_insert: produit.epaisseur_insert,
-        epaisseur_coque: produit.epaisseur_coque,
-        hauteur_pose_marmite: produit.hauteur_pose_marmite,
-        duree_vie: produit.duree_vie,
-        norme_reference: produit.norme_reference,
-        unites: 1,
-        statut_conformite,
-        score_risque,
-        motifs_non_conformite: motifs,
-        code_qr: null,
-        statut_qr: 'non_genere' as const,
-      })),
+      produits: conformite.details.map(
+        ({ produit, statut_conformite, score_risque, motifs }) => {
+          const enregistrement = produitsPersistees.produitsParSerie.get(
+            produit.numero_serie_genere,
+          );
+          if (!enregistrement) {
+            throw new Error(
+              `Produit importé "${produit.numero_serie_genere}" non persisté.`,
+            );
+          }
+          return {
+            id: enregistrement.id,
+            lot_import_id: produitsPersistees.lotImportId,
+            numero_serie: produit.numero_serie_genere,
+            numero_lot: produit.reference_lot_generee,
+            entreprise: produit.entreprise || codeEnt,
+            aspects_techniques: creerAspectsTechniques(produit),
+            conformite: produit.conformite,
+            categorie: produit.categorie,
+            modele: produit.modele,
+            combustible: produit.combustible,
+            materiau: produit.materiau,
+            prix_indicatif: produit.prix_indicatif,
+            masse: produit.masse,
+            rendement: produit.rendement,
+            economie_combustible: produit.economie_combustible,
+            dimensions: produit.dimensions,
+            chambre_combustion: produit.chambre_combustion,
+            epaisseur_insert: produit.epaisseur_insert,
+            epaisseur_coque: produit.epaisseur_coque,
+            hauteur_pose_marmite: produit.hauteur_pose_marmite,
+            duree_vie: produit.duree_vie,
+            norme_reference: produit.norme_reference,
+            unites: 1,
+            statut_conformite,
+            score_risque,
+            motifs_non_conformite: motifs,
+            code_qr: null,
+            statut_qr: 'non_genere' as const,
+          };
+        },
+      ),
     };
   }
 

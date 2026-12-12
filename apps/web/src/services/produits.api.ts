@@ -45,7 +45,7 @@ export interface Produit {
   statut_stock?: string;
   statut_vente?: string | null;
   unites?: number;
-  id_produit_dolibarr?: string;
+  id_produit_dolibarr?: string | null;
   codeQr?: { id: string; code: string; statut: string };
   lotProduit?: { id: string; code_lot: string; signature_caracteristiques?: string };
   lotImport?: { id: string; nom_fichier: string; statut: string; empreinte_fichier: string };

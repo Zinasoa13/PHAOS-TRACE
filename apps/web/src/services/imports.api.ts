@@ -94,6 +94,7 @@ export async function previewImportProductsFile(file: File, codeEntreprise = 'PH
     erreurs: ImportParseError[];
     produits: Array<{
       id?: string;
+      lot_import_id?: string;
       numero_serie: string;
       numero_lot: string;
       entreprise?: string;

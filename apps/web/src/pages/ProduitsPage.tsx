@@ -14,6 +14,7 @@ import { qrcodesApi } from "../services/qrcodes.api";
 
 interface ProduitBrouillon {
   id?: string;
+  lot_import_id?: string;
   numero_serie: string;
   numero_lot: string;
   entreprise?: string;
@@ -295,7 +296,7 @@ export default function ProduitsPage() {
       setLotSelectionne(res.produits[0]?.numero_lot ?? "");
       setErreursImport(res.erreurs);
       setMessage(
-        `${res.lignes_valides} ligne(s) valide(s), ${res.lignes_invalides} rejetée(s). ${res.produits.length} produit(s) chargé(s) en brouillon, sans sauvegarde automatique en base.`,
+        `${res.lignes_valides} ligne(s) valide(s), ${res.lignes_invalides} rejetée(s). ${res.produits.length} produit(s) persisté(s) en brouillon PostgreSQL.`,
       );
     } catch (e: unknown) {
       setError(
@@ -303,6 +304,34 @@ export default function ProduitsPage() {
       );
     } finally {
       setBusyPreview(false);
+    }
+  };
+
+  const handleViderBrouillon = async () => {
+    if (busyDelete) return;
+    setBusyDelete(true);
+    setError("");
+    try {
+      const lotsImport = [
+        ...new Set(
+          brouillon
+            .map((produit) => produit.lot_import_id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      for (const lotImportId of lotsImport) {
+        await produitsApi.supprimerProduitsImportes(lotImportId);
+      }
+      setBrouillon([]);
+      setMessage("");
+    } catch (e: unknown) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Impossible de supprimer le brouillon enregistré.",
+      );
+    } finally {
+      setBusyDelete(false);
     }
   };
 
@@ -456,8 +485,8 @@ export default function ProduitsPage() {
           <h1>Produits (Import, QR Codes &amp; Dolibarr)</h1>
           <p className="sub">
             Importez le fichier produits (génération automatique des numéros de
-            série et de lot sans sauvegarde auto), générez les QR codes en masse
-            puis validez.
+            série et de lot, avec persistance PostgreSQL en brouillon), générez
+            les QR codes en masse puis validez pour synchroniser Dolibarr.
           </p>
         </div>
       </header>
@@ -517,12 +546,10 @@ export default function ProduitsPage() {
             <button
               type="button"
               className="btn"
-              onClick={() => {
-                setBrouillon([]);
-                setMessage("");
-              }}
+              disabled={busyDelete}
+              onClick={() => void handleViderBrouillon()}
             >
-              Vider le brouillon
+              {busyDelete ? "Suppression…" : "Vider le brouillon"}
             </button>
           )}
         </div>

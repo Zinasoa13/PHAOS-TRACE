@@ -53,9 +53,8 @@ export class ImportsController {
   /**
    * POST /api/v1/imports/excel
    *
-   * Compatibilité historique : cette route analyse un fichier en brouillon,
-   * sans créer de lot ni de produit en base. La validation explicite du
-   * brouillon depuis la section Produits est la seule étape de persistance.
+   * Analyse un fichier et persiste les produits unitaires comme brouillon
+   * PostgreSQL. La création des fiches Dolibarr reste réservée à la validation.
    */
   @Post('excel/preview')
   @Roles(RoleName.SUPERADMIN)
@@ -80,7 +79,7 @@ export class ImportsController {
     );
     return {
       success: true,
-      message: `${data.produits.length} produit(s) analysé(s) en brouillon (aucune écriture en base).`,
+      message: `${data.produits.length} produit(s) persisté(s) en brouillon PostgreSQL.`,
       data,
     };
   }
@@ -136,7 +135,7 @@ export class ImportsController {
 
     return {
       success: true,
-      message: `${data.produits.length} produit(s) analysé(s) en brouillon (aucune écriture en base).`,
+      message: `${data.produits.length} produit(s) persisté(s) en brouillon PostgreSQL.`,
       data,
     };
   }
