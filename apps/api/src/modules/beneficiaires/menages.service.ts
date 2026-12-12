@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
 import { normaliserSymboleSexe } from '../../common/utils/normaliser-sexe';
@@ -8,6 +8,9 @@ import {
   Beneficiaire,
   StatutVenteMenage,
 } from './entities/beneficiaire.entity';
+import { RoleName } from '../../common/enums';
+import { User } from '../identity/users/entities/user.entity';
+import { TypeVente } from '../ventes/entities/vente.entity';
 
 export interface MenagesFiltrageReponse {
   items: Beneficiaire[];
@@ -29,7 +32,10 @@ export class MenagesService {
     private readonly menageRepository: Repository<Beneficiaire>,
   ) {}
 
-  async lister(filtres: FilterMenagesDto = {}): Promise<MenagesFiltrageReponse> {
+  async lister(
+    user: User,
+    filtres: FilterMenagesDto = {},
+  ): Promise<MenagesFiltrageReponse> {
     const page = filtres.page ?? 1;
     const limit = filtres.limit ?? 500;
 
@@ -43,6 +49,7 @@ export class MenagesService {
 
     this.appliquerFiltres(qb, filtres);
     this.appliquerDisponibilite(qb, filtres);
+    this.appliquerPerimetreEntreprise(qb, user);
 
     const [items, total] = await qb
       .skip((page - 1) * limit)
@@ -57,7 +64,7 @@ export class MenagesService {
       }
     }
 
-    const compteursBruts = await this.calculerCompteurs(filtres);
+    const compteursBruts = await this.calculerCompteurs(filtres, user);
 
     return {
       items,
@@ -133,7 +140,32 @@ export class MenagesService {
       });
   }
 
-  private async calculerCompteurs(filtres: FilterMenagesDto) {
+  private appliquerPerimetreEntreprise(
+    qb: SelectQueryBuilder<Beneficiaire>,
+    user: User,
+  ): void {
+    const role =
+      typeof user.role === 'string' ? user.role : user.role?.name ?? '';
+    if (role.toUpperCase() !== RoleName.RESPONSABLE_ENTREPRISE) return;
+    if (!user.organizationId) {
+      throw new ForbiddenException(
+        'Aucune entreprise n’est associée à ce compte.',
+      );
+    }
+
+    qb.andWhere(
+      'EXISTS (SELECT 1 FROM "ventes" vente_entreprise INNER JOIN "users" agent_entreprise ON agent_entreprise.id = vente_entreprise."vendeur_agent_id" WHERE vente_entreprise."menage_id" = m.id AND vente_entreprise."type_vente" = :typeVenteEntreprise AND agent_entreprise."organizationId" = :organizationId)',
+      {
+        typeVenteEntreprise: TypeVente.VENTE_MENAGE_AGENT,
+        organizationId: user.organizationId,
+      },
+    );
+  }
+
+  private async calculerCompteurs(
+    filtres: FilterMenagesDto,
+    user: User,
+  ) {
     const baseQb = this.menageRepository.createQueryBuilder('m');
     if (filtres.lot?.trim()) {
       baseQb.andWhere('m.lot_import_id = :lot', { lot: filtres.lot.trim() });
@@ -153,6 +185,7 @@ export class MenagesService {
       );
     }
     this.appliquerDisponibilite(baseQb, filtres);
+    this.appliquerPerimetreEntreprise(baseQb, user);
 
     const row = await baseQb
       .select('COUNT(*)', 'total')

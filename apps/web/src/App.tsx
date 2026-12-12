@@ -39,6 +39,9 @@ import InstitutionnelCartographiePage from "./pages/institutionnel/Institutionne
 import InstitutionnelRapportsPage from "./pages/institutionnel/InstitutionnelRapportsPage";
 import CartographiePage from "./pages/cartographie/CartographiePage";
 import AbonnementPage from "./pages/shared/AbonnementPage";
+import AcheteursPage from "./pages/shared/AcheteursPage";
+import MenagesPage from "./pages/menages/MenagesPage";
+import WorkspaceLayout from "./components/layout/WorkspaceLayout";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import type { SectionId } from "./components/layout/Sidebar";
 
@@ -133,6 +136,7 @@ export default function App() {
 
         <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
+        <Route path="/admin/acheteurs" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]} strictRoles><AcheteursPage /></ProtectedRoute>} />
         <Route path="/admin/revendeurs" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><RevendeursPage /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="/admin/dashboard" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SuperadminDashboardPage /></ProtectedRoute>} />
@@ -182,6 +186,8 @@ export default function App() {
         <Route path="/company/qrcodes" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseQrCodesPage /></ProtectedRoute>} />
         <Route path="/company/abonnement" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><AbonnementPage /></ProtectedRoute>} />
         <Route path="/company/profile" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><ProfilePage /></ProtectedRoute>} />
+        <Route path="/company/acheteurs" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><AcheteursPage /></ProtectedRoute>} />
+        <Route path="/company/menages" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><WorkspaceLayout basePath="/company"><MenagesPage /></WorkspaceLayout></ProtectedRoute>} />
         <Route
           path="/company/stock"
           element={

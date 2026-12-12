@@ -8,6 +8,7 @@ import Modal from "../components/ui/Modal";
 import { REGIONS_MADAGASCAR } from "../constants/regions-madagascar";
 import { normaliserSexe } from "../utils/normaliserSexe";
 import { deleteImportedMenages } from "../services/imports.api";
+import { useAuthStore } from "../store/auth.store";
 import {
   fetchMenages,
   type CanalMenage,
@@ -15,6 +16,9 @@ import {
 } from "../services/menages.api";
 
 export default function MenagesSection() {
+  const isEntreprise =
+    useAuthStore((state) => state.role)?.toUpperCase() ===
+    "RESPONSABLE_ENTREPRISE";
   const [searchParams, setSearchParams] = useSearchParams();
   const lotFilter = searchParams.get("lot");
   const [menages, setMenages] = useState<MenageItem[]>([]);
@@ -40,7 +44,7 @@ export default function MenagesSection() {
     try {
       const data = await fetchMenages({
         region: regionFilter || undefined,
-        canal: canalFilter || undefined,
+        canal: isEntreprise ? "vente" : canalFilter || undefined,
         lot: lotFilter || undefined,
         search: search.trim() || undefined,
       });
@@ -55,7 +59,7 @@ export default function MenagesSection() {
     } finally {
       setLoading(false);
     }
-  }, [regionFilter, canalFilter, lotFilter, search]);
+  }, [isEntreprise, regionFilter, canalFilter, lotFilter, search]);
 
   useEffect(() => {
     void chargerMenages();
@@ -104,7 +108,7 @@ export default function MenagesSection() {
   return (
     <>
       <PageHeader
-        title="Ménages importés"
+        title={isEntreprise ? "Ménages servis par vente finale" : "Ménages importés"}
         subtitle={`${compteurs.total} ménage(s) enregistré(s) en base`}
       />
 
@@ -148,20 +152,22 @@ export default function MenagesSection() {
             </option>
           ))}
         </select>
-        <select
-          aria-label="Filtrer par canal"
-          value={canalFilter}
-          onChange={(e) => setCanalFilter(e.target.value as Exclude<CanalMenage, "non-définis"> | "")}
-          style={{
-            padding: "0.5rem 0.75rem",
-            borderRadius: "0.5rem",
-            border: "1px solid var(--line)",
-          }}
-        >
-          <option value="">Tous les canaux</option>
-          <option value="vente">Vente</option>
-          <option value="distribution">Distribution</option>
-        </select>
+        {!isEntreprise && (
+          <select
+            aria-label="Filtrer par canal"
+            value={canalFilter}
+            onChange={(e) => setCanalFilter(e.target.value as Exclude<CanalMenage, "non-définis"> | "")}
+            style={{
+              padding: "0.5rem 0.75rem",
+              borderRadius: "0.5rem",
+              border: "1px solid var(--line)",
+            }}
+          >
+            <option value="">Tous les canaux</option>
+            <option value="vente">Vente</option>
+            <option value="distribution">Distribution</option>
+          </select>
+        )}
         <select
           aria-label="Filtrer par sexe"
           value={sexeFilter}
@@ -199,18 +205,22 @@ export default function MenagesSection() {
           >
             {loading ? "Actualisation…" : "Actualiser"}
           </button>
-          <button
-            type="button"
-            className="btn"
-            style={{ color: "#dc2626", borderColor: "#fecaca" }}
-            disabled={loading || purging || menages.length === 0}
-            onClick={() => setConfirmOpen(true)}
-          >
-            Supprimer les données
-          </button>
-          <Link to="/admin/imports" className="btn primary">
-            Importer un fichier Excel
-          </Link>
+          {!isEntreprise && (
+            <>
+              <button
+                type="button"
+                className="btn"
+                style={{ color: "#dc2626", borderColor: "#fecaca" }}
+                disabled={loading || purging || menages.length === 0}
+                onClick={() => setConfirmOpen(true)}
+              >
+                Supprimer les données
+              </button>
+              <Link to="/admin/imports" className="btn primary">
+                Importer un fichier Excel
+              </Link>
+            </>
+          )}
         </div>
       </div>
 
@@ -220,7 +230,7 @@ export default function MenagesSection() {
         </p>
       )}
 
-      {confirmOpen && (
+      {!isEntreprise && confirmOpen && (
         <Modal title="Confirmer la suppression des données" onClose={() => !purging && setConfirmOpen(false)}>
           <p style={{ marginTop: 0 }}>
             Voulez-vous vraiment supprimer {lotFilter ? "les ménages du lot sélectionné" : "toutes les données ménages importées"} en base de données ?
@@ -250,8 +260,14 @@ export default function MenagesSection() {
 
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <KpiCard label="Total ménages" value={compteurs.total} />
-        <KpiCard tone="blue" label="Vente" value={compteurs.vente} />
-        <KpiCard tone="green" label="Distribution" value={compteurs.distribution} />
+        {isEntreprise ? (
+          <KpiCard tone="blue" label="Vente finale" value={compteurs.vente} />
+        ) : (
+          <>
+            <KpiCard tone="blue" label="Vente" value={compteurs.vente} />
+            <KpiCard tone="green" label="Distribution" value={compteurs.distribution} />
+          </>
+        )}
       </div>
 
       <div className="card" style={{ overflowX: "auto" }}>
@@ -316,7 +332,9 @@ export default function MenagesSection() {
                 <td>{m.ankizy ?? m.nombre_enfants ?? "-"}</td>
                 <td>{m.sonia ?? "-"}</td>
                 <td>
-                  {canal === "vente" ? (
+                  {isEntreprise ? (
+                    <Badge tone="blue">Vente finale</Badge>
+                  ) : canal === "vente" ? (
                     <Badge tone="blue">Vente</Badge>
                   ) : canal === "distribution" ? (
                     <Badge tone="green">Distribution</Badge>

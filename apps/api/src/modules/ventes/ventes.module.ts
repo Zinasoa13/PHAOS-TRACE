@@ -13,6 +13,8 @@ import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { DolibarrModule } from '../dolibarr/dolibarr.module';
 import { VentesController } from './ventes.controller';
 import { VentesService } from './ventes.service';
+import { AcheteursController } from './acheteurs.controller';
+import { AcheteursService } from './acheteurs.service';
 
 @Module({
   imports: [
@@ -30,8 +32,8 @@ import { VentesService } from './ventes.service';
     EventEmitterModule,
     DolibarrModule,
   ],
-  controllers: [VentesController],
-  providers: [VentesService],
+  controllers: [VentesController, AcheteursController],
+  providers: [VentesService, AcheteursService],
   exports: [TypeOrmModule, VentesService],
 })
 export class VentesModule {}

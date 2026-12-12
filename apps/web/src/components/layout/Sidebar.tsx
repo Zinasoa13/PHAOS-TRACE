@@ -3,13 +3,14 @@ import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/auth.store";
 
-export type SectionId = "dashboard" | "entreprises" | "fiches" | "menages" | "verif" | "alertes" | "carte" | "rapports" | "demo";
+export type SectionId = "dashboard" | "entreprises" | "fiches" | "menages" | "acheteurs" | "verif" | "alertes" | "carte" | "rapports" | "demo";
 
 export const NAV: { id: SectionId; label: string; icon: ReactNode }[] = [
   { id: "dashboard", label: "Tableau de bord", icon: <LayoutGrid size={14} /> },
   { id: "entreprises", label: "Entreprises", icon: <Building2 size={14} /> },
   { id: "fiches", label: "Fiches techniques", icon: <Flame size={14} /> },
   { id: "menages", label: "Ménages", icon: <Home size={14} /> },
+  { id: "acheteurs", label: "Acheteurs", icon: <Users size={14} /> },
   { id: "verif", label: "Vérification", icon: <ShieldCheck size={14} /> },
   { id: "alertes", label: "Alertes", icon: <Bell size={14} /> },
   { id: "carte", label: "Carte", icon: <Map size={14} /> },
@@ -52,6 +53,8 @@ export default function Sidebar({
           { path: `${base}/qrcodes`, label: "QR Codes", icon: <ScanLine size={14} /> },
           { path: `${base}/traceabilite`, label: "Traçabilité Produit", icon: <Search size={14} /> },
           { path: `${base}/carte`, label: "Cartographie", icon: <Map size={14} /> },
+          { path: `${base}/acheteurs`, label: "ACHETEURS", icon: <Users size={14} /> },
+          { path: `${base}/menages`, label: "MENAGES", icon: <Home size={14} /> },
           { path: `${base}/rapports`, label: "Rapports Entreprise", icon: <FileText size={14} /> },
           { path: `${base}/abonnement`, label: "Abonnement", icon: <CreditCard size={14} /> },
           { path: `${base}/profile`, label: "Profil", icon: <UserRound size={14} /> },
