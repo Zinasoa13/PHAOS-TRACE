@@ -121,6 +121,7 @@ function calculerCentresRegions(
 
 interface CarteCartographieProps {
   donnees: DonneesCartographie;
+  modeMinistere?: boolean;
   regionSelectionnee: string;
   onSelectRegion: (region: string) => void;
   onSelectMouvement: (mouvement: MouvementCartographie) => void;
@@ -128,6 +129,7 @@ interface CarteCartographieProps {
 
 export default function CarteCartographie({
   donnees,
+  modeMinistere = false,
   regionSelectionnee,
   onSelectRegion,
   onSelectMouvement,
@@ -138,8 +140,13 @@ export default function CarteCartographie({
   );
 
   const mouvementsPositionnes = useMemo(
-    () => donnees.mouvements.filter(estPositionnable),
-    [donnees.mouvements],
+    () =>
+      donnees.mouvements.filter(
+        (mouvement) =>
+          (!modeMinistere || mouvement.type_mouvement === 'DISTRIBUTION') &&
+          estPositionnable(mouvement),
+      ),
+    [donnees.mouvements, modeMinistere],
   );
 
   const selectionNorm = regionSelectionnee.trim().toLowerCase();
@@ -184,11 +191,19 @@ export default function CarteCartographie({
                 {centre.agregat.menages_total.toLocaleString('fr-FR')} ménage(s)
                 enregistré(s)
                 <br />
-                {centre.agregat.mouvements_total.toLocaleString('fr-FR')}{' '}
-                mouvement(s)
-                <br />
-                Ventes : {centre.agregat.ventes.toLocaleString('fr-FR')} ·
-                Distributions : {centre.agregat.distributions.toLocaleString('fr-FR')}
+                {modeMinistere ? 'Distributions' : 'Mouvements'} :{' '}
+                {(modeMinistere
+                  ? centre.agregat.distributions
+                  : centre.agregat.mouvements_total
+                ).toLocaleString('fr-FR')}
+                {!modeMinistere && (
+                  <>
+                    <br />
+                    Ventes : {centre.agregat.ventes.toLocaleString('fr-FR')} ·
+                    Distributions :{' '}
+                    {centre.agregat.distributions.toLocaleString('fr-FR')}
+                  </>
+                )}
               </Popup>
             </CircleMarker>
           );
@@ -254,12 +269,14 @@ export default function CarteCartographie({
           <span style={{ color: '#174c70' }}>●</span> Agrégat régional
           (taille = volume)
         </span>
-        {Object.entries(COULEURS_MOUVEMENT).map(([type, couleur]) => (
-          <span key={type}>
-            <span style={{ color: couleur }}>●</span>{' '}
-            {libelleTypeMouvement(type)}
-          </span>
-        ))}
+        {Object.entries(COULEURS_MOUVEMENT)
+          .filter(([type]) => !modeMinistere || type === 'DISTRIBUTION')
+          .map(([type, couleur]) => (
+            <span key={type}>
+              <span style={{ color: couleur }}>●</span>{' '}
+              {libelleTypeMouvement(type)}
+            </span>
+          ))}
       </div>
     </div>
   );

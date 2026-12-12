@@ -11,6 +11,7 @@ import {
 } from './CarteCartographie';
 
 interface FicheTerritorialePanelProps {
+  modeMinistere?: boolean;
   regionSelectionnee: string;
   agregat?: RegionCartographie;
   mouvements: MouvementCartographie[];
@@ -23,6 +24,7 @@ function nombre(value: number | null | undefined): string {
 }
 
 export default function FicheTerritorialePanel({
+  modeMinistere = false,
   regionSelectionnee,
   agregat,
   mouvements,
@@ -72,29 +74,41 @@ export default function FicheTerritorialePanel({
                 </strong>
               </div>
               <div className="card" style={{ padding: 10 }}>
-                <span className="cell-secondary">Mouvements</span>
+                <span className="cell-secondary">
+                  {modeMinistere ? 'Distributions' : 'Mouvements'}
+                </span>
                 <strong style={{ display: 'block', fontSize: 20 }}>
-                  {nombre(agregat.mouvements_total)}
+                  {nombre(
+                    modeMinistere
+                      ? agregat.distributions
+                      : agregat.mouvements_total,
+                  )}
                 </strong>
               </div>
+              {!modeMinistere && (
+                <div className="card" style={{ padding: 10 }}>
+                  <span className="cell-secondary">Ventes</span>
+                  <strong style={{ display: 'block', fontSize: 18 }}>
+                    {nombre(agregat.menages_vente)}
+                  </strong>
+                </div>
+              )}
               <div className="card" style={{ padding: 10 }}>
-                <span className="cell-secondary">Ventes</span>
-                <strong style={{ display: 'block', fontSize: 18 }}>
-                  {nombre(agregat.menages_vente)}
-                </strong>
-              </div>
-              <div className="card" style={{ padding: 10 }}>
-                <span className="cell-secondary">Distributions</span>
+                <span className="cell-secondary">
+                  {modeMinistere ? 'Ménages distribués' : 'Distributions'}
+                </span>
                 <strong style={{ display: 'block', fontSize: 18 }}>
                   {nombre(agregat.menages_distribution)}
                 </strong>
               </div>
-              <div className="card" style={{ padding: 10 }}>
-                <span className="cell-secondary">Non définis</span>
-                <strong style={{ display: 'block', fontSize: 18 }}>
-                  {nombre(agregat.menages_non_definis)}
-                </strong>
-              </div>
+              {!modeMinistere && (
+                <div className="card" style={{ padding: 10 }}>
+                  <span className="cell-secondary">Non définis</span>
+                  <strong style={{ display: 'block', fontSize: 18 }}>
+                    {nombre(agregat.menages_non_definis)}
+                  </strong>
+                </div>
+              )}
               <div className="card" style={{ padding: 10 }}>
                 <span className="cell-secondary">Taux de couverture</span>
                 <strong style={{ display: 'block', fontSize: 18 }}>
@@ -136,9 +150,9 @@ export default function FicheTerritorialePanel({
                 {cleRegion(mouvementSelectionne.region)}
               </p>
               <p style={{ margin: '2px 0', fontSize: 13 }}>
-                <strong>Agent / revendeur :</strong>{' '}
+                <strong>{modeMinistere ? 'Agent de distribution :' : 'Agent / revendeur :'}</strong>{' '}
                 {mouvementSelectionne.agent ??
-                  mouvementSelectionne.revendeur ??
+                  (!modeMinistere ? mouvementSelectionne.revendeur : null) ??
                   '—'}
               </p>
               <p style={{ margin: '2px 0', fontSize: 13 }}>
@@ -150,7 +164,8 @@ export default function FicheTerritorialePanel({
 
           <section style={{ marginTop: 14 }}>
             <h3 style={{ fontSize: 14, margin: '0 0 8px' }}>
-              Mouvements enregistrés ({nombre(mouvements.length)})
+              {modeMinistere ? 'Distributions enregistrées' : 'Mouvements enregistrés'}{' '}
+              ({nombre(mouvements.length)})
             </h3>
             {mouvements.length === 0 ? (
               <p className="cell-secondary">

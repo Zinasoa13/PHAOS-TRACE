@@ -44,9 +44,10 @@ const TYPES_MOUVEMENT: Array<{ value: TypeMouvementFiltre; label: string }> = [
 export default function CartographieContenu({
   scope,
 }: CartographieContenuProps) {
-  const [filtres, setFiltres] = useState<FiltresCartographie>({
-    typeMouvement: 'TOUS',
-  });
+  const estMinistere = scope === 'ministere';
+  const [filtres, setFiltres] = useState<FiltresCartographie>(() => ({
+    typeMouvement: estMinistere ? 'DISTRIBUTION' : 'TOUS',
+  }));
   const [donnees, setDonnees] = useState<DonneesCartographie | null>(null);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState('');
@@ -79,7 +80,10 @@ export default function CartographieContenu({
     setChargement(true);
     setErreur('');
     try {
-      const resultat = await cartographieService.obtenirDonnees(filtres);
+      const resultat = await cartographieService.obtenirDonnees({
+        ...filtres,
+        ...(estMinistere ? { typeMouvement: 'DISTRIBUTION' } : {}),
+      });
       if (id !== requeteId.current) return;
       setDonnees(resultat);
       setRegionsDisponibles((anciennes) => {
@@ -97,7 +101,7 @@ export default function CartographieContenu({
     } finally {
       if (id === requeteId.current) setChargement(false);
     }
-  }, [filtres]);
+  }, [estMinistere, filtres]);
 
   useEffect(() => {
     void charger();
@@ -115,25 +119,58 @@ export default function CartographieContenu({
   };
 
   const regionNormalisee = regionSelectionnee.trim().toLowerCase();
+  const donneesAffichees = useMemo(() => {
+    if (!donnees || !estMinistere) return donnees;
+    const menages = donnees.menages
+      .filter((menage) => menage.statut === 'DISTRIBUTION_EFFECTUEE')
+      .map((menage) => ({ ...menage, canal: 'distribution' }));
+    const mouvements = donnees.mouvements.filter(
+      (mouvement) => mouvement.type_mouvement === 'DISTRIBUTION',
+    );
+    return {
+      ...donnees,
+      menages,
+      mouvements,
+      regions: donnees.regions.map((region) => ({
+        ...region,
+        menages_vente: 0,
+        menages_non_definis: 0,
+        ventes: 0,
+        revendeurs: 0,
+        sav: 0,
+      })),
+      total_menages: menages.length,
+      total_mouvements: mouvements.length,
+    };
+  }, [donnees, estMinistere]);
+
   const agregatSelectionne = useMemo(
     () =>
-      donnees?.regions.find(
+      donneesAffichees?.regions.find(
         (region) => region.region.trim().toLowerCase() === regionNormalisee,
       ),
-    [donnees, regionNormalisee],
+    [donneesAffichees, regionNormalisee],
   );
 
   const mouvementsRegion = useMemo(() => {
-    if (!donnees) return [];
-    if (!regionSelectionnee.trim()) return donnees.mouvements;
-    return donnees.mouvements.filter(
+    if (!donneesAffichees) return [];
+    if (!regionSelectionnee.trim()) return donneesAffichees.mouvements;
+    return donneesAffichees.mouvements.filter(
       (mouvement) =>
         cleRegion(mouvement.region).toLowerCase() === regionNormalisee,
     );
-  }, [donnees, regionSelectionnee, regionNormalisee]);
+  }, [donneesAffichees, regionSelectionnee, regionNormalisee]);
+  const mouvementAfficheSelectionne =
+    estMinistere &&
+    mouvementSelectionne?.type_mouvement !== 'DISTRIBUTION'
+      ? null
+      : mouvementSelectionne;
 
   const reinitialiser = () => {
-    setFiltres({ typeMouvement: 'TOUS' });
+    setFiltres({
+      typeMouvement: estMinistere ? 'DISTRIBUTION' : 'TOUS',
+      statutMenage: 'TOUS',
+    });
     setRegionSelectionnee('');
     setMouvementSelectionne(null);
   };
@@ -185,24 +222,43 @@ export default function CartographieContenu({
             </label>
           )}
 
-          <label className="field">
-            Type de mouvement
-            <select
-              value={filtres.typeMouvement ?? 'TOUS'}
-              onChange={(event) =>
-                majFiltre(
-                  'typeMouvement',
-                  event.target.value as TypeMouvementFiltre,
-                )
-              }
-            >
-              {TYPES_MOUVEMENT.map((type) => (
-                <option key={type.value} value={type.value}>
-                  {type.label}
+          {!estMinistere && (
+            <label className="field">
+              Type de mouvement
+              <select
+                value={filtres.typeMouvement ?? 'TOUS'}
+                onChange={(event) =>
+                  majFiltre(
+                    'typeMouvement',
+                    event.target.value as TypeMouvementFiltre,
+                  )
+                }
+              >
+                {TYPES_MOUVEMENT.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {estMinistere && (
+            <label className="field">
+              Statut de distribution
+              <select
+                value={filtres.statutMenage ?? 'TOUS'}
+                onChange={(event) =>
+                  majFiltre('statutMenage', event.target.value)
+                }
+              >
+                <option value="TOUS">Tous les statuts</option>
+                <option value="DISTRIBUTION_EFFECTUEE">
+                  Distribution effectuée
                 </option>
-              ))}
-            </select>
-          </label>
+              </select>
+            </label>
+          )}
 
           <label className="field">
             Période
@@ -231,10 +287,11 @@ export default function CartographieContenu({
           <button type="button" className="btn" onClick={reinitialiser}>
             Réinitialiser les filtres
           </button>
-          {donnees && (
+          {donneesAffichees && (
             <span className="cell-secondary" style={{ alignSelf: 'center' }}>
-              {donnees.total_menages.toLocaleString('fr-FR')} ménage(s) ·{' '}
-              {donnees.total_mouvements.toLocaleString('fr-FR')} mouvement(s)
+              {donneesAffichees.total_menages.toLocaleString('fr-FR')} ménage(s) ·{' '}
+              {donneesAffichees.total_mouvements.toLocaleString('fr-FR')}{' '}
+              {estMinistere ? 'distribution(s)' : 'mouvement(s)'}
             </span>
           )}
         </div>
@@ -246,7 +303,7 @@ export default function CartographieContenu({
         </div>
       )}
 
-      {donnees && !erreur ? (
+      {donneesAffichees && !erreur ? (
         <div
           style={{
             display: 'grid',
@@ -256,7 +313,8 @@ export default function CartographieContenu({
           }}
         >
           <CarteCartographie
-            donnees={donnees}
+            donnees={donneesAffichees}
+            modeMinistere={estMinistere}
             regionSelectionnee={regionSelectionnee}
             onSelectRegion={(region) => {
               setRegionSelectionnee(region);
@@ -267,10 +325,11 @@ export default function CartographieContenu({
             }}
           />
           <FicheTerritorialePanel
+            modeMinistere={estMinistere}
             regionSelectionnee={regionSelectionnee}
             agregat={agregatSelectionne}
             mouvements={mouvementsRegion}
-            mouvementSelectionne={mouvementSelectionne}
+            mouvementSelectionne={mouvementAfficheSelectionne}
             onSelectMouvement={setMouvementSelectionne}
           />
         </div>

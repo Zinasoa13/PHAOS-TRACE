@@ -127,7 +127,10 @@ export class CartographieService {
       throw new ForbiddenException('Aucun ministère n’est associé à ce compte.');
     }
 
-    const typeMouvement = this.normaliserTypeMouvement(filtres.typeMouvement);
+    const typeMouvement =
+      role === RoleName.MINISTERE
+        ? 'DISTRIBUTION'
+        : this.normaliserTypeMouvement(filtres.typeMouvement);
     const statutMenage = this.normaliserStatutMenage(filtres.statutMenage);
     const cacheKey = JSON.stringify({
       userId: user.id,
@@ -189,7 +192,11 @@ export class CartographieService {
       if (!projetIds?.length) {
         menagesQuery.andWhere('1 = 0');
       } else {
-        menagesQuery.andWhere('menage.projet_id IN (:...projetIds)', { projetIds });
+        menagesQuery
+          .andWhere('menage.projet_id IN (:...projetIds)', { projetIds })
+          .andWhere(
+            '(menage.distribution_id IS NOT NULL OR distribution.id IS NOT NULL)',
+          );
       }
     } else if (
       role === RoleName.RESPONSABLE_ENTREPRISE ||
@@ -284,7 +291,7 @@ export class CartographieService {
         menage.nom_chef_menage ??
         menage.nom ??
         null,
-      canal: menage.canal,
+      canal: role === RoleName.MINISTERE ? 'distribution' : menage.canal,
       region: menage.region ?? menage.faritra ?? null,
       statut: this.statutMenage(menage),
       date_mouvement: menage.distribution?.date_distribution ?? menage.date_creation,
@@ -296,7 +303,11 @@ export class CartographieService {
       ),
     }));
 
-    const regions = this.agregerParRegion(menagesFiltres, mouvements);
+    const regions = this.agregerParRegion(
+      menagesFiltres,
+      mouvements,
+      role === RoleName.MINISTERE,
+    );
     const result: DonneesCartographie = {
       role,
       menages: menagesCarte,
@@ -386,7 +397,11 @@ export class CartographieService {
       .leftJoinAndSelect('distribution.menage', 'menage');
     if (role === RoleName.MINISTERE) {
       if (!projetIds?.length) query.andWhere('1 = 0');
-      else query.andWhere('menage.projet_id IN (:...projetIds)', { projetIds });
+      else {
+        query
+          .andWhere('distribution.menage_id IS NOT NULL')
+          .andWhere('menage.projet_id IN (:...projetIds)', { projetIds });
+      }
     } else if (entrepriseId) {
       query.andWhere('lotProduit.id_entreprise_ref = :entrepriseId', {
         entrepriseId,
@@ -484,6 +499,7 @@ export class CartographieService {
   private agregerParRegion(
     menages: Beneficiaire[],
     mouvements: MouvementCarte[],
+    ministereUniquement = false,
   ): DonneesCartographie['regions'] {
     const agregats = new Map<string, DonneesCartographie['regions'][number]>();
     const obtenir = (regionValue: string | null | undefined) => {
@@ -511,20 +527,36 @@ export class CartographieService {
     for (const menage of menages) {
       const agregat = obtenir(menage.region ?? menage.faritra);
       agregat.menages_total += 1;
-      if (menage.canal === 'vente') agregat.menages_vente += 1;
-      else if (menage.canal === 'distribution') agregat.menages_distribution += 1;
-      else agregat.menages_non_definis += 1;
-      if (menage.canal === 'vente' || menage.canal === 'distribution') {
+      if (ministereUniquement) {
+        agregat.menages_distribution += 1;
         agregat.foyers_servis += 1;
+      } else {
+        if (menage.canal === 'vente') agregat.menages_vente += 1;
+        else if (menage.canal === 'distribution') agregat.menages_distribution += 1;
+        else agregat.menages_non_definis += 1;
+        if (menage.canal === 'vente' || menage.canal === 'distribution') {
+          agregat.foyers_servis += 1;
+        }
       }
     }
     for (const mouvement of mouvements) {
+      if (
+        ministereUniquement &&
+        mouvement.type_mouvement !== 'DISTRIBUTION'
+      ) {
+        continue;
+      }
       const agregat = obtenir(mouvement.region);
       agregat.mouvements_total += 1;
-      if (mouvement.type_mouvement === 'DISTRIBUTION') agregat.distributions += 1;
-      else if (mouvement.type_mouvement === 'REVENDEUR') agregat.revendeurs += 1;
-      else if (mouvement.type_mouvement.startsWith('SAV_')) agregat.sav += 1;
-      else agregat.ventes += 1;
+      if (mouvement.type_mouvement === 'DISTRIBUTION') {
+        agregat.distributions += 1;
+      } else if (!ministereUniquement && mouvement.type_mouvement === 'REVENDEUR') {
+        agregat.revendeurs += 1;
+      } else if (!ministereUniquement && mouvement.type_mouvement.startsWith('SAV_')) {
+        agregat.sav += 1;
+      } else if (!ministereUniquement) {
+        agregat.ventes += 1;
+      }
     }
     return Array.from(agregats.values())
       .map((agregat) => ({
