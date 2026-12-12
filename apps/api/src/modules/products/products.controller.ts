@@ -90,7 +90,22 @@ export class ProductsController {
     const data = await this.productsService.supprimerProduitsImportes(lotId);
     return {
       success: true,
-      message: `${data.produits_supprimes} produit(s) supprimé(s) de la base PHAOS et de Dolibarr.`,
+      message: `${data.produits_supprimes} produit(s), ${data.lots_produits_supprimes} lot(s) produit et ${data.lots_imports_supprimes} lot(s) d’import supprimé(s) de PostgreSQL.`,
+      data,
+    };
+  }
+
+  @Delete('imports/draft')
+  @Roles(RoleName.SUPERADMIN)
+  @HttpCode(HttpStatus.OK)
+  async supprimerBrouillonImport(@Query('lotId') lotId: string) {
+    const data = await this.productsService.supprimerProduitsImportes(
+      lotId,
+      true,
+    );
+    return {
+      success: true,
+      message: `${data.produits_supprimes} produit(s), ${data.lots_produits_supprimes} lot(s) produit et ${data.lots_imports_supprimes} lot(s) d’import du brouillon supprimé(s) de PostgreSQL.`,
       data,
     };
   }

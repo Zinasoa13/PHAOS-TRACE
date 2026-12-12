@@ -219,12 +219,28 @@ export default function ProduitsPage() {
     (produit) => produit.numero_lot === lotSelectionne,
   );
   const lotsImportesEnBase = useMemo(() => {
-    const lots = new Map<string, { id: string; nom_fichier: string }>();
+    const lots = new Map<
+      string,
+      {
+        id: string;
+        nom_fichier: string;
+        date_creation?: string;
+        nombre_produits: number;
+      }
+    >();
     for (const produit of produitsEnBase) {
       const lot = produit.lotImport;
       if (!lot?.id) continue;
-      if (!lots.has(lot.id)) {
-        lots.set(lot.id, { id: lot.id, nom_fichier: lot.nom_fichier });
+      const entree = lots.get(lot.id);
+      if (entree) {
+        entree.nombre_produits += 1;
+      } else {
+        lots.set(lot.id, {
+          id: lot.id,
+          nom_fichier: lot.nom_fichier,
+          date_creation: lot.date_creation,
+          nombre_produits: 1,
+        });
       }
     }
     return Array.from(lots.values());
@@ -320,10 +336,11 @@ export default function ProduitsPage() {
         ),
       ];
       for (const lotImportId of lotsImport) {
-        await produitsApi.supprimerProduitsImportes(lotImportId);
+        await produitsApi.supprimerBrouillonImport(lotImportId);
       }
       setBrouillon([]);
       setMessage("");
+      await chargerProduitsEnBase();
     } catch (e: unknown) {
       setError(
         e instanceof Error
@@ -452,7 +469,7 @@ export default function ProduitsPage() {
       const result = await produitsApi.supprimerProduitsImportes(lot.id);
       await chargerProduitsEnBase();
       setMessage(
-        `${result.produits_supprimes} produit(s) supprimé(s) de la base PHAOS et de Dolibarr.`,
+        `${result.produits_supprimes} produit(s), ${result.lots_produits_supprimes} lot(s) produit et ${result.lots_imports_supprimes} lot(s) d’import supprimé(s).`,
       );
     } catch (e: unknown) {
       setError(
@@ -701,7 +718,11 @@ export default function ProduitsPage() {
                 >
                   {lotsImportesEnBase.map((lot) => (
                     <option key={lot.id} value={lot.id}>
-                      {lot.nom_fichier}
+                      {lot.nom_fichier} — {lot.nombre_produits} produit(s)
+                      {lot.date_creation
+                        ? ` — ${new Date(lot.date_creation).toLocaleString("fr-FR")}`
+                        : ""}{" "}
+                      — ID {lot.id.slice(0, 8)}
                     </option>
                   ))}
                 </select>
