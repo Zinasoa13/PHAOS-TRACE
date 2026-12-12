@@ -18,8 +18,14 @@ export class ProductsController {
   ) {}
 
   @Get()
-  lister(@CurrentUser() user: User) {
-    return this.productsService.listerTous(user);
+  lister(
+    @CurrentUser() user: User,
+    @Query('disponibleUniquement') disponibleUniquement?: string,
+  ) {
+    return this.productsService.listerTous(
+      user,
+      disponibleUniquement === 'true',
+    );
   }
 
   @Post('validate-import')
@@ -90,11 +96,13 @@ export class ProductsController {
     @Query('q') query: string,
     @CurrentUser() user: User,
     @Query('mode') mode?: string,
+    @Query('disponibleUniquement') disponibleUniquement?: string,
   ) {
     return this.productsService.rechercher(
       query,
       user,
       mode === 'numero_serie',
+      disponibleUniquement === 'true',
     );
   }
 

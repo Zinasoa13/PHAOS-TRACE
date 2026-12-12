@@ -7,7 +7,23 @@ export interface DistributionQueueEntry<T = unknown> {
   attempts: number;
 }
 
+export type TypeElementTraite =
+  | 'menage'
+  | 'produit'
+  | 'numero_serie'
+  | 'code_qr'
+  | 'code_qr_value'
+  | 'activation_qr'
+  | 'activation_numero_serie';
+export type StatutElementTraite = 'pending' | 'synced';
+
 let databasePromise: Promise<SQLite.SQLiteDatabase> | undefined;
+
+function estObjetEnregistrement(
+  value: unknown,
+): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 async function database(): Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise) {
@@ -24,6 +40,13 @@ async function database(): Promise<SQLite.SQLiteDatabase> {
         );
         CREATE INDEX IF NOT EXISTS idx_distribution_queue_created_at
           ON distribution_queue(created_at);
+        CREATE TABLE IF NOT EXISTS processed_items (
+          item_type TEXT NOT NULL,
+          item_id TEXT NOT NULL,
+          status TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (item_type, item_id)
+        );
       `);
       return db;
     })();
@@ -31,14 +54,141 @@ async function database(): Promise<SQLite.SQLiteDatabase> {
   return databasePromise;
 }
 
+async function marquerElementsTraitesDansDb(
+  db: SQLite.SQLiteDatabase,
+  type: TypeElementTraite,
+  ids: string[],
+  status: StatutElementTraite,
+): Promise<void> {
+  const uniques = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  for (const id of uniques) {
+    const existant = await db.getFirstAsync<{ status: StatutElementTraite }>(
+      'SELECT status FROM processed_items WHERE item_type = ? AND item_id = ?',
+      type,
+      id,
+    );
+    const statutFinal =
+      existant?.status === 'synced' || status === 'synced' ? 'synced' : 'pending';
+    await db.runAsync(
+      'INSERT OR REPLACE INTO processed_items (item_type, item_id, status, updated_at) VALUES (?, ?, ?, ?)',
+      type,
+      id,
+      statutFinal,
+      new Date().toISOString(),
+    );
+  }
+}
+
 export async function ajouterDistributionEnFile<T>(id: string, payload: T): Promise<void> {
   const db = await database();
-  await db.runAsync(
-    'INSERT INTO distribution_queue (id, payload, created_at, attempts) VALUES (?, ?, ?, 0)',
-    id,
-    JSON.stringify(payload),
-    new Date().toISOString(),
+  const donnees = estObjetEnregistrement(payload) ? payload : {};
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      'INSERT INTO distribution_queue (id, payload, created_at, attempts) VALUES (?, ?, ?, 0)',
+      id,
+      JSON.stringify(payload),
+      new Date().toISOString(),
+    );
+    await marquerElementsTraitesDansDb(
+      db,
+      'produit',
+      typeof donnees.produit_id === 'string' ? [donnees.produit_id] : [],
+      'pending',
+    );
+    await marquerElementsTraitesDansDb(
+      db,
+      'menage',
+      typeof donnees.menage_id === 'string' ? [donnees.menage_id] : [],
+      'pending',
+    );
+  });
+}
+
+export async function marquerElementsTraites(
+  type: TypeElementTraite,
+  ids: string[],
+  status: StatutElementTraite,
+): Promise<void> {
+  const db = await database();
+  await db.withTransactionAsync(() =>
+    marquerElementsTraitesDansDb(db, type, ids, status),
   );
+}
+
+export async function supprimerElementsTraites(
+  type: TypeElementTraite,
+  ids: string[],
+  status?: StatutElementTraite,
+): Promise<void> {
+  const db = await database();
+  const uniques = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+  for (const id of uniques) {
+    await db.runAsync(
+      status
+        ? 'DELETE FROM processed_items WHERE item_type = ? AND item_id = ? AND status = ?'
+        : 'DELETE FROM processed_items WHERE item_type = ? AND item_id = ?',
+      ...(status ? [type, id, status] : [type, id]),
+    );
+  }
+}
+
+export async function estElementTraite(
+  type: TypeElementTraite,
+  id: string,
+): Promise<boolean> {
+  const db = await database();
+  const item = await db.getFirstAsync<{ item_id: string }>(
+    'SELECT item_id FROM processed_items WHERE item_type = ? AND item_id = ?',
+    type,
+    id.trim(),
+  );
+  return Boolean(item);
+}
+
+export async function filtrerElementsTraites<T>(
+  type: TypeElementTraite,
+  items: T[],
+  identifiant: (item: T) => string | null | undefined,
+  reconcilierDisponibles = true,
+): Promise<T[]> {
+  const db = await database();
+  const idsDisponibles = new Set(
+    items.map(identifiant).filter((id): id is string => Boolean(id)),
+  );
+  const marques = await db.getAllAsync<{
+    item_id: string;
+    status: StatutElementTraite;
+  }>('SELECT item_id, status FROM processed_items WHERE item_type = ?', type);
+
+  for (const item of marques) {
+    if (
+      reconcilierDisponibles &&
+      item.status === 'synced' &&
+      idsDisponibles.has(item.item_id)
+    ) {
+      await db.runAsync(
+        'DELETE FROM processed_items WHERE item_type = ? AND item_id = ? AND status = ?',
+        type,
+        item.item_id,
+        'synced',
+      );
+    }
+  }
+
+  const encoreMarques = new Set(
+    marques
+      .filter(
+        (item) =>
+          !reconcilierDisponibles ||
+          item.status === 'pending' ||
+          !idsDisponibles.has(item.item_id),
+      )
+      .map((item) => item.item_id),
+  );
+  return items.filter((item) => {
+    const id = identifiant(item);
+    return !id || !encoreMarques.has(id);
+  });
 }
 
 export async function listerDistributionsEnAttente<T>(): Promise<Array<DistributionQueueEntry<T>>> {

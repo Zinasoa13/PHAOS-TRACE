@@ -40,7 +40,7 @@ export default function ScannerQrScreen({
     setMessage('Vérification du produit en cours…');
 
     try {
-      const produit = await distributionsApi.resoudreProduit(code.trim());
+      const produit = await distributionsApi.resoudreProduit(code.trim(), true);
       if (modeDistribution && navigation) {
         navigation.navigate('Distribution', {
           productId: produit.id,

@@ -7,6 +7,7 @@ import { authStorage } from './auth.storage';
 import {
   ajouterDistributionEnFile,
   compterDistributionsEnAttente,
+  marquerElementsTraites,
   incrementerTentativeDistribution,
   listerDistributionsEnAttente,
   supprimerDistributionDeLaFile,
@@ -289,19 +290,23 @@ export async function envoyerDistributionDirectement(
       'Réponse API invalide : la distribution n’a pas été confirmée.',
     );
   }
-  const donnees = 'data' in resultatInconnu
+  const resultat = 'data' in resultatInconnu
     ? resultatInconnu.data
     : resultatInconnu;
   if (
-    !estObjetJson(donnees) ||
-    typeof donnees.id !== 'string' ||
-    !donnees.id.trim()
+    !estObjetJson(resultat) ||
+    typeof resultat.id !== 'string' ||
+    !resultat.id.trim()
   ) {
     throw new ErreurHttpDistribution(
       'Réponse API invalide : identifiant de distribution manquant.',
     );
   }
-  return { ...donnees, id: donnees.id };
+  await Promise.all([
+    marquerElementsTraites("produit", [donnees.produit_id], "synced"),
+    marquerElementsTraites("menage", [donnees.menage_id], "synced"),
+  ]);
+  return { ...resultat, id: resultat.id };
 }
 
 async function notifierSynchronisationTerminee(): Promise<void> {

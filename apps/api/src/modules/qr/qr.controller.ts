@@ -151,8 +151,14 @@ export class QrController {
    */
   @Get()
   @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
-  async listerPourActivation(@Query('lotId') lotId?: string) {
-    const items = await this.qrService.listerPourActivation(lotId);
+  async listerPourActivation(
+    @Query('lotId') lotId?: string,
+    @Query('disponibleUniquement') disponibleUniquement?: string,
+  ) {
+    const items = await this.qrService.listerPourActivation(
+      lotId,
+      disponibleUniquement === 'true',
+    );
     return {
       success: true,
       data: items,

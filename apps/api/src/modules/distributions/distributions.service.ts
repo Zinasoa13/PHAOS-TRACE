@@ -6,7 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { DataSource, EntityManager, FindOptionsWhere } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
@@ -27,6 +27,7 @@ import {
   Beneficiaire,
   CanalMenage,
   StatutAchatMenage,
+  StatutVenteMenage,
   StatutValidationMenage,
   TypeOperationMenage,
 } from '../beneficiaires/entities/beneficiaire.entity';
@@ -225,6 +226,11 @@ export class DistributionsService {
       .where('produit.statut_stock = :statutStock', {
         statutStock: StatutStock.EN_STOCK,
       })
+      .leftJoin('produit.distribution', 'distribution')
+      .andWhere('distribution.id IS NULL')
+      .andWhere(
+        'NOT EXISTS (SELECT 1 FROM vente_produits venteProduit WHERE venteProduit.produit_id = produit.id)',
+      )
       .andWhere('produit.statut_conformite IN (:...statutsConformes)', {
         statutsConformes: [
           StatutConformite.CONFORME,
@@ -254,16 +260,27 @@ export class DistributionsService {
   async listerMenagesDisponibles(
     projetId?: string,
   ): Promise<MenageDistributionOption[]> {
-    const where: FindOptionsWhere<Beneficiaire> = {};
+    const qb = this.dataSource
+      .getRepository(Beneficiaire)
+      .createQueryBuilder('menage')
+      .leftJoinAndSelect('menage.projet', 'projet')
+      .leftJoinAndSelect('menage.distribution', 'distribution')
+      .where('menage.canal = :canalDisponible', {
+        canalDisponible: CanalMenage.NON_DEFINI,
+      })
+      .andWhere('menage.distribution_id IS NULL')
+      .andWhere('menage.statut_vente = :statutVenteDisponible', {
+        statutVenteDisponible: StatutVenteMenage.NON_VALIDEE,
+      })
+      .orderBy('menage.date_creation', 'DESC');
+
     if (projetId?.trim()) {
-      where.projet_id = projetId.trim();
+      qb.andWhere('menage.projet_id = :projetId', {
+        projetId: projetId.trim(),
+      });
     }
 
-    const menages = await this.dataSource.getRepository(Beneficiaire).find({
-      where,
-      relations: { projet: true, distribution: true },
-      order: { date_creation: 'DESC' },
-    });
+    const menages = await qb.getMany();
 
     return menages.map((menage) => {
       const nomComplet =

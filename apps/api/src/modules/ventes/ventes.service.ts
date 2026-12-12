@@ -276,10 +276,17 @@ export class VentesService {
    * sans filtre ni exigence de bailleur, ministère ou projet.
    */
   async listerMenagesNonValides(): Promise<Beneficiaire[]> {
-    return this.beneficiaireRepository.find({
-      where: { statut_vente: StatutVenteMenage.NON_VALIDEE },
-      order: { date_creation: 'DESC' },
-    });
+    return this.beneficiaireRepository
+      .createQueryBuilder('menage')
+      .where('menage.statut_vente = :statutVenteDisponible', {
+        statutVenteDisponible: StatutVenteMenage.NON_VALIDEE,
+      })
+      .andWhere('menage.canal = :canalDisponible', {
+        canalDisponible: CanalMenage.NON_DEFINI,
+      })
+      .andWhere('menage.distribution_id IS NULL')
+      .orderBy('menage.date_creation', 'DESC')
+      .getMany();
   }
 
   /**

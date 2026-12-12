@@ -297,6 +297,7 @@ export class ProductsService {
     query: string,
     user: User,
     numeroSerieUniquement = false,
+    disponibleUniquement = false,
   ): Promise<Produit[]> {
     const valeur = query?.trim();
     if (!valeur) return [];
@@ -339,6 +340,27 @@ export class ProductsService {
           }
         }),
       );
+
+    if (disponibleUniquement) {
+      qb.andWhere('produit.statut_stock = :statutStockDisponible', {
+        statutStockDisponible: StatutStock.EN_STOCK,
+      })
+        .andWhere('produit.statut_conformite IN (:...statutsConformesDisponibles)', {
+          statutsConformesDisponibles: [
+            StatutConformite.CONFORME,
+            StatutConformite.VALIDE,
+          ],
+        })
+        .andWhere('codeQr.statut = :statutQrDisponible', {
+          statutQrDisponible: StatutCodeQr.ACTIVE,
+        })
+        .andWhere(
+          'NOT EXISTS (SELECT 1 FROM vente_produits venteProduit WHERE venteProduit.produit_id = produit.id)',
+        )
+        .andWhere(
+          'NOT EXISTS (SELECT 1 FROM distributions distribution WHERE distribution.produit_id = produit.id)',
+        );
+    }
 
     const role: string | undefined =
       typeof user.role === 'string' ? user.role : user.role?.name;
@@ -764,7 +786,10 @@ export class ProductsService {
   }
 
   /** Liste les produits enregistrés (filtrés par entreprise si non SuperAdmin). */
-  async listerTous(user: User): Promise<Produit[]> {
+  async listerTous(
+    user: User,
+    disponibleUniquement = false,
+  ): Promise<Produit[]> {
     const role = typeof user.role === 'string' ? user.role : user.role?.name;
     const qb = this.produitsRepository
       .createQueryBuilder('produit')
@@ -782,6 +807,28 @@ export class ProductsService {
       qb.andWhere('lotProduit.id_entreprise_ref = :entrepriseId', {
         entrepriseId,
       });
+    }
+
+    if (disponibleUniquement) {
+      qb.andWhere('produit.statut_stock = :statutStockDisponible', {
+        statutStockDisponible: StatutStock.EN_STOCK,
+      })
+        .andWhere('produit.statut_conformite IN (:...statutsConformesDisponibles)', {
+          statutsConformesDisponibles: [
+            StatutConformite.CONFORME,
+            StatutConformite.VALIDE,
+          ],
+        })
+        .andWhere('produit.unites > 0')
+        .andWhere('codeQr.statut = :statutQrDisponible', {
+          statutQrDisponible: StatutCodeQr.ACTIVE,
+        })
+        .andWhere(
+          'NOT EXISTS (SELECT 1 FROM vente_produits venteProduit WHERE venteProduit.produit_id = produit.id)',
+        )
+        .andWhere(
+          'NOT EXISTS (SELECT 1 FROM distributions distribution WHERE distribution.produit_id = produit.id)',
+        );
     }
 
     return qb.getMany();

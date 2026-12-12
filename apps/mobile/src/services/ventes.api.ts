@@ -1,4 +1,8 @@
 import { authenticatedFetch } from './api-client';
+import {
+  filtrerElementsTraites,
+  marquerElementsTraites,
+} from '../database/offline-db';
 
 import { API_BASE_URL as API_BASE } from './api-base';
 
@@ -86,6 +90,36 @@ export interface CreateVenteMenageRevendeurPayload {
 
 let menagesNonValidesCache: MenageNonValideItem[] = [];
 
+async function filtrerMenagesTraites(
+  menages: MenageNonValideItem[],
+  reconcilierDisponibles = true,
+): Promise<MenageNonValideItem[]> {
+  return filtrerElementsTraites(
+    'menage',
+    menages,
+    (menage) => menage.id,
+    reconcilierDisponibles,
+  );
+}
+
+async function marquerProduitsVendus(donnees: {
+  produit_ids?: string[];
+  numeros_serie?: string[];
+  qr_code_foyer?: string;
+}): Promise<void> {
+  const qrCode = donnees.qr_code_foyer?.trim();
+  await Promise.all([
+    marquerElementsTraites('produit', donnees.produit_ids ?? [], 'synced'),
+    marquerElementsTraites('numero_serie', donnees.numeros_serie ?? [], 'synced'),
+    ...(qrCode
+      ? [
+          marquerElementsTraites('code_qr_value', [qrCode], 'synced'),
+          marquerElementsTraites('numero_serie', [qrCode], 'synced'),
+        ]
+      : []),
+  ]);
+}
+
 async function postVente<T>(path: string, body: unknown): Promise<T> {
   const response = await authenticatedFetch(`${API_BASE}${path}`, {
     method: 'POST',
@@ -164,31 +198,48 @@ export const ventesApi = {
           ? payload.data
           : [];
       menagesNonValidesCache = list as MenageNonValideItem[];
-      return menagesNonValidesCache;
+      return filtrerMenagesTraites(menagesNonValidesCache);
     } catch (err) {
       if (menagesNonValidesCache.length > 0) {
-        return menagesNonValidesCache;
+        return filtrerMenagesTraites(menagesNonValidesCache, false);
       }
       throw err;
     }
   },
 
-  creerVenteRevendeur(
+  async creerVenteRevendeur(
     payload: CreateVenteRevendeurPayload,
   ): Promise<CreateVenteRevendeurResponse> {
-    return postVente<CreateVenteRevendeurResponse>(
+    const resultat = await postVente<CreateVenteRevendeurResponse>(
       '/api/v1/ventes/revendeur',
       payload,
     );
+    await marquerProduitsVendus(payload);
+    return resultat;
   },
 
-  creerVenteMenageAgent(payload: CreateVenteMenageAgentPayload): Promise<unknown> {
-    return postVenteAvecFacture('/api/v1/ventes/menage-agent', payload);
+  async creerVenteMenageAgent(
+    payload: CreateVenteMenageAgentPayload,
+  ): Promise<unknown> {
+    const resultat = await postVenteAvecFacture(
+      '/api/v1/ventes/menage-agent',
+      payload,
+    );
+    await Promise.all([
+      marquerElementsTraites('menage', [payload.menage_id], 'synced'),
+      marquerProduitsVendus(payload),
+    ]);
+    return resultat;
   },
 
-  creerVenteMenageRevendeur(
+  async creerVenteMenageRevendeur(
     payload: CreateVenteMenageRevendeurPayload,
   ): Promise<unknown> {
-    return postVente('/api/v1/ventes/menage-revendeur', payload);
+    const resultat = await postVente(
+      '/api/v1/ventes/menage-revendeur',
+      payload,
+    );
+    await marquerProduitsVendus(payload);
+    return resultat;
   },
 };

@@ -4,6 +4,11 @@ import { authStorage } from "./auth.storage";
 import type { PhotoPreuveItem } from "../components/CameraPreuveModal";
 import { compresserImages } from "../utils/imageCompression";
 import {
+  filtrerElementsTraites,
+  marquerElementsTraites,
+  supprimerElementsTraites,
+} from "../database/offline-db";
+import {
   envoyerDistributionDirectement,
   ErreurTransportDistribution,
   mettreEnFileDistribution,
@@ -157,7 +162,11 @@ export const distributionsApi = {
     ) {
       throw new Error("Réponse invalide lors du chargement des foyers.");
     }
-    return body.data as ProduitDistributionMobileOption[];
+    return filtrerElementsTraites(
+      "produit",
+      body.data as ProduitDistributionMobileOption[],
+      (produit) => produit.id,
+    );
   },
 
   async listerMenages(): Promise<MenageMobileOption[]> {
@@ -183,10 +192,17 @@ export const distributionsApi = {
     ) {
       throw new Error("Réponse invalide lors du chargement des ménages.");
     }
-    return body.data as MenageMobileOption[];
+    return filtrerElementsTraites(
+      "menage",
+      body.data as MenageMobileOption[],
+      (menage) => menage.id,
+    );
   },
 
-  async resoudreProduit(codeQrOuReference: string): Promise<Produit> {
+  async resoudreProduit(
+    codeQrOuReference: string,
+    disponibleUniquement = false,
+  ): Promise<Produit> {
     const code = codeQrOuReference.trim();
     if (!code) throw new Error("Scannez ou saisissez un code produit.");
 
@@ -202,6 +218,7 @@ export const distributionsApi = {
     const produits = await produitsApi.rechercher(
       numeroSerie ?? code,
       modeRecherche,
+      disponibleUniquement,
     );
     const produitExact = produits.find(
       (produit) =>
@@ -224,12 +241,31 @@ export const distributionsApi = {
       ? await compresserImages(donnees.photos)
       : [];
     const soumission = { ...donnees, photos: photosCompressees };
+    await Promise.all([
+      marquerElementsTraites("produit", [donnees.produit_id], "pending"),
+      marquerElementsTraites("menage", [donnees.menage_id], "pending"),
+    ]);
     try {
       const resultat = await envoyerDistributionDirectement(soumission);
       return { ...resultat, enAttenteSync: false, statut_sync: "synchronisee" };
     } catch (error) {
-      if (!(error instanceof ErreurTransportDistribution)) throw error;
-      const id = await mettreEnFileDistribution(soumission);
+      if (!(error instanceof ErreurTransportDistribution)) {
+        await Promise.all([
+          supprimerElementsTraites("produit", [donnees.produit_id], "pending"),
+          supprimerElementsTraites("menage", [donnees.menage_id], "pending"),
+        ]);
+        throw error;
+      }
+      let id: string;
+      try {
+        id = await mettreEnFileDistribution(soumission);
+      } catch (queueError) {
+        await Promise.all([
+          supprimerElementsTraites("produit", [donnees.produit_id], "pending"),
+          supprimerElementsTraites("menage", [donnees.menage_id], "pending"),
+        ]);
+        throw queueError;
+      }
       const detail =
         error instanceof Error && error.message ? ` (${error.message})` : "";
       return {

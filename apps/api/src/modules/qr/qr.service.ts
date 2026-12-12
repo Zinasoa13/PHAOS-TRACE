@@ -1258,7 +1258,10 @@ export class QrService {
   /**
    * Tâche 4.5 — Liste les QR codes et informations produits pour la page d'activation Superadmin.
    */
-  async listerPourActivation(lotId?: string): Promise<any[]> {
+  async listerPourActivation(
+    lotId?: string,
+    disponibleUniquement = false,
+  ): Promise<any[]> {
     const qb = this.codeQrRepository
       .createQueryBuilder('codeQr')
       // LEFT JOIN : on conserve les QR codes sans produit lié sans lever d'erreur.
@@ -1285,6 +1288,21 @@ export class QrService {
     qb.andWhere('produit.statut_conformite IN (:...statutsConformes)', {
       statutsConformes: [StatutConformite.CONFORME, StatutConformite.VALIDE],
     });
+
+    if (disponibleUniquement) {
+      qb.andWhere('codeQr.statut = :statutQrDisponible', {
+        statutQrDisponible: StatutCodeQr.ACTIVE,
+      })
+        .andWhere('produit.statut_stock = :statutStockDisponible', {
+          statutStockDisponible: StatutStock.EN_STOCK,
+        })
+        .andWhere(
+          'NOT EXISTS (SELECT 1 FROM vente_produits venteProduit WHERE venteProduit.code_qr_id = codeQr.id OR venteProduit.produit_id = produit.id)',
+        )
+        .andWhere(
+          'NOT EXISTS (SELECT 1 FROM distributions distribution WHERE distribution.produit_id = produit.id)',
+        );
+    }
 
     if (lotId && lotId.trim()) {
       const cleanLot = lotId.trim();

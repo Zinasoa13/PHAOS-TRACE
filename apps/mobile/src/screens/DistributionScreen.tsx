@@ -357,6 +357,9 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
           produit_id: produit.id,
         });
         nombreEnregistrees += 1;
+        setMenages((disponibles) =>
+          disponibles.filter((menage) => menage.id !== donneesCommunes.menage_id),
+        );
         setProduitsDisponibles((disponibles) =>
           disponibles.filter((item) => item.id !== produit.id),
         );

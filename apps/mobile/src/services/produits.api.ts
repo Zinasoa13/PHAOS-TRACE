@@ -1,5 +1,6 @@
 import { authenticatedFetch } from './api-client';
 import { authStorage } from './auth.storage';
+import { filtrerElementsTraites } from '../database/offline-db';
 
 import { API_BASE_URL as API_BASE } from './api-base';
 
@@ -69,9 +70,39 @@ async function demander<T>(url: string): Promise<T> {
 }
 
 export const produitsApi = {
-  rechercher(query: string, mode?: 'numero_serie'): Promise<Produit[]> {
+  async rechercher(
+    query: string,
+    mode?: 'numero_serie',
+    disponibleUniquement = false,
+  ): Promise<Produit[]> {
     const modeParam = mode ? `&mode=${mode}` : '';
-    return demander(`${API_BASE}/api/v1/products/search?q=${encodeURIComponent(query)}${modeParam}`);
+    const disponiblesParam = disponibleUniquement
+      ? '&disponibleUniquement=true'
+      : '';
+    const produits = await demander<Produit[]>(
+      `${API_BASE}/api/v1/products/search?q=${encodeURIComponent(query)}${modeParam}${disponiblesParam}`,
+    );
+    if (!disponibleUniquement) return produits;
+    let disponibles = await filtrerElementsTraites(
+      'produit',
+      produits,
+      (produit) => produit.id,
+    );
+    disponibles = await filtrerElementsTraites(
+      'numero_serie',
+      disponibles,
+      (produit) => produit.numero_serie,
+    );
+    disponibles = await filtrerElementsTraites(
+      'code_qr',
+      disponibles,
+      (produit) => produit.codeQr?.id,
+    );
+    return filtrerElementsTraites(
+      'code_qr_value',
+      disponibles,
+      (produit) => produit.codeQr?.code,
+    );
   },
   obtenir(id: string): Promise<ProduitDetails> {
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/details`);

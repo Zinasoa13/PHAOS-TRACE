@@ -4,7 +4,9 @@ import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
 import { normaliserSymboleSexe } from '../../common/utils/normaliser-sexe';
 import { FilterMenagesDto } from './dto/filter-menages.dto';
 import {
+  CanalMenage,
   Beneficiaire,
+  StatutVenteMenage,
 } from './entities/beneficiaire.entity';
 
 export interface MenagesFiltrageReponse {
@@ -40,6 +42,7 @@ export class MenagesService {
       .orderBy('m.date_creation', 'DESC');
 
     this.appliquerFiltres(qb, filtres);
+    this.appliquerDisponibilite(qb, filtres);
 
     const [items, total] = await qb
       .skip((page - 1) * limit)
@@ -115,6 +118,21 @@ export class MenagesService {
     }
   }
 
+  private appliquerDisponibilite(
+    qb: SelectQueryBuilder<Beneficiaire>,
+    filtres: FilterMenagesDto,
+  ): void {
+    if (!filtres.disponibleUniquement) return;
+
+    qb.andWhere('m.canal = :canalDisponible', {
+      canalDisponible: CanalMenage.NON_DEFINI,
+    })
+      .andWhere('m.distribution_id IS NULL')
+      .andWhere('m.statut_vente = :statutVenteDisponible', {
+        statutVenteDisponible: StatutVenteMenage.NON_VALIDEE,
+      });
+  }
+
   private async calculerCompteurs(filtres: FilterMenagesDto) {
     const baseQb = this.menageRepository.createQueryBuilder('m');
     if (filtres.lot?.trim()) {
@@ -134,6 +152,7 @@ export class MenagesService {
         }),
       );
     }
+    this.appliquerDisponibilite(baseQb, filtres);
 
     const row = await baseQb
       .select('COUNT(*)', 'total')
