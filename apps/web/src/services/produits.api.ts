@@ -22,6 +22,7 @@ export interface AspectsTechniquesProduit {
 export interface Produit {
   id: string;
   numero_serie: string;
+  numero_lot?: string;
   modele: string;
   reference_lot?: string;
   categorie?: string;
@@ -179,8 +180,15 @@ async function demander<T>(url: string): Promise<T> {
 }
 
 export const produitsApi = {
-  lister(): Promise<Produit[]> {
-    return demander(`${API_BASE}/api/v1/products`);
+  async lister(): Promise<Produit[]> {
+    const produits = await demander<Produit[]>(`${API_BASE}/api/v1/products`);
+    return produits.map((produit) => ({
+      ...produit,
+      numero_lot:
+        produit.numero_lot ??
+        produit.lotProduit?.code_lot ??
+        produit.reference_lot,
+    }));
   },
   async validerImportProduits(
     produits: Array<Record<string, unknown>>,

@@ -13,6 +13,7 @@ import {
 import { qrcodesApi } from "../services/qrcodes.api";
 
 interface ProduitBrouillon {
+  id?: string;
   numero_serie: string;
   numero_lot: string;
   entreprise?: string;
@@ -25,6 +26,7 @@ interface ProduitBrouillon {
   rendement?: number;
   economie_combustible?: number;
   dimensions?: string;
+  quantite?: number;
   norme_reference?: string;
   chambre_combustion?: string;
   epaisseur_insert?: number;
@@ -43,6 +45,84 @@ interface ProduitBrouillon {
   id_produit_dolibarr?: string | null;
   dolibarr_synchronise?: boolean;
   dolibarr_erreur?: string;
+}
+
+function TableauProduitsImportes({
+  produits,
+  afficherQr = false,
+}: {
+  produits: ProduitBrouillon[];
+  afficherQr?: boolean;
+}) {
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table className="table" style={{ minWidth: 1500, width: "100%" }}>
+        <thead>
+          <tr>
+            <th>Numéro de série</th>
+            <th>Numéro de lot</th>
+            <th>Catégorie</th>
+            <th>Combustible</th>
+            <th>Matériau</th>
+            <th>Prix indicatif (Ar)</th>
+            <th>Masse (kg)</th>
+            <th>Rendement (%)</th>
+            <th>Économie combustible (%)</th>
+            <th>Chambre combustion (g)</th>
+            <th>Épaisseur insert (mm)</th>
+            <th>Épaisseur coque (mm)</th>
+            <th>Hauteur pose marmite (mm)</th>
+            <th>Dimensions</th>
+            <th>Durée de vie</th>
+            <th>Norme de référence</th>
+            <th>Quantité</th>
+            {afficherQr && <th>QR code</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {produits.map((produit) => (
+            <tr key={produit.id ?? produit.numero_serie}>
+              <td><code>{produit.numero_serie}</code></td>
+              <td><code>{produit.numero_lot}</code></td>
+              <td>{produit.categorie || "—"}</td>
+              <td>{produit.combustible || "—"}</td>
+              <td>{produit.materiau || "—"}</td>
+              <td>{produit.prix_indicatif?.toLocaleString("fr-FR") ?? "—"}</td>
+              <td>{produit.masse ?? "—"}</td>
+              <td>{produit.rendement ?? "—"}</td>
+              <td>{produit.economie_combustible ?? "—"}</td>
+              <td>{produit.chambre_combustion ?? "—"}</td>
+              <td>{produit.epaisseur_insert ?? "—"}</td>
+              <td>{produit.epaisseur_coque ?? "—"}</td>
+              <td>{produit.hauteur_pose_marmite ?? "—"}</td>
+              <td>{produit.dimensions || "—"}</td>
+              <td>{produit.duree_vie || "—"}</td>
+              <td>{produit.norme_reference || "—"}</td>
+              <td>{produit.quantite ?? produit.unites ?? 1}</td>
+              {afficherQr && (
+                <td>
+                  {produit.payload_qr && produit.code_qr ? (
+                    <>
+                      <QRCodeSVG
+                        value={produit.payload_qr}
+                        size={72}
+                        aria-label={`QR code ${produit.numero_serie}`}
+                      />
+                      <code style={{ display: "block" }}>
+                        {produit.code_qr}
+                      </code>
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 const DRAFT_STORAGE_KEY = "phaos_import_produits_brouillon";
@@ -168,7 +248,12 @@ export default function ProduitsPage() {
     try {
       const res = await previewImportProductsFile(file, codeEntreprise);
       setNomFichier(res.nom_fichier);
-      setBrouillon(res.produits);
+      setBrouillon(
+        res.produits.map((produit) => ({
+          ...produit,
+          quantite: produit.quantite ?? produit.unites ?? 1,
+        })),
+      );
       setLotSelectionne(res.produits[0]?.numero_lot ?? "");
       setErreursImport(res.erreurs);
       setMessage(
@@ -475,53 +560,7 @@ export default function ProduitsPage() {
         ) : produitsDuLot.length === 0 ? (
           <p className="sub">Sélectionnez un lot pour afficher ses produits.</p>
         ) : (
-          <>
-            <div style={{ overflowX: "auto" }}>
-              <table className="table" style={{ width: "100%" }}>
-                <thead>
-                  <tr>
-                    <th>Numéro de série</th>
-                    <th>Numéro de lot</th>
-                    <th>Modèle</th>
-                    <th>Conformité</th>
-                    <th>Aspects techniques importés</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {produitsDuLot.map((p) => (
-                    <tr key={p.numero_serie}>
-                      <td>
-                        <code>{p.numero_serie}</code>
-                      </td>
-                      <td>
-                        <code>{p.numero_lot}</code>
-                      </td>
-                      <td>{p.modele}</td>
-                      <td>{p.statut_conformite || "—"}</td>
-                      <td>
-                        {p.aspects_techniques ? (
-                          <details open>
-                            <summary>Afficher les champs</summary>
-                            <ul style={{ margin: "8px 0", paddingLeft: 20 }}>
-                              {Object.entries(p.aspects_techniques).map(
-                                ([champ, valeur]) => (
-                                  <li key={champ}>
-                                    {champ.replace(/_/g, " ")} : {valeur ?? "—"}
-                                  </li>
-                                ),
-                              )}
-                            </ul>
-                          </details>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+          <TableauProduitsImportes produits={produitsDuLot} />
         )}
       </section>
 
@@ -556,41 +595,10 @@ export default function ProduitsPage() {
             apparaissent ici avant validation.
           </p>
         ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table className="table" style={{ width: "100%" }}>
-              <thead>
-                <tr>
-                  <th>Numéro de série</th>
-                  <th>Numéro de lot</th>
-                  <th>Modèle</th>
-                  <th>Conformité</th>
-                  <th>QR code unique</th>
-                </tr>
-              </thead>
-              <tbody>
-                {produitsAvecQr.map((p) => (
-                  <tr key={p.numero_serie}>
-                    <td>
-                      <code>{p.numero_serie}</code>
-                    </td>
-                    <td>
-                      <code>{p.numero_lot}</code>
-                    </td>
-                    <td>{p.modele}</td>
-                    <td>{p.statut_conformite || "—"}</td>
-                    <td>
-                      <QRCodeSVG
-                        value={p.payload_qr}
-                        size={72}
-                        aria-label={`QR code ${p.numero_serie}`}
-                      />
-                      <code style={{ display: "block" }}>{p.code_qr}</code>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <TableauProduitsImportes
+            produits={produitsAvecQr}
+            afficherQr
+          />
         )}
       </section>
 
@@ -674,7 +682,10 @@ export default function ProduitsPage() {
                     </td>
                     <td>
                       <code>
-                        {p.lotProduit?.code_lot || p.reference_lot || "—"}
+                        {p.numero_lot ||
+                          p.lotProduit?.code_lot ||
+                          p.reference_lot ||
+                          "—"}
                       </code>
                     </td>
                     <td>{p.modele}</td>

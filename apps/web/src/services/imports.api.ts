@@ -92,6 +92,7 @@ export async function previewImportProductsFile(file: File, codeEntreprise = 'PH
     lignes_invalides: number;
     erreurs: ImportParseError[];
     produits: Array<{
+      id?: string;
       numero_serie: string;
       numero_lot: string;
       entreprise?: string;
@@ -110,6 +111,7 @@ export async function previewImportProductsFile(file: File, codeEntreprise = 'PH
       epaisseur_coque?: number;
       hauteur_pose_marmite?: number;
       duree_vie?: string;
+      quantite?: number;
       unites: number;
       statut_conformite?: string;
       score_risque?: number;
