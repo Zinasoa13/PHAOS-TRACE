@@ -1400,8 +1400,25 @@ export class UsersService {
   }
 
   async delete(id: string, authorId?: string): Promise<void> {
+    if (authorId && id === authorId) {
+      throw new BadRequestException(
+        'Vous ne pouvez pas supprimer votre propre compte.',
+      );
+    }
+
     const user = await this.findById(id);
-    await this.userRepository.softDelete(id);
+    await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(UserSession).update(
+        { userId: id, isRevoked: false },
+        { isRevoked: true },
+      );
+      const deletion = await manager.getRepository(User).softDelete(id);
+      if (!deletion.affected) {
+        throw new NotFoundException(
+          `Utilisateur avec l'ID "${id}" introuvable.`,
+        );
+      }
+    });
 
     await this.auditService.log({
       userId: authorId,

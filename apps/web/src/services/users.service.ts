@@ -259,6 +259,17 @@ export async function updateUser(
   return response.data;
 }
 
+export async function deleteUser(id: string): Promise<void> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/users/${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    },
+  );
+  if (!res.ok) throw await readApiError(res);
+}
+
 /**
  * Récupère la liste des rôles disponibles.
  */

@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import UserFormModal, { UserEditModal, type RoleOption } from '../components/users/UserFormModal';
 import MotDePasseModal from '../components/modals/MotDePasseModal';
+import Modal from '../components/ui/Modal';
 import {
   createAgentTerrain,
   createUser,
+  deleteUser,
   listRoles,
   listUsers,
   updateUser,
@@ -15,6 +17,7 @@ import {
 } from '../services/users.service';
 import { listOrganizations, type OrganisationDto } from '../services/entreprises.service';
 import { listerEntrepots, type EntrepotDto } from '../services/entrepots.api';
+import { useAuthStore } from '../store/auth.store';
 
 const inputStyle = {
   width: '100%',
@@ -64,6 +67,10 @@ export default function UsersPage() {
   const [editingUser, setEditingUser] = useState<UtilisateurDto | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState('');
+  const [userToDelete, setUserToDelete] = useState<UtilisateurDto | null>(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const currentUserId = useAuthStore((state) => state.user?.id);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -208,6 +215,25 @@ export default function UsersPage() {
     }
   };
 
+  const confirmDelete = async () => {
+    if (!userToDelete || deleteSaving) return;
+    setDeleteSaving(true);
+    setDeleteError('');
+    try {
+      await deleteUser(userToDelete.id);
+      setUsers((current) =>
+        current.filter((user) => user.id !== userToDelete.id),
+      );
+      setUserToDelete(null);
+    } catch (e) {
+      setDeleteError(
+        e instanceof Error ? e.message : 'Suppression du compte impossible.',
+      );
+    } finally {
+      setDeleteSaving(false);
+    }
+  };
+
   const estCompteInstitutionnel = (user: UtilisateurDto) => user.role?.nom === 'MINISTERE';
 
   return (
@@ -267,7 +293,32 @@ export default function UsersPage() {
                     : '—'}</td>
                   <td><span className={`status-pill ${user.est_actif ? 'green' : 'grey'}`}>{user.est_actif ? 'Actif' : 'Inactif'}</span></td>
                   <td>{user.date_creation ? new Date(user.date_creation).toLocaleDateString('fr-FR') : '—'}</td>
-                  <td><button className="btn" onClick={() => { setEditError(''); setEditingUser(user); }}>Modifier</button></td>
+                  <td>
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                      <button className="btn" onClick={() => { setEditError(''); setEditingUser(user); }}>Modifier</button>
+                      {user.id === currentUserId ? (
+                        <button
+                          className="btn danger"
+                          type="button"
+                          disabled
+                          title="Vous ne pouvez pas supprimer votre propre compte."
+                        >
+                          Supprimer
+                        </button>
+                      ) : (
+                        <button
+                          className="btn danger"
+                          type="button"
+                          onClick={() => {
+                            setDeleteError('');
+                            setUserToDelete(user);
+                          }}
+                        >
+                          Supprimer
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>;
               })}
               {!loading && visibleUsers.length === 0 && <tr><td colSpan={9} className="empty-cell">Aucun compte ne correspond aux filtres.</td></tr>}
@@ -296,6 +347,42 @@ export default function UsersPage() {
         onClose={() => setEditingUser(null)}
         onSubmit={payload => void submitUpdate(payload)}
       />}
+      {userToDelete && (
+        <Modal
+          title="Confirmer la suppression du compte"
+          onClose={() => {
+            if (!deleteSaving) setUserToDelete(null);
+          }}
+          closeOnBackdrop={!deleteSaving}
+          showClose={!deleteSaving}
+        >
+          <p>
+            Confirmez-vous la suppression de <strong>{userToDelete.nom_utilisateur}</strong>
+            {' '}({userToDelete.email}) ? Son accès sera désactivé et son historique conservé.
+          </p>
+          {deleteError && (
+            <div role="alert" className="section-error">{deleteError}</div>
+          )}
+          <div className="form-actions">
+            <button
+              className="btn"
+              type="button"
+              disabled={deleteSaving}
+              onClick={() => setUserToDelete(null)}
+            >
+              Annuler
+            </button>
+            <button
+              className="btn danger"
+              type="button"
+              disabled={deleteSaving}
+              onClick={() => void confirmDelete()}
+            >
+              {deleteSaving ? 'Suppression…' : 'Confirmer la suppression'}
+            </button>
+          </div>
+        </Modal>
+      )}
       <MotDePasseModal
         isOpen={passwordOpen}
         motDePasse={temporaryPassword}
