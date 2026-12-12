@@ -51,6 +51,12 @@ export enum StatutStock {
   REFORME = 'reforme',
 }
 
+export enum StatutVenteProduit {
+  VENTE_FINALE = 'vente finale',
+  VENTE_A_REVENDEUR = 'vente à revendeur',
+  VENTE_FINALE_PAR_REVENDEUR = 'vente finale par revendeur',
+}
+
 @Entity('produits')
 export class Produit {
   @PrimaryGeneratedColumn('uuid')
@@ -157,6 +163,14 @@ export class Produit {
     default: StatutStock.EN_ATTENTE,
   })
   statut_stock!: StatutStock;
+
+  @Column({
+    type: 'enum',
+    enum: StatutVenteProduit,
+    enumName: 'statut_vente_produit_enum',
+    nullable: true,
+  })
+  statut_vente?: StatutVenteProduit | null;
 
   // Entrepôt courant auquel le produit est rattaché
   @Index()

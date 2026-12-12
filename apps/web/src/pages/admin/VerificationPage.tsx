@@ -403,7 +403,11 @@ export default function VerificationPage() {
                     <td>
                       <Badge tone={qr.tone}>{qr.libelle}</Badge>
                     </td>
-                    <td>{mouvement.type_libelle}</td>
+                    <td>
+                      {mouvement.type === 'VENTE'
+                        ? mouvement.canal_libelle
+                        : mouvement.type_libelle}
+                    </td>
                     <td>{formaterDate(mouvement.date)}</td>
                     <td>{mouvement.region ?? '—'}</td>
                     <td>{acteurPrincipal(mouvement)}</td>

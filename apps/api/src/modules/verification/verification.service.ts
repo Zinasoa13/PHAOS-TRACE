@@ -34,9 +34,9 @@ const LIBELLES_TYPE: Record<TypeMouvementVerification, string> = {
 };
 
 const LIBELLES_CANAL: Record<string, string> = {
-  VENTE_REVENDEUR: 'Vente à revendeur',
-  VENTE_MENAGE_AGENT: 'Vente à ménage par agent',
-  VENTE_MENAGE_REVENDEUR: 'Vente à ménage par revendeur',
+  VENTE_REVENDEUR: 'vente à revendeur',
+  VENTE_MENAGE_AGENT: 'vente finale',
+  VENTE_MENAGE_REVENDEUR: 'vente finale par revendeur',
   DISTRIBUTION_GRATUITE: 'Distribution gratuite',
   DISTRIBUTION_SUBVENTIONNEE: 'Distribution subventionnée',
 };
@@ -260,7 +260,10 @@ export class VerificationService {
       (factureRequise && !mouvement.facture_paiement_url && !factureResolue);
 
     let statut: StatutVerification = mouvement.statut_metier;
-    let statutLibelle = this.libelleStatutMetier(mouvement.statut_metier);
+    let statutLibelle =
+      mouvement.type === 'VENTE'
+        ? mouvement.canal_libelle
+        : this.libelleStatutMetier(mouvement.statut_metier);
 
     const motifsAnomalie = new Set<string>(
       actives.map((anomalie) => anomalie.type_libelle),

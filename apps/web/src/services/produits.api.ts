@@ -34,6 +34,7 @@ export interface Produit {
   aspects_techniques?: AspectsTechniquesProduit;
   statut_conformite?: string;
   statut_stock?: string;
+  statut_vente?: string | null;
   unites?: number;
   id_produit_dolibarr?: string;
   codeQr?: { id: string; code: string; statut: string };

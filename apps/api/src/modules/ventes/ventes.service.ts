@@ -26,7 +26,11 @@ import {
   StatutVenteMenage,
   TypeOperationMenage,
 } from '../beneficiaires/entities/beneficiaire.entity';
-import { Produit, StatutStock } from '../products/entities/produit.entity';
+import {
+  Produit,
+  StatutStock,
+  StatutVenteProduit,
+} from '../products/entities/produit.entity';
 import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import {
   AlerteAnomalie,
@@ -85,6 +89,7 @@ export class VentesService {
     produitIds?: string[],
     numerosSerie?: string[],
     qrCode?: string,
+    revendeurId?: string,
   ): Promise<Produit[]> {
     const ids = Array.from(new Set(produitIds ?? []));
     const series = Array.from(new Set(numerosSerie ?? []));
@@ -138,13 +143,35 @@ export class VentesService {
       }
     }
 
-    // Contrôle systématique d'intégrité QR : inconnu / doublon bloquant.
+    const venteProduitRepository = this.dataSource.getRepository(VenteProduit);
     for (const p of produits) {
+      if (revendeurId) {
+        const venteInitiale = await venteProduitRepository
+          .createQueryBuilder('venteProduit')
+          .innerJoinAndSelect('venteProduit.vente', 'vente')
+          .where('venteProduit.produit_id = :produitId', { produitId: p.id })
+          .orderBy('vente.date_creation', 'DESC')
+          .addOrderBy('vente.date_vente', 'DESC')
+          .getOne();
+
+        if (
+          !venteInitiale ||
+          venteInitiale.vente?.type_vente !== TypeVente.VENTE_REVENDEUR ||
+          venteInitiale.vente?.revendeur_cree_id !== revendeurId ||
+          p.statut_vente !== StatutVenteProduit.VENTE_A_REVENDEUR
+        ) {
+          throw new BadRequestException(
+            `Le produit "${p.numero_serie}" n'a pas été cédé à ce revendeur ou a déjà été revendu.`,
+          );
+        }
+      }
+
       await controlerIntegriteQrMouvement({
         produit: p,
         codeQrRepository: this.codeQrRepository,
         alerteRepository: this.alerteRepository,
         typeMouvement: 'VENTE',
+        autoriserReventeRevendeur: Boolean(revendeurId),
       });
     }
 
@@ -225,9 +252,11 @@ export class VentesService {
   }
 
   private emettreEvenementVenteValidee(vente: Vente, produits: Produit[]): void {
+    const statutVente = this.statutVentePourType(vente.type_vente);
     const payload = {
       venteId: vente.id,
       typeVente: vente.type_vente,
+      statutVente,
       vendeurAgentId: vente.vendeur_agent_id,
       revendeurCreeId: vente.revendeur_cree_id ?? null,
       menageId: vente.menage_id ?? null,
@@ -239,6 +268,12 @@ export class VentesService {
       region: vente.region ?? null,
     };
     this.eventEmitter.emit('vente.validee', payload);
+    this.eventEmitter.emit('produit.statut_vente.actualise', {
+      venteId: vente.id,
+      typeVente: vente.type_vente,
+      statutVente,
+      produitIds: payload.produitIds,
+    });
 
     const evenement =
       vente.type_vente === TypeVente.VENTE_REVENDEUR
@@ -256,6 +291,16 @@ export class VentesService {
       region: payload.region,
       date: payload.dateVente,
     });
+  }
+
+  private statutVentePourType(typeVente: TypeVente): StatutVenteProduit {
+    const statuts: Record<TypeVente, StatutVenteProduit> = {
+      [TypeVente.VENTE_REVENDEUR]: StatutVenteProduit.VENTE_A_REVENDEUR,
+      [TypeVente.VENTE_MENAGE_AGENT]: StatutVenteProduit.VENTE_FINALE,
+      [TypeVente.VENTE_MENAGE_REVENDEUR]:
+        StatutVenteProduit.VENTE_FINALE_PAR_REVENDEUR,
+    };
+    return statuts[typeVente];
   }
 
   async listerVentes(typeVente?: TypeVente): Promise<Vente[]> {
@@ -404,6 +449,7 @@ export class VentesService {
           }),
         );
         produit.statut_stock = StatutStock.DISTRIBUE;
+        produit.statut_vente = StatutVenteProduit.VENTE_A_REVENDEUR;
         await prodRepo.save(produit);
         if (produit.code_qr_id) {
           await qrRepo.update(
@@ -567,6 +613,7 @@ export class VentesService {
           }),
         );
         produit.statut_stock = StatutStock.DISTRIBUE;
+        produit.statut_vente = StatutVenteProduit.VENTE_FINALE;
         await prodRepo.save(produit);
         if (produit.code_qr_id) {
           await qrRepo.update(
@@ -633,6 +680,7 @@ export class VentesService {
       dto.produit_ids,
       dto.numeros_serie,
       dto.qr_code_foyer,
+      revendeurId,
     );
     const quantite = Math.max(1, produits.length);
     const montantTotal =
@@ -641,7 +689,7 @@ export class VentesService {
         : dto.prix_unitaire * quantite;
     const dateVente = dto.date_vente ? new Date(dto.date_vente) : new Date();
 
-    const vente = await this.dataSource.transaction(async (manager) => {
+    const resultat = await this.dataSource.transaction(async (manager) => {
       const venteRepo = manager.getRepository(Vente);
       const vpRepo = manager.getRepository(VenteProduit);
       const prodRepo = manager.getRepository(Produit);
@@ -677,25 +725,63 @@ export class VentesService {
         savedVente.facture_paiement_url,
       );
 
-      for (const produit of produits) {
+      const produitsVendus: Produit[] = [];
+      for (const produit of [...produits].sort((a, b) =>
+        a.id.localeCompare(b.id),
+      )) {
+        const produitVerrouille = await prodRepo.findOne({
+          where: { id: produit.id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (
+          !produitVerrouille ||
+          produitVerrouille.statut_vente !== StatutVenteProduit.VENTE_A_REVENDEUR
+        ) {
+          throw new BadRequestException(
+            `Le produit "${produit.numero_serie}" n'est plus disponible pour ce revendeur.`,
+          );
+        }
+
+        const venteInitiale = await vpRepo
+          .createQueryBuilder('venteProduit')
+          .innerJoinAndSelect('venteProduit.vente', 'vente')
+          .where('venteProduit.produit_id = :produitId', {
+            produitId: produitVerrouille.id,
+          })
+          .orderBy('vente.date_creation', 'DESC')
+          .addOrderBy('vente.date_vente', 'DESC')
+          .getOne();
+        if (
+          !venteInitiale ||
+          venteInitiale.vente?.type_vente !== TypeVente.VENTE_REVENDEUR ||
+          venteInitiale.vente?.revendeur_cree_id !== revendeurId
+        ) {
+          throw new BadRequestException(
+            `Le produit "${produit.numero_serie}" n'a pas été cédé à ce revendeur.`,
+          );
+        }
+
         await vpRepo.save(
           vpRepo.create({
             vente_id: savedVente.id,
-            produit_id: produit.id,
-            code_qr_id: produit.code_qr_id ?? null,
-            numero_serie: produit.numero_serie,
+            produit_id: produitVerrouille.id,
+            code_qr_id: produitVerrouille.code_qr_id ?? null,
+            numero_serie: produitVerrouille.numero_serie,
             quantite: 1,
             prix_unitaire: dto.prix_unitaire.toFixed(2),
           }),
         );
-        produit.statut_stock = StatutStock.DISTRIBUE;
-        await prodRepo.save(produit);
-        if (produit.code_qr_id) {
+        produitVerrouille.statut_stock = StatutStock.DISTRIBUE;
+        produitVerrouille.statut_vente =
+          StatutVenteProduit.VENTE_FINALE_PAR_REVENDEUR;
+        await prodRepo.save(produitVerrouille);
+        if (produitVerrouille.code_qr_id) {
           await qrRepo.update(
-            { id: produit.code_qr_id },
+            { id: produitVerrouille.code_qr_id },
             { statut: StatutCodeQr.DISTRIBUE },
           );
         }
+        produitsVendus.push(produitVerrouille);
       }
 
       for (const url of dto.photos_urls ?? []) {
@@ -712,17 +798,17 @@ export class VentesService {
         );
       }
 
-      return savedVente;
+      return { vente: savedVente, produits: produitsVendus };
     });
 
-    this.emettreEvenementVenteValidee(vente, produits);
+    this.emettreEvenementVenteValidee(resultat.vente, resultat.produits);
     const dolibarrSynchronise = await this.synchroniserVersDolibarr(
-      vente,
-      produits,
+      resultat.vente,
+      resultat.produits,
     );
 
     return {
-      vente,
+      vente: resultat.vente,
       dolibarr_synchronise: dolibarrSynchronise,
     };
   }

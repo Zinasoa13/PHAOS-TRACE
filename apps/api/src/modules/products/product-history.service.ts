@@ -7,6 +7,7 @@ import { CodeQR } from '../qr/entities/code-qr.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { verifierAccesProduit } from './product-access';
 import { VenteProduit } from '../ventes/entities/vente-produit.entity';
+import { TypeVente } from '../ventes/entities/vente.entity';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { Retour } from '../sav/entities/retour.entity';
 import { Rebut } from '../sav/entities/rebut.entity';
@@ -59,6 +60,15 @@ export class ProductHistoryService {
     @InjectRepository(Rebut)
     private readonly rebutRepository: Repository<Rebut>,
   ) {}
+
+  private libelleStatutVente(typeVente: TypeVente): string {
+    const libelles: Record<TypeVente, string> = {
+      [TypeVente.VENTE_MENAGE_AGENT]: 'vente finale',
+      [TypeVente.VENTE_REVENDEUR]: 'vente à revendeur',
+      [TypeVente.VENTE_MENAGE_REVENDEUR]: 'vente finale par revendeur',
+    };
+    return libelles[typeVente];
+  }
 
   async obtenirHistoriqueParNumeroSerie(
     numeroSerie: string,
@@ -188,7 +198,7 @@ export class ProductHistoryService {
         id: `vente:${vente.id}:${venteProduit.id}`,
         horodatage: vente.date_vente,
         nature_evenement: 'vente',
-        libelle: 'Vente du produit',
+        libelle: this.libelleStatutVente(vente.type_vente),
         acteur_responsable: vente.vendeurAgent
           ? `${vente.vendeurAgent.firstName} ${vente.vendeurAgent.lastName}`.trim()
           : null,
@@ -197,7 +207,7 @@ export class ProductHistoryService {
           vente.latitude,
           vente.longitude,
         ),
-        statut_resultant: 'vendu',
+        statut_resultant: this.libelleStatutVente(vente.type_vente),
         description: `Vente ${vente.type_vente} au ménage/client ${vente.nom_acheteur}.`,
         preuves: (vente.piecesPreuve ?? []).map((preuve) => ({
           id: preuve.id,

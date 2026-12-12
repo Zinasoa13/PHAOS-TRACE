@@ -22,6 +22,7 @@ export interface ContexteIntegriteQr {
   codeQrRepository: Repository<CodeQR>;
   alerteRepository: Repository<AlerteAnomalie>;
   typeMouvement: TypeMouvementQr;
+  autoriserReventeRevendeur?: boolean;
   mouvementId?: string;
   userId?: string;
 }
@@ -115,10 +116,10 @@ export async function controlerIntegriteQrMouvement(
     );
   }
 
-  if (
+  const dejaUtilise =
     qr.statut === StatutCodeQr.DISTRIBUE ||
-    contexte.produit.statut_stock === StatutStock.DISTRIBUE
-  ) {
+    contexte.produit.statut_stock === StatutStock.DISTRIBUE;
+  if (dejaUtilise && !contexte.autoriserReventeRevendeur) {
     await signalerAnomalieQr(
       contexte,
       TypeAnomalie.DOUBLON_QR_CODE,
@@ -130,7 +131,10 @@ export async function controlerIntegriteQrMouvement(
     );
   }
 
-  if (qr.statut !== StatutCodeQr.ACTIVE) {
+  if (
+    qr.statut !== StatutCodeQr.ACTIVE &&
+    !(contexte.autoriserReventeRevendeur && qr.statut === StatutCodeQr.DISTRIBUE)
+  ) {
     throw new ConflictException(
       `Le QR code ${qr.code} du produit ${contexte.produit.numero_serie} doit être actif pour permettre ce mouvement.`,
     );

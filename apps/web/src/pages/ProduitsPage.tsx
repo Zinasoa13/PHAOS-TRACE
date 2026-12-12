@@ -657,6 +657,7 @@ export default function ProduitsPage() {
                   <th>ID Dolibarr</th>
                   <th>Statut QR</th>
                   <th>Statut stock</th>
+                  <th>Statut de vente</th>
                 </tr>
               </thead>
               <tbody>
@@ -680,6 +681,7 @@ export default function ProduitsPage() {
                     </td>
                     <td>{p.codeQr?.statut || "—"}</td>
                     <td>{p.statut_stock || "—"}</td>
+                    <td>{p.statut_vente || "—"}</td>
                   </tr>
                 ))}
               </tbody>
