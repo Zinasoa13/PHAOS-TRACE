@@ -678,9 +678,14 @@ export class ProductsService {
    * Tâche 2.5 — Supprime les produits importés et leurs dépendances (QR codes,
    * alertes, distributions, preuves, lots) dans une transaction TypeORM atomique.
    */
-  async supprimerProduitsImportes(lotImportId?: string): Promise<{
+  async supprimerProduitsImportes(
+    lotImportId?: string,
+    brouillonSeulement = false,
+  ): Promise<{
     produits_supprimes: number;
     lots_supprimes: number;
+    lots_produits_supprimes: number;
+    lots_imports_supprimes: number;
   }> {
     const identifiantLotImport = lotImportId?.trim();
     if (!identifiantLotImport) {
@@ -707,10 +712,48 @@ export class ProductsService {
       const lotProduitRepo = manager.getRepository(LotProduit);
       const lotImportRepo = manager.getRepository(LotImport);
 
-      const produits = await produitRepo.find({
-        where: { lot_import_id: identifiantLotImport },
-      });
+      let produits: Produit[];
+      if (brouillonSeulement) {
+        const lotImport = await lotImportRepo.findOne({
+          where: { id: identifiantLotImport },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!lotImport) {
+          throw new NotFoundException(
+            `Le lot d’import "${identifiantLotImport}" est introuvable.`,
+          );
+        }
+        if (lotImport.statut !== StatutLotImport.EN_COURS) {
+          throw new BadRequestException(
+            'Seul un lot d’import encore en brouillon peut être vidé.',
+          );
+        }
+
+        produits = await produitRepo.find({
+          where: {
+            lot_import_id: identifiantLotImport,
+            statut_stock: StatutStock.EN_ATTENTE,
+            code_qr_id: IsNull(),
+            id_produit_dolibarr: IsNull(),
+          },
+        });
+        const totalProduitsImport = await produitRepo.count({
+          where: { lot_import_id: identifiantLotImport },
+        });
+        if (produits.length !== totalProduitsImport) {
+          throw new BadRequestException(
+            'Le lot contient des produits déjà validés ou synchronisés; utilisez la suppression complète du lot.',
+          );
+        }
+      } else {
+        produits = await produitRepo.find({
+          where: { lot_import_id: identifiantLotImport },
+        });
+      }
       const produitIds = produits.map((p) => p.id);
+      let produitsSupprimes = 0;
+      let lotsProduitsSupprimes = 0;
+      let lotsImportsSupprimes = 0;
       const lotImportIds = [
         ...new Set(produits.map((p) => p.lot_import_id).filter(Boolean)),
       ] as string[];
@@ -811,7 +854,24 @@ export class ProductsService {
         await alerteUsageRepo.delete({ produit_id: In(produitIds) });
         await alerteRepo.delete({ produit_id: In(produitIds) });
 
-        await produitRepo.delete({ id: In(produitIds) });
+        const resultatSuppression = await produitRepo.delete({
+          id: In(produitIds),
+        });
+        produitsSupprimes = resultatSuppression.affected ?? 0;
+        if (produitsSupprimes !== produitIds.length) {
+          throw new BadRequestException(
+            `Suppression incomplète : ${produitsSupprimes} produit(s) supprimé(s) sur ${produitIds.length}.`,
+          );
+        }
+      }
+
+      const produitsRestantsDansImport = await produitRepo.count({
+        where: { lot_import_id: identifiantLotImport },
+      });
+      if (produitsRestantsDansImport > 0 && !brouillonSeulement) {
+        throw new BadRequestException(
+          `Suppression incomplète : ${produitsRestantsDansImport} produit(s) restent rattachés au lot d’import.`,
+        );
       }
 
       for (const entrepotId of produitsDisponiblesParEntrepot.keys()) {
@@ -834,11 +894,11 @@ export class ProductsService {
           where: { lot_produit_id: lpId },
         });
         if (restants === 0) {
-          await lotProduitRepo.delete({ id: lpId });
+          const resultat = await lotProduitRepo.delete({ id: lpId });
+          lotsProduitsSupprimes += resultat.affected ?? 0;
         }
       }
 
-      let lotsSupprimes = 0;
       for (const liId of new Set([...lotImportIds, identifiantLotImport])) {
         const restantsProd = await produitRepo.count({
           where: { lot_import_id: liId },
@@ -848,7 +908,7 @@ export class ProductsService {
           .count({ where: { lot_import_id: liId } });
         if (restantsProd === 0 && restantsMen === 0) {
           const resLot = await lotImportRepo.delete({ id: liId });
-          lotsSupprimes += resLot.affected ?? 0;
+          lotsImportsSupprimes += resLot.affected ?? 0;
         }
       }
 
@@ -859,8 +919,10 @@ export class ProductsService {
           .map((produit) => produit.id_produit_dolibarr?.trim())
           .filter((id): id is string => Boolean(id)),
         resultat: {
-          produits_supprimes: produitIds.length,
-          lots_supprimes: lotsSupprimes,
+          produits_supprimes: produitsSupprimes,
+          lots_supprimes: lotsProduitsSupprimes + lotsImportsSupprimes,
+          lots_produits_supprimes: lotsProduitsSupprimes,
+          lots_imports_supprimes: lotsImportsSupprimes,
         },
       };
     });
