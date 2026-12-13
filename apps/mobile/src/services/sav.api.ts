@@ -1,6 +1,7 @@
 import { authenticatedFetch } from './api-client';
 
 import { API_BASE_URL as API_BASE } from './api-base';
+import { ajouterFichierAuFormulaire } from './form-data-file';
 
 export const ENTREPOT_DEFAUT_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -100,15 +101,15 @@ export const savApi = {
     formData.append('latitude', String(payload.latitude));
     formData.append('longitude', String(payload.longitude));
 
-    payload.photos.forEach((photo, index) => {
+    for (const [index, photo] of payload.photos.entries()) {
       const mime = photo.type_mime || 'image/jpeg';
       const ext = mime.includes('png') ? 'png' : 'jpg';
-      formData.append('photos', {
+      await ajouterFichierAuFormulaire(formData, 'photos', {
         uri: photo.uri,
         name: `retour-${index + 1}.${ext}`,
         type: mime,
-      } as unknown as Blob);
-    });
+      });
+    }
 
     try {
       const response = await authenticatedFetch(`${API_BASE}/api/v1/sav/retours`, {
@@ -160,15 +161,15 @@ export const savApi = {
     formData.append('latitude', String(payload.latitude));
     formData.append('longitude', String(payload.longitude));
 
-    payload.photos.forEach((photo, index) => {
+    for (const [index, photo] of payload.photos.entries()) {
       const mime = photo.type_mime || 'image/jpeg';
       const ext = mime.includes('png') ? 'png' : 'jpg';
-      formData.append('photos', {
+      await ajouterFichierAuFormulaire(formData, 'photos', {
         uri: photo.uri,
         name: `rebut-${index + 1}.${ext}`,
         type: mime,
-      } as unknown as Blob);
-    });
+      });
+    }
 
     try {
       const response = await authenticatedFetch(`${API_BASE}/api/v1/sav/rebuts`, {

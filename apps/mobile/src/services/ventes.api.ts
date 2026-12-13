@@ -5,6 +5,7 @@ import {
 } from '../database/offline-db';
 
 import { API_BASE_URL as API_BASE } from './api-base';
+import { ajouterFichierAuFormulaire } from './form-data-file';
 
 export type MoyenPaiementVente = 'ESPECES' | 'ARGENT_MOBILE' | 'VIREMENT' | 'AUTRE';
 
@@ -155,11 +156,11 @@ async function postVenteAvecFacture<T>(
     }
   }
   if (facture) {
-    formulaire.append('facture_paiement', {
+    await ajouterFichierAuFormulaire(formulaire, 'facture_paiement', {
       uri: facture.uri,
       name: facture.name,
       type: facture.type,
-    } as unknown as Blob);
+    });
   }
 
   const response = await authenticatedFetch(`${API_BASE}${path}`, {

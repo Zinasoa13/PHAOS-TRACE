@@ -863,6 +863,15 @@ export class QrService {
       produitConnuId = qrTemporaire?.produit_id ?? '';
     }
     if (!produitConnuId) {
+      // Le QR physique encode une URL signée (`…/{numero_serie}?s=…`) et non
+      // le code interne : le numéro de série reste la source de vérité.
+      const produitParSerie = await this.produitRepository.findOne({
+        where: { numero_serie: numeroSerie },
+        select: { id: true },
+      });
+      produitConnuId = produitParSerie?.id ?? '';
+    }
+    if (!produitConnuId) {
       throw new NotFoundException('Produit associé au QR code introuvable.');
     }
 
@@ -896,14 +905,20 @@ export class QrService {
       const resultat = await this.dataSource.transaction(async (manager) => {
         const codeQrRepo = manager.getRepository(CodeQR);
         const produitRepo = manager.getRepository(Produit);
-        const codeQr = qrCode
+        let codeQr = qrCode
           ? await codeQrRepo.findOne({
               where: { code: qrCode },
               relations: { produit: true },
             })
-          : await codeQrRepo.findOne({
-              where: { produit_id: produitAttendu.id },
-            });
+          : null;
+        if (!codeQr) {
+          // QR scanné sous forme d'URL signée : on retombe sur le code QR
+          // rattaché au produit identifié par le numéro de série.
+          codeQr = await codeQrRepo.findOne({
+            where: { produit_id: produitAttendu.id },
+            relations: { produit: true },
+          });
+        }
 
         if (!codeQr) {
           throw new NotFoundException('Code QR introuvable.');

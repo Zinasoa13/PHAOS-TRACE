@@ -244,7 +244,7 @@ export class QrController {
   @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_PRODUIT)
   async exporterPlanchePdf(
     @Query('lotId') lotId: string,
-    @Res({ passthrough: true }) res: Response,
+    @Res() res: Response,
   ) {
     const pdfBuffer = await this.qrService.exporterPlanchePdf(lotId);
 
@@ -258,7 +258,7 @@ export class QrController {
     );
     res.setHeader('Content-Length', pdfBuffer.length.toString());
 
-    return res.send(pdfBuffer);
+    res.send(pdfBuffer);
   }
 
   /**
@@ -270,7 +270,7 @@ export class QrController {
   @Get('images/:code')
   async obtenirImage(
     @Param('code') code: string,
-    @Res({ passthrough: true }) res: Response,
+    @Res() res: Response,
   ) {
     const buffer = await this.qrStorageService.lireImage(code);
 
@@ -281,6 +281,6 @@ export class QrController {
       `inline; filename="${code}.png"`,
     );
 
-    return res.send(buffer);
+    res.send(buffer);
   }
 }

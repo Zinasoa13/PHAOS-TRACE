@@ -32,7 +32,10 @@ export class QrStorageService {
 
   /** Construit le chemin physique du fichier image à partir du code QR. */
   getCheminFichier(code: string): string {
-    const codeSanitise = code.replace(/[^A-Za-z0-9-_]/g, '_');
+    // L'URL publique se termine par `.png` alors que le code stocké n'a pas
+    // d'extension : on retire le suffixe pour retrouver le bon fichier.
+    const codeSansExtension = code.replace(/\.png$/i, '');
+    const codeSanitise = codeSansExtension.replace(/[^A-Za-z0-9-_]/g, '_');
     return path.join(this.storagePath, `${codeSanitise}.png`);
   }
 

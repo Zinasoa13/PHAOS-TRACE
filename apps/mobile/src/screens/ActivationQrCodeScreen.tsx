@@ -13,6 +13,7 @@ import {
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { activerQrPhysique } from '../services/qr-codes.api';
+import { extraireNumeroSerieDuQr } from '../services/qr-payload';
 
 export default function ActivationQrCodeScreen() {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -84,7 +85,10 @@ export default function ActivationQrCodeScreen() {
             facing="back"
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             onBarcodeScanned={({ data }) => {
-              setQrCode(data.trim());
+              const code = data.trim();
+              setQrCode(code);
+              const numero = extraireNumeroSerieDuQr(code);
+              if (numero) setNumeroSerie(numero);
               setScanOuvert(false);
             }}
           />

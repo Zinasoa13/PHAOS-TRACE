@@ -5,6 +5,7 @@ import {
 } from '../database/offline-db';
 
 import { API_BASE_URL as API_BASE } from './api-base';
+import { ajouterFichierAuFormulaire } from './form-data-file';
 
 export async function activerQrPhysique(payload: {
   qrCode?: string;
@@ -31,11 +32,11 @@ export async function activerQrPhysique(payload: {
   if (qrCode) form.append('qr_code', qrCode);
   if (produitId) form.append('produit_id', produitId);
   form.append('numero_serie', numeroSerie);
-  form.append('photo', {
+  await ajouterFichierAuFormulaire(form, 'photo', {
     uri: payload.photoUri,
     name: payload.photoName || 'activation-qr.jpg',
     type: payload.photoType || 'image/jpeg',
-  } as never);
+  });
 
   const response = await fetch(`${API_BASE}/api/v1/qr-codes/activate`, {
     method: 'POST',

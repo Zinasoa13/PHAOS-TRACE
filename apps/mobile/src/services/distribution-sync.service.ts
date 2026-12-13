@@ -1,4 +1,5 @@
 import { authenticatedFetch } from './api-client';
+import { ajouterFichierAuFormulaire } from './form-data-file';
 import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Notifications from 'expo-notifications';
@@ -185,20 +186,20 @@ async function construireFormulaireDistribution(
       }
       continue;
     }
-    formulaire.append('photos', {
+    await ajouterFichierAuFormulaire(formulaire, 'photos', {
       uri: photo.uri,
       name: `preuve_distribution_${Date.now()}_${index}.jpg`,
       type: photo.type_mime || 'image/jpeg',
-    } as any);
+    });
   }
 
   const facture = donnees.facture_paiement;
   if (facture?.uri && (await fichierLocalExiste(facture.uri))) {
-    formulaire.append('facture_paiement', {
+    await ajouterFichierAuFormulaire(formulaire, 'facture_paiement', {
       uri: facture.uri,
       name: facture.name || `facture_${Date.now()}.jpg`,
       type: facture.type || 'image/jpeg',
-    } as any);
+    });
   } else if (facture?.uri) {
     console.warn(`[PHAOS] Facture locale introuvable, ignorée : ${facture.uri}`);
   }

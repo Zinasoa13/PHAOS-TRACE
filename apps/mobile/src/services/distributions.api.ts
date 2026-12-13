@@ -13,6 +13,7 @@ import {
   ErreurTransportDistribution,
   mettreEnFileDistribution,
 } from "./distribution-sync.service";
+import { extraireNumeroSerieDuQr } from "./qr-payload";
 
 import { API_BASE_URL as API_BASE } from "./api-base";
 
@@ -24,16 +25,6 @@ function messageErreurRequete(response: Response, ressource: string): string {
     return "Accès refusé. Vérifiez vos droits ou l’état de votre abonnement.";
   }
   return `Impossible de charger ${ressource} (${response.status}).`;
-}
-
-function extraireNumeroSerieDuQr(valeur: string): string | null {
-  try {
-    const segments = new URL(valeur).pathname.split("/").filter(Boolean);
-    const segment = segments[segments.length - 1];
-    return segment ? decodeURIComponent(segment) : null;
-  } catch {
-    return null;
-  }
 }
 
 export interface ProjetMobileOption {
