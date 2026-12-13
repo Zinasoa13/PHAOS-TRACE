@@ -15,7 +15,14 @@ export function verifierAccesProduit(
   const role = typeof utilisateur.role === 'string'
     ? utilisateur.role
     : utilisateur.role?.name;
-  if (role === RoleName.SUPERADMIN || role === 'SUPERADMIN') return;
+  if (
+    role === RoleName.SUPERADMIN ||
+    role === 'SUPERADMIN' ||
+    role === RoleName.AGENT_TERRAIN ||
+    role === 'AGENT_TERRAIN'
+  ) {
+    return;
+  }
 
   if (!entrepriseProduit) {
     if (options.autoriserProduitNonRattache) return;
