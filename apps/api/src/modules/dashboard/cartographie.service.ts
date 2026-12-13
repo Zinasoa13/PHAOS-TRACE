@@ -392,7 +392,7 @@ export class CartographieService {
       .leftJoinAndSelect('venteProduit.produit', 'produit');
     if (role === RoleName.RESPONSABLE_ENTREPRISE && entrepriseId) {
       query.andWhere(
-        '(vendeurAgent.organizationId = :entrepriseId OR (vente.type_vente = :venteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)))',
+        '(vendeurAgent.organizationId = :entrepriseId OR EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits prod_ent ON prod_ent.id = vp_ent.produit_id LEFT JOIN lot_produits lp_ent ON lp_ent.id = prod_ent.lot_produit_id WHERE vp_ent.vente_id = vente.id AND lp_ent.id_entreprise_ref = :entrepriseId) OR (vente.type_vente = :venteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)))',
         {
           entrepriseId,
           venteRevendeurClient: TypeVente.VENTE_MENAGE_REVENDEUR,

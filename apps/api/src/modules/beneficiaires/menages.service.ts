@@ -154,7 +154,7 @@ export class MenagesService {
     }
 
     qb.andWhere(
-      'EXISTS (SELECT 1 FROM "ventes" vente_entreprise INNER JOIN "users" agent_entreprise ON agent_entreprise.id = vente_entreprise."vendeur_agent_id" WHERE vente_entreprise."menage_id" = m.id AND vente_entreprise."type_vente" = :typeVenteEntreprise AND agent_entreprise."organizationId" = :organizationId)',
+      '(EXISTS (SELECT 1 FROM "ventes" vente_entreprise INNER JOIN "users" agent_entreprise ON agent_entreprise.id = vente_entreprise."vendeur_agent_id" WHERE vente_entreprise."menage_id" = m.id AND vente_entreprise."type_vente" = :typeVenteEntreprise AND agent_entreprise."organizationId" = :organizationId) OR EXISTS (SELECT 1 FROM "ventes" vente_prod INNER JOIN "vente_produits" vp_ent ON vp_ent."vente_id" = vente_prod.id INNER JOIN "produits" prod_ent ON prod_ent.id = vp_ent."produit_id" INNER JOIN "lot_produits" lp_ent ON lp_ent.id = prod_ent."lot_produit_id" WHERE vente_prod."menage_id" = m.id AND lp_ent."id_entreprise_ref" = :organizationId))',
       {
         typeVenteEntreprise: TypeVente.VENTE_MENAGE_AGENT,
         organizationId: user.organizationId,
