@@ -107,6 +107,9 @@ export class StockService {
       .createQueryBuilder('produit')
       .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
       .leftJoinAndSelect('produit.entrepot', 'entrepot')
+      .where('produit.statut_stock = :statutEnStock', {
+        statutEnStock: StatutStock.EN_STOCK,
+      })
       .orderBy('produit.date_creation', 'DESC');
 
     if (entrepriseCible) {
