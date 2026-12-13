@@ -894,9 +894,9 @@ export class ProductsService {
     const role = typeof user.role === 'string' ? user.role : user.role?.name;
     const qb = this.produitsRepository
       .createQueryBuilder('produit')
-      .leftJoinAndSelect('produit.codeQr', 'codeQr')
-      .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
-      .leftJoinAndSelect('produit.lotImport', 'lotImport')
+      .innerJoinAndSelect('produit.codeQr', 'codeQr')
+      .innerJoinAndSelect('produit.lotProduit', 'lotProduit')
+      .innerJoinAndSelect('produit.lotImport', 'lotImport')
       .orderBy('produit.date_creation', 'DESC')
       .take(500);
 
