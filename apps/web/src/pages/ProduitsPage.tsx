@@ -170,7 +170,7 @@ export default function ProduitsPage() {
   const [file, setFile] = useState<File | null>(null);
   const [codeEntreprise, setCodeEntreprise] = useState("PHAOS");
   const [nomFichier, setNomFichier] = useState("import_produits.xlsx");
-  const [lotSelectionne, setLotSelectionne] = useState("");
+  const [lotsSelectionnes, setLotsSelectionnes] = useState<string[]>([]);
   const [lotImportSuppression, setLotImportSuppression] = useState("");
   const [brouillon, setBrouillon] = useState<ProduitBrouillon[]>(() => {
     try {
@@ -215,8 +215,12 @@ export default function ProduitsPage() {
       ),
     [produitsSansQr],
   );
-  const produitsDuLot = produitsSansQr.filter(
-    (produit) => produit.numero_lot === lotSelectionne,
+  const produitsDuLot = useMemo(
+    () =>
+      produitsSansQr.filter((produit) =>
+        lotsSelectionnes.includes(produit.numero_lot),
+      ),
+    [produitsSansQr, lotsSelectionnes],
   );
   const lotsImportesEnBase = useMemo(() => {
     const lots = new Map<
@@ -247,14 +251,11 @@ export default function ProduitsPage() {
   }, [produitsEnBase]);
 
   useEffect(() => {
-    if (produitsSansQr.length === 0) {
-      if (lotSelectionne) setLotSelectionne("");
-      return;
-    }
-    if (!lotsBrouillon.includes(lotSelectionne)) {
-      setLotSelectionne(produitsSansQr[0].numero_lot);
-    }
-  }, [lotSelectionne, lotsBrouillon, produitsSansQr]);
+    setLotsSelectionnes((prev) => {
+      const filtres = prev.filter((lot) => lotsBrouillon.includes(lot));
+      return filtres.length === prev.length ? prev : filtres;
+    });
+  }, [lotsBrouillon]);
 
   useEffect(() => {
     if (lotsImportesEnBase.length === 0) {
@@ -309,7 +310,7 @@ export default function ProduitsPage() {
           quantite: produit.quantite ?? produit.unites ?? 1,
         })),
       );
-      setLotSelectionne(res.produits[0]?.numero_lot ?? "");
+      setLotsSelectionnes([]);
       setErreursImport(res.erreurs);
       setMessage(
         `${res.lignes_valides} ligne(s) valide(s), ${res.lignes_invalides} rejetée(s). ${res.produits.length} produit(s) persisté(s) en brouillon PostgreSQL.`,
@@ -352,39 +353,69 @@ export default function ProduitsPage() {
     }
   };
 
+  const basculerLotSelection = (numeroLot: string) => {
+    setLotsSelectionnes((prev) =>
+      prev.includes(numeroLot)
+        ? prev.filter((l) => l !== numeroLot)
+        : [...prev, numeroLot],
+    );
+  };
+
   const handleGenererQrEnMasse = async () => {
-    if (!lotSelectionne || produitsDuLot.length === 0) return;
+    if (lotsSelectionnes.length === 0 || produitsDuLot.length === 0) return;
     setBusyQr(true);
     setError("");
     setMessage("");
     try {
-      const result = await qrcodesApi.previsualiserBatch(
-        produitsDuLot.map((p) => p.numero_serie),
-        lotSelectionne,
-      );
-      if (result.reference_lot !== lotSelectionne) {
-        throw new Error("La réponse QR ne correspond pas au lot sélectionné.");
-      }
-      const qrcodesParSerie = new Map(
-        result.qrcodes.map((qr) => [qr.numero_serie, qr]),
-      );
-      const codes = new Set(result.qrcodes.map((qr) => qr.code));
-      const payloads = new Set(result.qrcodes.map((qr) => qr.payload));
-      if (
-        qrcodesParSerie.size !== produitsDuLot.length ||
-        codes.size !== produitsDuLot.length ||
-        payloads.size !== produitsDuLot.length ||
-        produitsDuLot.some(
-          (produit) => !qrcodesParSerie.has(produit.numero_serie),
-        )
-      ) {
-        throw new Error(
-          "Chaque produit du lot doit recevoir un QR code distinct.",
+      const qrcodesParSerie = new Map<
+        string,
+        { numero_serie: string; code: string; payload: string }
+      >();
+      let totalGeneres = 0;
+
+      for (const numeroLot of lotsSelectionnes) {
+        const produitsLotCourant = produitsSansQr.filter(
+          (p) => p.numero_lot === numeroLot,
         );
+        if (produitsLotCourant.length === 0) continue;
+
+        const result = await qrcodesApi.previsualiserBatch(
+          produitsLotCourant.map((p) => p.numero_serie),
+          numeroLot,
+        );
+        if (result.reference_lot !== numeroLot) {
+          throw new Error(
+            `La réponse QR ne correspond pas au lot sélectionné (${numeroLot}).`,
+          );
+        }
+
+        const lotMap = new Map(
+          result.qrcodes.map((qr) => [qr.numero_serie, qr]),
+        );
+        const codes = new Set(result.qrcodes.map((qr) => qr.code));
+        const payloads = new Set(result.qrcodes.map((qr) => qr.payload));
+        if (
+          lotMap.size !== produitsLotCourant.length ||
+          codes.size !== produitsLotCourant.length ||
+          payloads.size !== produitsLotCourant.length ||
+          produitsLotCourant.some(
+            (produit) => !lotMap.has(produit.numero_serie),
+          )
+        ) {
+          throw new Error(
+            `Chaque produit du lot ${numeroLot} doit recevoir un QR code distinct.`,
+          );
+        }
+
+        for (const [serie, qr] of lotMap.entries()) {
+          qrcodesParSerie.set(serie, qr);
+        }
+        totalGeneres += produitsLotCourant.length;
       }
+
       setBrouillon((prev) =>
         prev.map((produit) => {
-          if (produit.numero_lot !== lotSelectionne) return produit;
+          if (!lotsSelectionnes.includes(produit.numero_lot)) return produit;
           const qr = qrcodesParSerie.get(produit.numero_serie);
           if (!qr) return produit;
           return {
@@ -396,8 +427,9 @@ export default function ProduitsPage() {
         }),
       );
       setMessage(
-        `${produitsDuLot.length} QR code(s) uniques générés pour le lot ${lotSelectionne}. Ils sont retirés de l’aperçu et placés dans la file de validation.`,
+        `${totalGeneres} QR code(s) uniques générés pour ${lotsSelectionnes.length} lot(s). Ils sont retirés de l’aperçu et placés dans la file de validation.`,
       );
+      setLotsSelectionnes([]);
     } catch (e: unknown) {
       setError(
         e instanceof Error ? e.message : "Échec de la génération des QR codes.",
@@ -600,26 +632,54 @@ export default function ProduitsPage() {
           <h2 style={{ margin: 0 }}>
             2. Aperçu des produits importés à générer ({produitsSansQr.length})
           </h2>
-          <label>
-            Lot ciblé
-            <select
-              value={lotSelectionne}
-              onChange={(event) => setLotSelectionne(event.target.value)}
-              disabled={busyQr || busyValidate || lotsBrouillon.length === 0}
-              style={{ display: "block", marginTop: 4, minWidth: 240 }}
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: "1 1 320px" }}>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>
+              Lots ciblés ({lotsSelectionnes.length}/{lotsBrouillon.length})
+            </span>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 8,
+                maxHeight: 140,
+                overflowY: "auto",
+                padding: 8,
+                border: "1px solid var(--line)",
+                borderRadius: 6,
+              }}
             >
-              {lotsBrouillon.map((numeroLot) => (
-                <option key={numeroLot} value={numeroLot}>
-                  {numeroLot} (
-                  {
-                    produitsSansQr.filter((p) => p.numero_lot === numeroLot)
-                      .length
-                  }
-                  )
-                </option>
-              ))}
-            </select>
-          </label>
+              {lotsBrouillon.map((numeroLot) => {
+                const count = produitsSansQr.filter(
+                  (p) => p.numero_lot === numeroLot,
+                ).length;
+                return (
+                  <label
+                    key={numeroLot}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontSize: 13,
+                      padding: "4px 8px",
+                      borderRadius: 6,
+                      border: "1px solid var(--line)",
+                      cursor: busyQr || busyValidate ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={lotsSelectionnes.includes(numeroLot)}
+                      disabled={busyQr || busyValidate}
+                      onChange={() => basculerLotSelection(numeroLot)}
+                    />
+                    <span>
+                      {numeroLot} ({count})
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
           <button
             type="button"
             className="btn primary"
