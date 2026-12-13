@@ -66,7 +66,7 @@ export class RebutsController {
   }
 
   @Get('rebuts')
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_STOCK, RoleName.AGENT_TERRAIN)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_PRODUIT, RoleName.AGENT_TERRAIN)
   async listerRebuts() {
     return {
       success: true,

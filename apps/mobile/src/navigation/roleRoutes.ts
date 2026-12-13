@@ -7,7 +7,7 @@ export const RoleRoutes = {
   VENTE_REVENDEUR: '/ventes/client-final',
   DISTRIBUTEUR: '/canal',
   RESPONSABLE_ENTREPRISE: '/ResponsableEntrepriseLookupScreen',
-  RESPONSABLE_STOCK: '/activation-qr',
+  RESPONSABLE_PRODUIT: '/activation-qr',
   SUPERADMIN: '/ResponsableEntrepriseLookupScreen',
 } as const;
 
@@ -55,10 +55,10 @@ export function getRoleInitialRoute(
     case 'DISTRIBUTEUR':
       return RoleRoutes.CANAL_AGENT_TERRAIN;
 
-    case 'RESPONSABLE_STOCK':
+    case 'RESPONSABLE_PRODUIT':
     case 'RESPONSABLE_PRODUIT_STOCK':
     case 'INVENTAIRE':
-      return RoleRoutes.RESPONSABLE_STOCK;
+      return RoleRoutes.RESPONSABLE_PRODUIT;
 
     case 'SUPERADMIN':
       return RoleRoutes.SUPERADMIN;

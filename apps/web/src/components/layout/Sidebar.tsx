@@ -106,9 +106,8 @@ export default function Sidebar({
         <NavLink to="/admin/projets" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><FolderOpen size={14} />Projets</NavLink>
         <NavLink to="/admin/rapports/objectifs-distribution" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><FolderOpen size={14} />Objectifs Régions</NavLink>
         <NavLink end to="/admin/qrcodes" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />QR Code</NavLink>
-        <NavLink to="/admin/qrcodes/activation" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ScanLine size={14} />Activation QR</NavLink>
       </>}
-      {(isSuperAdmin || role === "RESPONSABLE_ENTREPRISE" || role === "RESPONSABLE_STOCK") && (
+      {(isSuperAdmin || role === "RESPONSABLE_ENTREPRISE" || role === "RESPONSABLE_PRODUIT") && (
         <NavLink
           to={`${basePath}/stock`}
           onClick={onNavigate}
@@ -117,7 +116,7 @@ export default function Sidebar({
           <Boxes size={14} />STOCK
         </NavLink>
       )}
-      {(role === "RESPONSABLE_STOCK") && (
+      {(role === "RESPONSABLE_PRODUIT") && (
         <NavLink
           to="/admin/qrcodes/activation"
           onClick={onNavigate}
@@ -126,7 +125,7 @@ export default function Sidebar({
           <ScanLine size={14} />Activation QR code
         </NavLink>
       )}
-      {(isSuperAdmin || role === "RESPONSABLE_ENTREPRISE" || role === "RESPONSABLE_STOCK") && (
+      {(isSuperAdmin || role === "RESPONSABLE_ENTREPRISE" || role === "RESPONSABLE_PRODUIT") && (
         <NavLink
           to={`${basePath}/distributions`}
           onClick={onNavigate}

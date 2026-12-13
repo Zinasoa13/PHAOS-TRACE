@@ -28,7 +28,7 @@ export class EntrepotsController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
   )
   async obtenirMonStock(@CurrentUser() user: User) {
     return {
@@ -42,7 +42,7 @@ export class EntrepotsController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
   )
   async lister(@CurrentUser() user: User) {
     return { success: true, data: await this.entrepotsService.lister(user) };
@@ -53,7 +53,7 @@ export class EntrepotsController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
   )
   async listerLotsDisponibles(@CurrentUser() user: User) {
     return {

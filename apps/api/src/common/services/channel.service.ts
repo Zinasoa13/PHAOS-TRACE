@@ -29,7 +29,7 @@ export class ChannelService {
       case RoleName.RESPONSABLE_ENTREPRISE:
         return channel === UserChannel.WEB || channel === UserChannel.MOBILE;
       case RoleName.SUPERADMIN:
-      case RoleName.RESPONSABLE_STOCK:
+      case RoleName.RESPONSABLE_PRODUIT:
       case RoleName.MINISTERE:
         return channel === UserChannel.WEB;
       default:

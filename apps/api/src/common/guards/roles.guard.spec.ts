@@ -40,7 +40,7 @@ describe('RolesGuard', () => {
   it('refuse RESPONSABLE_ENTREPRISE sur une route réservée aux mouvements terrain', () => {
     const ctx = createContext(RoleName.RESPONSABLE_ENTREPRISE, [
       RoleName.SUPERADMIN,
-      RoleName.RESPONSABLE_STOCK,
+      RoleName.RESPONSABLE_PRODUIT,
       RoleName.AGENT_TERRAIN,
     ]);
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);

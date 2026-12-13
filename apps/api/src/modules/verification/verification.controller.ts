@@ -64,7 +64,7 @@ export class VerificationController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.MINISTERE,
   )
   async listerMouvements(@Query() query: FiltresMouvementsQueryDto) {
@@ -91,7 +91,7 @@ export class VerificationController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.MINISTERE,
   )
   async obtenirMouvement(@Param('id') id: string) {

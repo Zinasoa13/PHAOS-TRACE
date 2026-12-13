@@ -20,7 +20,7 @@ export class GarantiesController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.AGENT_TERRAIN,
   )
   async listerGaranties() {
@@ -34,7 +34,7 @@ export class GarantiesController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.AGENT_TERRAIN,
   )
   async obtenirParProduit(

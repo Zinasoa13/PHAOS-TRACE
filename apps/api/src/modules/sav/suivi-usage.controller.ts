@@ -54,7 +54,7 @@ export class SuiviUsageController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.AGENT_TERRAIN,
   )
   async listerSuivis() {
@@ -68,7 +68,7 @@ export class SuiviUsageController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
   )
   async obtenirStatistiques() {
     return {

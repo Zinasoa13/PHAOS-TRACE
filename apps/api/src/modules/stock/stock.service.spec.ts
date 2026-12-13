@@ -118,7 +118,7 @@ describe('StockService', () => {
   });
 
   it('refuses to show all companies to a non-superadmin without an organization', async () => {
-    const user = { role: { name: 'RESPONSABLE_STOCK' } } as User;
+    const user = { role: { name: 'RESPONSABLE_PRODUIT' } } as User;
 
     await expect(service.obtenirStockEntreprise(user)).rejects.toBeInstanceOf(
       ForbiddenException,

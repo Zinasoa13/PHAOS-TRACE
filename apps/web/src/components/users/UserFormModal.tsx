@@ -49,7 +49,7 @@ export default function UserFormModal({
   onClose,
   onSubmit,
 }: UserFormModalProps) {
-  const isAgent = roleName === 'AGENT_TERRAIN';
+  const isAgent = roleName === 'AGENT_TERRAIN' || roleName === 'RESPONSABLE_PRODUIT';
   const isMinistry = roleName === 'MINISTERE';
 
   return (
@@ -160,7 +160,7 @@ export default function UserFormModal({
             Sous-rôle
             <input style={inputStyle} value={form.sous_role ?? ''} onChange={event => onChange('sous_role', event.target.value)} />
           </label>
-          {roleName === 'RESPONSABLE_STOCK' && (
+          {roleName === 'RESPONSABLE_PRODUIT' && (
             <label className="field">
               Organisation
               <select style={inputStyle} required value={form.id_organisation ?? ''} onChange={event => onChange('id_organisation', event.target.value)}>
@@ -202,8 +202,8 @@ export function UserEditModal({
   const [form, setForm] = useState<UpdateUserPayload>({});
   const roleName = mode === 'revendeur' ? 'REVENDEUR' : user.role?.nom;
   const isMinistry = roleName === 'MINISTERE';
-  const isAgent = roleName === 'AGENT_TERRAIN';
-  const isStock = roleName === 'RESPONSABLE_STOCK';
+  const isAgent = roleName === 'AGENT_TERRAIN' || roleName === 'RESPONSABLE_PRODUIT';
+  const isStock = roleName === 'RESPONSABLE_PRODUIT';
   const isEnterpriseManager = roleName === 'RESPONSABLE_ENTREPRISE';
 
   useEffect(() => {

@@ -251,15 +251,19 @@ export class UsersService {
     const telephone = dto.telephone?.trim() || undefined;
     const prenoms = (dto.prenoms ?? dto.prenom ?? '').trim();
     const estAgentTerrain = role.name === RoleName.AGENT_TERRAIN;
+    const estResponsableProduit = role.name === RoleName.RESPONSABLE_PRODUIT;
+    const estCompteMobilePin = estAgentTerrain || estResponsableProduit;
 
     if (!prenoms) {
       throw new BadRequestException('Les prénoms sont obligatoires.');
     }
 
-    if (estAgentTerrain) {
+    if (estCompteMobilePin) {
       if (!telephone) {
         throw new BadRequestException(
-          "Le numéro de téléphone est obligatoire pour un Agent terrain.",
+          estResponsableProduit
+            ? 'Le numéro de téléphone est obligatoire pour un Responsable produit.'
+            : "Le numéro de téléphone est obligatoire pour un Agent terrain.",
         );
       }
       if (!dto.code_pin || !/^\d{4}$/.test(dto.code_pin.trim())) {
@@ -279,12 +283,13 @@ export class UsersService {
     }
 
     const baseDigits = telephone ? telephone.replace(/\D/g, '') : '';
-    const identifiantTechnique = `agent_${baseDigits || randomUUID().slice(0, 8)}_${randomUUID().slice(0, 4)}`;
-    const username = estAgentTerrain
+    const prefixeCompte = estResponsableProduit ? 'produit' : 'agent';
+    const identifiantTechnique = `${prefixeCompte}_${baseDigits || randomUUID().slice(0, 8)}_${randomUUID().slice(0, 4)}`;
+    const username = estCompteMobilePin
       ? identifiantTechnique
       : dto.nom_utilisateur?.trim() ||
         (baseDigits ? `user_${baseDigits}` : `user_${Date.now()}`);
-    const email = estAgentTerrain
+    const email = estCompteMobilePin
       ? `${username}@phaos.local`
       : dto.email?.trim() || `${username}@phaos.local`;
 
@@ -875,15 +880,15 @@ export class UsersService {
         }
         break;
 
-      case RoleName.RESPONSABLE_STOCK:
+      case RoleName.RESPONSABLE_PRODUIT:
         if (!organization) {
           throw new BadRequestException(
-            "Le gestionnaire de stock (RESPONSABLE_STOCK) doit être rattaché à l'organisation interne PHAOS.",
+            "Le Responsable produit (RESPONSABLE_PRODUIT) doit être rattaché à l'organisation interne PHAOS.",
           );
         }
         if (organization.type !== OrganizationType.PHAOS) {
           throw new BadRequestException(
-            `Le rôle RESPONSABLE_STOCK est réservé à l'organisation interne PHAOS (actuel : ${organization.type}).`,
+            `Le rôle RESPONSABLE_PRODUIT est réservé à l'organisation interne PHAOS (actuel : ${organization.type}).`,
           );
         }
         break;
@@ -1145,22 +1150,25 @@ export class UsersService {
     if (
       dto.code_pin !== undefined &&
       roleName !== RoleName.AGENT_TERRAIN &&
+      roleName !== RoleName.RESPONSABLE_PRODUIT &&
       !estRevendeur
     ) {
       throw new BadRequestException(
-        'La réinitialisation du code PIN est réservée aux Agents terrain et aux Revendeurs.',
+        'La réinitialisation du code PIN est réservée aux Agents terrain, Responsables produit et Revendeurs.',
       );
     }
     if (dto.code_pin !== undefined) {
       const codePin = dto.code_pin.trim();
       if (
-        (roleName === RoleName.AGENT_TERRAIN && !/^\d{4}$/.test(codePin)) ||
+        ((roleName === RoleName.AGENT_TERRAIN ||
+          roleName === RoleName.RESPONSABLE_PRODUIT) &&
+          !/^\d{4}$/.test(codePin)) ||
         (estRevendeur && !/^\d{6}$/.test(codePin))
       ) {
         throw new BadRequestException(
-          roleName === RoleName.AGENT_TERRAIN
-            ? 'Le code PIN de l’Agent terrain doit contenir exactement 4 chiffres.'
-            : 'Le code PIN du Revendeur doit contenir exactement 6 chiffres.',
+          estRevendeur
+            ? 'Le code PIN du Revendeur doit contenir exactement 6 chiffres.'
+            : 'Le code PIN doit contenir exactement 4 chiffres.',
         );
       }
       user.code_pin_hash = await this.passwordHashService.hacherMotDePasse(
@@ -1170,10 +1178,10 @@ export class UsersService {
 
     if (
       dto.id_entrepot !== undefined &&
-      roleName !== RoleName.RESPONSABLE_STOCK
+      roleName !== RoleName.RESPONSABLE_PRODUIT
     ) {
       throw new BadRequestException(
-        "Seul un RESPONSABLE_STOCK peut être rattaché à un entrepôt.",
+        "Seul un RESPONSABLE_PRODUIT peut être rattaché à un entrepôt.",
       );
     }
     if (dto.id_entrepot !== undefined) {

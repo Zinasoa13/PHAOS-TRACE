@@ -21,7 +21,7 @@ export type AgentType = 'INTERNE' | 'DISTRIBUTEUR';
 export type RoleUtilisateur =
   | 'SUPERADMIN'
   | 'RESPONSABLE_ENTREPRISE'
-  | 'RESPONSABLE_STOCK'
+  | 'RESPONSABLE_PRODUIT'
   | 'AGENT_TERRAIN'
   | 'MINISTERE';
 

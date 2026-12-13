@@ -5,7 +5,7 @@ export function getRoleDefaultPath(roleName?: string): string {
   if (!roleName) return '/';
   const role = roleName.toUpperCase();
   if (role === 'SUPERADMIN') return '/admin';
-  if (role === 'RESPONSABLE_STOCK') return '/admin/qrcodes/activation';
+  if (role === 'RESPONSABLE_PRODUIT') return '/admin/qrcodes/activation';
   if (role === 'RESPONSABLE_ENTREPRISE') return '/company';
   if (role === 'AGENT_TERRAIN') return '/company/verif';
   if (role === 'MINISTERE') return '/institution';

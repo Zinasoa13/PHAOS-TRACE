@@ -141,9 +141,9 @@ export default function App() {
         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="/admin/dashboard" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SuperadminDashboardPage /></ProtectedRoute>} />
         <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />
-        <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}><StockPage /></ProtectedRoute>} />
+        <Route path="/admin/stock" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_PRODUIT"]}><StockPage /></ProtectedRoute>} />
         <Route path="/admin/entrepots" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><EntrepotsPage /></ProtectedRoute>} />
-        <Route path="/admin/distributions" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}><DistributionsPage /></ProtectedRoute>} />
+        <Route path="/admin/distributions" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE", "RESPONSABLE_PRODUIT"]}><DistributionsPage /></ProtectedRoute>} />
         <Route path="/admin/ventes" element={<ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_ENTREPRISE"]}><SalesHistoryPage /></ProtectedRoute>} />
         <Route path="/admin/garantie" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><WarrantySupervisionPage /></ProtectedRoute>} />
         <Route path="/admin/sav/arbitrage" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SavArbitrationPage /></ProtectedRoute>} />
@@ -169,7 +169,7 @@ export default function App() {
             <ProtectedRoute
               allowedRoles={[
                 "RESPONSABLE_ENTREPRISE",
-                "RESPONSABLE_STOCK",
+                "RESPONSABLE_PRODUIT",
               ]}
               strictRoles
             >
@@ -194,7 +194,7 @@ export default function App() {
             <ProtectedRoute
               allowedRoles={[
                 "RESPONSABLE_ENTREPRISE",
-                "RESPONSABLE_STOCK",
+                "RESPONSABLE_PRODUIT",
               ]}
               strictRoles
             >
@@ -208,7 +208,7 @@ export default function App() {
           path="/company/distributions"
           element={
             <ProtectedRoute
-              allowedRoles={["RESPONSABLE_ENTREPRISE", "RESPONSABLE_STOCK"]}
+              allowedRoles={["RESPONSABLE_ENTREPRISE", "RESPONSABLE_PRODUIT"]}
               strictRoles
             >
               <DistributionsPage />
@@ -232,7 +232,7 @@ export default function App() {
             <ProtectedRoute
               allowedRoles={[
                 "RESPONSABLE_ENTREPRISE",
-                "RESPONSABLE_STOCK",
+                "RESPONSABLE_PRODUIT",
               ]}
               strictRoles
             >

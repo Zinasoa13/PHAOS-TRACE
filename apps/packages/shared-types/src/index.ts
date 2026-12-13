@@ -5,7 +5,7 @@
 export enum RoleName {
   SUPERADMIN = 'SUPERADMIN',
   RESPONSABLE_ENTREPRISE = 'RESPONSABLE_ENTREPRISE',
-  RESPONSABLE_STOCK = 'RESPONSABLE_STOCK',
+  RESPONSABLE_PRODUIT = 'RESPONSABLE_PRODUIT',
   AGENT_TERRAIN = 'AGENT_TERRAIN',
   MINISTERE = 'MINISTERE',
   BAILLEUR = 'BAILLEUR',
@@ -15,7 +15,7 @@ export enum RoleName {
 export enum SystemRole {
   SUPERADMIN = 'SUPERADMIN',
   RESPONSABLE_ENTREPRISE = 'RESPONSABLE_ENTREPRISE',
-  RESPONSABLE_STOCK = 'RESPONSABLE_STOCK',
+  RESPONSABLE_PRODUIT = 'RESPONSABLE_PRODUIT',
   AGENT_TERRAIN = 'AGENT_TERRAIN',
   MINISTERE = 'MINISTERE',
   BAILLEUR = 'BAILLEUR',
@@ -129,7 +129,7 @@ export function getRoleLabel(role: RoleName | SystemRole | string): string {
       return 'Super Administrateur';
     case RoleName.RESPONSABLE_ENTREPRISE:
       return "Responsable d'Entreprise";
-    case RoleName.RESPONSABLE_STOCK:
+    case RoleName.RESPONSABLE_PRODUIT:
       return 'Responsable Produit / Stock';
     case RoleName.AGENT_TERRAIN:
       return 'Agent Terrain';

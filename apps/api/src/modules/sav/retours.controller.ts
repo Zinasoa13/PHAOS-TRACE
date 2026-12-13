@@ -66,7 +66,7 @@ export class RetoursController {
   }
 
   @Get('retours')
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_STOCK, RoleName.AGENT_TERRAIN)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_PRODUIT, RoleName.AGENT_TERRAIN)
   async listerRetours() {
     return {
       success: true,

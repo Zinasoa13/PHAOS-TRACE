@@ -16,7 +16,7 @@ import type { CouleurAlerte, StatutAlerte } from '../entities/alerte.entity';
 
 @Controller('api/v1/alertes')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
+@Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_PRODUIT)
 export class AlertesController {
   constructor(private readonly alertesService: AlertesService) {}
 

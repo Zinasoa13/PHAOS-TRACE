@@ -33,8 +33,8 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
       isSystem: true,
     },
     {
-      name: RoleName.RESPONSABLE_STOCK,
-      label: 'Gestionnaire de Stock',
+      name: RoleName.RESPONSABLE_PRODUIT,
+      label: 'Responsable produit',
       description:
         'Gestion et validation des entrées, sorties et ajustements de stock. Interne PHAOS.',
       isSystem: true,
@@ -142,7 +142,7 @@ export async function runInitialSeed(dataSource: DataSource): Promise<void> {
       'subscriptions:read',
       'excel:export',
     ],
-    [RoleName.RESPONSABLE_STOCK]: [
+    [RoleName.RESPONSABLE_PRODUIT]: [
       'products:read',
       'products:manage',
       'stocks:manage',

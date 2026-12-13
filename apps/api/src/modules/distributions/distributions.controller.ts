@@ -51,7 +51,7 @@ export class DistributionsController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
   )
   async lister(
     @Query('canal') canal?: 'gratuit' | 'subventionne',
@@ -72,7 +72,7 @@ export class DistributionsController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.AGENT_TERRAIN,
   )
   async listerProjetsDisponibles() {
@@ -87,7 +87,7 @@ export class DistributionsController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.AGENT_TERRAIN,
   )
   async listerProduitsDisponibles() {
@@ -102,7 +102,7 @@ export class DistributionsController {
   @Roles(
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.AGENT_TERRAIN,
   )
   async listerMenagesDisponibles(@Query('projet_id') projetId?: string) {
@@ -116,7 +116,7 @@ export class DistributionsController {
   @HttpCode(HttpStatus.CREATED)
   @Roles(
     RoleName.SUPERADMIN,
-    RoleName.RESPONSABLE_STOCK,
+    RoleName.RESPONSABLE_PRODUIT,
     RoleName.AGENT_TERRAIN,
   )
   @UseInterceptors(FileFieldsInterceptor([

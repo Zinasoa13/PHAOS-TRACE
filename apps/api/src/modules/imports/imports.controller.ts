@@ -222,7 +222,7 @@ export class ImportsController {
   }
 
   @Get('menages')
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_PRODUIT)
   async listerMenages() {
     return { success: true, data: await this.importsService.listerMenages() };
   }

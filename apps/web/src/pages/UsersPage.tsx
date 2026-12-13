@@ -167,10 +167,29 @@ export default function UsersPage() {
             email,
             dolibarr_tiers_id: form.dolibarr_tiers_id?.trim() || undefined,
           };
-        } else {
-          if (roleName === 'RESPONSABLE_STOCK' && !form.id_organisation) {
-            throw new Error('Sélectionnez une organisation pour le Responsable de stock.');
+        } else if (roleName === 'RESPONSABLE_PRODUIT') {
+          const telephone = (form.telephone ?? '').trim();
+          const codePin = (form.code_pin ?? '').trim();
+          const nom = (form.nom ?? '').trim();
+          const prenoms = (form.prenom ?? '').trim();
+          if (!nom || !prenoms || !telephone) {
+            throw new Error('Le nom, les prénoms et le numéro de téléphone sont obligatoires.');
           }
+          if (!/^\d{4}$/.test(codePin)) {
+            throw new Error('Le code PIN doit contenir exactement 4 chiffres.');
+          }
+          if (!form.id_organisation) {
+            throw new Error('Sélectionnez une organisation pour le Responsable produit.');
+          }
+          payload = {
+            role: 'RESPONSABLE_PRODUIT',
+            nom,
+            prenom: prenoms,
+            telephone,
+            code_pin: codePin,
+            id_organisation: form.id_organisation,
+          };
+        } else {
           payload = { ...form, role: roleName as RoleUtilisateur };
         }
 
@@ -186,6 +205,12 @@ export default function UsersPage() {
         );
       }
 
+      if (roleName === 'RESPONSABLE_PRODUIT') {
+        setTemporaryPassword('');
+        setCreatedTelephone((form.telephone ?? '').trim());
+        setCreatedCodePin((form.code_pin ?? '').trim());
+        setEmailStatus('');
+      }
       setCreateOpen(false);
       setPasswordOpen(true);
       setForm(formulaireVide());

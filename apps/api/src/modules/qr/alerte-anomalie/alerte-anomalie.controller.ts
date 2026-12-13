@@ -31,7 +31,7 @@ export class AlerteAnomalieController {
    * Récupère les anomalies filtrées par statut ou couleur.
    */
   @Get()
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_PRODUIT)
   async obtenirAlertes(
     @Query('statut') statut?: StatutAlerte,
     @Query('couleur') couleur?: CouleurAlerte,

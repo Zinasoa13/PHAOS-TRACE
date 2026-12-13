@@ -207,7 +207,8 @@ export class AuthService {
     const roleName = String(user.role?.name || '').toUpperCase();
     const estRoleMobilePin =
       roleName === RoleName.AGENT_TERRAIN ||
-      roleName === RoleName.REVENDEUR;
+      roleName === RoleName.REVENDEUR ||
+      roleName === RoleName.RESPONSABLE_PRODUIT;
 
     if (!estRoleMobilePin) {
       throw new UnauthorizedException(

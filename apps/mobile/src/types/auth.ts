@@ -63,7 +63,7 @@ function valeurRole(value: string): string {
   const anciensRoles: Record<string, string> = {
     SUPER_ADMIN: 'SUPERADMIN',
     COMPANY_MANAGER: 'RESPONSABLE_ENTREPRISE',
-    STOCK_MANAGER: 'RESPONSABLE_STOCK',
+    STOCK_MANAGER: 'RESPONSABLE_PRODUIT',
     FIELD_AGENT: 'AGENT_TERRAIN',
     MINISTRY: 'MINISTERE',
     DONOR: 'BAILLEUR',

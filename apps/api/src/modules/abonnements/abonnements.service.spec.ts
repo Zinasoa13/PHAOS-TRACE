@@ -179,7 +179,7 @@ describe('Abonnements - Tâche 1.1 (Modèle, règles 30 jours et Service)', () =
       expect(service.estRoleEligible('MINISTERE')).toBe(true);
       expect(service.estRoleEligible('SUPERADMIN')).toBe(false);
       expect(service.estRoleEligible('AGENT_TERRAIN')).toBe(false);
-      expect(service.estRoleEligible('RESPONSABLE_STOCK')).toBe(false);
+      expect(service.estRoleEligible('RESPONSABLE_PRODUIT')).toBe(false);
     });
 
     it('verifierEtExpirerAbonnements bascule les abonnements échus en EXPIRE', async () => {

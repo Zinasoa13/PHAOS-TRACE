@@ -101,7 +101,7 @@ export class QrController {
    */
   @Post('verify-duplicates')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_PRODUIT)
   async verifierDoublons(@Body('ids') ids: string[]) {
     return this.qrService.verifierDoublon(ids ?? []);
   }
@@ -150,7 +150,7 @@ export class QrController {
    * Tâche 4.5 — Liste les QR codes et statuts produits pour la page d'activation Superadmin.
    */
   @Get()
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_PRODUIT)
   async listerPourActivation(
     @Query('lotId') lotId?: string,
     @Query('disponibleUniquement') disponibleUniquement?: string,
@@ -184,24 +184,9 @@ export class QrController {
    * - Produit : statut_stock = 'en_stock', statut_conformite = 'valide'
    * - Rollback complet si la moindre anomalie survient.
    */
-  @Post('activate-batch')
-  @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
-  async activerEnMasse(
-    @Body() dto: ActivateBatchDto,
-  ) {
-    const ids = dto.getIds ? dto.getIds() : (dto.listeIds || dto.codeQrIds || dto.ids || []);
-    const resultat = await this.qrService.activerEnMasse(ids);
-    return {
-      success: true,
-      message: `${resultat.nombre_actives} QR code(s) activé(s) avec succès et passés en stock disponible.`,
-      data: resultat,
-    };
-  }
-
   @Post('activate')
   @HttpCode(HttpStatus.OK)
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_STOCK)
+  @Roles(RoleName.RESPONSABLE_PRODUIT)
   @UseInterceptors(
     FileInterceptor('photo', {
       storage: memoryStorage(),
@@ -256,7 +241,7 @@ export class QrController {
    *   et l'en-tête Content-Disposition pour le téléchargement.
    */
   @Get('export-pdf')
-  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_STOCK)
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_PRODUIT)
   async exporterPlanchePdf(
     @Query('lotId') lotId: string,
     @Res({ passthrough: true }) res: Response,
