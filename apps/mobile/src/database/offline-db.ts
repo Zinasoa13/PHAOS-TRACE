@@ -79,10 +79,27 @@ async function marquerElementsTraitesDansDb(
   }
 }
 
+let fileTransactions: Promise<unknown> = Promise.resolve();
+
+async function avecTransactionDb<T>(
+  action: (db: SQLite.SQLiteDatabase) => Promise<T>,
+): Promise<T> {
+  const precedent = fileTransactions.catch(() => undefined);
+  const execution = precedent.then(async () => {
+    const db = await database();
+    let resultat!: T;
+    await db.withTransactionAsync(async () => {
+      resultat = await action(db);
+    });
+    return resultat;
+  });
+  fileTransactions = execution;
+  return execution;
+}
+
 export async function ajouterDistributionEnFile<T>(id: string, payload: T): Promise<void> {
-  const db = await database();
   const donnees = estObjetEnregistrement(payload) ? payload : {};
-  await db.withTransactionAsync(async () => {
+  await avecTransactionDb(async (db) => {
     await db.runAsync(
       'INSERT INTO distribution_queue (id, payload, created_at, attempts) VALUES (?, ?, ?, 0)',
       id,
@@ -109,8 +126,7 @@ export async function marquerElementsTraites(
   ids: string[],
   status: StatutElementTraite,
 ): Promise<void> {
-  const db = await database();
-  await db.withTransactionAsync(() =>
+  await avecTransactionDb((db) =>
     marquerElementsTraitesDansDb(db, type, ids, status),
   );
 }

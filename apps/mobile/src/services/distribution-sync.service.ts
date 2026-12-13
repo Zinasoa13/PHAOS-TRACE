@@ -347,6 +347,17 @@ export async function synchroniserDistributions(forcer = false): Promise<void> {
           break;
         }
         const msg = error instanceof Error ? error.message : 'Erreur HTTP lors de la synchronisation.';
+        const estErreurDefinitive =
+          /produit non trouvé|introuvable|déjà été distribué|404|409/i.test(msg);
+        if (estErreurDefinitive) {
+          await supprimerDistributionDeLaFile(element.id);
+          await Promise.all((element.payload.photos ?? []).map((photo) =>
+            FileSystem.deleteAsync(photo.uri, { idempotent: true }).catch(() => undefined),
+          ));
+          if (element.payload.facture_paiement) {
+            await FileSystem.deleteAsync(element.payload.facture_paiement.uri, { idempotent: true }).catch(() => undefined);
+          }
+        }
         publierEtat({ dernierErreur: msg });
         continue;
       }
