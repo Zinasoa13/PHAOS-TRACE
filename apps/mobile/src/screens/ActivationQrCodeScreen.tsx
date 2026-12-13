@@ -14,6 +14,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { activerQrPhysique } from '../services/qr-codes.api';
 import { extraireNumeroSerieDuQr } from '../services/qr-payload';
+import { BoutonDeconnexion } from '../components/BoutonDeconnexion';
+import { useAuthStore } from '../store/auth.store';
 
 export default function ActivationQrCodeScreen() {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -62,6 +64,9 @@ export default function ActivationQrCodeScreen() {
       setNumeroSerie('');
       setPhoto(null);
     } catch (error) {
+      // Un 401 a déjà vidé la session : la garde globale redirige vers
+      // l'écran de connexion, inutile d'afficher une alerte par-dessus.
+      if (!useAuthStore.getState().isAuthenticated) return;
       Alert.alert(
         'Échec de l’activation',
         error instanceof Error ? error.message : 'Erreur inconnue.',
@@ -73,7 +78,10 @@ export default function ActivationQrCodeScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Activation QR code</Text>
+      <View style={styles.entete}>
+        <Text style={styles.title}>Activation QR code</Text>
+        <BoutonDeconnexion compact />
+      </View>
       <Text style={styles.subtitle}>
         Cadrez le QR collé sur le produit, vérifiez le numéro de série puis ajoutez une photo.
       </Text>
@@ -156,6 +164,12 @@ export default function ActivationQrCodeScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 12, backgroundColor: '#fff', flexGrow: 1 },
+  entete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   title: { fontSize: 24, fontWeight: '800', color: '#0f172a' },
   subtitle: { color: '#475569', lineHeight: 20 },
   scanContainer: { height: 280, gap: 8 },

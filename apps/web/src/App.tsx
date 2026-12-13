@@ -281,7 +281,7 @@ export default function App() {
         <Route
           path="/admin/qrcodes/activation"
           element={
-            <ProtectedRoute allowedRoles={["SUPERADMIN"]}>
+            <ProtectedRoute allowedRoles={["SUPERADMIN", "RESPONSABLE_PRODUIT"]}>
               <ActivationQrPage />
             </ProtectedRoute>
           }

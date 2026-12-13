@@ -1,9 +1,9 @@
-import { authStorage } from './auth.storage';
 import {
   estElementTraite,
   marquerElementsTraites,
 } from '../database/offline-db';
 
+import { authenticatedFetch } from './api-client';
 import { API_BASE_URL as API_BASE } from './api-base';
 import { ajouterFichierAuFormulaire } from './form-data-file';
 
@@ -27,7 +27,6 @@ export async function activerQrPhysique(payload: {
     throw new Error('Ce QR code ou produit a déjà été activé sur cet appareil.');
   }
 
-  const token = await authStorage.getAccessToken();
   const form = new FormData();
   if (qrCode) form.append('qr_code', qrCode);
   if (produitId) form.append('produit_id', produitId);
@@ -38,14 +37,17 @@ export async function activerQrPhysique(payload: {
     type: payload.photoType || 'image/jpeg',
   });
 
-  const response = await fetch(`${API_BASE}/api/v1/qr-codes/activate`, {
-    method: 'POST',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'x-channel': 'MOBILE',
+  // `authenticatedFetch` rafraîchit le jeton si nécessaire et vide la session
+  // locale sur un 401 définitif : la garde de navigation redirige alors vers
+  // l'écran de connexion (au lieu de laisser l'utilisateur bloqué ici).
+  const response = await authenticatedFetch(
+    `${API_BASE}/api/v1/qr-codes/activate`,
+    {
+      method: 'POST',
+      headers: { 'x-channel': 'MOBILE' },
+      body: form,
     },
-    body: form,
-  });
+  );
 
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {

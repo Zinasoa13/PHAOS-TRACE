@@ -1,8 +1,15 @@
 import { Stack } from 'expo-router';
 
+import { BoutonDeconnexion } from '../../src/components/BoutonDeconnexion';
+
 export default function VentesLayout() {
   return (
-    <Stack screenOptions={{ headerShown: true }}>
+    <Stack
+      screenOptions={{
+        headerShown: true,
+        headerRight: () => <BoutonDeconnexion compact />,
+      }}
+    >
       <Stack.Screen name="revendeur" options={{ title: 'Vente à revendeur' }} />
       <Stack.Screen name="menage-agent" options={{ title: 'Vente à un ménage' }} />
       <Stack.Screen

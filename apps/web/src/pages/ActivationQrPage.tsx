@@ -11,6 +11,7 @@
  * - Téléchargement des planches d'étiquettes PDF A4 par lot.
  */
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { qrcodesApi } from '../services/qrcodes.api';
 import type { QrActivationItem } from '../services/qrcodes.api';
 import { ActivationLotTable } from '../components/ActivationLotTable';
@@ -19,8 +20,11 @@ import { AlertesCritiquesPanel } from '../components/alertes/AlertesCritiquesPan
 import { useAlertesRealtime } from '../hooks/useAlertesRealtime';
 import Modal from '../components/ui/Modal';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import { useAuthStore } from '../store/auth.store';
 
 export const ActivationQrPage: React.FC = () => {
+  const navigate = useNavigate();
+  const logout = useAuthStore((state) => state.logout);
   const [items, setItems] = useState<QrActivationItem[]>([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -54,7 +58,19 @@ export const ActivationQrPage: React.FC = () => {
 
   // Panneau des alertes critiques (repliable)
   const [afficherPanelAlertes, setAfficherPanelAlertes] = useState(true);
+  const [deconnexionEnCours, setDeconnexionEnCours] = useState(false);
   const requeteQrId = useRef(0);
+
+  const handleLogout = async () => {
+    if (deconnexionEnCours) return;
+    setDeconnexionEnCours(true);
+    try {
+      await logout();
+    } finally {
+      navigate('/login', { replace: true });
+      setDeconnexionEnCours(false);
+    }
+  };
 
   // Réception temps réel des alertes via WebSocket
   const { alertesRouges, connecte: wsConnecte, derniereAlerte } = useAlertesRealtime();
@@ -370,6 +386,16 @@ export const ActivationQrPage: React.FC = () => {
           >
             <span>⟳</span>
             <span>{chargement ? 'Actualisation...' : 'Actualiser'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            disabled={deconnexionEnCours}
+            title="Déconnexion"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 shadow-sm hover:bg-red-100 disabled:opacity-50 transition"
+          >
+            <span>⏻</span>
+            <span>{deconnexionEnCours ? 'Déconnexion...' : 'Déconnexion'}</span>
           </button>
         </div>
       </div>
