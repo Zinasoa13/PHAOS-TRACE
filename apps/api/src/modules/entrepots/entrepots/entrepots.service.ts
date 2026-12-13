@@ -321,9 +321,29 @@ export class EntrepotsService {
         }, 0);
 
         if ((entrepotDefaut.stock_disponible ?? 0) < quantiteTotale) {
-          throw new ConflictException(
-            'Le compteur de stock de l’entrepôt par défaut est insuffisant pour ces lots.',
-          );
+          const stockReel = await produitRepo
+            .createQueryBuilder('produit')
+            .select('COALESCE(SUM(produit.unites), 0)', 'stock')
+            .where('produit.entrepot_id = :entrepotId', {
+              entrepotId: entrepotDefaut.id,
+            })
+            .andWhere('produit.statut_stock = :statut', {
+              statut: StatutStock.EN_STOCK,
+            })
+            .getRawOne<{ stock: string | number }>();
+          const totalReel = Number(stockReel?.stock ?? 0);
+          if (totalReel !== (entrepotDefaut.stock_disponible ?? 0)) {
+            await entrepotRepo.update(
+              { id: entrepotDefaut.id },
+              { stock_disponible: totalReel },
+            );
+            entrepotDefaut.stock_disponible = totalReel;
+          }
+          if (totalReel < quantiteTotale) {
+            throw new ConflictException(
+              'Le compteur de stock de l’entrepôt par défaut est insuffisant pour ces lots.',
+            );
+          }
         }
         if (await entrepotRepo.findOne({ where: { code } })) {
           throw new ConflictException(`Le code d’entrepôt "${code}" existe déjà.`);
@@ -765,9 +785,29 @@ export class EntrepotsService {
           }, 0);
 
           if ((entrepotDefaut.stock_disponible ?? 0) < quantiteTotale) {
-            throw new ConflictException(
-              'Le compteur de stock de l’entrepôt par défaut est insuffisant pour ces lots.',
-            );
+            const stockReel = await produitRepo
+              .createQueryBuilder('produit')
+              .select('COALESCE(SUM(produit.unites), 0)', 'stock')
+              .where('produit.entrepot_id = :entrepotId', {
+                entrepotId: entrepotDefaut.id,
+              })
+              .andWhere('produit.statut_stock = :statut', {
+                statut: StatutStock.EN_STOCK,
+              })
+              .getRawOne<{ stock: string | number }>();
+            const totalReel = Number(stockReel?.stock ?? 0);
+            if (totalReel !== (entrepotDefaut.stock_disponible ?? 0)) {
+              await entrepotRepo.update(
+                { id: entrepotDefaut.id },
+                { stock_disponible: totalReel },
+              );
+              entrepotDefaut.stock_disponible = totalReel;
+            }
+            if (totalReel < quantiteTotale) {
+              throw new ConflictException(
+                'Le compteur de stock de l’entrepôt par défaut est insuffisant pour ces lots.',
+              );
+            }
           }
 
           // La synchronisation Dolibarr n'est déclenchée que lorsqu'au moins
