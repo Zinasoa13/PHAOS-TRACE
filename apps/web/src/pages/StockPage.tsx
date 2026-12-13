@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import { useQrActivationRealtime } from '../hooks/useQrActivationRealtime';
 import { fetchStockEntreprise, type StockEntrepriseSummary } from '../services/stock.api';
 import { listEnterprises, type OrganisationDto } from '../services/entreprises.service';
 import { produitsApi, type Produit } from '../services/produits.api';
@@ -44,6 +45,10 @@ export default function StockPage() {
   useEffect(() => {
     void charger(organisationId);
   }, [charger, organisationId]);
+
+  useQrActivationRealtime(() => {
+    void charger(organisationId);
+  });
 
   useEffect(() => {
     if (!isSuperAdmin) return;

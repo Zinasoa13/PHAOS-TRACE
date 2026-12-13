@@ -1025,6 +1025,15 @@ export class QrService {
         produit_ids: [resultat.produit.id],
         date: dateActivation,
       });
+      this.alerteAnomalieService['qrAlertsGateway']?.emettreQrActive({
+        qr_id: resultat.codeQr.id,
+        code: resultat.codeQr.code,
+        produit_id: resultat.produit.id,
+        numero_serie: numeroSerie,
+        statut_qr: StatutCodeQr.ACTIVE,
+        statut_produit: StatutStock.EN_STOCK,
+        date_activation: dateActivation,
+      });
 
       return {
         qr_id: resultat.codeQr.id,

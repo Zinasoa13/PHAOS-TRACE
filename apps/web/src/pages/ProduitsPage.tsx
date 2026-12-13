@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import WorkspaceLayout from "../components/layout/WorkspaceLayout";
+import { useQrActivationRealtime } from "../hooks/useQrActivationRealtime";
 import {
   previewImportProductsFile,
   type ImportParseError,
@@ -286,6 +287,10 @@ export default function ProduitsPage() {
   useEffect(() => {
     void chargerProduitsEnBase();
   }, []);
+
+  useQrActivationRealtime(() => {
+    void chargerProduitsEnBase();
+  });
 
   useEffect(() => {
     try {

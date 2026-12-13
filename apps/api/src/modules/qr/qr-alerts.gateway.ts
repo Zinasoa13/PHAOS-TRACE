@@ -58,4 +58,24 @@ export class QrAlertsGateway implements OnGatewayConnection, OnGatewayDisconnect
       );
     }
   }
+
+  /**
+   * Émet un événement temps réel lorsqu'un QR code produit est activé sur mobile.
+   */
+  emettreQrActive(payload: {
+    qr_id: string;
+    code: string;
+    produit_id: string;
+    numero_serie: string;
+    statut_qr: string;
+    statut_produit: string;
+    date_activation: Date;
+  }): void {
+    if (this.server) {
+      this.server.emit('qr_active', payload);
+      this.logger.log(
+        `[WebSocket] Activation QR temps réel émise : ${payload.numero_serie} (${payload.code})`,
+      );
+    }
+  }
 }
