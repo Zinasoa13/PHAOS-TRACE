@@ -881,16 +881,6 @@ export class UsersService {
         break;
 
       case RoleName.RESPONSABLE_PRODUIT:
-        if (!organization) {
-          throw new BadRequestException(
-            "Le Responsable produit (RESPONSABLE_PRODUIT) doit être rattaché à l'organisation interne PHAOS.",
-          );
-        }
-        if (organization.type !== OrganizationType.PHAOS) {
-          throw new BadRequestException(
-            `Le rôle RESPONSABLE_PRODUIT est réservé à l'organisation interne PHAOS (actuel : ${organization.type}).`,
-          );
-        }
         break;
 
       case RoleName.AGENT_TERRAIN:

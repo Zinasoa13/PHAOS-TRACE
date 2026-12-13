@@ -178,16 +178,12 @@ export default function UsersPage() {
           if (!/^\d{4}$/.test(codePin)) {
             throw new Error('Le code PIN doit contenir exactement 4 chiffres.');
           }
-          if (!form.id_organisation) {
-            throw new Error('Sélectionnez une organisation pour le Responsable produit.');
-          }
           payload = {
             role: 'RESPONSABLE_PRODUIT',
             nom,
             prenom: prenoms,
             telephone,
             code_pin: codePin,
-            id_organisation: form.id_organisation,
           };
         } else {
           payload = { ...form, role: roleName as RoleUtilisateur };
