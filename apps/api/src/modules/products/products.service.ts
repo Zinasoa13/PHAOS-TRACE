@@ -1410,12 +1410,19 @@ export class ProductsService {
             fiche.numero_lot_phaos ??
               options?.options_numero_lot_phaos ??
               options?.numero_lot_phaos ??
+              produit.reference_lot ??
+              produit.lotProduit?.code_lot ??
               '',
           ).trim();
           const modeleDolibarr = String(fiche.label ?? '').trim();
-          if (!numeroSerieDolibarr || !numeroLotDolibarr || !modeleDolibarr) {
+          if (!numeroSerieDolibarr) {
             throw new Error(
-              `La fiche Dolibarr "${resDolibarr.id_dolibarr}" ne contient pas l'ID, le numéro de série, le numéro de lot et le modèle attendus.`,
+              `La fiche Dolibarr "${resDolibarr.id_dolibarr}" ne contient pas le numéro de série attendu.`,
+            );
+          }
+          if (!modeleDolibarr) {
+            throw new Error(
+              `La fiche Dolibarr "${resDolibarr.id_dolibarr}" ne contient pas le modèle attendu.`,
             );
           }
           fichesDolibarr.set(produit.id, {
