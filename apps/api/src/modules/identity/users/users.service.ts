@@ -276,6 +276,7 @@ export class UsersService {
     if (telephone) {
       const existingTel = await this.userRepository.findOne({
         where: [{ telephone }, { phoneNumber: telephone }],
+        withDeleted: true,
       });
       if (existingTel) {
         throw new ConflictException(`Le numéro de téléphone "${telephone}" est déjà utilisé.`);
