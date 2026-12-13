@@ -1342,8 +1342,11 @@ export class ProductsService {
 
         produit.code_qr_id = qrPourProduit.id;
         produit.codeQr = qrPourProduit;
-        if (qrPourProduit.statut === StatutCodeQr.NON_ATTRIBUE) {
-          produit.statut_stock = StatutStock.EN_ATTENTE;
+        if (
+          produit.statut_stock === StatutStock.EN_ATTENTE ||
+          qrPourProduit.statut === StatutCodeQr.NON_ATTRIBUE
+        ) {
+          produit.statut_stock = StatutStock.EN_STOCK;
         }
         produit = await produitRepo.save(produit);
 

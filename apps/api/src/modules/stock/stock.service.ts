@@ -145,7 +145,7 @@ export class StockService {
         numero_lot: numeroLot,
         modele: p.modele || 'Non renseigné',
         type_foyer:
-          p.aspects_techniques?.type_foyer || p.combustible || 'Non renseigné',
+          p.combustible || p.aspects_techniques?.type_foyer || 'Non renseigné',
         entreprise_id: entId,
         entreprise_nom: entNom,
         entrepot_id: entrepotId,

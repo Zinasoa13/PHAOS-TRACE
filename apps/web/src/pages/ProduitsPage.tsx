@@ -812,6 +812,8 @@ export default function ProduitsPage() {
                   <th>Numéro de série</th>
                   <th>Numéro de lot</th>
                   <th>Modèle</th>
+                  <th>Combustible</th>
+                  <th>Matériau</th>
                   <th>Conformité</th>
                   <th>Unités</th>
                   <th>Code QR (DB)</th>
@@ -836,6 +838,8 @@ export default function ProduitsPage() {
                       </code>
                     </td>
                     <td>{p.modele}</td>
+                    <td>{p.combustible || "—"}</td>
+                    <td>{p.materiau || "—"}</td>
                     <td>
                       <BadgeConformite
                         value={
