@@ -7,7 +7,7 @@ import { TypeVente, Vente } from './entities/vente.entity';
 
 export interface AcheteurVenteItem {
   id: string;
-  type_vente: TypeVente.VENTE_REVENDEUR | TypeVente.VENTE_MENAGE_REVENDEUR;
+  type_vente: TypeVente.VENTE_MENAGE_REVENDEUR;
   date_vente: Date;
   region: string | null;
   acheteur: {
@@ -70,38 +70,38 @@ export class AcheteursService {
       );
     }
 
+    // Acheteurs = clients finaux enregistrés lors d'une vente finale par
+    // revendeur. Les revendeurs eux-mêmes ont leur propre page.
     const query = this.venteRepository
       .createQueryBuilder('vente')
-      .leftJoinAndSelect('vente.revendeurCree', 'revendeurCree')
-      .leftJoinAndSelect('revendeurCree.organization', 'revendeurOrganisation')
       .leftJoinAndSelect('vente.vendeurAgent', 'vendeurAgent')
       .leftJoinAndSelect('vente.produits', 'venteProduit')
       .leftJoinAndSelect('venteProduit.produit', 'produit')
-      .where('vente.type_vente IN (:...typesVente)', {
-        typesVente: [
-          TypeVente.VENTE_REVENDEUR,
-          TypeVente.VENTE_MENAGE_REVENDEUR,
-        ],
+      .where('vente.type_vente = :venteFinaleRevendeur', {
+        venteFinaleRevendeur: TypeVente.VENTE_MENAGE_REVENDEUR,
       });
 
     if (roleNormalise === RoleName.RESPONSABLE_ENTREPRISE) {
+      // Produit de l'entreprise : par son lot OU par un entrepôt rattaché.
+      const produitDeLEntreprise = (alias: string) =>
+        `(EXISTS (SELECT 1 FROM lots_produit lp_${alias} WHERE lp_${alias}.id = ${alias}.lot_produit_id AND lp_${alias}.id_entreprise_ref = :entrepriseId) OR EXISTS (SELECT 1 FROM entrepots_organizations eo_${alias} WHERE eo_${alias}.entrepot_id = ${alias}.entrepot_id AND eo_${alias}.organization_id = :entrepriseId))`;
       query.andWhere(
         new Brackets((scope) => {
           scope
+            // Produits liés à la vente.
             .where(
-              '(vente.type_vente = :venteRevendeur AND vendeurAgent.organizationId = :entrepriseId)',
-              {
-                venteRevendeur: TypeVente.VENTE_REVENDEUR,
-                entrepriseId,
-              },
+              `EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits prod_ent ON prod_ent.id = vp_ent.produit_id WHERE vp_ent.vente_id = vente.id AND ${produitDeLEntreprise('prod_ent')})`,
+              { entrepriseId },
             )
+            // Produit retrouvé par le QR foyer saisi (ventes sans ligne produit).
             .orWhere(
-              '(vente.type_vente = :venteFinaleRevendeur AND EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId))',
-              {
-                venteFinaleRevendeur: TypeVente.VENTE_MENAGE_REVENDEUR,
-                venteRevendeur: TypeVente.VENTE_REVENDEUR,
-                entrepriseId,
-              },
+              `(vente.qr_code_foyer IS NOT NULL AND EXISTS (SELECT 1 FROM produits prod_qr LEFT JOIN codes_qr cq_qr ON cq_qr.produit_id = prod_qr.id WHERE (prod_qr.numero_serie = TRIM(vente.qr_code_foyer) OR cq_qr.code = TRIM(vente.qr_code_foyer)) AND ${produitDeLEntreprise('prod_qr')}))`,
+              { entrepriseId },
+            )
+            // Revendeur approvisionné par un agent de l'entreprise.
+            .orWhere(
+              'EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)',
+              { venteRevendeur: TypeVente.VENTE_REVENDEUR, entrepriseId },
             );
         }),
       );
@@ -112,92 +112,74 @@ export class AcheteursService {
       .addOrderBy('vente.date_creation', 'DESC')
       .getMany();
 
+    // Ventes sans ligne produit : produit retrouvé par le QR foyer saisi.
+    const qrSansProduit = Array.from(
+      new Set(
+        ventes
+          .filter((vente) => !vente.produits?.length && vente.qr_code_foyer?.trim())
+          .map((vente) => vente.qr_code_foyer!.trim()),
+      ),
+    );
+    const produitsParQr = new Map<string, { id: string; numero_serie: string; modele: string | null }>();
+    if (qrSansProduit.length > 0) {
+      const lignes: Array<{ qr: string; id: string; numero_serie: string; modele: string | null }> =
+        await this.venteRepository.manager.query(
+          `SELECT DISTINCT ON (q.qr) q.qr, p.id, p.numero_serie, p.modele
+             FROM UNNEST($1::text[]) AS q(qr)
+             INNER JOIN produits p ON p.numero_serie = q.qr
+                OR p.id IN (SELECT cq.produit_id FROM codes_qr cq WHERE cq.code = q.qr)`,
+          [qrSansProduit],
+        );
+      for (const ligne of lignes) produitsParQr.set(ligne.qr, ligne);
+    }
+
     return ventes.map((vente) => {
-      const estVenteRevendeur =
-        vente.type_vente === TypeVente.VENTE_REVENDEUR;
-      const revendeur = estVenteRevendeur
-        ? vente.revendeurCree
-        : vente.vendeurAgent;
+      const revendeur = vente.vendeurAgent;
+      const produitQr = vente.qr_code_foyer
+        ? produitsParQr.get(vente.qr_code_foyer.trim())
+        : undefined;
 
       return {
         id: vente.id,
-        type_vente: estVenteRevendeur
-          ? TypeVente.VENTE_REVENDEUR
-          : TypeVente.VENTE_MENAGE_REVENDEUR,
+        type_vente: TypeVente.VENTE_MENAGE_REVENDEUR,
         date_vente: vente.date_vente,
         region: vente.region ?? null,
-        acheteur: estVenteRevendeur
-          ? {
-              id: revendeur?.id ?? vente.revendeur_cree_id ?? null,
-              type: 'REVENDEUR' as const,
-              nom_complet:
-                vente.nom_acheteur ||
-                (revendeur
-                  ? `${revendeur.firstName} ${revendeur.lastName}`.trim()
-                  : null),
-              raison_sociale:
-                revendeur?.organization?.name ?? vente.nom_acheteur ?? null,
-              telephone:
-                vente.telephone_acheteur ||
-                revendeur?.phoneNumber ||
-                revendeur?.telephone ||
-                null,
-              contact:
-                revendeur?.phoneNumber ||
-                revendeur?.telephone ||
-                vente.telephone_acheteur ||
-                null,
-              adresse:
-                vente.adresse_village_fokontany ||
-                revendeur?.address ||
-                null,
-              point_vente: vente.adresse_village_fokontany || null,
-              identifiant:
-                revendeur?.username ??
-                revendeur?.id ??
-                vente.revendeur_cree_id ??
-                null,
-              cin: null,
-              organisation: revendeur?.organization?.name ?? null,
-              region: vente.region ?? null,
-              latitude: vente.latitude ?? null,
-              longitude: vente.longitude ?? null,
-            }
-          : {
-              id: null,
-              type: 'CLIENT' as const,
-              nom_complet: vente.nom_acheteur || null,
-              raison_sociale: null,
-              telephone: vente.telephone_acheteur || null,
-              contact: vente.telephone_acheteur || null,
-              adresse: vente.adresse_village_fokontany || null,
-              point_vente: null,
-              identifiant: null,
-              cin: null,
-              organisation: null,
-              region: vente.region ?? null,
-              latitude: vente.latitude ?? null,
-              longitude: vente.longitude ?? null,
-            },
-        revendeur_vendeur: estVenteRevendeur
-          ? null
-          : {
-              id: revendeur?.id ?? vente.vendeur_agent_id ?? null,
-              nom_complet: revendeur
-                ? `${revendeur.firstName} ${revendeur.lastName}`.trim()
-                : null,
-              telephone:
-                revendeur?.phoneNumber ?? revendeur?.telephone ?? null,
-              adresse: revendeur?.address ?? null,
-              identifiant:
-                revendeur?.username ?? revendeur?.id ?? vente.vendeur_agent_id,
-            },
-        produits: (vente.produits ?? []).map((ligne) => ({
-          id: ligne.produit_id,
-          numero_serie:
-            ligne.numero_serie ?? ligne.produit?.numero_serie ?? null,
-          modele: ligne.produit?.modele ?? null,
-        })),
+        acheteur: {
+          id: null,
+          type: 'CLIENT' as const,
+          nom_complet: vente.nom_acheteur || null,
+          raison_sociale: null,
+          telephone: vente.telephone_acheteur || null,
+          contact: vente.telephone_acheteur || null,
+          adresse: vente.adresse_village_fokontany || null,
+          point_vente: null,
+          identifiant: null,
+          cin: null,
+          organisation: null,
+          region: vente.region ?? null,
+          latitude: vente.latitude ?? null,
+          longitude: vente.longitude ?? null,
+        },
+        revendeur_vendeur: {
+          id: revendeur?.id ?? vente.vendeur_agent_id ?? null,
+          nom_complet: revendeur
+            ? `${revendeur.firstName} ${revendeur.lastName}`.trim()
+            : null,
+          telephone: revendeur?.phoneNumber ?? revendeur?.telephone ?? null,
+          adresse: revendeur?.address ?? null,
+          identifiant:
+            revendeur?.username ?? revendeur?.id ?? vente.vendeur_agent_id,
+        },
+        produits: vente.produits?.length
+          ? vente.produits.map((ligne) => ({
+              id: ligne.produit_id,
+              numero_serie:
+                ligne.numero_serie ?? ligne.produit?.numero_serie ?? null,
+              modele: ligne.produit?.modele ?? null,
+            }))
+          : produitQr
+            ? [produitQr]
+            : [],
       };
     });
   }

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
-import Badge from '../../components/ui/Badge';
 import Modal from '../../components/ui/Modal';
 import PageHeader from '../../components/ui/PageHeader';
 import { fetchAcheteurs, type AcheteurItem, type TypeOperationAcheteur } from '../../services/acheteurs.api';
@@ -34,7 +33,6 @@ function coordonnee(value: number | null): string {
 export default function AcheteursPage() {
   const role = useAuthStore((state) => state.role)?.toUpperCase();
   const [acheteurs, setAcheteurs] = useState<AcheteurItem[]>([]);
-  const [filtre, setFiltre] = useState<'TOUS' | TypeOperationAcheteur>('TOUS');
   const [recherche, setRecherche] = useState('');
   const [selection, setSelection] = useState<AcheteurItem | null>(null);
   const [chargement, setChargement] = useState(true);
@@ -63,7 +61,8 @@ export default function AcheteursPage() {
   const acheteursAffiches = useMemo(() => {
     const query = recherche.trim().toLocaleLowerCase('fr');
     return acheteurs.filter((item) => {
-      if (filtre !== 'TOUS' && item.type_vente !== filtre) return false;
+      // Seuls les clients finaux enregistrés par un revendeur sont affichés.
+      if (item.type_vente !== 'VENTE_MENAGE_REVENDEUR') return false;
       if (!query) return true;
       const champs = [
         item.acheteur.nom_complet,
@@ -73,13 +72,14 @@ export default function AcheteursPage() {
         item.acheteur.adresse,
         item.acheteur.identifiant,
         item.region,
+        item.revendeur_vendeur?.nom_complet,
         texteProduits(item),
       ];
       return champs.some((champ) =>
         champ?.toLocaleLowerCase('fr').includes(query),
       );
     });
-  }, [acheteurs, filtre, recherche]);
+  }, [acheteurs, recherche]);
 
   return (
     <WorkspaceLayout
@@ -88,7 +88,11 @@ export default function AcheteursPage() {
     >
       <PageHeader
         title="Acheteurs"
-        subtitle="Revendeurs ayant acheté des produits et clients finaux servis par le réseau de revente."
+        subtitle={
+          role === 'RESPONSABLE_ENTREPRISE'
+            ? 'Clients finaux enregistrés lors des ventes finales par revendeur, pour les produits de votre entreprise.'
+            : 'Clients finaux enregistrés lors des ventes finales par revendeur.'
+        }
       />
 
       <section
@@ -102,28 +106,6 @@ export default function AcheteursPage() {
           padding: 14,
         }}
       >
-        <label>
-          <span className="sr-only">Filtrer par type d’opération</span>
-          <select
-            value={filtre}
-            onChange={(event) =>
-              setFiltre(event.target.value as 'TOUS' | TypeOperationAcheteur)
-            }
-            style={{
-              padding: '8px 12px',
-              border: '1px solid var(--line)',
-              borderRadius: 7,
-              background: 'var(--card-bg)',
-              color: 'var(--ink)',
-            }}
-          >
-            <option value="TOUS">Tous</option>
-            <option value="VENTE_REVENDEUR">Vente à revendeur</option>
-            <option value="VENTE_MENAGE_REVENDEUR">
-              Vente finale par revendeur
-            </option>
-          </select>
-        </label>
 
         <div style={{ position: 'relative', flex: '1 1 260px' }}>
           <Search
@@ -141,7 +123,7 @@ export default function AcheteursPage() {
             type="search"
             value={recherche}
             onChange={(event) => setRecherche(event.target.value)}
-            placeholder="Rechercher un acheteur, produit, région…"
+            placeholder="Rechercher un client, revendeur, produit, région…"
             aria-label="Rechercher un acheteur"
             style={{
               boxSizing: 'border-box',
@@ -175,7 +157,7 @@ export default function AcheteursPage() {
           <thead>
             <tr>
               <th>Acheteur</th>
-              <th>Type d’opération</th>
+              <th>Vendu par (revendeur)</th>
               <th>Téléphone</th>
               <th>Produit / N° série</th>
               <th>Région</th>
@@ -192,13 +174,7 @@ export default function AcheteursPage() {
                     '—'}
                 </td>
                 <td>
-                  <Badge
-                    tone={
-                      item.type_vente === 'VENTE_REVENDEUR' ? 'amber' : 'blue'
-                    }
-                  >
-                    {LIBELLES_OPERATION[item.type_vente]}
-                  </Badge>
+                  {item.revendeur_vendeur?.nom_complet ?? '—'}
                 </td>
                 <td className="mono">{item.acheteur.telephone ?? '—'}</td>
                 <td>{texteProduits(item)}</td>

@@ -153,8 +153,20 @@ export class MenagesService {
       );
     }
 
+    // Ménages servis par l'entreprise : vente finale par un de ses agents
+    // terrain, ou vente / distribution d'un de ses produits (produit de
+    // l'entreprise par son lot OU par un entrepôt rattaché).
+    const produitDeLEntreprise = (alias: string) =>
+      `(EXISTS (SELECT 1 FROM "lots_produit" lp_${alias} WHERE lp_${alias}.id = ${alias}."lot_produit_id" AND lp_${alias}."id_entreprise_ref" = :organizationId) OR EXISTS (SELECT 1 FROM "entrepots_organizations" eo_${alias} WHERE eo_${alias}."entrepot_id" = ${alias}."entrepot_id" AND eo_${alias}."organization_id" = :organizationId))`;
     qb.andWhere(
-      '(EXISTS (SELECT 1 FROM "ventes" vente_entreprise INNER JOIN "users" agent_entreprise ON agent_entreprise.id = vente_entreprise."vendeur_agent_id" WHERE vente_entreprise."menage_id" = m.id AND vente_entreprise."type_vente" = :typeVenteEntreprise AND agent_entreprise."organizationId" = :organizationId) OR EXISTS (SELECT 1 FROM "ventes" vente_prod INNER JOIN "vente_produits" vp_ent ON vp_ent."vente_id" = vente_prod.id INNER JOIN "produits" prod_ent ON prod_ent.id = vp_ent."produit_id" INNER JOIN "lots_produit" lp_ent ON lp_ent.id = prod_ent."lot_produit_id" WHERE vente_prod."menage_id" = m.id AND lp_ent."id_entreprise_ref" = :organizationId))',
+      '(' +
+        // Vente finale (ménage) par un agent terrain de l'entreprise.
+        'EXISTS (SELECT 1 FROM "ventes" vente_entreprise INNER JOIN "users" agent_entreprise ON agent_entreprise.id = vente_entreprise."vendeur_agent_id" WHERE vente_entreprise."menage_id" = m.id AND vente_entreprise."type_vente" = :typeVenteEntreprise AND agent_entreprise."organizationId" = :organizationId)' +
+        // Vente finale (ménage) d'un produit de l'entreprise.
+        ` OR EXISTS (SELECT 1 FROM "ventes" vente_prod INNER JOIN "vente_produits" vp_ent ON vp_ent."vente_id" = vente_prod.id INNER JOIN "produits" prod_ent ON prod_ent.id = vp_ent."produit_id" WHERE vente_prod."menage_id" = m.id AND vente_prod."type_vente" = :typeVenteEntreprise AND ${produitDeLEntreprise('prod_ent')})` +
+        // Distribution d'un produit de l'entreprise à ce ménage.
+        ` OR EXISTS (SELECT 1 FROM "distributions" dist_ent INNER JOIN "produits" prod_dist ON prod_dist.id = dist_ent."produit_id" WHERE (dist_ent."menage_id" = m.id OR dist_ent.id = m."distribution_id") AND ${produitDeLEntreprise('prod_dist')})` +
+        ')',
       {
         typeVenteEntreprise: TypeVente.VENTE_MENAGE_AGENT,
         organizationId: user.organizationId,

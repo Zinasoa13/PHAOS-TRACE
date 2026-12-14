@@ -44,7 +44,7 @@ export default function MenagesSection() {
     try {
       const data = await fetchMenages({
         region: regionFilter || undefined,
-        canal: isEntreprise ? "vente" : canalFilter || undefined,
+        canal: canalFilter || undefined,
         lot: lotFilter || undefined,
         search: search.trim() || undefined,
       });
@@ -108,7 +108,11 @@ export default function MenagesSection() {
   return (
     <>
       <PageHeader
-        title={isEntreprise ? "Ménages servis par vente finale" : "Ménages importés"}
+        title={
+          isEntreprise
+            ? "Ménages servis (vente finale par agent terrain + distribution)"
+            : "Ménages importés"
+        }
         subtitle={`${compteurs.total} ménage(s) enregistré(s) en base`}
       />
 
@@ -152,22 +156,22 @@ export default function MenagesSection() {
             </option>
           ))}
         </select>
-        {!isEntreprise && (
-          <select
-            aria-label="Filtrer par canal"
-            value={canalFilter}
-            onChange={(e) => setCanalFilter(e.target.value as Exclude<CanalMenage, "non-définis"> | "")}
-            style={{
-              padding: "0.5rem 0.75rem",
-              borderRadius: "0.5rem",
-              border: "1px solid var(--line)",
-            }}
-          >
-            <option value="">Tous les canaux</option>
-            <option value="vente">Vente</option>
-            <option value="distribution">Distribution</option>
-          </select>
-        )}
+        <select
+          aria-label="Filtrer par canal"
+          value={canalFilter}
+          onChange={(e) => setCanalFilter(e.target.value as Exclude<CanalMenage, "non-définis"> | "")}
+          style={{
+            padding: "0.5rem 0.75rem",
+            borderRadius: "0.5rem",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <option value="">Tous les canaux</option>
+          <option value="vente">
+            {isEntreprise ? "Vente finale par agent terrain" : "Vente"}
+          </option>
+          <option value="distribution">Distribution</option>
+        </select>
         <select
           aria-label="Filtrer par sexe"
           value={sexeFilter}
@@ -260,14 +264,12 @@ export default function MenagesSection() {
 
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <KpiCard label="Total ménages" value={compteurs.total} />
-        {isEntreprise ? (
-          <KpiCard tone="blue" label="Vente finale" value={compteurs.vente} />
-        ) : (
-          <>
-            <KpiCard tone="blue" label="Vente" value={compteurs.vente} />
-            <KpiCard tone="green" label="Distribution" value={compteurs.distribution} />
-          </>
-        )}
+        <KpiCard
+          tone="blue"
+          label={isEntreprise ? "Vente finale par agent terrain" : "Vente"}
+          value={compteurs.vente}
+        />
+        <KpiCard tone="green" label="Distribution" value={compteurs.distribution} />
       </div>
 
       <div className="card" style={{ overflowX: "auto" }}>
@@ -332,10 +334,10 @@ export default function MenagesSection() {
                 <td>{m.ankizy ?? m.nombre_enfants ?? "-"}</td>
                 <td>{m.sonia ?? "-"}</td>
                 <td>
-                  {isEntreprise ? (
-                    <Badge tone="blue">Vente finale</Badge>
-                  ) : canal === "vente" ? (
-                    <Badge tone="blue">Vente</Badge>
+                  {canal === "vente" ? (
+                    <Badge tone="blue">
+                      {isEntreprise ? "Vente finale (agent)" : "Vente"}
+                    </Badge>
                   ) : canal === "distribution" ? (
                     <Badge tone="green">Distribution</Badge>
                   ) : (
