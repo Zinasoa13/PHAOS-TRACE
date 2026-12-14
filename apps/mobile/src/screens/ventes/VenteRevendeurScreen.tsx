@@ -114,7 +114,7 @@ export const VenteRevendeurScreen: React.FC = () => {
             (termeTel.length >= 3 && cleTelephone(r.telephone).includes(termeTel)),
         )
       : revendeurs;
-    return liste.slice(0, 20);
+    return liste.slice(0, 50);
   }, [recherche, revendeurs]);
 
   // En saisie libre, signale un revendeur déjà enregistré avec ce numéro.
@@ -303,70 +303,84 @@ export const VenteRevendeurScreen: React.FC = () => {
         </View>
 
         {modeRevendeur === 'existant' ? (
-          revendeurSelectionne ? (
-            <View style={styles.selectionBox}>
-              <Text style={styles.selectionNom}>{revendeurSelectionne.nom}</Text>
-              <Text style={styles.selectionInfo}>
-                {revendeurSelectionne.telephone}
+          <>
+            <TextInput
+              style={styles.input}
+              value={recherche}
+              onChangeText={setRecherche}
+              placeholder="Rechercher : nom, téléphone, village, région"
+            />
+            {chargementRevendeurs ? (
+              <ActivityIndicator />
+            ) : erreurRevendeurs ? (
+              <View style={{ gap: 4 }}>
+                <Text style={styles.errorText}>{erreurRevendeurs}</Text>
+                <TouchableOpacity onPress={() => void chargerRevendeurs()}>
+                  <Text style={styles.link}>Réessayer</Text>
+                </TouchableOpacity>
+              </View>
+            ) : revendeursFiltres.length === 0 ? (
+              <Text style={styles.muted}>
+                {revendeurs.length === 0
+                  ? 'Aucun revendeur enregistré pour le moment.'
+                  : 'Aucun revendeur ne correspond à la recherche.'}
               </Text>
-              <Text style={styles.selectionInfo}>
-                {[
-                  revendeurSelectionne.adresse_village_fokontany,
-                  revendeurSelectionne.region,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-              <Text style={styles.selectionInfo}>
-                {revendeurSelectionne.nombre_ventes} vente(s) déjà enregistrée(s)
-              </Text>
-              <TouchableOpacity onPress={() => setRevendeurSelectionne(null)}>
-                <Text style={styles.link}>Changer de revendeur</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <>
-              <TextInput
-                style={styles.input}
-                value={recherche}
-                onChangeText={setRecherche}
-                placeholder="Rechercher : nom, téléphone, village, région"
-              />
-              {chargementRevendeurs ? (
-                <ActivityIndicator />
-              ) : erreurRevendeurs ? (
-                <View style={{ gap: 4 }}>
-                  <Text style={styles.errorText}>{erreurRevendeurs}</Text>
-                  <TouchableOpacity onPress={() => void chargerRevendeurs()}>
-                    <Text style={styles.link}>Réessayer</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : revendeursFiltres.length === 0 ? (
-                <Text style={styles.muted}>
-                  {revendeurs.length === 0
-                    ? 'Aucun revendeur enregistré pour le moment.'
-                    : 'Aucun revendeur ne correspond à la recherche.'}
-                </Text>
-              ) : (
-                revendeursFiltres.map((r) => (
+            ) : (
+              revendeursFiltres.map((r) => {
+                const coche = revendeurSelectionne?.id === r.id;
+                return (
                   <TouchableOpacity
                     key={r.id}
-                    style={styles.revendeurItem}
-                    onPress={() => selectionnerRevendeur(r)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: coche }}
+                    style={[styles.revendeurItem, coche && styles.revendeurItemActif]}
+                    onPress={() =>
+                      coche
+                        ? setRevendeurSelectionne(null)
+                        : selectionnerRevendeur(r)
+                    }
                   >
-                    <Text style={styles.selectionNom}>{r.nom}</Text>
-                    <Text style={styles.revendeurInfo}>
-                      {r.telephone}
-                      {r.region ? ` · ${r.region}` : ''}
-                    </Text>
-                    <Text style={styles.revendeurInfo}>
-                      {r.adresse_village_fokontany} · {r.nombre_ventes} vente(s)
-                    </Text>
+                    <View style={[styles.checkbox, coche && styles.checkboxActif]}>
+                      {coche ? <Text style={styles.checkboxCoche}>✓</Text> : null}
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={styles.selectionNom}>{r.nom}</Text>
+                      <Text style={styles.revendeurInfo}>
+                        {r.telephone || 'Téléphone non renseigné'}
+                        {r.region ? ` · ${r.region}` : ''}
+                      </Text>
+                      <Text style={styles.revendeurInfo}>
+                        {r.adresse_village_fokontany || 'Adresse non renseignée'} ·{' '}
+                        {r.nombre_ventes} vente(s)
+                      </Text>
+                    </View>
                   </TouchableOpacity>
-                ))
-              )}
-            </>
-          )
+                );
+              })
+            )}
+
+            {revendeurSelectionne ? (
+              <View style={styles.selectionBox}>
+                <Text style={styles.selectionNom}>
+                  Revendeur sélectionné : {revendeurSelectionne.nom}
+                </Text>
+                <Text style={styles.label}>Adresse / Village / Fokontany *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={adresse}
+                  onChangeText={setAdresse}
+                  placeholder="Fokontany / Village"
+                />
+                <Text style={styles.label}>Région *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={region}
+                  onChangeText={setRegion}
+                  placeholder="ex: Analamanga"
+                />
+              </View>
+            ) : null}
+          </>
         ) : (
         <>
         <Text style={styles.label}>Nom du revendeur *</Text>
@@ -555,7 +569,11 @@ const styles = StyleSheet.create({
   selectionBox: { backgroundColor: '#FFF7ED', borderColor: '#FDBA74', borderWidth: 1, borderRadius: 10, padding: 12, gap: 2 },
   selectionNom: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   selectionInfo: { fontSize: 13, color: '#475569' },
-  revendeurItem: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, gap: 2, backgroundColor: '#F8FAFC' },
+  revendeurItem: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, backgroundColor: '#F8FAFC' },
+  revendeurItemActif: { borderColor: '#EA580C', backgroundColor: '#FFF7ED' },
+  checkbox: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: '#94A3B8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  checkboxActif: { borderColor: '#EA580C', backgroundColor: '#EA580C' },
+  checkboxCoche: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', lineHeight: 16 },
   revendeurInfo: { fontSize: 12, color: '#64748B' },
   warningBox: { backgroundColor: '#FFFBEB', borderColor: '#FCD34D', borderWidth: 1, borderRadius: 8, padding: 10, gap: 4 },
   warningText: { color: '#92400E', fontSize: 12 },

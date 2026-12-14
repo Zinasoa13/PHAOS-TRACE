@@ -40,7 +40,7 @@ export interface RevendeurExistantItem {
   adresse_village_fokontany: string;
   region: string;
   nombre_ventes: number;
-  derniere_vente: string;
+  derniere_vente: string | null;
 }
 
 export interface CreateVenteRevendeurPayload {

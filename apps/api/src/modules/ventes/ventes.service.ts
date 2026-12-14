@@ -61,7 +61,7 @@ export interface RevendeurExistant {
   adresse_village_fokontany: string;
   region: string;
   nombre_ventes: number;
-  derniere_vente: Date;
+  derniere_vente: Date | null;
 }
 
 @Injectable()
@@ -140,6 +140,14 @@ export class VentesService {
       if (code?.produit_id) {
         const p = await this.produitRepository.findOne({
           where: { id: code.produit_id },
+        });
+        if (p) produits.push(p);
+      } else {
+        // Le « QR foyer » saisi est souvent le numéro de série imprimé sur le
+        // produit (ex. PM463) et non la valeur d'un code QR : on le résout
+        // aussi par numéro de série, sinon la vente n'est liée à aucun produit.
+        const p = await this.produitRepository.findOne({
+          where: { numero_serie: qrCode.trim() },
         });
         if (p) produits.push(p);
       }
@@ -331,64 +339,58 @@ export class VentesService {
    * sans filtre ni exigence de bailleur, ministère ou projet.
    */
   /**
-   * Revendeurs déjà enregistrés (créés lors d'une vente à revendeur), pour
-   * permettre à l'agent terrain de les sélectionner au lieu de les ressaisir.
-   * Un agent rattaché à une organisation ne voit que les revendeurs ayant déjà
-   * acheté auprès d'un agent de cette organisation ; le superadmin voit tout.
+   * Tous les revendeurs enregistrés dans le système (rôle ou sous-rôle
+   * REVENDEUR, même règle que la page admin « Revendeurs »), enrichis avec
+   * leurs ventes à revendeur, pour que l'agent terrain puisse en sélectionner
+   * un au lieu de le ressaisir.
    */
-  async listerRevendeursExistants(user: User): Promise<RevendeurExistant[]> {
-    const roleBrut = user.role as unknown;
-    const role = (
-      typeof roleBrut === 'string'
-        ? roleBrut
-        : (roleBrut as { name?: string } | undefined)?.name ?? ''
-    ).toUpperCase();
+  async listerRevendeursExistants(): Promise<RevendeurExistant[]> {
+    const utilisateurs = await this.dataSource
+      .getRepository(User)
+      .createQueryBuilder('user')
+      .leftJoin('user.role', 'role')
+      .where('role.name = :roleName', { roleName: RoleName.REVENDEUR })
+      .orWhere('user.subRole = :subRole', { subRole: 'REVENDEUR' })
+      .getMany();
+    if (utilisateurs.length === 0) return [];
 
-    const query = this.venteRepository
-      .createQueryBuilder('vente')
-      .innerJoinAndSelect('vente.revendeurCree', 'revendeur')
-      .leftJoin('vente.vendeurAgent', 'vendeurAgent')
-      .where('vente.type_vente = :typeVente', {
-        typeVente: TypeVente.VENTE_REVENDEUR,
-      });
-    if (role !== RoleName.SUPERADMIN) {
-      if (!user.organizationId) return [];
-      query.andWhere('vendeurAgent.organizationId = :organizationId', {
-        organizationId: user.organizationId,
-      });
-    }
-    const ventes = await query.orderBy('vente.date_vente', 'DESC').getMany();
-
-    const parRevendeur = new Map<string, RevendeurExistant>();
+    const ventes = await this.venteRepository.find({
+      where: {
+        type_vente: TypeVente.VENTE_REVENDEUR,
+        revendeur_cree_id: In(utilisateurs.map((u) => u.id)),
+      },
+      order: { date_vente: 'DESC' },
+    });
+    // Ventes triées par date décroissante : la première rencontrée est la plus récente.
+    const ventesParRevendeur = new Map<string, { derniere: Vente; nombre: number }>();
     for (const vente of ventes) {
-      const revendeur = vente.revendeurCree;
-      if (!revendeur) continue;
-      const existant = parRevendeur.get(revendeur.id);
-      if (existant) {
-        existant.nombre_ventes += 1;
-        continue;
-      }
-      // Ventes triées par date décroissante : la première est la plus récente.
-      parRevendeur.set(revendeur.id, {
-        id: revendeur.id,
-        nom:
-          vente.nom_acheteur?.trim() ||
-          `${revendeur.firstName ?? ''} ${revendeur.lastName ?? ''}`.trim(),
-        telephone:
-          revendeur.telephone ||
-          revendeur.phoneNumber ||
-          vente.telephone_acheteur ||
-          '',
-        adresse_village_fokontany:
-          vente.adresse_village_fokontany || revendeur.address || '',
-        region: vente.region || '',
-        nombre_ventes: 1,
-        derniere_vente: vente.date_vente,
-      });
+      if (!vente.revendeur_cree_id) continue;
+      const existant = ventesParRevendeur.get(vente.revendeur_cree_id);
+      if (existant) existant.nombre += 1;
+      else ventesParRevendeur.set(vente.revendeur_cree_id, { derniere: vente, nombre: 1 });
     }
-    return Array.from(parRevendeur.values()).sort((a, b) =>
-      a.nom.localeCompare(b.nom, 'fr'),
-    );
+
+    return utilisateurs
+      .filter((u) => u.isActive !== false && !u.isSuspended)
+      .map((u) => {
+        const infos = ventesParRevendeur.get(u.id);
+        const derniere = infos?.derniere;
+        return {
+          id: u.id,
+          nom:
+            `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() ||
+            derniere?.nom_acheteur?.trim() ||
+            u.username,
+          telephone:
+            u.telephone || u.phoneNumber || derniere?.telephone_acheteur || '',
+          adresse_village_fokontany:
+            u.address || derniere?.adresse_village_fokontany || '',
+          region: derniere?.region || u.regions?.[0] || '',
+          nombre_ventes: infos?.nombre ?? 0,
+          derniere_vente: derniere?.date_vente ?? null,
+        };
+      })
+      .sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   }
 
   async listerMenagesNonValides(): Promise<Beneficiaire[]> {
@@ -770,6 +772,14 @@ export class VentesService {
       dto.qr_code_foyer,
       revendeurId,
     );
+    if (produits.length === 0) {
+      // Sans produit, la vente n'est rattachée à aucune entreprise : elle
+      // resterait invisible (cartographie, rapports) et le produit ne
+      // passerait jamais au statut « vente finale par revendeur ».
+      throw new BadRequestException(
+        `Aucun produit ne correspond au QR code / numéro de série "${dto.qr_code_foyer.trim()}". Vérifiez le code scanné.`,
+      );
+    }
     const quantite = Math.max(1, produits.length);
     const montantTotal =
       typeof dto.montant_total === 'number'
