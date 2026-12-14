@@ -371,7 +371,15 @@ export class ProductsService {
 
     const role: string | undefined =
       typeof user.role === 'string' ? user.role : user.role?.name;
-    if (role !== RoleName.SUPERADMIN) {
+    // L'agent terrain (même règle que verifierAccesProduit) et le revendeur
+    // enregistrent les mouvements des foyers de toutes les entreprises
+    // (vente, distribution, suivi SAV) : sans cette exception, le scan d'un QR
+    // valide rattaché à une entreprise renvoyait « Produit non trouvé ».
+    const rechercheTousProduits =
+      role === RoleName.SUPERADMIN ||
+      role === RoleName.AGENT_TERRAIN ||
+      role === RoleName.REVENDEUR;
+    if (!rechercheTousProduits) {
       const entrepriseUtilisateur =
         user.organizationId ||
         (user as User & { entrepriseId?: string }).entrepriseId;

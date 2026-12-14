@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -33,14 +33,25 @@ export default function ScannerQrScreen({
   );
   const [rechercheEnCours, setRechercheEnCours] = useState(false);
   const router = useRouter();
+  // Dernier code en échec : ignoré quelques secondes pour éviter que la caméra
+  // relise le même QR en boucle (« Vérification… » / « Produit non trouvé »).
+  const dernierEchec = useRef<{ code: string; jusqua: number } | null>(null);
 
   async function decoder(code: string) {
     if (rechercheEnCours || !code) return;
+    const echec = dernierEchec.current;
+    if (echec && echec.code === code && Date.now() < echec.jusqua) return;
     setRechercheEnCours(true);
     setMessage('Vérification du produit en cours…');
 
     try {
-      const produit = await distributionsApi.resoudreProduit(code.trim(), true);
+      // « Disponible uniquement » ne concerne que la distribution : pour les
+      // autres mouvements, un foyer vendu ou distribué doit être reconnu.
+      const produit = await distributionsApi.resoudreProduit(
+        code.trim(),
+        modeDistribution,
+      );
+      dernierEchec.current = null;
       if (modeDistribution && navigation) {
         navigation.navigate('Distribution', {
           productId: produit.id,
@@ -68,10 +79,11 @@ export default function ScannerQrScreen({
           ? e.message
           : 'Impossible de vérifier ce code.';
       setMessage(
-        messageErreur === 'Produit non trouvé'
-          ? messageErreur
+        messageErreur === 'Produit non trouvé' && modeDistribution
+          ? 'Ce foyer n’est pas disponible pour une distribution (ou introuvable). Éloignez la caméra pour scanner un autre QR.'
           : messageErreur || 'Impossible de vérifier ce code.',
       );
+      dernierEchec.current = { code, jusqua: Date.now() + 4000 };
       setRechercheEnCours(false);
     }
   }

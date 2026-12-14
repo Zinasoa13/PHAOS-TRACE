@@ -23,6 +23,13 @@ import {
   type RevendeurExistantItem,
 } from '../../services/ventes.api';
 import { compresserImages } from '../../utils/imageCompression';
+import { ScanProduitInline } from '../../components/produit/ScanProduitInline';
+import { FicheProduitMini } from '../../components/produit/FicheProduitMini';
+import {
+  ajouterNumeroSerie,
+  avertissementVenteEnStock,
+  separerNumerosSerie,
+} from '../../components/produit/numerosSerie';
 
 const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
   { value: 'ESPECES', label: 'Espèces' },
@@ -177,10 +184,7 @@ export const VenteRevendeurScreen: React.FC = () => {
       return;
     }
 
-    const numerosSerie = numerosSerieText
-      .split(/[\n,;]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const numerosSerie = separerNumerosSerie(numerosSerieText);
 
     setSubmitting(true);
     try {
@@ -438,6 +442,12 @@ export const VenteRevendeurScreen: React.FC = () => {
         <Text style={styles.label}>
           Numéros de série des foyers (séparés par virgule ou retour à la ligne)
         </Text>
+        <ScanProduitInline
+          libelle="Scanner le QR code d’un foyer"
+          onNumeroSerie={(numero) =>
+            setNumerosSerieText((texte) => ajouterNumeroSerie(texte, numero))
+          }
+        />
         <TextInput
           style={[styles.input, styles.textArea]}
           multiline
@@ -445,6 +455,13 @@ export const VenteRevendeurScreen: React.FC = () => {
           onChangeText={setNumerosSerieText}
           placeholder="ex: PT-002-000077, PT-002-000078"
         />
+        {separerNumerosSerie(numerosSerieText).map((numero) => (
+          <FicheProduitMini
+            key={numero}
+            numeroSerie={numero}
+            avertissement={avertissementVenteEnStock}
+          />
+        ))}
 
         <Text style={styles.label}>Prix unitaire (Ar) *</Text>
         <TextInput

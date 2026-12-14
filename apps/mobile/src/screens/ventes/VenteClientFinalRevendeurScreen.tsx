@@ -16,6 +16,8 @@ import {
   ventesApi,
   type MoyenPaiementVente,
 } from '../../services/ventes.api';
+import { ScanProduitInline } from '../../components/produit/ScanProduitInline';
+import { FicheProduitMini } from '../../components/produit/FicheProduitMini';
 
 const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
   { value: 'ESPECES', label: 'Espèces' },
@@ -57,7 +59,7 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
     setSucces(null);
 
     if (!qrCodeFoyer.trim()) {
-      setErreur('Veuillez saisir ou scanner le QR code du foyer.');
+      setErreur('Veuillez saisir le numéro de série ou scanner le QR code du foyer.');
       return;
     }
     if (
@@ -135,7 +137,7 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
 
       <Text style={styles.title}>Enregistrer une vente</Text>
       <Text style={styles.subtitle}>
-        Scannez ou saisissez le QR code du foyer, puis identifiez l&apos;acheteur.
+        Scannez le QR code ou saisissez le numéro de série du foyer, puis identifiez l&apos;acheteur.
       </Text>
 
       {erreur ? (
@@ -151,22 +153,23 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
       ) : null}
 
       <View style={styles.card}>
-        <Text style={styles.label}>QR code du foyer *</Text>
-        <View style={styles.qrRow}>
-          <TextInput
-            style={[styles.input, { flex: 1 }]}
-            value={qrCodeFoyer}
-            onChangeText={setQrCodeFoyer}
-            placeholder="ex: PT-002-000077"
-            autoCapitalize="characters"
-          />
-          <TouchableOpacity
-            style={styles.scanBtn}
-            onPress={() => router.push('/products/scan' as Href)}
-          >
-            <Text style={styles.scanBtnText}>Scanner</Text>
-          </TouchableOpacity>
-        </View>
+        <Text style={styles.label}>Numéro de série du foyer *</Text>
+        <ScanProduitInline onNumeroSerie={setQrCodeFoyer} />
+        <TextInput
+          style={styles.input}
+          value={qrCodeFoyer}
+          onChangeText={setQrCodeFoyer}
+          placeholder="ex: PM463 (ou scannez le QR code)"
+          autoCapitalize="characters"
+        />
+        <FicheProduitMini
+          numeroSerie={qrCodeFoyer}
+          avertissement={(produit) =>
+            produit.codeQr?.statut === 'bloque'
+              ? 'Le QR code de ce foyer est bloqué.'
+              : null
+          }
+        />
 
         <Text style={styles.label}>Nom de l&apos;acheteur *</Text>
         <TextInput
@@ -300,9 +303,6 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   label: { fontSize: 12, fontWeight: '600', color: '#475569', marginTop: 4 },
   input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 14, backgroundColor: '#FFFFFF' },
-  qrRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  scanBtn: { backgroundColor: '#0F172A', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 11 },
-  scanBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
   chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 },
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
   chipActive: { borderColor: '#EA580C', backgroundColor: '#FFF7ED' },

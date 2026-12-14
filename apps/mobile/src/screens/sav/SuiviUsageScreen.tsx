@@ -21,6 +21,7 @@ import {
 import { useAuthStore } from '../../store/auth.store';
 import { compresserImages } from '../../utils/imageCompression';
 import { InfosGarantie } from '../../components/sav/InfosGarantie';
+import { ScanProduitInline } from '../../components/produit/ScanProduitInline';
 import {
   DONNEES_DECISION_VIDES,
   FormulaireDecisionSav,
@@ -325,6 +326,7 @@ export const SuiviUsageScreen: React.FC = () => {
         )}
 
         <Text style={styles.label}>Numéro de série du foyer</Text>
+        <ScanProduitInline onNumeroSerie={setNumeroSerie} />
         <TextInput
           style={styles.input}
           value={numeroSerie}

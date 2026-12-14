@@ -16,6 +16,8 @@ import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
 import SyncStatusBanner from '../components/SyncStatusBanner';
+import { ScanProduitInline } from '../components/produit/ScanProduitInline';
+import { FicheProduitMini } from '../components/produit/FicheProduitMini';
 import { distributionsApi, type CanalDistribution, type CreationDistribution, type MenageMobileOption, type ProjetMobileOption, type ProduitDistributionMobileOption } from '../services/distributions.api';
 import { compresserImages } from '../utils/imageCompression';
 import { API_BASE_URL as API_BASE } from '../services/api-base';
@@ -70,6 +72,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   const [cameraVisible, setCameraVisible] = useState(false);
   const [soumissionEnCours, setSoumissionEnCours] = useState(false);
   const [erreur, setErreur] = useState('');
+  const [dernierNumeroScanne, setDernierNumeroScanne] = useState('');
 
   useEffect(() => {
     let actif = true;
@@ -217,13 +220,27 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     setErreur('');
   }, [produitScanne, produitsDisponibles, produitsEnCours, erreurProduits]);
 
-  async function scannerProduit() {
+  /** Scan intégré : le foyer reconnu est ajouté à la sélection sans changer de page. */
+  function selectionnerParNumeroSerie(numero: string) {
     setErreur('');
-    if (navigation) {
-      navigation.navigate('ScannerQr', { mode: 'distribution' });
-      return;
-    }
-    router.push({ pathname: '/products/scan', params: { mode: 'distribution' } } as never);
+    setDernierNumeroScanne(numero);
+    const cle = numero.trim().toLocaleLowerCase();
+    const produitLu = produitsDisponibles.find(
+      (produit) => produit.numero_serie.toLocaleLowerCase() === cle,
+    );
+    if (!produitLu) return;
+    setProduitsSelectionnes((selection) =>
+      selection.some((item) => item.id === produitLu.id)
+        ? selection
+        : [...selection, produitLu],
+    );
+  }
+
+  function avertissementDistribution(produit: { id: string }): string | null {
+    if (produitsEnCours) return null;
+    return produitsDisponibles.some((item) => item.id === produit.id)
+      ? null
+      : 'Ce foyer n’est pas disponible pour une distribution (déjà distribué, vendu ou QR non actif).';
   }
 
   function basculerSelectionProduit(produit: ProduitDistributionMobileOption) {
@@ -514,10 +531,17 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Foyers à distribuer</Text>
-          <Text style={styles.helper}>Scannez un QR pour récupérer et ajouter automatiquement le foyer à la sélection, ou choisissez-le dans la liste. Le stock et les statuts changent à l’enregistrement du formulaire.</Text>
-          <Pressable accessibilityRole="button" onPress={() => void scannerProduit()} style={styles.scanButton}>
-            <Text style={styles.scanText}>Scanner et sélectionner un foyer (optionnel)</Text>
-          </Pressable>
+          <Text style={styles.helper}>Scannez un QR (la caméra s’ouvre ici) pour reconnaître et ajouter automatiquement le foyer à la sélection, ou choisissez-le dans la liste. Le stock et les statuts changent à l’enregistrement du formulaire.</Text>
+          <ScanProduitInline
+            libelle="Scanner et sélectionner un foyer (optionnel)"
+            onNumeroSerie={selectionnerParNumeroSerie}
+          />
+          {!!dernierNumeroScanne && (
+            <FicheProduitMini
+              numeroSerie={dernierNumeroScanne}
+              avertissement={avertissementDistribution}
+            />
+          )}
           {produitsSelectionnes.length > 0 && (
             <View style={styles.productCard}>
               <Text style={styles.switchLabel}>Sélectionnés : {produitsSelectionnes.length}</Text>

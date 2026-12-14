@@ -23,6 +23,13 @@ import {
   type FichierFactureMobile,
 } from '../../services/ventes.api';
 import { compresserImages } from '../../utils/imageCompression';
+import { ScanProduitInline } from '../../components/produit/ScanProduitInline';
+import { FicheProduitMini } from '../../components/produit/FicheProduitMini';
+import {
+  ajouterNumeroSerie,
+  avertissementVenteEnStock,
+  separerNumerosSerie,
+} from '../../components/produit/numerosSerie';
 
 export const VenteMenageAgentScreen: React.FC = () => {
   const {
@@ -101,10 +108,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
       return;
     }
 
-    const numerosSerie = numerosSerieText
-      .split(/[\n,;]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const numerosSerie = separerNumerosSerie(numerosSerieText);
 
     setSubmitting(true);
     try {
@@ -275,12 +279,25 @@ export const VenteMenageAgentScreen: React.FC = () => {
       <View style={styles.card}>
         <Text style={styles.sectionTitle}>2. Produits & Prix</Text>
         <Text style={styles.label}>Numéro(s) de série du foyer</Text>
+        <ScanProduitInline
+          libelle="Scanner le QR code d’un foyer"
+          onNumeroSerie={(numero) =>
+            setNumerosSerieText((texte) => ajouterNumeroSerie(texte, numero))
+          }
+        />
         <TextInput
           style={styles.input}
           value={numerosSerieText}
           onChangeText={setNumerosSerieText}
           placeholder="ex: PT-002-000077"
         />
+        {separerNumerosSerie(numerosSerieText).map((numero) => (
+          <FicheProduitMini
+            key={numero}
+            numeroSerie={numero}
+            avertissement={avertissementVenteEnStock}
+          />
+        ))}
 
         <Text style={styles.label}>Prix unitaire (Ar) *</Text>
         <TextInput
