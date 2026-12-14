@@ -30,6 +30,20 @@ export class GarantiesController {
     };
   }
 
+  @Get('numero-serie/:numero')
+  @Roles(
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_PRODUIT,
+    RoleName.AGENT_TERRAIN,
+  )
+  async obtenirParNumeroSerie(@Param('numero') numero: string) {
+    return {
+      success: true,
+      data: await this.garantiesService.obtenirParNumeroSerie(numero),
+    };
+  }
+
   @Get('produit/:produitId')
   @Roles(
     RoleName.SUPERADMIN,

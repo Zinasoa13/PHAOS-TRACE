@@ -43,6 +43,7 @@ export default function Sidebar({
       ? [
           { path: base, label: "Tableau de bord", icon: <LayoutGrid size={14} />, end: true },
           { path: `${base}/carte`, label: "Cartographie", icon: <Map size={14} /> },
+          { path: `${base}/suivi-usage`, label: "Suivi d'usage", icon: <ShieldCheck size={14} /> },
           { path: `${base}/rapports`, label: "Rapports Ministère", icon: <FileText size={14} /> },
           { path: `${base}/abonnement`, label: "Abonnement", icon: <CreditCard size={14} /> },
           { path: `${base}/profile`, label: "Profil", icon: <UserRound size={14} /> },

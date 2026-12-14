@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -8,7 +13,11 @@ import {
 } from './entities/suivi-usage-sav.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
-import { Garantie } from '../garanties/entities/garantie.entity';
+import {
+  calculerPourcentageGarantie,
+  Garantie,
+} from '../garanties/entities/garantie.entity';
+import { User } from '../identity/users/entities/user.entity';
 import { Alerte, TypeAnomalie } from '../alertes/entities/alerte.entity';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../../common/enums';
@@ -22,6 +31,46 @@ export interface MenageBeneficiaireOption {
   nom_menage: string;
   produit_id?: string | null;
   numero_serie?: string | null;
+}
+
+export interface FicheSuiviUsageMinistere {
+  id: string;
+  date_suivi: Date;
+  date_creation: Date;
+  sensibilisation_realisee: boolean;
+  categorie_suivi: string;
+  detail_utilisation: string | null;
+  detail_incident: string | null;
+  satisfaction_etoiles: number;
+  latitude: number;
+  longitude: number;
+  produit: { id: string; numero_serie: string | null; modele: string | null; statut_stock: string | null };
+  menage: {
+    id: string | null;
+    identifiant_saisi: string;
+    nom: string;
+    numero_serie: string | null;
+    telephone: string | null;
+    region: string | null;
+    commune: string | null;
+    fokontany: string | null;
+    projet: string | null;
+  };
+  agent: { id: string; nom: string | null; telephone: string | null };
+  garantie: {
+    statut: 'actif' | 'expiree';
+    pourcentage_restant: number;
+    date_activation: Date;
+    date_expiration: Date;
+  } | null;
+  mouvements_sav: Array<{
+    type: 'RETOUR' | 'REBUT';
+    produit_id: string;
+    date: Date;
+    motif: string;
+    entrepot: string | null;
+    region: string | null;
+  }>;
 }
 
 @Injectable()
@@ -80,6 +129,148 @@ export class SuiviUsageService {
     return suivis.map((s) =>
       Object.assign(s, { garantie: garParProduit.get(s.produit_id) ?? null }),
     );
+  }
+
+  /**
+   * Suivis d'usage des ménages rattachés aux projets du ministère (ménage
+   * identifié par son id / numéro de série, ou ménage ayant reçu le produit
+   * en distribution), avec toutes les informations de la fiche : produit,
+   * garantie, ménage, projet, agent et mouvements Retour / Rebut du produit.
+   */
+  async listerSuivisMinistere(user: User): Promise<FicheSuiviUsageMinistere[]> {
+    if (!user.organizationId) {
+      throw new ForbiddenException('Aucun ministère n’est associé à ce compte.');
+    }
+    const projets: Array<{ id: string }> = await this.dataSource.query(
+      `SELECT p.id FROM projets p
+         LEFT JOIN organizations o ON o.id = $1
+        WHERE p.ministere_id = $1
+           OR (o.name IS NOT NULL AND LOWER(TRIM(p.nom_ministere)) = LOWER(TRIM(o.name)))`,
+      [user.organizationId],
+    );
+    const projetIds = projets.map((projet) => projet.id);
+    if (projetIds.length === 0) return [];
+
+    const lignes: Array<Record<string, unknown>> = await this.dataSource.query(
+      `SELECT s.*,
+              p.numero_serie AS produit_numero_serie,
+              p.modele AS produit_modele,
+              p.statut_stock::text AS produit_statut_stock,
+              TRIM(CONCAT(a."firstName", ' ', a."lastName")) AS agent_nom,
+              COALESCE(a."phoneNumber", a.telephone) AS agent_telephone,
+              m.id AS menage_uuid,
+              m.numero_serie AS menage_numero_serie,
+              COALESCE(m.anarana_sy_fanampiny_loham_pianakaviana, m.nom_chef_menage) AS menage_nom,
+              COALESCE(m.laharana_telefaonina, m.telephone) AS menage_telephone,
+              COALESCE(m.faritra, m.region) AS menage_region,
+              COALESCE(m.kaominina, m.commune) AS menage_commune,
+              COALESCE(m.fokontany, m.village) AS menage_fokontany,
+              pr.titre AS projet_titre,
+              g.statut::text AS garantie_statut,
+              g.date_activation AS garantie_date_activation,
+              g.date_expiration AS garantie_date_expiration
+         FROM suivi_usage_sav s
+         LEFT JOIN produits p ON p.id = s.produit_id
+         LEFT JOIN users a ON a.id = s.agent_id
+         LEFT JOIN garanties g ON g.produit_id = s.produit_id
+         LEFT JOIN LATERAL (
+           SELECT b.* FROM beneficiaires b
+            WHERE b.projet_id = ANY($1::uuid[])
+              AND (b.id::text = s.id_menage
+                   OR b.numero_serie = s.id_menage
+                   OR EXISTS (SELECT 1 FROM distributions d
+                               WHERE d.produit_id = s.produit_id
+                                 AND (d.menage_id = b.id OR d.id = b.distribution_id)))
+            LIMIT 1
+         ) m ON TRUE
+         LEFT JOIN projets pr ON pr.id = m.projet_id
+        WHERE m.id IS NOT NULL
+        ORDER BY s.date_suivi DESC`,
+      [projetIds],
+    );
+    if (lignes.length === 0) return [];
+
+    // Mouvements Retour / Rebut des produits suivis.
+    const produitIds = Array.from(new Set(lignes.map((l) => String(l.produit_id))));
+    const mouvements: Array<{
+      type: 'RETOUR' | 'REBUT';
+      produit_id: string;
+      date: Date;
+      motif: string;
+      entrepot: string | null;
+      region: string | null;
+    }> = await this.dataSource.query(
+      `SELECT 'RETOUR' AS type, r.produit_id, r.date_retour AS date, r.motif, e.nom AS entrepot, r.region
+         FROM retours r LEFT JOIN entrepots e ON e.id = r.entrepot_id
+        WHERE r.produit_id = ANY($1::uuid[])
+       UNION ALL
+       SELECT 'REBUT' AS type, rb.produit_id, rb.date_rebut AS date, rb.motif, e.nom AS entrepot, rb.region
+         FROM rebuts rb LEFT JOIN entrepots e ON e.id = rb.entrepot_id
+        WHERE rb.produit_id = ANY($1::uuid[])
+       ORDER BY date DESC`,
+      [produitIds],
+    );
+    const mouvementsParProduit = new Map<string, typeof mouvements>();
+    for (const mouvement of mouvements) {
+      const liste = mouvementsParProduit.get(mouvement.produit_id) ?? [];
+      liste.push(mouvement);
+      mouvementsParProduit.set(mouvement.produit_id, liste);
+    }
+
+    const texte = (valeur: unknown) =>
+      valeur === null || valeur === undefined || valeur === '' ? null : String(valeur);
+    return lignes.map((l) => {
+      const dateActivation = l.garantie_date_activation as Date | null;
+      const dateExpiration = l.garantie_date_expiration as Date | null;
+      const pourcentage =
+        dateActivation && dateExpiration
+          ? calculerPourcentageGarantie(dateActivation, dateExpiration)
+          : null;
+      return {
+        id: String(l.id),
+        date_suivi: l.date_suivi as Date,
+        date_creation: l.date_creation as Date,
+        sensibilisation_realisee: Boolean(l.sensibilisation_realisee),
+        categorie_suivi: String(l.categorie_suivi),
+        detail_utilisation: texte(l.detail_utilisation),
+        detail_incident: texte(l.detail_incident),
+        satisfaction_etoiles: Number(l.satisfaction_etoiles),
+        latitude: Number(l.latitude),
+        longitude: Number(l.longitude),
+        produit: {
+          id: String(l.produit_id),
+          numero_serie: texte(l.produit_numero_serie),
+          modele: texte(l.produit_modele),
+          statut_stock: texte(l.produit_statut_stock),
+        },
+        menage: {
+          id: texte(l.menage_uuid),
+          identifiant_saisi: String(l.id_menage),
+          nom: texte(l.menage_nom) ?? String(l.nom_menage),
+          numero_serie: texte(l.menage_numero_serie),
+          telephone: texte(l.menage_telephone),
+          region: texte(l.menage_region),
+          commune: texte(l.menage_commune),
+          fokontany: texte(l.menage_fokontany),
+          projet: texte(l.projet_titre),
+        },
+        agent: {
+          id: String(l.agent_id),
+          nom: texte(l.agent_nom),
+          telephone: texte(l.agent_telephone),
+        },
+        garantie:
+          dateActivation && dateExpiration
+            ? {
+                statut: (pourcentage ?? 0) > 0 ? 'actif' : 'expiree',
+                pourcentage_restant: pourcentage ?? 0,
+                date_activation: dateActivation,
+                date_expiration: dateExpiration,
+              }
+            : null,
+        mouvements_sav: mouvementsParProduit.get(String(l.produit_id)) ?? [],
+      };
+    });
   }
 
   async obtenirStatistiques() {

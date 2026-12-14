@@ -8,6 +8,7 @@ import type {
   RegionCartographie,
 } from '../../types/cartographie.types';
 import InformationsAcheteur from './InformationsAcheteur';
+import LieuPointMouvement from './LieuPointMouvement';
 
 export const COULEURS_MOUVEMENT: Record<string, string> = {
   VENTE_FINALE: '#2563eb',
@@ -65,6 +66,21 @@ export function libelleTypeMouvement(type: string): string {
     default:
       return type;
   }
+}
+
+/** Libellé du lieu du mouvement : point de vente, de distribution, etc. */
+export function libellePointMouvement(type: string): string {
+  if (type.startsWith('VENTE') || type === 'REVENDEUR') return 'Point de vente';
+  if (type.startsWith('DISTRIBUTION')) return 'Point de distribution';
+  if (type === 'SAV_SUIVI') return 'Point de suivi';
+  if (type === 'SAV_RETOUR') return 'Point de retour';
+  if (type === 'SAV_REBUT') return 'Point de rebut';
+  return 'Lieu du mouvement';
+}
+
+/** Vente dont le client est un acheteur (revendeur ou client du revendeur), pas un ménage enregistré. */
+export function estVenteAcheteur(type: string): boolean {
+  return type === 'VENTE_A_REVENDEUR' || type === 'VENTE_FINALE_PAR_REVENDEUR';
 }
 
 export function libellePrecision(precision: PrecisionPosition): string {
@@ -262,12 +278,15 @@ export default function CarteCartographie({
                 ? `N° série produit : ${mouvement.numero_serie}`
                 : 'Produit non renseigné'}
               <br />
-              {mouvement.menage
-                ? `Ménage : ${mouvement.menage}`
-                : mouvement.menage_id
-                  ? `Ménage : ${mouvement.menage_id}`
-                  : 'Ménage non renseigné'}
-              {mouvement.menage_numero_serie && (
+              {estVenteAcheteur(mouvement.type_mouvement)
+                ? `Acheteur : ${mouvement.menage ?? '—'}`
+                : mouvement.menage
+                  ? `Ménage : ${mouvement.menage}`
+                  : mouvement.menage_id
+                    ? `Ménage : ${mouvement.menage_id}`
+                    : 'Ménage non renseigné'}
+              {mouvement.menage_numero_serie &&
+                !estVenteAcheteur(mouvement.type_mouvement) && (
                 <>
                   <br />
                   N° série ménage : {mouvement.menage_numero_serie}
@@ -275,6 +294,9 @@ export default function CarteCartographie({
               )}
               <br />
               Région : {cleRegion(mouvement.region)}
+              <br />
+              {libellePointMouvement(mouvement.type_mouvement)} :{' '}
+              <LieuPointMouvement mouvement={mouvement} />
               <br />
               Date : {formaterDateMouvement(mouvement.date_mouvement)}
               <br />

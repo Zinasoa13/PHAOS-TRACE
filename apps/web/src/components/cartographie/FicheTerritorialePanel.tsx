@@ -5,12 +5,15 @@ import type {
 import {
   cleRegion,
   couleurMouvement,
+  estVenteAcheteur,
+  libellePointMouvement,
   formaterDateMouvement,
   libellePrecision,
   libelleTypeMouvement,
   typeAffiche,
 } from './CarteCartographie';
 import InformationsAcheteur from './InformationsAcheteur';
+import LieuPointMouvement from './LieuPointMouvement';
 
 interface FicheTerritorialePanelProps {
   modeMinistere?: boolean;
@@ -146,18 +149,30 @@ export default function FicheTerritorialePanel({
                 {mouvementSelectionne.numero_serie ?? '—'}
               </p>
               <p style={{ margin: '2px 0', fontSize: 13 }}>
-                <strong>Ménage :</strong>{' '}
+                <strong>
+                  {estVenteAcheteur(mouvementSelectionne.type_mouvement)
+                    ? 'Acheteur :'
+                    : 'Ménage :'}
+                </strong>{' '}
                 {mouvementSelectionne.menage ??
                   mouvementSelectionne.menage_id ??
                   '—'}
               </p>
-              <p style={{ margin: '2px 0', fontSize: 13 }}>
-                <strong>N° série ménage :</strong>{' '}
-                {mouvementSelectionne.menage_numero_serie ?? '—'}
-              </p>
+              {!estVenteAcheteur(mouvementSelectionne.type_mouvement) && (
+                <p style={{ margin: '2px 0', fontSize: 13 }}>
+                  <strong>N° série ménage :</strong>{' '}
+                  {mouvementSelectionne.menage_numero_serie ?? '—'}
+                </p>
+              )}
               <p style={{ margin: '2px 0', fontSize: 13 }}>
                 <strong>Région :</strong>{' '}
                 {cleRegion(mouvementSelectionne.region)}
+              </p>
+              <p style={{ margin: '2px 0', fontSize: 13 }}>
+                <strong>
+                  {libellePointMouvement(mouvementSelectionne.type_mouvement)} :
+                </strong>{' '}
+                <LieuPointMouvement mouvement={mouvementSelectionne} />
               </p>
               <p style={{ margin: '2px 0', fontSize: 13 }}>
                 <strong>{modeMinistere ? 'Agent de distribution :' : 'Agent / revendeur :'}</strong>{' '}

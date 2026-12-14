@@ -64,6 +64,15 @@ export class SuiviUsageController {
     };
   }
 
+  @Get('suivi-usage/ministere')
+  @Roles(RoleName.MINISTERE)
+  async listerSuivisMinistere(@CurrentUser() user: User) {
+    return {
+      success: true,
+      data: await this.suiviUsageService.listerSuivisMinistere(user),
+    };
+  }
+
   @Get('suivi-usage/statistiques')
   @Roles(
     RoleName.SUPERADMIN,

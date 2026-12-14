@@ -27,6 +27,28 @@ export interface EntrepriseEntrepotsItem {
   entrepots: EntrepotEntrepriseItem[];
 }
 
+export interface InfosGarantieProduit {
+  produit: {
+    id: string;
+    numero_serie: string;
+    modele: string | null;
+    statut_stock: string | null;
+  };
+  /** null : aucune garantie activée (produit pas encore vendu / distribué). */
+  garantie: {
+    id: string;
+    date_activation: string;
+    date_expiration: string;
+    statut: 'actif' | 'expiree';
+    pourcentage_restant: number;
+    beneficiaire?: {
+      nom_chef_menage?: string | null;
+      anarana_sy_fanampiny_loham_pianakaviana?: string | null;
+      numero_serie?: string | null;
+    } | null;
+  } | null;
+}
+
 export interface PhotoRetourUpload {
   id: string;
   uri: string;
@@ -86,6 +108,23 @@ export interface CreateUsageFollowupPayload {
 
 export const savApi = {
   /** Toutes les entreprises de la base avec leurs entrepôts (retour SAV). */
+  /** Produit + garantie à partir du numéro de série (ou code QR) saisi. */
+  async obtenirGarantieParNumeroSerie(
+    numero: string,
+  ): Promise<InfosGarantieProduit> {
+    const response = await authenticatedFetch(
+      `${API_BASE}/api/v1/garanties/numero-serie/${encodeURIComponent(numero.trim())}`,
+      { headers: { 'x-channel': 'MOBILE' } },
+    );
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        body.message || `Erreur vérification garantie (${response.status}).`,
+      );
+    }
+    return (body.data ?? body) as InfosGarantieProduit;
+  },
+
   async listerEntreprisesEntrepots(): Promise<EntrepriseEntrepotsItem[]> {
     const response = await authenticatedFetch(
       `${API_BASE}/api/v1/sav/entreprises-entrepots`,

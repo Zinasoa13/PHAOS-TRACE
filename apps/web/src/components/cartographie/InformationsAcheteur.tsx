@@ -19,11 +19,9 @@ function lignesAcheteur(
   if (estRevendeur) {
     return [
       ['Nom complet', valeur(acheteur?.nom_complet)],
-      ['Raison sociale', valeur(acheteur?.raison_sociale)],
       ['Téléphone', valeur(acheteur?.telephone)],
       ['Contact', valeur(acheteur?.contact)],
       ['Adresse', valeur(acheteur?.adresse)],
-      ['Point de vente', valeur(acheteur?.point_vente)],
       ['CIN / identifiant', valeur(acheteur?.cin || acheteur?.identifiant)],
       ['Région', valeur(acheteur?.region)],
       [
@@ -50,7 +48,6 @@ function lignesRevendeur(
 ): Array<[string, string]> {
   return [
     ['Nom', valeur(revendeur?.nom_complet)],
-    ['Raison sociale', valeur(revendeur?.raison_sociale)],
     ['Téléphone / contact', valeur(revendeur?.telephone || revendeur?.contact)],
     ['Adresse', valeur(revendeur?.adresse)],
     ['Identifiant', valeur(revendeur?.identifiant)],

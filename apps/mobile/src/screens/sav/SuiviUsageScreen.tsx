@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,6 +19,20 @@ import {
   type MenageBeneficiaireOption,
 } from '../../services/sav.api';
 import { useAuthStore } from '../../store/auth.store';
+import { compresserImages } from '../../utils/imageCompression';
+import { InfosGarantie } from '../../components/sav/InfosGarantie';
+import {
+  DONNEES_DECISION_VIDES,
+  FormulaireDecisionSav,
+  validerDecisionSav,
+  type DecisionSav,
+  type DonneesDecisionSav,
+} from '../../components/sav/FormulaireDecisionSav';
+
+const OPTIONS_DECISION: Array<{ value: DecisionSav; label: string }> = [
+  { value: 'RETOUR', label: 'Retour' },
+  { value: 'REBUT', label: 'Rebut' },
+];
 
 const OPTIONS_UTILISATION: Array<{
   value: DetailUtilisationSAV;
@@ -79,6 +93,12 @@ export const SuiviUsageScreen: React.FC = () => {
   const [detailIncident, setDetailIncident] =
     useState<DetailIncidentSAV>('casse');
   const [satisfactionEtoiles, setSatisfactionEtoiles] = useState<number>(5);
+  const [decision, setDecision] = useState<DecisionSav | null>(null);
+  const [donneesDecision, setDonneesDecision] =
+    useState<DonneesDecisionSav>(DONNEES_DECISION_VIDES);
+  // Retour / rebut déjà enregistré pour ce produit lors d'une tentative
+  // précédente (si le suivi d'usage a échoué ensuite) : on ne le recrée pas.
+  const decisionEnregistree = useRef<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -137,6 +157,19 @@ export const SuiviUsageScreen: React.FC = () => {
       setErreur('Veuillez renseigner le numéro de série du foyer.');
       return;
     }
+    if (decision) {
+      if (!numeroSerie.trim()) {
+        setErreur(
+          'Le numéro de série du produit est requis pour un retour ou un rebut.',
+        );
+        return;
+      }
+      const erreurDecision = validerDecisionSav(decision, donneesDecision);
+      if (erreurDecision) {
+        setErreur(erreurDecision);
+        return;
+      }
+    }
 
     let position = coordonnees;
     if (!position) {
@@ -151,7 +184,37 @@ export const SuiviUsageScreen: React.FC = () => {
     }
 
     setSubmitting(true);
+    let messageDecision: string | null = null;
     try {
+      // 1. Décision prise : enregistrement du mouvement Retour / Rebut.
+      const cleDecision = decision ? `${decision}:${numeroSerie.trim()}` : null;
+      if (decision && donneesDecision.entrepotId && cleDecision !== decisionEnregistree.current) {
+        const compressees = await compresserImages(donneesDecision.photos);
+        const payloadDecision = {
+          numero_serie: numeroSerie.trim(),
+          motif: donneesDecision.motif.trim(),
+          entrepot_id: donneesDecision.entrepotId,
+          latitude: position.latitude,
+          longitude: position.longitude,
+          photos: compressees.map((p) => ({
+            id: p.id,
+            uri: p.uri,
+            type_mime: p.type_mime,
+          })),
+        };
+        const resDecision =
+          decision === 'RETOUR'
+            ? await savApi.creerRetour(payloadDecision)
+            : await savApi.creerRebut(payloadDecision);
+        decisionEnregistree.current = cleDecision;
+        messageDecision =
+          resDecision.message ||
+          (decision === 'RETOUR'
+            ? 'Retour produit SAV enregistré et réintégré en stock.'
+            : 'Produit mis au rebut et bloqué définitivement.');
+      }
+
+      // 2. Suivi d'usage.
       const res = await savApi.creerSuiviUsage({
         produit_id: selectedMenage.produit_id ?? undefined,
         numero_serie: numeroSerie.trim() || undefined,
@@ -169,14 +232,26 @@ export const SuiviUsageScreen: React.FC = () => {
         date_suivi: new Date().toISOString(),
       });
 
-      const msg = res.message || "Suivi d'usage SAV enregistré avec succès.";
+      const msg = [
+        res.message || "Suivi d'usage SAV enregistré avec succès.",
+        messageDecision,
+      ]
+        .filter(Boolean)
+        .join('\n');
       setSucces(msg);
       Alert.alert("Suivi d'usage enregistré", msg);
+      setDecision(null);
+      setDonneesDecision(DONNEES_DECISION_VIDES);
+      decisionEnregistree.current = null;
     } catch (err: unknown) {
-      setErreur(
+      const message =
         err instanceof Error
           ? err.message
-          : "Erreur lors de l'enregistrement du suivi d'usage.",
+          : "Erreur lors de l'enregistrement du suivi d'usage.";
+      setErreur(
+        messageDecision
+          ? `${messageDecision}\nMais le suivi d'usage n'a pas pu être enregistré : ${message}`
+          : message,
       );
     } finally {
       setSubmitting(false);
@@ -257,6 +332,7 @@ export const SuiviUsageScreen: React.FC = () => {
           placeholder="ex: PT-002-000077"
           autoCapitalize="characters"
         />
+        <InfosGarantie numeroSerie={numeroSerie} />
       </View>
 
       <View style={styles.card}>
@@ -372,8 +448,51 @@ export const SuiviUsageScreen: React.FC = () => {
       </View>
 
       <View style={styles.card}>
+        <Text style={styles.sectionTitle}>4. Décision prise</Text>
+        <Text style={styles.muted}>
+          Facultatif : choisissez Retour ou Rebut pour enregistrer le mouvement
+          SAV avec ce suivi.
+        </Text>
+        <View style={styles.segmentRow}>
+          {OPTIONS_DECISION.map((opt) => {
+            const actif = decision === opt.value;
+            return (
+              <TouchableOpacity
+                key={opt.value}
+                onPress={() => {
+                  // Toucher à nouveau la décision active l'annule.
+                  setDecision(actif ? null : opt.value);
+                  setDonneesDecision(DONNEES_DECISION_VIDES);
+                  decisionEnregistree.current = null;
+                }}
+                style={[
+                  styles.segmentBtn,
+                  actif &&
+                    (opt.value === 'RETOUR'
+                      ? styles.decisionRetourActive
+                      : styles.decisionRebutActive),
+                ]}
+              >
+                <Text style={[styles.segmentText, actif && styles.segmentTextActive]}>
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+        {decision ? (
+          <FormulaireDecisionSav
+            key={decision}
+            decision={decision}
+            valeur={donneesDecision}
+            onChange={setDonneesDecision}
+          />
+        ) : null}
+      </View>
+
+      <View style={styles.card}>
         <Text style={styles.sectionTitle}>
-          4. Rating satisfaction client ({satisfactionEtoiles}/5) *
+          5. Rating satisfaction client ({satisfactionEtoiles}/5) *
         </Text>
         <View style={styles.starsRow}>
           {[1, 2, 3, 4, 5].map((star) => (
@@ -397,7 +516,7 @@ export const SuiviUsageScreen: React.FC = () => {
 
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>5. GPS certifié (auto)</Text>
+          <Text style={styles.sectionTitle}>6. GPS certifié (auto)</Text>
           <TouchableOpacity onPress={() => void rafraichirPosition()}>
             <Text style={styles.link}>Actualiser</Text>
           </TouchableOpacity>
@@ -461,6 +580,8 @@ const styles = StyleSheet.create({
   segmentBtnActive: { borderColor: '#2563EB', backgroundColor: '#2563EB' },
   segmentText: { fontSize: 13, fontWeight: '700', color: '#475569' },
   segmentTextActive: { color: '#FFFFFF' },
+  decisionRetourActive: { borderColor: '#EA580C', backgroundColor: '#EA580C' },
+  decisionRebutActive: { borderColor: '#DC2626', backgroundColor: '#DC2626' },
   optionItem: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10 },
   optionItemSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
   optionText: { fontSize: 13, color: '#0F172A' },

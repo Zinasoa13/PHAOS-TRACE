@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
 import Modal from '../../components/ui/Modal';
 import PageHeader from '../../components/ui/PageHeader';
+import LieuGps from '../../components/geo/LieuGps';
 import { fetchAcheteurs, type AcheteurItem, type TypeOperationAcheteur } from '../../services/acheteurs.api';
 import { useAuthStore } from '../../store/auth.store';
 
@@ -228,8 +229,6 @@ export default function AcheteursPage() {
               >
                 <dt>Nom</dt>
                 <dd style={{ margin: 0 }}>{selection.acheteur.nom_complet ?? '—'}</dd>
-                <dt>Raison sociale</dt>
-                <dd style={{ margin: 0 }}>{selection.acheteur.raison_sociale ?? '—'}</dd>
                 <dt>Téléphone / contact</dt>
                 <dd style={{ margin: 0 }}>
                   {selection.acheteur.telephone ??
@@ -239,7 +238,12 @@ export default function AcheteursPage() {
                 <dt>Adresse</dt>
                 <dd style={{ margin: 0 }}>{selection.acheteur.adresse ?? '—'}</dd>
                 <dt>Point de vente</dt>
-                <dd style={{ margin: 0 }}>{selection.acheteur.point_vente ?? '—'}</dd>
+                <dd style={{ margin: 0 }}>
+                  <LieuGps
+                    latitude={selection.acheteur.latitude}
+                    longitude={selection.acheteur.longitude}
+                  />
+                </dd>
                 <dt>CIN / identifiant</dt>
                 <dd style={{ margin: 0 }}>
                   {selection.acheteur.cin ??

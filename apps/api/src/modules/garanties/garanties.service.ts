@@ -42,6 +42,50 @@ export class GarantiesService {
     return garanties.map((g) => this.rafraichirEtatGarantie(g));
   }
 
+  /**
+   * Produit identifié par son numéro de série (ou la valeur de son code QR) et
+   * sa garantie éventuelle. `garantie` vaut null si aucune garantie n'a encore
+   * été activée (produit pas encore vendu / distribué).
+   */
+  async obtenirParNumeroSerie(numero: string): Promise<{
+    produit: {
+      id: string;
+      numero_serie: string;
+      modele: string | null;
+      statut_stock: string | null;
+    };
+    garantie: Garantie | null;
+  }> {
+    const valeur = numero.trim();
+    const produit = await this.dataSource
+      .getRepository(Produit)
+      .createQueryBuilder('produit')
+      .where('produit.numero_serie = :valeur', { valeur })
+      .orWhere(
+        'produit.id IN (SELECT cq.produit_id FROM codes_qr cq WHERE cq.code = :valeur)',
+        { valeur },
+      )
+      .getOne();
+    if (!produit) {
+      throw new NotFoundException(
+        `Aucun produit trouvé pour le numéro de série "${valeur}".`,
+      );
+    }
+    const garantie = await this.garantieRepository.findOne({
+      where: { produit_id: produit.id },
+      relations: { beneficiaire: true },
+    });
+    return {
+      produit: {
+        id: produit.id,
+        numero_serie: produit.numero_serie,
+        modele: produit.modele ?? null,
+        statut_stock: produit.statut_stock ?? null,
+      },
+      garantie: garantie ? this.rafraichirEtatGarantie(garantie) : null,
+    };
+  }
+
   async obtenirParProduit(produitId: string): Promise<Garantie> {
     const garantie = await this.garantieRepository.findOne({
       where: { produit_id: produitId },

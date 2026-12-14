@@ -66,25 +66,9 @@ export function CanalTerrainScreen() {
     ? [
         ...CANAUX_AGENT_TERRAIN,
         {
-          titre: 'Retour SAV',
-          description:
-            'Enregistrer le retour d’un foyer (scan QR/série, motif, photos, GPS).',
-          icone: '↩️',
-          route: '/sav/retour' as Href,
-          couleur: '#b91c1c',
-        },
-        {
-          titre: 'Rebut SAV',
-          description:
-            'Déclarer un équipement irréparable hors service (photos, motif, blocage).',
-          icone: '🗑️',
-          route: '/sav/rebut' as Href,
-          couleur: '#7f1d1d',
-        },
-        {
           titre: "Suivi d'usage SAV",
           description:
-            'Évaluer la sensibilisation, l’utilisation/incident et la satisfaction client.',
+            'Évaluer la sensibilisation, l’utilisation/incident et la satisfaction client, vérifier la garantie et décider d’un retour ou d’un rebut.',
           icone: '⭐',
           route: '/sav/suivi-usage' as Href,
           couleur: '#2563eb',

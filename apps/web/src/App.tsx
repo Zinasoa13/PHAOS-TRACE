@@ -37,6 +37,7 @@ import ProductTraceabilityPage from "./pages/entreprise/ProductTraceabilityPage"
 import InstitutionnelDashboardPage from "./pages/institutionnel/InstitutionnelDashboardPage";
 import InstitutionnelCartographiePage from "./pages/institutionnel/InstitutionnelCartographiePage";
 import InstitutionnelRapportsPage from "./pages/institutionnel/InstitutionnelRapportsPage";
+import InstitutionnelSuiviUsagePage from "./pages/institutionnel/InstitutionnelSuiviUsagePage";
 import CartographiePage from "./pages/cartographie/CartographiePage";
 import AbonnementPage from "./pages/shared/AbonnementPage";
 import AcheteursPage from "./pages/shared/AcheteursPage";
@@ -255,6 +256,7 @@ export default function App() {
         <Route path="/institution/dashboard" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelDashboardPage /></ProtectedRoute>} />
         <Route path="/institution/carte" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelCartographiePage /></ProtectedRoute>} />
         <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelRapportsPage /></ProtectedRoute>} />
+        <Route path="/institution/suivi-usage" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelSuiviUsagePage /></ProtectedRoute>} />
         <Route path="/institution/abonnement" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><AbonnementPage /></ProtectedRoute>} />
         <Route path="/institution/profile" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><ProfilePage /></ProtectedRoute>} />
         <Route
