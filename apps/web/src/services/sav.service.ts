@@ -33,8 +33,9 @@ export interface SuiviUsageItem {
     id: string;
     date_activation: string;
     date_expiration: string;
-    statut: 'active' | 'expiree';
+    statut: 'actif' | 'expiree' | 'desactivee';
     pourcentage_restant: number;
+    motif_desactivation?: 'rebut' | 'retour' | null;
   } | null;
 }
 

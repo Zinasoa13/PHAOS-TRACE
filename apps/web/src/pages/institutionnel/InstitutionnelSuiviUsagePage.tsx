@@ -312,9 +312,15 @@ export default function InstitutionnelSuiviUsagePage() {
                     selection.garantie ? (
                       <>
                         <Badge tone={selection.garantie.statut === 'actif' ? 'green' : 'amber'}>
-                          {selection.garantie.statut === 'actif' ? 'Active' : 'Expirée'}
+                          {selection.garantie.statut === 'actif'
+                            ? 'Active'
+                            : selection.garantie.statut === 'desactivee'
+                              ? 'Désactivée'
+                              : 'Expirée'}
                         </Badge>{' '}
-                        {Math.round(selection.garantie.pourcentage_restant)} % restant
+                        {selection.garantie.statut === 'desactivee'
+                          ? `produit ${selection.garantie.motif_desactivation === 'rebut' ? 'rebuté' : 'retourné'}`
+                          : `${Math.round(selection.garantie.pourcentage_restant)} % restant`}
                       </>
                     ) : (
                       'Aucune garantie activée'

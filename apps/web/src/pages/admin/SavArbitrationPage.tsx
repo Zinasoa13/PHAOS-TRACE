@@ -208,11 +208,17 @@ export default function SavArbitrationPage() {
                       Du {new Date(selected.garantie.date_activation).toLocaleDateString('fr-FR')} au{' '}
                       {new Date(selected.garantie.date_expiration).toLocaleDateString('fr-FR')}
                     </span>
-                    <Badge tone={selected.garantie.statut === 'active' ? 'green' : 'red'}>
-                      {selected.garantie.statut === 'active'
-                        ? `Active (${selected.garantie.pourcentage_restant.toFixed(0)}%)`
-                        : 'Expirée (0%)'}
-                    </Badge>
+                    {selected.garantie.statut === 'desactivee' ? (
+                      <Badge tone="amber">
+                        Désactivée — produit {selected.garantie.motif_desactivation === 'rebut' ? 'rebuté' : 'retourné'}
+                      </Badge>
+                    ) : (
+                      <Badge tone={selected.garantie.statut === 'actif' ? 'green' : 'red'}>
+                        {selected.garantie.statut === 'actif'
+                          ? `Active (${selected.garantie.pourcentage_restant.toFixed(0)}%)`
+                          : 'Expirée (0%)'}
+                      </Badge>
+                    )}
                   </div>
                 ) : (
                   <div className="sav-guarantee sav-guarantee--none">

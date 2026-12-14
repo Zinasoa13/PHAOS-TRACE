@@ -17,6 +17,7 @@ import {
   calculerPourcentageGarantie,
   Garantie,
 } from '../garanties/entities/garantie.entity';
+import { motifsSansGarantie, type MotifSansGarantie } from '../garanties/garantie-etat';
 import { User } from '../identity/users/entities/user.entity';
 import { Alerte, TypeAnomalie } from '../alertes/entities/alerte.entity';
 import { AuditService } from '../audit/audit.service';
@@ -57,12 +58,7 @@ export interface FicheSuiviUsageMinistere {
     projet: string | null;
   };
   agent: { id: string; nom: string | null; telephone: string | null };
-  garantie: {
-    statut: 'actif' | 'expiree';
-    pourcentage_restant: number;
-    date_activation: Date;
-    date_expiration: Date;
-  } | null;
+  garantie: GarantieVue | null;
   mouvements_sav: Array<{
     type: 'RETOUR' | 'REBUT';
     produit_id: string;
@@ -71,6 +67,43 @@ export interface FicheSuiviUsageMinistere {
     entrepot: string | null;
     region: string | null;
   }>;
+}
+
+/**
+ * Garantie telle qu'affichée : « desactivee » (et non « expiree ») quand le
+ * produit est retourné ou rebuté — elle est réactivée à la prochaine vente
+ * ou distribution.
+ */
+export interface GarantieVue {
+  statut: 'actif' | 'expiree' | 'desactivee';
+  pourcentage_restant: number;
+  date_activation: Date;
+  date_expiration: Date;
+  motif_desactivation: MotifSansGarantie | null;
+}
+
+function vueGarantie(
+  dateActivation: Date,
+  dateExpiration: Date,
+  motif: MotifSansGarantie | null | undefined,
+): GarantieVue {
+  if (motif) {
+    return {
+      statut: 'desactivee',
+      pourcentage_restant: 0,
+      date_activation: dateActivation,
+      date_expiration: dateExpiration,
+      motif_desactivation: motif,
+    };
+  }
+  const pourcentage = calculerPourcentageGarantie(dateActivation, dateExpiration);
+  return {
+    statut: pourcentage > 0 ? 'actif' : 'expiree',
+    pourcentage_restant: pourcentage,
+    date_activation: dateActivation,
+    date_expiration: dateExpiration,
+    motif_desactivation: null,
+  };
 }
 
 @Injectable()
@@ -115,7 +148,7 @@ export class SuiviUsageService {
   }
 
   async listerSuivis(): Promise<
-    Array<SuiviUsageSAV & { garantie?: Garantie | null }>
+    Array<SuiviUsageSAV & { garantie: GarantieVue | null }>
   > {
     const suivis = await this.suiviRepository.find({
       relations: { produit: true, agent: true },
@@ -126,9 +159,19 @@ export class SuiviUsageService {
     for (const g of garanties) {
       garParProduit.set(g.produit_id, g);
     }
-    return suivis.map((s) =>
-      Object.assign(s, { garantie: garParProduit.get(s.produit_id) ?? null }),
+    // Retour / rebut : garantie désactivée (et non expirée).
+    const motifs = await motifsSansGarantie(
+      this.dataSource,
+      Array.from(new Set(suivis.map((s) => s.produit_id))),
     );
+    return suivis.map((s) => {
+      const g = garParProduit.get(s.produit_id);
+      return Object.assign(s, {
+        garantie: g
+          ? vueGarantie(g.date_activation, g.date_expiration, motifs.get(s.produit_id))
+          : null,
+      });
+    });
   }
 
   /**
@@ -217,15 +260,12 @@ export class SuiviUsageService {
       mouvementsParProduit.set(mouvement.produit_id, liste);
     }
 
+    const motifs = await motifsSansGarantie(this.dataSource, produitIds);
     const texte = (valeur: unknown) =>
       valeur === null || valeur === undefined || valeur === '' ? null : String(valeur);
     return lignes.map((l) => {
       const dateActivation = l.garantie_date_activation as Date | null;
       const dateExpiration = l.garantie_date_expiration as Date | null;
-      const pourcentage =
-        dateActivation && dateExpiration
-          ? calculerPourcentageGarantie(dateActivation, dateExpiration)
-          : null;
       return {
         id: String(l.id),
         date_suivi: l.date_suivi as Date,
@@ -261,12 +301,7 @@ export class SuiviUsageService {
         },
         garantie:
           dateActivation && dateExpiration
-            ? {
-                statut: (pourcentage ?? 0) > 0 ? 'actif' : 'expiree',
-                pourcentage_restant: pourcentage ?? 0,
-                date_activation: dateActivation,
-                date_expiration: dateExpiration,
-              }
+            ? vueGarantie(dateActivation, dateExpiration, motifs.get(String(l.produit_id)))
             : null,
         mouvements_sav: mouvementsParProduit.get(String(l.produit_id)) ?? [],
       };

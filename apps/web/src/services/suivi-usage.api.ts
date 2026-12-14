@@ -41,10 +41,11 @@ export interface FicheSuiviUsage {
   };
   agent: { id: string; nom: string | null; telephone: string | null };
   garantie: {
-    statut: 'actif' | 'expiree';
+    statut: 'actif' | 'expiree' | 'desactivee';
     pourcentage_restant: number;
     date_activation: string;
     date_expiration: string;
+    motif_desactivation?: 'rebut' | 'retour' | null;
   } | null;
   mouvements_sav: MouvementSavSuivi[];
 }
