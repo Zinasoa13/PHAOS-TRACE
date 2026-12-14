@@ -7,6 +7,7 @@ import markerShadowUrl from "leaflet/dist/images/marker-shadow.png?url";
 import "leaflet/dist/leaflet.css";
 import "./styles.css";
 import App from "./App";
+import ScrollToTop from "./components/layout/ScrollToTop";
 
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: () => string })._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -17,6 +18,7 @@ L.Icon.Default.mergeOptions({
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
+    <ScrollToTop />
     <App />
   </BrowserRouter>
 );

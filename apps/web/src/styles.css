@@ -149,6 +149,23 @@ h3 { color: var(--ink); }
 .nav.on { background: var(--peach); color: var(--orange); font-weight: 600; }
 
 .main { flex: 1; padding: 28px 0; }
+/* Grand écran : barre du haut et barre latérale restent fixes pendant le défilement. */
+@media (min-width: 901px) {
+  .workspace-layout > .topbar { position: sticky; top: 0; z-index: 60; }
+  .workspace-sidebar {
+    background: var(--soft);
+    border-right: 1px solid var(--line);
+  }
+  .workspace-sidebar > .sidebar {
+    position: sticky;
+    top: 48px;
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-right: 0;
+    scrollbar-width: thin;
+  }
+}
 .container { max-width: 986px; margin: 0 auto; padding: 0 16px; }
 .footer {
   border-top: 1px solid var(--line);
