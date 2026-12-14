@@ -1,4 +1,4 @@
-import { LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, CreditCard, Home, FolderOpen, Package, Boxes, Store, UserRound } from "lucide-react";
+import { LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, CreditCard, Home, FolderOpen, Package, Boxes, Store, UserRound, UserCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/auth.store";
@@ -97,7 +97,8 @@ export default function Sidebar({
       <div style={{ borderTop: '1px solid var(--line)', margin: '10px 0' }} />
       {isSuperAdmin && <>
         <NavLink to="/admin/abonnements" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><CreditCard size={14} />Abonnement</NavLink>
-        <NavLink to="/admin/garantie" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ShieldCheck size={14} />GARANTIE</NavLink>
+        <NavLink to="/admin/activation" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><UserCheck size={14} />Activation</NavLink>
+        <NavLink to="/admin/garantie"onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ShieldCheck size={14} />GARANTIE</NavLink>
         <NavLink to="/admin/sav/arbitrage" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ShieldCheck size={14} />Arbitrage SAV</NavLink>
         <NavLink to="/admin/users" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Users size={14} />Utilisateurs</NavLink>
         <NavLink to="/admin/revendeurs" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Store size={14} />Revendeurs</NavLink>

@@ -20,6 +20,7 @@ import DistributionsPage from "./pages/DistributionsPage";
 import ProjetsPage from "./pages/ProjetsPage";
 import RechercheProduitPage from "./pages/RechercheProduitPage";
 import SubscriptionsAdminPage from "./pages/SubscriptionsAdminPage";
+import ActivationPage from "./pages/ActivationPage";
 import DonorMinistryDashboardPage from "./pages/DonorMinistryDashboardPage";
 import ProfilePage from "./pages/shared/ProfilePage";
 import SalesHistoryPage from "./pages/ventes/SalesHistoryPage";
@@ -135,7 +136,8 @@ export default function App() {
         <Route path="/products/search" element={<ProtectedRoute><RechercheProduitPage /></ProtectedRoute>} />
         <Route path="/products/:id" element={<ProtectedRoute><ProduitDetailPage /></ProtectedRoute>} />
 
-        <Route path="/admin/abonnements" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
+        <Route path="/admin/activation" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ActivationPage /></ProtectedRoute>} />
+        <Route path="/admin/abonnements"element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SubscriptionsAdminPage /></ProtectedRoute>} />
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/acheteurs" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]} strictRoles><AcheteursPage /></ProtectedRoute>} />
         <Route path="/admin/revendeurs" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><RevendeursPage /></ProtectedRoute>} />
