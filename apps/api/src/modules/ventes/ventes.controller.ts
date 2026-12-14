@@ -56,6 +56,15 @@ export class VentesController {
     };
   }
 
+  @Get('revendeurs')
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
+  async listerRevendeursExistants(@CurrentUser() user: User) {
+    return {
+      success: true,
+      data: await this.ventesService.listerRevendeursExistants(user),
+    };
+  }
+
   @Post('revendeur')
   @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
   @HttpCode(HttpStatus.CREATED)

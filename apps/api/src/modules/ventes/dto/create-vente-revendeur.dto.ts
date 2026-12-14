@@ -15,6 +15,11 @@ import {
 import { MoyenPaiementVente } from '../entities/vente.entity';
 
 export class CreateVenteRevendeurDto {
+  /** Revendeur existant sélectionné : la vente lui est rattachée sans créer de compte. */
+  @IsOptional()
+  @IsUUID('4', { message: 'Identifiant de revendeur invalide.' })
+  revendeur_id?: string;
+
   @IsString()
   @IsNotEmpty({ message: 'Le nom du revendeur est obligatoire.' })
   nom_acheteur!: string;

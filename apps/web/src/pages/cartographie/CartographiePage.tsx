@@ -31,7 +31,7 @@ const CONFIGURATIONS: Record<CartographieScope, ConfigurationScope> = {
     tag: '· PHAOS TRACE — Cartographie Entreprise',
     title: 'Cartographie Entreprise',
     subtitle:
-      'Ménages servis, ventes et revendeurs géolocalisés de votre organisation.',
+      'Ménages servis, ventes, distributions, SAV et suivis d’usage géolocalisés de votre organisation.',
   },
   ministere: {
     basePath: '/institution',

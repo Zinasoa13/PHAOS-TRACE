@@ -14,12 +14,30 @@ export const COULEURS_MOUVEMENT: Record<string, string> = {
   VENTE_A_REVENDEUR: '#ea580c',
   VENTE_FINALE_PAR_REVENDEUR: '#db2777',
   DISTRIBUTION: '#16a34a',
+  DISTRIBUTION_SUBVENTIONNEE: '#0d9488',
   SAV: '#7c3aed',
 };
 
 export function couleurMouvement(type: string): string {
   if (type.startsWith('SAV')) return COULEURS_MOUVEMENT.SAV;
   return COULEURS_MOUVEMENT[type] ?? '#64748b';
+}
+
+/**
+ * Type utilisé pour l'affichage (libellé, couleur) : une distribution au canal
+ * « subventionne » est distinguée d'une distribution gratuite.
+ */
+export function typeAffiche(mouvement: {
+  type_mouvement: string;
+  canal_distribution?: string | null;
+}): string {
+  if (
+    mouvement.type_mouvement === 'DISTRIBUTION' &&
+    mouvement.canal_distribution?.toLowerCase() === 'subventionne'
+  ) {
+    return 'DISTRIBUTION_SUBVENTIONNEE';
+  }
+  return mouvement.type_mouvement;
 }
 
 export function libelleTypeMouvement(type: string): string {
@@ -34,6 +52,10 @@ export function libelleTypeMouvement(type: string): string {
       return 'Vente finale par revendeur';
     case 'DISTRIBUTION':
       return 'Distribution';
+    case 'DISTRIBUTION_SUBVENTIONNEE':
+      return 'Distribution subventionnée';
+    case 'SAV':
+      return 'SAV (retour, rebut, suivi usage)';
     case 'SAV_RETOUR':
       return 'SAV — Retour';
     case 'SAV_REBUT':
@@ -128,7 +150,6 @@ function calculerCentresRegions(
 interface CarteCartographieProps {
   donnees: DonneesCartographie;
   modeMinistere?: boolean;
-  modeEntreprise?: boolean;
   regionSelectionnee: string;
   onSelectRegion: (region: string) => void;
   onSelectMouvement: (mouvement: MouvementCartographie) => void;
@@ -137,7 +158,6 @@ interface CarteCartographieProps {
 export default function CarteCartographie({
   donnees,
   modeMinistere = false,
-  modeEntreprise = false,
   regionSelectionnee,
   onSelectRegion,
   onSelectMouvement,
@@ -152,11 +172,9 @@ export default function CarteCartographie({
       donnees.mouvements.filter(
         (mouvement) =>
           (!modeMinistere || mouvement.type_mouvement === 'DISTRIBUTION') &&
-          (!modeEntreprise ||
-            mouvement.type_mouvement.startsWith('VENTE_')) &&
           estPositionnable(mouvement),
       ),
-    [donnees.mouvements, modeEntreprise, modeMinistere],
+    [donnees.mouvements, modeMinistere],
   );
 
   const selectionNorm = regionSelectionnee.trim().toLowerCase();
@@ -206,19 +224,15 @@ export default function CarteCartographie({
                   ? centre.agregat.distributions
                   : centre.agregat.mouvements_total
                 ).toLocaleString('fr-FR')}
-                {modeEntreprise ? (
-                  <>
-                    <br />
-                    Ventes : {centre.agregat.ventes.toLocaleString('fr-FR')}
-                  </>
-                ) : !modeMinistere ? (
+                {!modeMinistere && (
                   <>
                     <br />
                     Ventes : {centre.agregat.ventes.toLocaleString('fr-FR')} ·
                     Distributions :{' '}
-                    {centre.agregat.distributions.toLocaleString('fr-FR')}
+                    {centre.agregat.distributions.toLocaleString('fr-FR')} ·
+                    SAV : {centre.agregat.sav.toLocaleString('fr-FR')}
                   </>
-                ) : null}
+                )}
               </Popup>
             </CircleMarker>
           );
@@ -230,8 +244,8 @@ export default function CarteCartographie({
             center={[mouvement.latitude as number, mouvement.longitude as number]}
             radius={6}
             pathOptions={{
-              color: couleurMouvement(mouvement.type_mouvement),
-              fillColor: couleurMouvement(mouvement.type_mouvement),
+              color: couleurMouvement(typeAffiche(mouvement)),
+              fillColor: couleurMouvement(typeAffiche(mouvement)),
               fillOpacity: 0.9,
             }}
             eventHandlers={{
@@ -242,7 +256,7 @@ export default function CarteCartographie({
             }}
           >
             <Popup>
-              <strong>{libelleTypeMouvement(mouvement.type_mouvement)}</strong>
+              <strong>{libelleTypeMouvement(typeAffiche(mouvement))}</strong>
               <br />
               {mouvement.numero_serie
                 ? `N° série produit : ${mouvement.numero_serie}`
@@ -287,11 +301,7 @@ export default function CarteCartographie({
         </span>
         {Object.entries(COULEURS_MOUVEMENT)
           .filter(([type]) =>
-            modeMinistere
-              ? type === 'DISTRIBUTION'
-              : modeEntreprise
-                ? type.startsWith('VENTE_')
-                : true,
+            modeMinistere ? type.startsWith('DISTRIBUTION') : true,
           )
           .map(([type, couleur]) => (
             <span key={type}>

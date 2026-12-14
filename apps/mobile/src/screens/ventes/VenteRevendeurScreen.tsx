@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,6 +20,7 @@ import {
   ventesApi,
   type CreateVenteRevendeurResponse,
   type MoyenPaiementVente,
+  type RevendeurExistantItem,
 } from '../../services/ventes.api';
 import { compresserImages } from '../../utils/imageCompression';
 
@@ -29,6 +30,21 @@ const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
   { value: 'VIREMENT', label: 'Virement' },
 ];
 
+type ModeRevendeur = 'existant' | 'nouveau';
+
+/** Compare deux numéros sur leurs 9 derniers chiffres (034…, +26134…, espaces). */
+function cleTelephone(valeur: string): string {
+  return valeur.replace(/\D/g, '').slice(-9);
+}
+
+function normaliserRecherche(valeur: string): string {
+  return valeur
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 export const VenteRevendeurScreen: React.FC = () => {
   const {
     coordonnees,
@@ -36,6 +52,14 @@ export const VenteRevendeurScreen: React.FC = () => {
     erreur: gpsError,
     rafraichirPosition,
   } = useGeolocation();
+
+  const [revendeurs, setRevendeurs] = useState<RevendeurExistantItem[]>([]);
+  const [chargementRevendeurs, setChargementRevendeurs] = useState(true);
+  const [erreurRevendeurs, setErreurRevendeurs] = useState<string | null>(null);
+  const [modeRevendeur, setModeRevendeur] = useState<ModeRevendeur>('existant');
+  const [recherche, setRecherche] = useState('');
+  const [revendeurSelectionne, setRevendeurSelectionne] =
+    useState<RevendeurExistantItem | null>(null);
 
   const [nomAcheteur, setNomAcheteur] = useState('');
   const [telephone, setTelephone] = useState('');
@@ -53,8 +77,81 @@ export const VenteRevendeurScreen: React.FC = () => {
   const [confirmation, setConfirmation] =
     useState<CreateVenteRevendeurResponse | null>(null);
 
+  const chargerRevendeurs = useCallback(async () => {
+    setChargementRevendeurs(true);
+    setErreurRevendeurs(null);
+    try {
+      const liste = await ventesApi.listerRevendeursExistants();
+      setRevendeurs(liste);
+      return liste;
+    } catch (err: unknown) {
+      setErreurRevendeurs(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de charger les revendeurs existants.',
+      );
+      return [];
+    } finally {
+      setChargementRevendeurs(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void chargerRevendeurs().then((liste) => {
+      if (liste.length === 0) setModeRevendeur('nouveau');
+    });
+  }, [chargerRevendeurs]);
+
+  const revendeursFiltres = useMemo(() => {
+    const terme = normaliserRecherche(recherche);
+    const termeTel = cleTelephone(recherche);
+    const liste = terme
+      ? revendeurs.filter(
+          (r) =>
+            normaliserRecherche(r.nom).includes(terme) ||
+            normaliserRecherche(r.adresse_village_fokontany).includes(terme) ||
+            normaliserRecherche(r.region).includes(terme) ||
+            (termeTel.length >= 3 && cleTelephone(r.telephone).includes(termeTel)),
+        )
+      : revendeurs;
+    return liste.slice(0, 20);
+  }, [recherche, revendeurs]);
+
+  // En saisie libre, signale un revendeur déjà enregistré avec ce numéro.
+  const revendeurMemeTelephone = useMemo(() => {
+    const cle = cleTelephone(telephone);
+    if (modeRevendeur !== 'nouveau' || cle.length < 9) return null;
+    return revendeurs.find((r) => cleTelephone(r.telephone) === cle) ?? null;
+  }, [modeRevendeur, revendeurs, telephone]);
+
+  const selectionnerRevendeur = (revendeur: RevendeurExistantItem) => {
+    setModeRevendeur('existant');
+    setRevendeurSelectionne(revendeur);
+    setNomAcheteur(revendeur.nom);
+    setTelephone(revendeur.telephone);
+    setAdresse(revendeur.adresse_village_fokontany);
+    setRegion(revendeur.region);
+    setErreur(null);
+  };
+
+  const changerMode = (mode: ModeRevendeur) => {
+    setModeRevendeur(mode);
+    setRevendeurSelectionne(null);
+    setRecherche('');
+    setNomAcheteur('');
+    setTelephone('');
+    setAdresse('');
+    setRegion('');
+  };
+
   const handleSoumettre = async () => {
     setErreur(null);
+    if (modeRevendeur === 'existant' && !revendeurSelectionne) {
+      setErreur(
+        'Sélectionnez un revendeur existant ou passez en « Nouveau revendeur ».',
+      );
+      return;
+    }
     if (
       !nomAcheteur.trim() ||
       !telephone.trim() ||
@@ -89,6 +186,7 @@ export const VenteRevendeurScreen: React.FC = () => {
     try {
       const compressees = await compresserImages(photos);
       const res = await ventesApi.creerVenteRevendeur({
+        revendeur_id: revendeurSelectionne?.id,
         nom_acheteur: nomAcheteur.trim(),
         telephone_acheteur: telephone.trim(),
         adresse_village_fokontany: adresse.trim(),
@@ -102,6 +200,10 @@ export const VenteRevendeurScreen: React.FC = () => {
       });
 
       setConfirmation(res);
+      setRevendeurSelectionne(null);
+      setRecherche('');
+      setModeRevendeur('existant');
+      void chargerRevendeurs();
       setNomAcheteur('');
       setTelephone('');
       setAdresse('');
@@ -134,8 +236,8 @@ export const VenteRevendeurScreen: React.FC = () => {
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>Vente à revendeur</Text>
       <Text style={styles.subtitle}>
-        Enregistrez la vente, les produits et preuves. Un compte Revendeur avec
-        code PIN sera créé automatiquement à la validation.
+        Sélectionnez un revendeur déjà enregistré ou créez-en un nouveau. Pour
+        un nouveau revendeur, un compte avec code PIN est créé à la validation.
       </Text>
 
       {erreur ? (
@@ -172,7 +274,101 @@ export const VenteRevendeurScreen: React.FC = () => {
       ) : null}
 
       <View style={styles.card}>
-        <Text style={styles.sectionTitle}>1. Informations du revendeur</Text>
+        <Text style={styles.sectionTitle}>1. Revendeur</Text>
+        <View style={styles.chipRow}>
+          {(
+            [
+              { value: 'existant', label: `Revendeur existant (${revendeurs.length})` },
+              { value: 'nouveau', label: 'Nouveau revendeur' },
+            ] as Array<{ value: ModeRevendeur; label: string }>
+          ).map((option) => (
+            <TouchableOpacity
+              key={option.value}
+              onPress={() => changerMode(option.value)}
+              style={[
+                styles.chip,
+                modeRevendeur === option.value && styles.chipActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  modeRevendeur === option.value && styles.chipTextActive,
+                ]}
+              >
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {modeRevendeur === 'existant' ? (
+          revendeurSelectionne ? (
+            <View style={styles.selectionBox}>
+              <Text style={styles.selectionNom}>{revendeurSelectionne.nom}</Text>
+              <Text style={styles.selectionInfo}>
+                {revendeurSelectionne.telephone}
+              </Text>
+              <Text style={styles.selectionInfo}>
+                {[
+                  revendeurSelectionne.adresse_village_fokontany,
+                  revendeurSelectionne.region,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+              <Text style={styles.selectionInfo}>
+                {revendeurSelectionne.nombre_ventes} vente(s) déjà enregistrée(s)
+              </Text>
+              <TouchableOpacity onPress={() => setRevendeurSelectionne(null)}>
+                <Text style={styles.link}>Changer de revendeur</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <TextInput
+                style={styles.input}
+                value={recherche}
+                onChangeText={setRecherche}
+                placeholder="Rechercher : nom, téléphone, village, région"
+              />
+              {chargementRevendeurs ? (
+                <ActivityIndicator />
+              ) : erreurRevendeurs ? (
+                <View style={{ gap: 4 }}>
+                  <Text style={styles.errorText}>{erreurRevendeurs}</Text>
+                  <TouchableOpacity onPress={() => void chargerRevendeurs()}>
+                    <Text style={styles.link}>Réessayer</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : revendeursFiltres.length === 0 ? (
+                <Text style={styles.muted}>
+                  {revendeurs.length === 0
+                    ? 'Aucun revendeur enregistré pour le moment.'
+                    : 'Aucun revendeur ne correspond à la recherche.'}
+                </Text>
+              ) : (
+                revendeursFiltres.map((r) => (
+                  <TouchableOpacity
+                    key={r.id}
+                    style={styles.revendeurItem}
+                    onPress={() => selectionnerRevendeur(r)}
+                  >
+                    <Text style={styles.selectionNom}>{r.nom}</Text>
+                    <Text style={styles.revendeurInfo}>
+                      {r.telephone}
+                      {r.region ? ` · ${r.region}` : ''}
+                    </Text>
+                    <Text style={styles.revendeurInfo}>
+                      {r.adresse_village_fokontany} · {r.nombre_ventes} vente(s)
+                    </Text>
+                  </TouchableOpacity>
+                ))
+              )}
+            </>
+          )
+        ) : (
+        <>
         <Text style={styles.label}>Nom du revendeur *</Text>
         <TextInput
           style={styles.input}
@@ -189,6 +385,21 @@ export const VenteRevendeurScreen: React.FC = () => {
           onChangeText={setTelephone}
           placeholder="0341234567"
         />
+        {revendeurMemeTelephone ? (
+          <View style={styles.warningBox}>
+            <Text style={styles.warningText}>
+              Ce numéro appartient déjà au revendeur «{' '}
+              {revendeurMemeTelephone.nom} » (
+              {revendeurMemeTelephone.nombre_ventes} vente(s)). La vente lui
+              sera rattachée, aucun nouveau compte ne sera créé.
+            </Text>
+            <TouchableOpacity
+              onPress={() => selectionnerRevendeur(revendeurMemeTelephone)}
+            >
+              <Text style={styles.link}>Sélectionner ce revendeur</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         <Text style={styles.label}>Adresse / Village / Fokontany *</Text>
         <TextInput
@@ -204,6 +415,8 @@ export const VenteRevendeurScreen: React.FC = () => {
           onChangeText={setRegion}
           placeholder="ex: Analamanga"
         />
+        </>
+        )}
       </View>
 
       <View style={styles.card}>
@@ -339,6 +552,13 @@ const styles = StyleSheet.create({
   muted: { fontSize: 13, color: '#64748B', fontStyle: 'italic' },
   thumbnail: { width: 72, height: 72, borderRadius: 8 },
   gpsText: { fontSize: 13, fontWeight: '600', color: '#166534' },
+  selectionBox: { backgroundColor: '#FFF7ED', borderColor: '#FDBA74', borderWidth: 1, borderRadius: 10, padding: 12, gap: 2 },
+  selectionNom: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  selectionInfo: { fontSize: 13, color: '#475569' },
+  revendeurItem: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, gap: 2, backgroundColor: '#F8FAFC' },
+  revendeurInfo: { fontSize: 12, color: '#64748B' },
+  warningBox: { backgroundColor: '#FFFBEB', borderColor: '#FCD34D', borderWidth: 1, borderRadius: 8, padding: 10, gap: 4 },
+  warningText: { color: '#92400E', fontSize: 12 },
   errorBox: { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 10, padding: 12 },
   errorText: { color: '#991B1B', fontSize: 13 },
   pinBox: { backgroundColor: '#ECFDF5', borderColor: '#6EE7B7', borderWidth: 1, borderRadius: 12, padding: 16, gap: 6 },

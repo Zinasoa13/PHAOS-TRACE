@@ -33,7 +33,19 @@ export interface MenageNonValideItem {
   statut_vente: 'NON_VALIDEE' | 'VALIDEE';
 }
 
+export interface RevendeurExistantItem {
+  id: string;
+  nom: string;
+  telephone: string;
+  adresse_village_fokontany: string;
+  region: string;
+  nombre_ventes: number;
+  derniere_vente: string;
+}
+
 export interface CreateVenteRevendeurPayload {
+  /** Revendeur existant sélectionné : aucun nouveau compte n'est créé. */
+  revendeur_id?: string;
   nom_acheteur: string;
   telephone_acheteur: string;
   adresse_village_fokontany: string;
@@ -90,6 +102,7 @@ export interface CreateVenteMenageRevendeurPayload {
 }
 
 let menagesNonValidesCache: MenageNonValideItem[] = [];
+let revendeursExistantsCache: RevendeurExistantItem[] = [];
 
 async function filtrerMenagesTraites(
   menages: MenageNonValideItem[],
@@ -179,6 +192,34 @@ async function postVenteAvecFacture<T>(
 }
 
 export const ventesApi = {
+  /** Revendeurs déjà enregistrés en base, sélectionnables pour une nouvelle vente. */
+  async listerRevendeursExistants(): Promise<RevendeurExistantItem[]> {
+    try {
+      const response = await authenticatedFetch(
+        `${API_BASE}/api/v1/ventes/revendeurs`,
+        { headers: { 'x-channel': 'MOBILE' } },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          payload.message ||
+            `Erreur chargement revendeurs (${response.status}).`,
+        );
+      }
+      const list = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload.data)
+          ? payload.data
+          : [];
+      revendeursExistantsCache = list as RevendeurExistantItem[];
+      return revendeursExistantsCache;
+    } catch (err) {
+      // Hors ligne : on garde la dernière liste connue.
+      if (revendeursExistantsCache.length > 0) return revendeursExistantsCache;
+      throw err;
+    }
+  },
+
   async listerMenagesNonValides(): Promise<MenageNonValideItem[]> {
     try {
       const response = await authenticatedFetch(

@@ -13,7 +13,11 @@ export type TypeMouvementFiltre =
   | 'REVENDEUR'
   | 'VENTE_FINALE'
   | 'VENTE_A_REVENDEUR'
-  | 'VENTE_FINALE_PAR_REVENDEUR';
+  | 'VENTE_FINALE_PAR_REVENDEUR'
+  | 'DISTRIBUTION_SUBVENTIONNEE'
+  | 'SAV_RETOUR'
+  | 'SAV_REBUT'
+  | 'SAV_SUIVI';
 
 export interface AcheteurCartographie {
   id: string | null;
@@ -63,6 +67,8 @@ export interface MouvementCartographie extends PointCartographie {
   menage_numero_serie?: string | null;
   region?: string | null;
   statut_menage?: string | null;
+  /** Canal de la distribution : `gratuit` ou `subventionne`. */
+  canal_distribution?: string | null;
 }
 
 export interface RegionCartographie {

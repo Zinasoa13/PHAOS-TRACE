@@ -875,15 +875,12 @@ export class EntrepotsService {
                 },
               );
             } catch (dolibarrError) {
-              this.logger.error(
-                `Échec mise à jour de l’entrepôt "${code}" dans Dolibarr: ${
+              this.logger.warn(
+                `Mise à jour des métadonnées de l’entrepôt "${code}" ignorée par Dolibarr (poursuite des mouvements de stock) : ${
                   dolibarrError instanceof Error
                     ? dolibarrError.message
                     : String(dolibarrError)
                 }`,
-              );
-              throw new BadGatewayException(
-                `Impossible de mettre à jour l’entrepôt "${nom}" dans Dolibarr.`,
               );
             }
 

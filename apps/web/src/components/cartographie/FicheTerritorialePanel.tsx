@@ -8,12 +8,12 @@ import {
   formaterDateMouvement,
   libellePrecision,
   libelleTypeMouvement,
+  typeAffiche,
 } from './CarteCartographie';
 import InformationsAcheteur from './InformationsAcheteur';
 
 interface FicheTerritorialePanelProps {
   modeMinistere?: boolean;
-  modeEntreprise?: boolean;
   regionSelectionnee: string;
   agregat?: RegionCartographie;
   mouvements: MouvementCartographie[];
@@ -27,7 +27,6 @@ function nombre(value: number | null | undefined): string {
 
 export default function FicheTerritorialePanel({
   modeMinistere = false,
-  modeEntreprise = false,
   regionSelectionnee,
   agregat,
   mouvements,
@@ -78,11 +77,7 @@ export default function FicheTerritorialePanel({
               </div>
               <div className="card" style={{ padding: 10 }}>
                 <span className="cell-secondary">
-                  {modeMinistere
-                    ? 'Distributions'
-                    : modeEntreprise
-                      ? 'Ventes'
-                      : 'Mouvements'}
+                  {modeMinistere ? 'Distributions' : 'Mouvements'}
                 </span>
                 <strong style={{ display: 'block', fontSize: 20 }}>
                   {nombre(
@@ -92,7 +87,7 @@ export default function FicheTerritorialePanel({
                   )}
                 </strong>
               </div>
-              {!modeMinistere && !modeEntreprise && (
+              {!modeMinistere && (
                 <div className="card" style={{ padding: 10 }}>
                   <span className="cell-secondary">Ventes</span>
                   <strong style={{ display: 'block', fontSize: 18 }}>
@@ -100,13 +95,19 @@ export default function FicheTerritorialePanel({
                   </strong>
                 </div>
               )}
-              {!modeEntreprise && (
-                <div className="card" style={{ padding: 10 }}>
+              <div className="card" style={{ padding: 10 }}>
                   <span className="cell-secondary">
                     {modeMinistere ? 'Ménages distribués' : 'Distributions'}
                   </span>
                   <strong style={{ display: 'block', fontSize: 18 }}>
                     {nombre(agregat.menages_distribution)}
+                  </strong>
+                </div>
+              {!modeMinistere && (
+                <div className="card" style={{ padding: 10 }}>
+                  <span className="cell-secondary">Mouvements SAV</span>
+                  <strong style={{ display: 'block', fontSize: 18 }}>
+                    {nombre(agregat.sav)}
                   </strong>
                 </div>
               )}
@@ -134,9 +135,9 @@ export default function FicheTerritorialePanel({
           {mouvementSelectionne && (
             <section
               className="card"
-              style={{ padding: 12, marginTop: 12, borderLeft: `4px solid ${couleurMouvement(mouvementSelectionne.type_mouvement)}` }}
+              style={{ padding: 12, marginTop: 12, borderLeft: `4px solid ${couleurMouvement(typeAffiche(mouvementSelectionne))}` }}
             >
-              <strong>{libelleTypeMouvement(mouvementSelectionne.type_mouvement)}</strong>
+              <strong>{libelleTypeMouvement(typeAffiche(mouvementSelectionne))}</strong>
               <p className="cell-secondary" style={{ margin: '4px 0' }}>
                 {formaterDateMouvement(mouvementSelectionne.date_mouvement)}
               </p>
@@ -212,13 +213,13 @@ export default function FicheTerritorialePanel({
                         <span style={{ fontSize: 12, fontWeight: 700 }}>
                           <span
                             style={{
-                              color: couleurMouvement(mouvement.type_mouvement),
+                              color: couleurMouvement(typeAffiche(mouvement)),
                               marginRight: 6,
                             }}
                           >
                             ●
                           </span>
-                          {libelleTypeMouvement(mouvement.type_mouvement)}
+                          {libelleTypeMouvement(typeAffiche(mouvement))}
                         </span>
                         <span style={{ fontSize: 11 }}>
                           {mouvement.numero_serie ?? mouvement.produit_id ?? mouvement.id}

@@ -54,6 +54,16 @@ import { CreateVenteMenageRevendeurDto } from './dto/create-vente-menage-revende
 import { definirGravite } from '../alertes/gravite-alerte';
 import { controlerIntegriteQrMouvement } from '../qr/qr-integrity.helper';
 
+export interface RevendeurExistant {
+  id: string;
+  nom: string;
+  telephone: string;
+  adresse_village_fokontany: string;
+  region: string;
+  nombre_ventes: number;
+  derniere_vente: Date;
+}
+
 @Injectable()
 export class VentesService {
   private readonly logger = new Logger(VentesService.name);
@@ -320,6 +330,67 @@ export class VentesService {
    * Canal 2 — Expose les ménages ayant statut_vente = 'NON_VALIDEE'
    * sans filtre ni exigence de bailleur, ministère ou projet.
    */
+  /**
+   * Revendeurs déjà enregistrés (créés lors d'une vente à revendeur), pour
+   * permettre à l'agent terrain de les sélectionner au lieu de les ressaisir.
+   * Un agent rattaché à une organisation ne voit que les revendeurs ayant déjà
+   * acheté auprès d'un agent de cette organisation ; le superadmin voit tout.
+   */
+  async listerRevendeursExistants(user: User): Promise<RevendeurExistant[]> {
+    const roleBrut = user.role as unknown;
+    const role = (
+      typeof roleBrut === 'string'
+        ? roleBrut
+        : (roleBrut as { name?: string } | undefined)?.name ?? ''
+    ).toUpperCase();
+
+    const query = this.venteRepository
+      .createQueryBuilder('vente')
+      .innerJoinAndSelect('vente.revendeurCree', 'revendeur')
+      .leftJoin('vente.vendeurAgent', 'vendeurAgent')
+      .where('vente.type_vente = :typeVente', {
+        typeVente: TypeVente.VENTE_REVENDEUR,
+      });
+    if (role !== RoleName.SUPERADMIN) {
+      if (!user.organizationId) return [];
+      query.andWhere('vendeurAgent.organizationId = :organizationId', {
+        organizationId: user.organizationId,
+      });
+    }
+    const ventes = await query.orderBy('vente.date_vente', 'DESC').getMany();
+
+    const parRevendeur = new Map<string, RevendeurExistant>();
+    for (const vente of ventes) {
+      const revendeur = vente.revendeurCree;
+      if (!revendeur) continue;
+      const existant = parRevendeur.get(revendeur.id);
+      if (existant) {
+        existant.nombre_ventes += 1;
+        continue;
+      }
+      // Ventes triées par date décroissante : la première est la plus récente.
+      parRevendeur.set(revendeur.id, {
+        id: revendeur.id,
+        nom:
+          vente.nom_acheteur?.trim() ||
+          `${revendeur.firstName ?? ''} ${revendeur.lastName ?? ''}`.trim(),
+        telephone:
+          revendeur.telephone ||
+          revendeur.phoneNumber ||
+          vente.telephone_acheteur ||
+          '',
+        adresse_village_fokontany:
+          vente.adresse_village_fokontany || revendeur.address || '',
+        region: vente.region || '',
+        nombre_ventes: 1,
+        derniere_vente: vente.date_vente,
+      });
+    }
+    return Array.from(parRevendeur.values()).sort((a, b) =>
+      a.nom.localeCompare(b.nom, 'fr'),
+    );
+  }
+
   async listerMenagesNonValides(): Promise<Beneficiaire[]> {
     return this.beneficiaireRepository
       .createQueryBuilder('menage')
@@ -366,9 +437,26 @@ export class VentesService {
       const qrRepo = manager.getRepository(CodeQR);
       const preuveRepo = manager.getRepository(PiecePreuve);
 
-      let revendeur = await userRepo.findOne({
-        where: [{ telephone }, { phoneNumber: telephone }],
-      });
+      let revendeur: User | null = null;
+      if (dto.revendeur_id) {
+        // Revendeur sélectionné dans la liste des revendeurs existants.
+        revendeur = await userRepo.findOne({
+          where: { id: dto.revendeur_id },
+          relations: { role: true },
+        });
+        const estRevendeur =
+          revendeur?.subRole?.toUpperCase() === 'REVENDEUR' ||
+          revendeur?.role?.name?.toUpperCase() === RoleName.REVENDEUR;
+        if (!revendeur || !estRevendeur) {
+          throw new BadRequestException(
+            'Le revendeur sélectionné est introuvable.',
+          );
+        }
+      } else {
+        revendeur = await userRepo.findOne({
+          where: [{ telephone }, { phoneNumber: telephone }],
+        });
+      }
       let compteCree = false;
 
       if (!revendeur) {

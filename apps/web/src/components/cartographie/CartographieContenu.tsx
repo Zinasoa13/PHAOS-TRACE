@@ -34,35 +34,37 @@ const PERIODES: Array<{ value: string; label: string }> = [
   { value: dateIlYA(365), label: '12 derniers mois' },
 ];
 
+/** Traçabilité complète : partagée par le superadmin et le responsable entreprise. */
+const TYPES_MOUVEMENT_COMPLETS: Array<{
+  value: TypeMouvementFiltre;
+  label: string;
+}> = [
+  { value: 'TOUS', label: 'Tous les mouvements' },
+  { value: 'TOUTES_VENTES', label: 'Toutes les ventes' },
+  { value: 'VENTE_FINALE', label: 'Vente finale' },
+  { value: 'VENTE_A_REVENDEUR', label: 'Vente à revendeur' },
+  {
+    value: 'VENTE_FINALE_PAR_REVENDEUR',
+    label: 'Vente finale par revendeur',
+  },
+  { value: 'DISTRIBUTION', label: 'Distribution' },
+  { value: 'DISTRIBUTION_SUBVENTIONNEE', label: 'Distribution subventionnée' },
+  { value: 'SAV_RETOUR', label: 'Retour SAV' },
+  { value: 'SAV_REBUT', label: 'Rebut SAV' },
+  { value: 'SAV_SUIVI', label: "Suivi d'usage" },
+];
+
 const TYPES_MOUVEMENT: Record<
   CartographieScope,
   Array<{ value: TypeMouvementFiltre; label: string }>
 > = {
-  superadmin: [
-    { value: 'TOUS', label: 'Tous les mouvements' },
-    { value: 'DISTRIBUTION', label: 'Distribution' },
-    { value: 'VENTE_FINALE', label: 'Vente finale' },
-    { value: 'VENTE_A_REVENDEUR', label: 'Vente à revendeur' },
-    {
-      value: 'VENTE_FINALE_PAR_REVENDEUR',
-      label: 'Vente finale par revendeur',
-    },
-  ],
-  entreprise: [
-    { value: 'TOUTES_VENTES', label: 'Toutes les ventes' },
-    { value: 'VENTE_FINALE', label: 'Vente finale' },
-    { value: 'VENTE_A_REVENDEUR', label: 'Vente à revendeur' },
-    {
-      value: 'VENTE_FINALE_PAR_REVENDEUR',
-      label: 'Vente finale par revendeur',
-    },
-  ],
+  superadmin: TYPES_MOUVEMENT_COMPLETS,
+  entreprise: TYPES_MOUVEMENT_COMPLETS,
   ministere: [{ value: 'DISTRIBUTION', label: 'Distribution' }],
 };
 
 function typeMouvementInitial(scope: CartographieScope): TypeMouvementFiltre {
-  if (scope === 'ministere') return 'DISTRIBUTION';
-  return scope === 'entreprise' ? 'TOUTES_VENTES' : 'TOUS';
+  return scope === 'ministere' ? 'DISTRIBUTION' : 'TOUS';
 }
 
 export default function CartographieContenu({
@@ -340,7 +342,6 @@ export default function CartographieContenu({
           <CarteCartographie
             donnees={donneesAffichees}
             modeMinistere={estMinistere}
-            modeEntreprise={scope === 'entreprise'}
             regionSelectionnee={regionSelectionnee}
             onSelectRegion={(region) => {
               setRegionSelectionnee(region);
@@ -352,7 +353,6 @@ export default function CartographieContenu({
           />
           <FicheTerritorialePanel
             modeMinistere={estMinistere}
-            modeEntreprise={scope === 'entreprise'}
             regionSelectionnee={regionSelectionnee}
             agregat={agregatSelectionne}
             mouvements={mouvementsRegion}

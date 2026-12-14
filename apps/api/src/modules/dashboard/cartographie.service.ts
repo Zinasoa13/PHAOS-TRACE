@@ -11,7 +11,10 @@ import {
 } from '../../common/constants/madagascar-regions';
 import { RoleName } from '../../common/enums';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
-import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
+import {
+  CanalDistribution,
+  Distribution,
+} from '../distributions/entities/distribution.entity/distribution.entity';
 import { User } from '../identity/users/entities/user.entity';
 import { Organization } from '../organizations/entities/organization.entity';
 import { Projet } from '../projets/entities/projet.entity';
@@ -29,7 +32,29 @@ type TypeMouvement =
   | 'VENTE_A_REVENDEUR'
   | 'VENTE_FINALE_PAR_REVENDEUR'
   | 'VENTE'
-  | 'REVENDEUR';
+  | 'REVENDEUR'
+  | 'DISTRIBUTION_SUBVENTIONNEE'
+  | 'SAV_RETOUR'
+  | 'SAV_REBUT'
+  | 'SAV_SUIVI';
+
+const TYPES_SAV = ['SAV_RETOUR', 'SAV_REBUT', 'SAV_SUIVI'];
+
+/** Filtres disponibles pour le superadmin et le responsable entreprise. */
+const TYPES_MOUVEMENT_COMPLETS: TypeMouvement[] = [
+  'TOUS',
+  'TOUTES_VENTES',
+  'DISTRIBUTION',
+  'DISTRIBUTION_SUBVENTIONNEE',
+  'VENTE_FINALE',
+  'VENTE_A_REVENDEUR',
+  'VENTE_FINALE_PAR_REVENDEUR',
+  'VENTE',
+  'REVENDEUR',
+  'SAV_RETOUR',
+  'SAV_REBUT',
+  'SAV_SUIVI',
+];
 type StatutMenage = 'TOUS' | 'MENAGE_ENREGISTRE' | 'DISTRIBUTION_EFFECTUEE';
 
 export interface AcheteurCarte {
@@ -78,6 +103,8 @@ export interface MouvementCarte extends PointPosition {
   menage_numero_serie?: string | null;
   region: string | null;
   statut_menage?: string | null;
+  /** Canal de la distribution (gratuit / subventionne), null pour les autres mouvements. */
+  canal_distribution?: string | null;
 }
 
 export interface DonneesCartographie {
@@ -148,7 +175,7 @@ export class CartographieService {
     const typeMouvement =
       role === RoleName.MINISTERE
         ? 'DISTRIBUTION'
-        : this.normaliserTypeMouvement(filtres.typeMouvement, role);
+        : this.normaliserTypeMouvement(filtres.typeMouvement);
     const statutMenage = this.normaliserStatutMenage(filtres.statutMenage);
 
     let projetIds: string[] | undefined;
@@ -188,7 +215,12 @@ export class CartographieService {
     const distributionsMouvements =
       typeMouvement === 'TOUS' || typeMouvement === 'DISTRIBUTION'
         ? distributions
-        : [];
+        : typeMouvement === 'DISTRIBUTION_SUBVENTIONNEE'
+          ? distributions.filter(
+              (distribution) =>
+                distribution.canal === CanalDistribution.SUBVENTIONNE,
+            )
+          : [];
     const menageIdsMouvements = new Set<string>();
     for (const vente of ventesMouvements) {
       if (vente.menage_id) menageIdsMouvements.add(vente.menage_id);
@@ -268,37 +300,48 @@ export class CartographieService {
       }
     }
 
-    if (
-      typeMouvement === 'TOUS' ||
-      typeMouvement === 'DISTRIBUTION'
-    ) {
-      for (const distribution of distributionsMouvements) {
-        if (!this.regionCorrespond(distribution.region, filtres.region)) continue;
-        if (!this.periodeCorrespond(distribution.date_distribution, filtres.periode)) continue;
-        mouvements.push({
-          id: distribution.id,
-          ...this.resoudrePosition(
-            distribution.latitude,
-            distribution.longitude,
-            distribution.region,
-            distribution.id,
-          ),
-          date_mouvement: distribution.date_distribution,
-          type_mouvement: 'DISTRIBUTION',
-          produit_id: distribution.produit_id,
-          numero_serie: distribution.produit?.numero_serie ?? null,
-          agent: distribution.responsable_distributeur ?? null,
-          menage_id: distribution.menage_id ?? null,
-          menage: distribution.menage?.nom_chef_menage ?? distribution.beneficiaire,
-          menage_numero_serie: distribution.menage?.numero_serie ?? null,
-          region: distribution.region || null,
-          statut_menage: distribution.menage?.statut_validation ?? null,
-        });
-      }
+    for (const distribution of distributionsMouvements) {
+      if (!this.regionCorrespond(distribution.region, filtres.region)) continue;
+      if (!this.periodeCorrespond(distribution.date_distribution, filtres.periode)) continue;
+      mouvements.push({
+        id: distribution.id,
+        ...this.resoudrePosition(
+          distribution.latitude,
+          distribution.longitude,
+          distribution.region,
+          distribution.id,
+        ),
+        date_mouvement: distribution.date_distribution,
+        type_mouvement: 'DISTRIBUTION',
+        produit_id: distribution.produit_id,
+        numero_serie: distribution.produit?.numero_serie ?? null,
+        agent: distribution.responsable_distributeur ?? null,
+        menage_id: distribution.menage_id ?? null,
+        menage: distribution.menage?.nom_chef_menage ?? distribution.beneficiaire,
+        menage_numero_serie: distribution.menage?.numero_serie ?? null,
+        region: distribution.region || null,
+        statut_menage: distribution.menage?.statut_validation ?? null,
+        canal_distribution: distribution.canal ?? null,
+      });
     }
 
-    if (role === RoleName.SUPERADMIN && typeMouvement === 'TOUS') {
-      mouvements.push(...await this.chargerMouvementsSav(entrepriseId, role, filtres));
+    if (
+      (role === RoleName.SUPERADMIN ||
+        role === RoleName.RESPONSABLE_ENTREPRISE) &&
+      (typeMouvement === 'TOUS' || TYPES_SAV.includes(typeMouvement))
+    ) {
+      const mouvementsSav = await this.chargerMouvementsSav(
+        entrepriseId,
+        role,
+        filtres,
+      );
+      mouvements.push(
+        ...(typeMouvement === 'TOUS'
+          ? mouvementsSav
+          : mouvementsSav.filter(
+              (mouvement) => mouvement.type_mouvement === typeMouvement,
+            )),
+      );
     }
 
     const menagesFiltres = menages.filter((menage) => {
@@ -767,49 +810,12 @@ export class CartographieService {
     return date >= dateFiltre;
   }
 
-  private normaliserTypeMouvement(
-    value: string | undefined,
-    role: string,
-  ): TypeMouvement {
-    const type = (value ?? '').trim().toUpperCase();
-    if (role === RoleName.RESPONSABLE_ENTREPRISE) {
-      if (!type || type === 'TOUS' || type === 'TOUTES_VENTES') {
-        return 'TOUTES_VENTES';
-      }
-      if (type === 'DISTRIBUTION') {
-        throw new ForbiddenException(
-          'La cartographie entreprise ne donne pas accès aux distributions.',
-        );
-      }
-      if (
-        [
-          'VENTE_FINALE',
-          'VENTE_A_REVENDEUR',
-          'VENTE_FINALE_PAR_REVENDEUR',
-          'VENTE',
-          'REVENDEUR',
-        ].includes(type)
-      ) {
-        return type as TypeMouvement;
-      }
-      throw new BadRequestException(
-        'Le filtre entreprise doit correspondre à un type de vente.',
-      );
-    }
-
-    const typeAdmin = type || 'TOUS';
-    if (
-      [
-        'TOUS',
-        'DISTRIBUTION',
-        'VENTE_FINALE',
-        'VENTE_A_REVENDEUR',
-        'VENTE_FINALE_PAR_REVENDEUR',
-        'VENTE',
-        'REVENDEUR',
-      ].includes(typeAdmin)
-    ) {
-      return typeAdmin as TypeMouvement;
+  private normaliserTypeMouvement(value: string | undefined): TypeMouvement {
+    // Le superadmin et le responsable entreprise disposent des mêmes types de
+    // mouvements ; seul le périmètre (entreprise) des données diffère.
+    const type = ((value ?? '').trim().toUpperCase() || 'TOUS') as TypeMouvement;
+    if (TYPES_MOUVEMENT_COMPLETS.includes(type)) {
+      return type;
     }
     throw new BadRequestException(
       'Le filtre cartographique est invalide.',
