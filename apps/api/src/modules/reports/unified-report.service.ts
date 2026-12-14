@@ -29,6 +29,8 @@ import {
   Vente,
 } from '../ventes/entities/vente.entity';
 import { RoleName } from '../../common/enums';
+import { Retour } from '../sav/entities/retour.entity';
+import { Rebut } from '../sav/entities/rebut.entity';
 
 type RapportRole =
   | RoleName.SUPERADMIN
@@ -245,6 +247,10 @@ export class UnifiedReportService {
       });
     }
     const distributions = await distributionsQb.getMany();
+    const [savRetours, savRebuts] = await Promise.all([
+      this.compterMouvementsSav(Retour, 'date_retour', filtres, entrepriseId),
+      this.compterMouvementsSav(Rebut, 'date_rebut', filtres, entrepriseId),
+    ]);
     const menagesVente = new Map<string, Beneficiaire>();
     const revendeurs = new Set<string>();
     const parRegion = new Map<
@@ -387,6 +393,8 @@ export class UnifiedReportService {
           (menage) => menage.statut_vente === StatutVenteMenage.VALIDEE,
         ).length,
         revendeurs_enregistres: revendeurs.size,
+        sav_retours: savRetours,
+        sav_rebuts: savRebuts,
       },
       linecharts: {
         ventes_par_canal: pointsVentes,
@@ -628,6 +636,42 @@ export class UnifiedReportService {
         revendeurs: [],
       },
     };
+  }
+
+  /**
+   * Nombre de retours / rebuts SAV sur la période et la région filtrées.
+   * Pour une entreprise : mouvements de ses agents ou portant sur ses produits
+   * (lot de l'entreprise ou entrepôt rattaché à l'entreprise).
+   */
+  private async compterMouvementsSav(
+    entite: typeof Retour | typeof Rebut,
+    colonneDate: 'date_retour' | 'date_rebut',
+    filtres: UnifiedReportFilterDto,
+    entrepriseId?: string,
+  ): Promise<number> {
+    const qb = this.venteRepository.manager
+      .getRepository<Retour | Rebut>(entite)
+      .createQueryBuilder('mouvement')
+      .leftJoin('mouvement.agent', 'agent')
+      .leftJoin('mouvement.produit', 'produit')
+      .leftJoin('produit.lotProduit', 'lot');
+    this.appliquerDates(qb, `mouvement.${colonneDate}`, filtres);
+    if (filtres.region?.trim()) {
+      if (this.normaliser(filtres.region) === 'non renseignée') {
+        qb.andWhere("NULLIF(TRIM(mouvement.region), '') IS NULL");
+      } else {
+        qb.andWhere('mouvement.region ILIKE :region', {
+          region: `%${filtres.region.trim()}%`,
+        });
+      }
+    }
+    if (entrepriseId) {
+      qb.andWhere(
+        '(agent.organizationId = :entrepriseId OR lot.id_entreprise_ref = :entrepriseId OR EXISTS (SELECT 1 FROM entrepots_organizations eo_sav WHERE eo_sav.entrepot_id = produit.entrepot_id AND eo_sav.organization_id = :entrepriseId))',
+        { entrepriseId },
+      );
+    }
+    return qb.getCount();
   }
 
   private appliquerDates<T extends ObjectLiteral>(

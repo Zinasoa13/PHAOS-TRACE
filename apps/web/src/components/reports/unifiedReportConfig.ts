@@ -17,6 +17,8 @@ export const LABELS_KPI: Record<string, string> = {
   menages_total_vente: 'Ménages (vente)',
   menages_statut_vente_validee: 'Ménages avec vente validée',
   revendeurs_enregistres: 'Revendeurs enregistrés',
+  sav_retours: 'Retours SAV',
+  sav_rebuts: 'Rebuts SAV',
   distributions_effectuees: 'Distributions effectuées',
   recettes_declarees_subventionnees: 'Recettes déclarées (subventionné)',
   menages_total_distribution: 'Ménages (distribution)',

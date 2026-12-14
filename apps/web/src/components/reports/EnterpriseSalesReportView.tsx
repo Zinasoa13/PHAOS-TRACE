@@ -18,6 +18,8 @@ const KPIS_VENTES = [
   'menages_total_vente',
   'menages_statut_vente_validee',
   'revendeurs_enregistres',
+  'sav_retours',
+  'sav_rebuts',
 ];
 
 const SERIES_VENTES_PAR_CANAL: Record<string, ReportSerie> = {
