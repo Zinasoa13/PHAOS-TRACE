@@ -33,9 +33,7 @@ import { Retour } from '../sav/entities/retour.entity';
 import { Rebut } from '../sav/entities/rebut.entity';
 
 type RapportRole =
-  | RoleName.SUPERADMIN
-  | RoleName.RESPONSABLE_ENTREPRISE
-  | RoleName.MINISTERE;
+  RoleName.SUPERADMIN | RoleName.RESPONSABLE_ENTREPRISE | RoleName.MINISTERE;
 type ExportFormat = 'csv' | 'xlsx' | 'pdf';
 
 export interface UnifiedReportData {
@@ -51,6 +49,188 @@ export interface UnifiedReportData {
     menages_valides: Array<Record<string, string | number | null>>;
     revendeurs: Array<Record<string, string | number | null>>;
   };
+}
+
+// ── Mise en page PDF du rapport (alignée sur l'écran « Rapports & Résultats »)
+const MARGE_PDF = 40;
+
+const COULEURS_PDF = {
+  orange: '#EA580C',
+  orangeGraphe: '#F26A10',
+  bleu: '#1272C8',
+  vert: '#16A34A',
+  encre: '#0F172A',
+  texte: '#64748B',
+  bordure: '#E2E8F0',
+  fondDoux: '#F1F5F9',
+};
+
+const LABELS_KPI_PDF: Record<string, string> = {
+  region: 'Région',
+  ventes_effectuees: 'Ventes effectuées',
+  chiffre_affaires_encaisse: 'Chiffre d’affaires encaissé',
+  menages_total_vente: 'Ménages (vente)',
+  menages_statut_vente_validee: 'Ménages avec vente validée',
+  revendeurs_enregistres: 'Revendeurs enregistrés',
+  sav_retours: 'Retours SAV',
+  sav_rebuts: 'Rebuts SAV',
+  distributions_effectuees: 'Distributions effectuées',
+  recettes_declarees_subventionnees: 'Recettes déclarées (subventionné)',
+  menages_total_distribution: 'Ménages (distribution)',
+  menages_statut_distribution_validee: 'Ménages avec distribution validée',
+  ecart_distribution_quota: 'Écart au quota projet',
+  taux_atteinte_quota: 'Taux d’atteinte du quota (%)',
+  quota_foyers: 'Quota de foyers',
+};
+
+interface ConfigPdf {
+  titre: string;
+  kpis: string[];
+  kpiValide: string;
+  courbe: string;
+  series: Array<{ cle: string; libelle: string; couleur: string }>;
+  barre: { cle: string; libelle: string };
+  colonnes: string[];
+  methode: string;
+}
+
+const CONFIG_PDF: Record<TypeRapport, ConfigPdf> = {
+  [TypeRapport.ENTREPRISE]: {
+    titre: 'Rapport des ventes et résultats — Entreprise',
+    kpis: [
+      'ventes_effectuees',
+      'distributions_effectuees',
+      'chiffre_affaires_encaisse',
+      'menages_statut_vente_validee',
+      'menages_total_vente',
+      'revendeurs_enregistres',
+      'sav_retours',
+      'sav_rebuts',
+    ],
+    kpiValide: 'menages_statut_vente_validee',
+    courbe: 'ventes_par_canal',
+    series: [
+      {
+        cle: 'vente_menage_agent',
+        libelle: 'Vente finale (agent)',
+        couleur: COULEURS_PDF.orangeGraphe,
+      },
+      {
+        cle: 'vente_revendeur',
+        libelle: 'Vente à revendeur',
+        couleur: COULEURS_PDF.bleu,
+      },
+      {
+        cle: 'vente_client_final',
+        libelle: 'Vente finale par revendeur',
+        couleur: COULEURS_PDF.vert,
+      },
+    ],
+    barre: { cle: 'ventes_effectuees', libelle: 'Ventes effectuées' },
+    colonnes: ['ventes_effectuees', 'menages_statut_vente_validee'],
+    methode:
+      'une vente est comptée à son enregistrement terrain (vente finale par agent, vente à revendeur, vente finale par revendeur). Le chiffre d’affaires ne retient que les ventes au statut de paiement « payé ». Un ménage est compté « validé » uniquement après validation de sa vente. Les retours et rebuts SAV portent sur la période et le périmètre filtrés. Aucun impact environnemental n’est déduit automatiquement des ventes.',
+  },
+  [TypeRapport.MINISTERE]: {
+    titre: 'Rapport consolidé des distributions — Ministère',
+    kpis: [
+      'distributions_effectuees',
+      'quota_foyers',
+      'taux_atteinte_quota',
+      'menages_statut_distribution_validee',
+      'menages_total_distribution',
+      'ecart_distribution_quota',
+      'recettes_declarees_subventionnees',
+    ],
+    kpiValide: 'menages_statut_distribution_validee',
+    courbe: 'progression_quota',
+    series: [
+      {
+        cle: 'distributions_cumulees',
+        libelle: 'Distributions cumulées',
+        couleur: COULEURS_PDF.orangeGraphe,
+      },
+      {
+        cle: 'cible_quota',
+        libelle: 'Trajectoire cible du quota',
+        couleur: COULEURS_PDF.bleu,
+      },
+    ],
+    barre: {
+      cle: 'distributions_effectuees',
+      libelle: 'Distributions effectuées',
+    },
+    colonnes: [
+      'quota_foyers',
+      'distributions_effectuees',
+      'ecart_distribution_quota',
+    ],
+    methode:
+      'les distributions gratuites et subventionnées sont comptées à leur enregistrement terrain et rapportées au quota de foyers des projets du périmètre. Un ménage est compté « validé » uniquement après validation de sa distribution. Les recettes déclarées ne concernent que le canal subventionné. Aucun impact environnemental n’est déduit automatiquement des distributions.',
+  },
+};
+
+const MOIS_COURTS_PDF = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+];
+
+/** Nombre au format français, espaces compatibles avec les polices PDF standard. */
+function nombrePdf(valeur: number): string {
+  return (Number.isFinite(valeur) ? valeur : 0)
+    .toLocaleString('fr-FR')
+    .replace(/[\u202f\u00a0]/g, ' ');
+}
+
+function valeurKpiPdf(cle: string, valeur: number): string {
+  if (
+    cle === 'chiffre_affaires_encaisse' ||
+    cle === 'recettes_declarees_subventionnees'
+  ) {
+    return `${nombrePdf(valeur)} Ar`;
+  }
+  if (cle === 'taux_atteinte_quota') return `${nombrePdf(valeur)} %`;
+  return nombrePdf(valeur);
+}
+
+function datePdf(valeur: string): string {
+  const [annee, mois, jour] = valeur.slice(0, 10).split('-');
+  return annee && mois && jour ? `${jour}/${mois}/${annee}` : valeur;
+}
+
+function periodePdf(debut?: string, fin?: string): string {
+  if (debut && fin) return `${datePdf(debut)} – ${datePdf(fin)}`;
+  if (debut) return `depuis le ${datePdf(debut)}`;
+  if (fin) return `jusqu’au ${datePdf(fin)}`;
+  return 'toute la période';
+}
+
+function periodePointPdf(date: string): string {
+  const mois = /^(\d{4})-(\d{2})$/.exec(date);
+  if (mois)
+    return `${MOIS_COURTS_PDF[Number(mois[2]) - 1] ?? mois[2]} ${mois[1].slice(2)}`;
+  const jour = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return jour ? `${jour[3]}/${jour[2]}` : date;
+}
+
+/** Pas de graduation « rond » (1, 2, 5 × 10^n) pour environ 4 intervalles. */
+function pasGraduation(maximum: number): number {
+  const brut = maximum / 4;
+  const puissance = 10 ** Math.floor(Math.log10(brut));
+  const normalise = brut / puissance;
+  const facteur =
+    normalise <= 1 ? 1 : normalise <= 2 ? 2 : normalise <= 5 ? 5 : 10;
+  return Math.max(1, facteur * puissance);
 }
 
 @Injectable()
@@ -795,10 +975,7 @@ export class UnifiedReportService {
         'Le rôle Responsable Entreprise est limité à la vue ENTREPRISE.',
       );
     }
-    if (
-      role === RoleName.MINISTERE &&
-      type !== TypeRapport.MINISTERE
-    ) {
+    if (role === RoleName.MINISTERE && type !== TypeRapport.MINISTERE) {
       throw new ForbiddenException(
         'Le rôle Ministère est limité à la vue MINISTERE.',
       );
@@ -844,41 +1021,472 @@ export class UnifiedReportService {
     return /[;"\n\r,]/.test(texte) ? `"${texte.replace(/"/g, '""')}"` : texte;
   }
 
+  /** Libellé du périmètre (entreprise / projet + région) pour l'en-tête PDF. */
+  private async perimetrePdf(rapport: UnifiedReportData): Promise<string> {
+    const { filtres } = rapport;
+    let portee: string;
+    if (rapport.type_rapport === TypeRapport.ENTREPRISE) {
+      portee = 'toutes les entreprises';
+      if (filtres.entreprise_id) {
+        const lignes: Array<{ name: string }> =
+          await this.projetRepository.manager.query(
+            'SELECT name FROM organizations WHERE id = $1 LIMIT 1',
+            [filtres.entreprise_id],
+          );
+        portee = lignes[0]?.name ?? 'entreprise sélectionnée';
+      }
+    } else {
+      portee = 'projets du périmètre';
+      if (filtres.projet_id) {
+        const projet = await this.projetRepository.findOne({
+          where: { id: filtres.projet_id },
+        });
+        portee = projet?.titre ?? 'projet sélectionné';
+      }
+    }
+    return `${portee}, ${filtres.region?.trim() || 'toutes les régions'}`;
+  }
+
   private async genererPdf(rapport: UnifiedReportData): Promise<Buffer> {
     const { default: PDFDocument } = await import('pdfkit');
-    const doc = new PDFDocument({ margin: 40 });
+    const perimetre = await this.perimetrePdf(rapport);
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: MARGE_PDF,
+      bufferPages: true,
+      info: { Title: 'Rapport PHAOS COOKTRACE', Author: 'Cabinet PHAOS' },
+    });
     const morceaux: Buffer[] = [];
     doc.on('data', (morceau: Buffer) => morceaux.push(morceau));
     const termine = new Promise<Buffer>((resolve, reject) => {
       doc.on('end', () => resolve(Buffer.concat(morceaux)));
       doc.on('error', reject);
     });
+
+    const config = CONFIG_PDF[rapport.type_rapport];
+    const largeur = doc.page.width - MARGE_PDF * 2;
+    const gauche = MARGE_PDF;
+    let y = MARGE_PDF;
+
+    // ── En-tête ────────────────────────────────────────────────────────────
     doc
-      .fontSize(18)
-      .text(`Rapport ${rapport.type_rapport}`, { underline: true });
-    doc.moveDown().fontSize(12).text('Indicateurs clés');
-    for (const [nom, valeur] of Object.entries(rapport.kpis)) {
-      doc.text(`${nom} : ${valeur}`);
-    }
-    doc.moveDown().text('Séries temporelles');
-    for (const [graphique, points] of Object.entries(rapport.linecharts)) {
-      for (const point of points) {
-        const valeurs = Object.entries(point)
-          .filter(([key]) => key !== 'date')
-          .map(([key, value]) => `${key}: ${value}`)
-          .join(' | ');
-        doc.text(`${graphique} | ${point.date} | ${valeurs}`);
-      }
-    }
-    doc.moveDown().text('Résultats par région');
-    for (const region of rapport.regions) {
-      doc.text(
-        Object.entries(region)
-          .map(([key, value]) => `${key}: ${value}`)
-          .join(' | '),
+      .font('Helvetica-Bold')
+      .fontSize(8)
+      .fillColor(COULEURS_PDF.orange)
+      .text('PHAOS COOKTRACE', gauche, y);
+    y += 12;
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(16)
+      .fillColor(COULEURS_PDF.encre)
+      .text(config.titre, gauche, y, { width: largeur - 80 });
+    y = doc.y + 3;
+    const genereLe = new Date().toLocaleDateString('fr-FR');
+    doc
+      .font('Helvetica')
+      .fontSize(8.5)
+      .fillColor(COULEURS_PDF.texte)
+      .text(
+        `Période : ${periodePdf(rapport.filtres.date_debut, rapport.filtres.date_fin)} · Périmètre : ${perimetre} · Généré le ${genereLe}`,
+        gauche,
+        y,
+        { width: largeur - 80 },
       );
+    y = doc.y;
+    // Badge « PHAOS »
+    const badgeX = gauche + largeur - 58;
+    doc
+      .roundedRect(badgeX, MARGE_PDF, 58, 22, 4)
+      .lineWidth(0.8)
+      .strokeColor(COULEURS_PDF.bordure)
+      .stroke();
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .fillColor(COULEURS_PDF.encre)
+      .text('PHAOS', badgeX, MARGE_PDF + 7, { width: 58, align: 'center' });
+    y += 14;
+
+    // ── KPI (grille 4 colonnes) ───────────────────────────────────────────
+    const kpis = config.kpis.filter(
+      (cle) => typeof rapport.kpis[cle] === 'number',
+    );
+    const ecartKpi = 10;
+    const largeurKpi = (largeur - ecartKpi * 3) / 4;
+    const hauteurKpi = 54;
+    kpis.forEach((cle, index) => {
+      const colonne = index % 4;
+      const ligne = Math.floor(index / 4);
+      const x = gauche + colonne * (largeurKpi + ecartKpi);
+      const yk = y + ligne * (hauteurKpi + ecartKpi);
+      doc
+        .roundedRect(x, yk, largeurKpi, hauteurKpi, 5)
+        .lineWidth(0.8)
+        .fillAndStroke('#FFFFFF', COULEURS_PDF.bordure);
+      doc
+        .rect(x, yk + 1, 3, hauteurKpi - 2)
+        .fill(
+          cle === config.kpiValide ? COULEURS_PDF.vert : COULEURS_PDF.bordure,
+        );
+      doc
+        .font('Helvetica')
+        .fontSize(6.8)
+        .fillColor(COULEURS_PDF.texte)
+        .text((LABELS_KPI_PDF[cle] ?? cle).toUpperCase(), x + 10, yk + 8, {
+          width: largeurKpi - 16,
+          height: 18,
+          ellipsis: true,
+        });
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(14)
+        .fillColor(COULEURS_PDF.encre)
+        .text(valeurKpiPdf(cle, rapport.kpis[cle]), x + 10, yk + 30, {
+          width: largeurKpi - 16,
+          lineBreak: false,
+          ellipsis: true,
+        });
+    });
+    y += Math.ceil(kpis.length / 4) * (hauteurKpi + ecartKpi) + 8;
+
+    // ── Graphiques (2 colonnes) ───────────────────────────────────────────
+    const ecartGraphe = 18;
+    const largeurGraphe = (largeur - ecartGraphe) / 2;
+    const points = rapport.linecharts[config.courbe] ?? [];
+    const mensuel =
+      points.length > 0 &&
+      points.every((p) => /^\d{4}-\d{2}$/.test(String(p.date)));
+    const hauteurGraphes = Math.max(
+      200,
+      Math.min(rapport.regions.length, 14) * 16 + 40,
+    );
+    this.dessinerCourbePdf(
+      doc,
+      gauche,
+      y,
+      largeurGraphe,
+      200,
+      mensuel ? 'Évolution mensuelle' : 'Évolution sur la période',
+      points,
+      config.series,
+    );
+    this.dessinerBarresPdf(
+      doc,
+      gauche + largeurGraphe + ecartGraphe,
+      y,
+      largeurGraphe,
+      hauteurGraphes,
+      rapport.regions,
+      config.barre,
+    );
+    y += hauteurGraphes + 12;
+
+    // ── Tableau régional ──────────────────────────────────────────────────
+    y = this.dessinerTableauPdf(doc, gauche, y, largeur, rapport.regions, [
+      'region',
+      ...config.colonnes,
+    ]);
+
+    // ── Méthode ───────────────────────────────────────────────────────────
+    y += 10;
+    if (y > doc.page.height - MARGE_PDF - 70) {
+      doc.addPage();
+      y = MARGE_PDF;
     }
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(7.5)
+      .fillColor(COULEURS_PDF.encre)
+      .text('Méthode : ', gauche, y, { continued: true, width: largeur })
+      .font('Helvetica')
+      .text(config.methode);
+
+    // ── Pied de page sur chaque page ──────────────────────────────────────
+    const annee = new Date().getFullYear();
+    const pages = doc.bufferedPageRange();
+    for (let i = pages.start; i < pages.start + pages.count; i += 1) {
+      doc.switchToPage(i);
+      const margeBasse = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
+      const yPied = doc.page.height - 34;
+      doc
+        .moveTo(gauche, yPied - 6)
+        .lineTo(gauche + largeur, yPied - 6)
+        .lineWidth(0.5)
+        .strokeColor(COULEURS_PDF.bordure)
+        .stroke();
+      doc
+        .font('Helvetica')
+        .fontSize(7)
+        .fillColor(COULEURS_PDF.texte)
+        .text(
+          `© ${annee} Cabinet PHAOS — Tous droits réservés. PHAOS COOKTRACE — Conception du dispositif, traçabilité et pilotage : Cabinet PHAOS.`,
+          gauche,
+          yPied,
+          { width: largeur - 40, align: 'center', lineBreak: false },
+        )
+        .text(
+          `${i - pages.start + 1}/${pages.count}`,
+          gauche + largeur - 30,
+          yPied,
+          { width: 30, align: 'right', lineBreak: false },
+        );
+      doc.page.margins.bottom = margeBasse;
+    }
+
     doc.end();
     return termine;
+  }
+
+  private dessinerCourbePdf(
+    doc: PDFKit.PDFDocument,
+    x: number,
+    y: number,
+    largeur: number,
+    hauteur: number,
+    titre: string,
+    points: Array<Record<string, string | number>>,
+    series: Array<{ cle: string; libelle: string; couleur: string }>,
+  ): void {
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor(COULEURS_PDF.encre)
+      .text(titre, x, y, { width: largeur });
+    const haut = y + 22;
+    if (points.length === 0) {
+      doc
+        .font('Helvetica')
+        .fontSize(8)
+        .fillColor(COULEURS_PDF.texte)
+        .text('Aucune donnée sur la période sélectionnée.', x, haut);
+      return;
+    }
+    const legendeH = 14 * Math.ceil(series.length / 2);
+    const axeY = 24;
+    const zoneX = x + axeY;
+    const zoneL = largeur - axeY - 4;
+    const zoneH = hauteur - 22 - 16 - legendeH;
+    const maximum = Math.max(
+      1,
+      ...points.flatMap((p) => series.map((s) => Number(p[s.cle]) || 0)),
+    );
+    const pas = pasGraduation(maximum);
+    const plafond = Math.ceil(maximum / pas) * pas;
+
+    doc.font('Helvetica').fontSize(6.5);
+    for (let v = 0; v <= plafond; v += pas) {
+      const yy = haut + zoneH - (v / plafond) * zoneH;
+      doc
+        .moveTo(zoneX, yy)
+        .lineTo(zoneX + zoneL, yy)
+        .lineWidth(0.4)
+        .strokeColor(COULEURS_PDF.bordure)
+        .stroke();
+      doc
+        .fillColor(COULEURS_PDF.texte)
+        .text(nombrePdf(v), x, yy - 3, { width: axeY - 4, align: 'right' });
+    }
+    const n = points.length;
+    const xPoint = (i: number) =>
+      n === 1 ? zoneX + zoneL / 2 : zoneX + (i / (n - 1)) * zoneL;
+    const pasEtiquette = Math.max(1, Math.ceil(n / 8));
+    points.forEach((p, i) => {
+      if (i % pasEtiquette !== 0 && i !== n - 1) return;
+      doc
+        .fillColor(COULEURS_PDF.texte)
+        .text(
+          periodePointPdf(String(p.date)),
+          xPoint(i) - 20,
+          haut + zoneH + 4,
+          {
+            width: 40,
+            align: 'center',
+            lineBreak: false,
+          },
+        );
+    });
+    for (const serie of series) {
+      const coords = points.map((p, i) => [
+        xPoint(i),
+        haut + zoneH - ((Number(p[serie.cle]) || 0) / plafond) * zoneH,
+      ]);
+      doc.lineWidth(1.6).strokeColor(serie.couleur);
+      coords.forEach(([cx, cy], i) => {
+        if (i === 0) doc.moveTo(cx, cy);
+        else doc.lineTo(cx, cy);
+      });
+      if (coords.length === 1) {
+        doc.circle(coords[0][0], coords[0][1], 1.8).fill(serie.couleur);
+      } else {
+        doc.stroke();
+      }
+    }
+    // Légende
+    const legendeY = haut + zoneH + 18;
+    series.forEach((serie, i) => {
+      const lx = x + (i % 2) * (largeur / 2);
+      const ly = legendeY + Math.floor(i / 2) * 14;
+      doc.rect(lx, ly + 1, 7, 7).fill(serie.couleur);
+      doc
+        .fillColor(COULEURS_PDF.texte)
+        .fontSize(7)
+        .text(serie.libelle, lx + 11, ly, {
+          width: largeur / 2 - 14,
+          lineBreak: false,
+          ellipsis: true,
+        });
+    });
+  }
+
+  private dessinerBarresPdf(
+    doc: PDFKit.PDFDocument,
+    x: number,
+    y: number,
+    largeur: number,
+    hauteur: number,
+    regions: Array<Record<string, string | number>>,
+    barre: { cle: string; libelle: string },
+  ): void {
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor(COULEURS_PDF.encre)
+      .text('Par région', x, y, { width: largeur });
+    const haut = y + 22;
+    const donnees = regions
+      .map((r) => ({
+        region: String(r.region ?? ''),
+        valeur: Number(r[barre.cle]) || 0,
+      }))
+      .sort((a, b) => b.valeur - a.valeur)
+      .slice(0, 14);
+    if (donnees.length === 0) {
+      doc
+        .font('Helvetica')
+        .fontSize(8)
+        .fillColor(COULEURS_PDF.texte)
+        .text('Aucune donnée régionale disponible.', x, haut);
+      return;
+    }
+    const etiquetteL = 82;
+    const zoneL = largeur - etiquetteL - 30;
+    const zoneH = hauteur - 22 - 14;
+    const ligneH = Math.min(18, zoneH / donnees.length);
+    const barreH = Math.max(4, ligneH * 0.65);
+    const maximum = Math.max(1, ...donnees.map((d) => d.valeur));
+    donnees.forEach((d, i) => {
+      const ly = haut + i * ligneH;
+      doc
+        .font('Helvetica')
+        .fontSize(7)
+        .fillColor(COULEURS_PDF.texte)
+        .text(d.region, x, ly + (ligneH - 7) / 2, {
+          width: etiquetteL - 6,
+          align: 'right',
+          lineBreak: false,
+          ellipsis: true,
+        });
+      const l = Math.max(1, (d.valeur / maximum) * zoneL);
+      doc
+        .rect(x + etiquetteL, ly + (ligneH - barreH) / 2, l, barreH)
+        .fill(COULEURS_PDF.orangeGraphe);
+      doc
+        .fillColor(COULEURS_PDF.encre)
+        .text(
+          nombrePdf(d.valeur),
+          x + etiquetteL + l + 4,
+          ly + (ligneH - 7) / 2,
+          {
+            width: 30,
+            lineBreak: false,
+          },
+        );
+    });
+    doc
+      .font('Helvetica')
+      .fontSize(6.5)
+      .fillColor(COULEURS_PDF.texte)
+      .text(barre.libelle, x + etiquetteL, haut + donnees.length * ligneH + 4, {
+        width: zoneL,
+        lineBreak: false,
+      });
+  }
+
+  /** Tableau régional avec en-tête grisé ; renvoie l'ordonnée de fin. */
+  private dessinerTableauPdf(
+    doc: PDFKit.PDFDocument,
+    x: number,
+    y: number,
+    largeur: number,
+    regions: Array<Record<string, string | number>>,
+    colonnes: string[],
+  ): number {
+    const ligneH = 18;
+    const premiereL = largeur * 0.34;
+    const autreL = (largeur - premiereL) / Math.max(1, colonnes.length - 1);
+    const largeurCol = (i: number) => (i === 0 ? premiereL : autreL);
+    const xCol = (i: number) =>
+      x + (i === 0 ? 0 : premiereL + (i - 1) * autreL);
+    const basPage = () => doc.page.height - MARGE_PDF - 30;
+
+    const entete = (yy: number) => {
+      doc.rect(x, yy, largeur, ligneH).fill(COULEURS_PDF.fondDoux);
+      colonnes.forEach((cle, i) => {
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(7.5)
+          .fillColor(COULEURS_PDF.encre)
+          .text(LABELS_KPI_PDF[cle] ?? cle, xCol(i) + 6, yy + 5, {
+            width: largeurCol(i) - 12,
+            lineBreak: false,
+            ellipsis: true,
+          });
+      });
+      return yy + ligneH;
+    };
+
+    if (y + ligneH * 2 > basPage()) {
+      doc.addPage();
+      y = MARGE_PDF;
+    }
+    y = entete(y);
+    if (regions.length === 0) {
+      doc
+        .font('Helvetica')
+        .fontSize(8)
+        .fillColor(COULEURS_PDF.texte)
+        .text('Aucune donnée régionale sur la période.', x + 6, y + 5);
+      return y + ligneH;
+    }
+    for (const region of regions) {
+      if (y + ligneH > basPage()) {
+        doc.addPage();
+        y = entete(MARGE_PDF);
+      }
+      colonnes.forEach((cle, i) => {
+        const valeur = region[cle];
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor(COULEURS_PDF.encre)
+          .text(
+            cle === 'region'
+              ? String(valeur ?? '')
+              : valeurKpiPdf(cle, Number(valeur) || 0),
+            xCol(i) + 6,
+            y + 5,
+            { width: largeurCol(i) - 12, lineBreak: false, ellipsis: true },
+          );
+      });
+      doc
+        .moveTo(x, y + ligneH)
+        .lineTo(x + largeur, y + ligneH)
+        .lineWidth(0.4)
+        .strokeColor(COULEURS_PDF.bordure)
+        .stroke();
+      y += ligneH;
+    }
+    return y;
   }
 }

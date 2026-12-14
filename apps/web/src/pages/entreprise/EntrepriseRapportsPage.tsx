@@ -7,7 +7,7 @@ export default function EntrepriseRapportsPage() {
       <header className="page-heading">
         <div>
           <h1>Rapport Entreprise</h1>
-          <p className="sub">Ventes, ménages clients, revendeurs et résultats par région de votre organisation.</p>
+          <p className="sub">Rapport filtrable, imprimable (PDF) et exportable en CSV / Excel : ventes, ménages clients, revendeurs, SAV et résultats par région.</p>
         </div>
       </header>
       <UnifiedReportPanel initialType="ENTREPRISE" />

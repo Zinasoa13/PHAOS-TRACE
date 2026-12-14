@@ -262,6 +262,33 @@ export class QrController {
   }
 
   /**
+   * GET /api/v1/qrcodes/export-pdf-selection?ids=uuid1,uuid2&tranche=...
+   *
+   * Exporte en PDF la tranche de QR codes affichée sur la page « QR Code ».
+   */
+  @Get('export-pdf-selection')
+  @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_ENTREPRISE, RoleName.RESPONSABLE_PRODUIT)
+  async exporterSelectionPdf(
+    @Query('ids') ids: string | undefined,
+    @Query('tranche') tranche: string | undefined,
+    @CurrentUser() user: User,
+    @Res() res: Response,
+  ) {
+    const pdfBuffer = await this.qrService.exporterSelectionPdf(
+      (ids ?? '').split(','),
+      user,
+      tranche?.trim().slice(0, 80) || undefined,
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="qr-codes-tranche.pdf"',
+    );
+    res.setHeader('Content-Length', pdfBuffer.length.toString());
+    res.send(pdfBuffer);
+  }
+
+  /**
    * GET /api/v1/qrcodes/images/:code
    *
    * Récupère le fichier image PNG stocké sur le disque local pour un QR code,

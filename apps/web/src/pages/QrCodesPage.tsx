@@ -4,7 +4,8 @@ import QrCodeImage from '../components/products/QrCodeImage';
 import { qrcodesApi, type QrActivationItem } from '../services/qrcodes.api';
 import { useAuthStore } from '../store/auth.store';
 
-const TAILLE_PAGE = 24;
+/** Nombre de QR codes affichés (et exportés en PDF) par tranche. */
+const TAILLE_PAGE = 5;
 
 function formaterDate(value?: string): string {
   if (!value) return '—';
@@ -21,6 +22,7 @@ export default function QrCodesPage() {
   const [page, setPage] = useState(0);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState('');
+  const [exportEnCours, setExportEnCours] = useState(false);
 
   const charger = useCallback(() => {
     setChargement(true);
@@ -50,9 +52,87 @@ export default function QrCodesPage() {
     );
   }, [qrcodes, recherche]);
   const nombrePages = Math.ceil(qrcodesFiltres.length / TAILLE_PAGE);
-  const qrcodesPage = qrcodesFiltres.slice(
-    page * TAILLE_PAGE,
-    (page + 1) * TAILLE_PAGE,
+  const pageCourante = Math.min(page, Math.max(0, nombrePages - 1));
+  const debutTranche = pageCourante * TAILLE_PAGE;
+  const qrcodesPage = qrcodesFiltres.slice(debutTranche, debutTranche + TAILLE_PAGE);
+  const libelleTranche = `QR ${debutTranche + 1}–${debutTranche + qrcodesPage.length} sur ${qrcodesFiltres.length}`;
+
+  const exporterTranchePdf = async () => {
+    if (qrcodesPage.length === 0) return;
+    setExportEnCours(true);
+    setErreur('');
+    try {
+      const blob = await qrcodesApi.exporterPdfSelection(
+        qrcodesPage.map((qr) => qr.id),
+        `Tranche ${pageCourante + 1}/${nombrePages} · ${libelleTranche}`,
+      );
+      const url = URL.createObjectURL(blob);
+      const lien = document.createElement('a');
+      lien.href = url;
+      lien.download = `qr-codes-tranche-${pageCourante + 1}.pdf`;
+      document.body.appendChild(lien);
+      lien.click();
+      lien.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e: unknown) {
+      setErreur(e instanceof Error ? e.message : 'Impossible d’exporter la tranche en PDF.');
+    } finally {
+      setExportEnCours(false);
+    }
+  };
+
+  const navigation = nombrePages > 1 && (
+    <nav
+      className="row"
+      style={{ justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginTop: 16 }}
+      aria-label="Navigation par tranche de QR codes"
+    >
+      <button type="button" className="btn" disabled={pageCourante === 0} onClick={() => setPage(0)}>
+        « Première
+      </button>
+      <button
+        type="button"
+        className="btn"
+        disabled={pageCourante === 0}
+        onClick={() => setPage(pageCourante - 1)}
+      >
+        ‹ Précédente
+      </button>
+      <label className="row" style={{ gap: 6, alignItems: 'center' }}>
+        Tranche
+        <input
+          type="number"
+          min={1}
+          max={nombrePages}
+          value={pageCourante + 1}
+          onChange={(event) => {
+            const valeur = Number(event.target.value);
+            if (Number.isFinite(valeur)) {
+              setPage(Math.min(nombrePages, Math.max(1, Math.trunc(valeur))) - 1);
+            }
+          }}
+          style={{ width: 72 }}
+          aria-label="Numéro de tranche"
+        />
+        <span aria-live="polite">sur {nombrePages}</span>
+      </label>
+      <button
+        type="button"
+        className="btn"
+        disabled={pageCourante + 1 >= nombrePages}
+        onClick={() => setPage(pageCourante + 1)}
+      >
+        Suivante ›
+      </button>
+      <button
+        type="button"
+        className="btn"
+        disabled={pageCourante + 1 >= nombrePages}
+        onClick={() => setPage(nombrePages - 1)}
+      >
+        Dernière »
+      </button>
+    </nav>
   );
 
   return (
@@ -64,26 +144,43 @@ export default function QrCodesPage() {
             Les codes restent enregistrés en texte dans la base ; leurs images sont chargées depuis le stockage QR.
           </p>
         </div>
-        <button type="button" className="btn" onClick={charger} disabled={chargement}>
-          {chargement ? 'Actualisation…' : 'Actualiser'}
-        </button>
+        <div className="row" style={{ gap: 8 }}>
+          <button
+            type="button"
+            className="btn dark"
+            onClick={() => void exporterTranchePdf()}
+            disabled={chargement || exportEnCours || qrcodesPage.length === 0}
+            title="Exporte en PDF les QR codes de la tranche affichée"
+          >
+            {exportEnCours ? 'Export PDF…' : 'Exporter cette tranche en PDF'}
+          </button>
+          <button type="button" className="btn" onClick={charger} disabled={chargement}>
+            {chargement ? 'Actualisation…' : 'Actualiser'}
+          </button>
+        </div>
       </header>
 
       <section className="card" style={{ padding: 20 }}>
-        <label className="sr-only" htmlFor="recherche-qr">
-          Rechercher par numéro de série, code, modèle ou lot
-        </label>
-        <input
-          id="recherche-qr"
-          type="search"
-          value={recherche}
-          onChange={(event) => {
-            setRecherche(event.target.value);
-            setPage(0);
-          }}
-          placeholder="Rechercher par numéro de série, code, modèle ou lot…"
-          style={{ maxWidth: 480 }}
-        />
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'end', gap: 12, flexWrap: 'wrap' }}>
+          <label className="field" style={{ flex: '1 1 320px', maxWidth: 480, margin: 0 }}>
+            Rechercher
+            <input
+              id="recherche-qr"
+              type="search"
+              value={recherche}
+              onChange={(event) => {
+                setRecherche(event.target.value);
+                setPage(0);
+              }}
+              placeholder="Numéro de série, code, modèle ou lot…"
+            />
+          </label>
+          {qrcodesFiltres.length > 0 && (
+            <small className="cell-secondary">
+              Tranche {pageCourante + 1} sur {nombrePages} · {libelleTranche}
+            </small>
+          )}
+        </div>
 
         {erreur && <p role="alert" className="section-error">{erreur}</p>}
         {chargement && <p role="status">Chargement des QR codes…</p>}
@@ -125,29 +222,7 @@ export default function QrCodesPage() {
                 </tbody>
               </table>
             </div>
-            {nombrePages > 1 && (
-              <nav className="mt-5 flex items-center justify-center gap-3" aria-label="Pagination des QR codes">
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={page === 0}
-                  onClick={() => setPage((valeur) => valeur - 1)}
-                >
-                  Précédent
-                </button>
-                <span aria-live="polite">
-                  Page {page + 1} sur {nombrePages}
-                </span>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={page + 1 >= nombrePages}
-                  onClick={() => setPage((valeur) => valeur + 1)}
-                >
-                  Suivant
-                </button>
-              </nav>
-            )}
+            {navigation}
           </>
         )}
       </section>

@@ -7,7 +7,7 @@ export default function InstitutionnelRapportsPage() {
       <header className="page-heading">
         <div>
           <h1>Rapport Ministère</h1>
-          <p className="sub">Suivi des projets, quotas, distributions effectuées et taux d’avancement.</p>
+          <p className="sub">Rapport filtrable, imprimable (PDF) et exportable en CSV / Excel : projets, quotas, distributions effectuées et taux d’avancement.</p>
         </div>
       </header>
       <UnifiedReportPanel initialType="MINISTERE" />

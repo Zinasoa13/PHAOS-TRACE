@@ -374,6 +374,210 @@ export class QrService {
   }
 
   /**
+   * Exporte en PDF une sélection de QR codes (la tranche affichée sur la page
+   * « QR Code » du web). Limité à 50 codes par export ; un responsable
+   * entreprise ne peut exporter que les QR codes des lots de son entreprise.
+   */
+  async exporterSelectionPdf(
+    ids: string[],
+    user: User,
+    libelleTranche?: string,
+  ): Promise<Buffer> {
+    const identifiants = Array.from(
+      new Set(ids.map((id) => id.trim()).filter(Boolean)),
+    );
+    if (identifiants.length === 0) {
+      throw new BadRequestException(
+        'Aucun QR code sélectionné pour l’export PDF.',
+      );
+    }
+    if (identifiants.length > 50) {
+      throw new BadRequestException(
+        'L’export PDF est limité à 50 QR codes à la fois.',
+      );
+    }
+    const formatUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (identifiants.some((id) => !formatUuid.test(id))) {
+      throw new BadRequestException('Identifiant de QR code invalide.');
+    }
+
+    const role = typeof user.role === 'string' ? user.role : user.role?.name;
+    const qb = this.codeQrRepository
+      .createQueryBuilder('codeQr')
+      .leftJoinAndSelect('codeQr.produit', 'produit')
+      .leftJoinAndSelect('produit.lotProduit', 'lotProduit')
+      .where('codeQr.id IN (:...identifiants)', { identifiants });
+    if (role === RoleName.RESPONSABLE_ENTREPRISE) {
+      if (!user.organizationId) {
+        throw new ForbiddenException(
+          'Aucune entreprise n’est associée à ce compte.',
+        );
+      }
+      qb.andWhere('lotProduit.id_entreprise_ref = :organizationId', {
+        organizationId: user.organizationId,
+      });
+    }
+    const codes = await qb.getMany();
+    if (codes.length !== identifiants.length) {
+      throw new NotFoundException(
+        'Certains QR codes sont introuvables ou hors de votre périmètre.',
+      );
+    }
+    const parId = new Map(codes.map((code) => [code.id, code]));
+    const ordonnes = identifiants.map((id) => parId.get(id) as CodeQR);
+
+    const images = new Map<string, Buffer | null>();
+    for (const code of ordonnes) {
+      let png: Buffer | null = null;
+      try {
+        png = await this.qrStorageService.lireImage(code.code);
+      } catch {
+        png = null;
+      }
+      images.set(code.id, png);
+    }
+
+    const { default: PDFDocument } = await import('pdfkit');
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 40,
+      bufferPages: true,
+      info: { Title: 'QR codes PHAOS COOKTRACE', Author: 'Cabinet PHAOS' },
+    });
+    const morceaux: Buffer[] = [];
+    doc.on('data', (morceau: Buffer) => morceaux.push(morceau));
+    const termine = new Promise<Buffer>((resolve, reject) => {
+      doc.on('end', () => resolve(Buffer.concat(morceaux)));
+      doc.on('error', reject);
+    });
+
+    const gauche = 40;
+    const largeur = doc.page.width - 80;
+    const encre = '#0F172A';
+    const gris = '#64748B';
+    const bordure = '#E2E8F0';
+    const dateFr = (valeur?: Date | null) =>
+      valeur ? new Date(valeur).toLocaleDateString('fr-FR') : '—';
+
+    const entete = () => {
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8)
+        .fillColor('#EA580C')
+        .text('PHAOS COOKTRACE', gauche, 40);
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(16)
+        .fillColor(encre)
+        .text('QR codes des foyers', gauche, 52);
+      doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor(gris)
+        .text(
+          `${libelleTranche ? `${libelleTranche} · ` : ''}${ordonnes.length} QR code(s) · Généré le ${new Date().toLocaleDateString('fr-FR')}`,
+          gauche,
+          72,
+        );
+      doc
+        .moveTo(gauche, 90)
+        .lineTo(gauche + largeur, 90)
+        .lineWidth(0.6)
+        .strokeColor(bordure)
+        .stroke();
+      return 100;
+    };
+
+    const tailleQr = 110;
+    const hauteurLigne = tailleQr + 16;
+    let y = entete();
+    for (const code of ordonnes) {
+      if (y + hauteurLigne > doc.page.height - 60) {
+        doc.addPage();
+        y = entete();
+      }
+      const png = images.get(code.id);
+      if (png) {
+        doc.image(png, gauche, y + 8, { fit: [tailleQr, tailleQr] });
+      } else {
+        doc
+          .rect(gauche, y + 8, tailleQr, tailleQr)
+          .lineWidth(0.6)
+          .strokeColor(bordure)
+          .stroke();
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor(gris)
+          .text('Image QR indisponible', gauche, y + 8 + tailleQr / 2 - 4, {
+            width: tailleQr,
+            align: 'center',
+          });
+      }
+      const xTexte = gauche + tailleQr + 18;
+      const largeurTexte = largeur - tailleQr - 18;
+      const produit = code.produit;
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(14)
+        .fillColor(encre)
+        .text(produit?.numero_serie ?? '—', xTexte, y + 12, {
+          width: largeurTexte,
+        });
+      const lignes: Array<[string, string]> = [
+        ['Modèle', produit?.modele || 'Non renseigné'],
+        ['Lot', produit?.reference_lot || '—'],
+        ['Statut', code.statut],
+        ['Activation / création', dateFr(code.date_activation ?? code.date_generation)],
+        ['Code', code.code],
+      ];
+      let yTexte = y + 34;
+      for (const [libelle, valeur] of lignes) {
+        doc
+          .font('Helvetica-Bold')
+          .fontSize(8.5)
+          .fillColor(gris)
+          .text(`${libelle} : `, xTexte, yTexte, {
+            continued: true,
+            width: largeurTexte,
+          })
+          .font('Helvetica')
+          .fillColor(encre)
+          .text(valeur);
+        yTexte = doc.y + 3;
+      }
+      y += hauteurLigne;
+      doc
+        .moveTo(gauche, y)
+        .lineTo(gauche + largeur, y)
+        .lineWidth(0.4)
+        .strokeColor(bordure)
+        .stroke();
+    }
+
+    const pages = doc.bufferedPageRange();
+    for (let i = pages.start; i < pages.start + pages.count; i += 1) {
+      doc.switchToPage(i);
+      const margeBasse = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
+      doc
+        .font('Helvetica')
+        .fontSize(7)
+        .fillColor(gris)
+        .text(
+          `© ${new Date().getFullYear()} Cabinet PHAOS — PHAOS COOKTRACE · page ${i - pages.start + 1}/${pages.count}`,
+          gauche,
+          doc.page.height - 30,
+          { width: largeur, align: 'center', lineBreak: false },
+        );
+      doc.page.margins.bottom = margeBasse;
+    }
+    doc.end();
+    return termine;
+  }
+
+  /**
    * Tâche 4.1 — Moteur de détection de doublons et contrôle d'intégrité avant activation.
    *
    * Inspecte l'ensemble des identifiants (UUID ou code textuel) de QR codes à activer :

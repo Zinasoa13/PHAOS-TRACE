@@ -1,4 +1,4 @@
-import { authenticatedFetch } from './api-client';
+import { authenticatedFetch, readApiError } from './api-client';
 /**
  * Service API pour les opérations sur les QR codes et l'activation en masse (Tâches 4.1, 4.3, 4.4 & 4.5).
  */
@@ -281,6 +281,20 @@ export const qrcodesApi = {
       throw new Error(`Erreur export PDF: ${res.statusText}`);
     }
 
+    return res.blob();
+  },
+
+  /**
+   * Exporte en PDF une tranche de QR codes (ceux affichés sur la page QR Code).
+   */
+  async exporterPdfSelection(ids: string[], tranche?: string): Promise<Blob> {
+    const params = new URLSearchParams({ ids: ids.join(',') });
+    if (tranche) params.set('tranche', tranche);
+    const res = await authenticatedFetch(
+      `${API_BASE}/api/v1/qrcodes/export-pdf-selection?${params.toString()}`,
+      { headers: { 'x-channel': 'WEB' } },
+    );
+    if (!res.ok) throw await readApiError(res);
     return res.blob();
   },
 };

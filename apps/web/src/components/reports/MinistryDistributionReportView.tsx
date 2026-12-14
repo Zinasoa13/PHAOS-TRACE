@@ -1,102 +1,74 @@
-import type { ReactNode } from 'react';
 import type {
   UnifiedReportData,
   UnifiedReportRegion,
 } from '../../services/reports.service';
-import {
-  KpiCards,
-  RegionalBarChart,
-  RegionTable,
-  ReportLineChart,
-} from './UnifiedReportCharts';
-import type { ReportBarSerie, ReportSerie } from './unifiedReportConfig';
+import ReportDocument, { type ReportDocumentConfig } from './ReportDocument';
+import type { ReportSerie } from './unifiedReportConfig';
 
 const KPIS_DISTRIBUTIONS = [
   'distributions_effectuees',
-  'recettes_declarees_subventionnees',
-  'menages_total_distribution',
-  'menages_statut_distribution_validee',
-  'ecart_distribution_quota',
   'quota_foyers',
   'taux_atteinte_quota',
+  'menages_statut_distribution_validee',
+  'menages_total_distribution',
+  'ecart_distribution_quota',
+  'recettes_declarees_subventionnees',
 ];
 
 const SERIES_PROGRESSION: Record<string, ReportSerie> = {
-  distributions_cumulees: {
-    label: 'Distributions cumulées (gratuit + subventionné)',
-    color: '#2563eb',
-  },
-  cible_quota: { label: 'Trajectoire cible du quota', color: '#ea580c' },
+  distributions_cumulees: { label: 'Distributions cumulées', color: '#f26a10' },
+  cible_quota: { label: 'Trajectoire cible du quota', color: '#1272c8' },
 };
-
-const SERIES_RYTHME: Record<string, ReportSerie> = {
-  distributions_effectuees: {
-    label: 'Distributions enregistrées (gratuit + subventionné)',
-    color: '#16a34a',
-  },
-};
-
-const SERIES_BARRES: ReportBarSerie[] = [
-  { key: 'quota_foyers', label: 'Quota projet', color: '#2563eb' },
-  {
-    key: 'distributions_effectuees',
-    label: 'Distributions effectuées',
-    color: '#16a34a',
-  },
-  {
-    key: 'ecart_distribution_quota',
-    label: 'Écart au quota',
-    color: '#ea580c',
-  },
-];
 
 export default function MinistryDistributionReportView({
   rapport,
   regions,
   regionSelectionnee,
   onSelectRegion,
-  children,
+  periode,
+  perimetre,
 }: {
   rapport: UnifiedReportData;
   regions: UnifiedReportRegion[];
   regionSelectionnee: string;
   onSelectRegion: (region: string) => void;
-  children?: ReactNode;
+  periode: string;
+  perimetre: string;
 }) {
+  const config: ReportDocumentConfig = {
+    titre: 'Rapport consolidé des distributions — Ministère',
+    kpis: KPIS_DISTRIBUTIONS,
+    kpiValide: 'menages_statut_distribution_validee',
+    courbe: {
+      points: rapport.linecharts.progression_quota ?? [],
+      series: SERIES_PROGRESSION,
+    },
+    barre: {
+      key: 'distributions_effectuees',
+      label: 'Distributions effectuées',
+      color: '#f26a10',
+    },
+    colonnes: ['quota_foyers', 'distributions_effectuees', 'ecart_distribution_quota'],
+    methode: (
+      <>
+        les distributions gratuites et subventionnées sont comptées à leur enregistrement terrain
+        et rapportées au quota de foyers des projets du périmètre. Un ménage est compté « validé »
+        uniquement après validation de sa distribution. Les recettes déclarées ne concernent que le
+        canal subventionné. Aucun impact environnemental n’est déduit automatiquement des
+        distributions.
+      </>
+    ),
+  };
+
   return (
-    <>
-      <KpiCards kpis={rapport.kpis} cles={KPIS_DISTRIBUTIONS} />
-
-      <section
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))',
-          gap: 16,
-        }}
-      >
-        <ReportLineChart
-          titre="Progression cumulée et trajectoire du quota"
-          points={rapport.linecharts.progression_quota ?? []}
-          series={SERIES_PROGRESSION}
-        />
-        <ReportLineChart
-          titre="Rythme périodique des distributions"
-          points={rapport.linecharts.rythme_distributions ?? []}
-          series={SERIES_RYTHME}
-        />
-      </section>
-
-      <RegionalBarChart
-        titre="Comparaison régionale des distributions"
-        data={regions}
-        series={SERIES_BARRES}
-        regionSelectionnee={regionSelectionnee}
-        onSelectRegion={onSelectRegion}
-      />
-
-      {children}
-
-      <RegionTable regions={regions} />
-    </>
+    <ReportDocument
+      config={config}
+      rapport={rapport}
+      regions={regions}
+      periode={periode}
+      perimetre={perimetre}
+      regionSelectionnee={regionSelectionnee}
+      onSelectRegion={onSelectRegion}
+    />
   );
 }
