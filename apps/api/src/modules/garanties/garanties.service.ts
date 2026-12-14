@@ -76,7 +76,7 @@ export class GarantiesService {
     // Un produit mis au rebut (bloqué définitivement) n'a plus de suivi de garantie.
     const rebute = await this.dataSource
       .getRepository(Rebut)
-      .exist({ where: { produit_id: produit.id } });
+      .exists({ where: { produit_id: produit.id } });
     const garantie = rebute
       ? null
       : await this.garantieRepository.findOne({
