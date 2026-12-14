@@ -3,6 +3,8 @@ import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import UserFormModal, { UserEditModal, type RoleOption } from '../components/users/UserFormModal';
 import MotDePasseModal from '../components/modals/MotDePasseModal';
 import Modal from '../components/ui/Modal';
+import TablePagination from '../components/ui/TablePagination';
+import { usePagination } from '../hooks/usePagination';
 import {
   createAgentTerrain,
   createUser,
@@ -102,6 +104,10 @@ export default function UsersPage() {
       (!statusFilter || (statusFilter === 'actif' ? user.est_actif : !user.est_actif)) &&
       (!organizationFilter || organisation.includes(organizationFilter.toLowerCase().trim()));
   }), [users, roleFilter, statusFilter, organizationFilter]);
+
+  const pagination = usePagination(visibleUsers, {
+    resetKey: `${roleFilter}|${statusFilter}|${organizationFilter}`,
+  });
 
   const roleName = roles.find(role => role.id === form.id_role)?.nom ?? '';
   const estInstitution = roleName === 'MINISTERE';
@@ -297,7 +303,7 @@ export default function UsersPage() {
               <th>Organisation / tiers</th><th>Projets / régions</th><th>Statut</th><th>Création</th><th>Actions</th>
             </tr></thead>
             <tbody>
-              {visibleUsers.map(user => {
+              {pagination.pageItems.map(user => {
                 const institution = estCompteInstitutionnel(user);
                 const regions = user.regions ?? [];
                 const projets = user.projet_ids ?? [];
@@ -347,6 +353,7 @@ export default function UsersPage() {
             </tbody>
           </table>
         </div>
+        <TablePagination {...pagination} onPageChange={pagination.setPage} libelle="comptes" />
       </section>
 
       {createOpen && <UserFormModal

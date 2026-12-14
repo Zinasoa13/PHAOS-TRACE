@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import WorkspaceLayout from "../components/layout/WorkspaceLayout";
+import TablePagination from "../components/ui/TablePagination";
+import { usePagination } from "../hooks/usePagination";
 import { useQrActivationRealtime } from "../hooks/useQrActivationRealtime";
 import {
   previewImportProductsFile,
@@ -182,6 +184,7 @@ export default function ProduitsPage() {
     }
   });
   const [produitsEnBase, setProduitsEnBase] = useState<Produit[]>([]);
+  const paginationProduits = usePagination(produitsEnBase);
   const [busyPreview, setBusyPreview] = useState(false);
   const [busyQr, setBusyQr] = useState(false);
   const [busyValidate, setBusyValidate] = useState(false);
@@ -829,7 +832,7 @@ export default function ProduitsPage() {
                 </tr>
               </thead>
               <tbody>
-                {produitsEnBase.map((p) => (
+                {paginationProduits.pageItems.map((p) => (
                   <tr key={p.id}>
                     <td>
                       <code>{p.numero_serie}</code>
@@ -866,6 +869,7 @@ export default function ProduitsPage() {
                 ))}
               </tbody>
             </table>
+            <TablePagination {...paginationProduits} onPageChange={paginationProduits.setPage} libelle="produits" />
           </div>
         )}
       </section>

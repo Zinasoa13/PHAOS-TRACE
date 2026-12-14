@@ -5,6 +5,8 @@ import KpiCard from "../components/ui/KpiCard";
 import Badge from "../components/ui/Badge";
 import SexeBadge from "../components/ui/SexeBadge";
 import Modal from "../components/ui/Modal";
+import TablePagination from "../components/ui/TablePagination";
+import { usePagination } from "../hooks/usePagination";
 import { REGIONS_MADAGASCAR } from "../constants/regions-madagascar";
 import { normaliserSexe } from "../utils/normaliserSexe";
 import { deleteImportedMenages } from "../services/imports.api";
@@ -104,6 +106,10 @@ export default function MenagesSection() {
         (m) => normaliserSexe(m.lahy_vavy || m.sexe).code === sexeFilter,
       )
     : menages;
+
+  const pagination = usePagination(menagesAffiches, {
+    resetKey: `${search}|${regionFilter}|${canalFilter}|${sexeFilter}|${lotFilter}`,
+  });
 
   return (
     <>
@@ -296,7 +302,7 @@ export default function MenagesSection() {
             </tr>
           </thead>
           <tbody>
-            {menagesAffiches.map((m) => {
+            {pagination.pageItems.map((m) => {
               const canal = m.canal ?? "non-définis";
               return (
               <tr key={m.id}>
@@ -360,6 +366,7 @@ export default function MenagesSection() {
             )}
           </tbody>
         </table>
+        <TablePagination {...pagination} onPageChange={pagination.setPage} libelle="ménages" />
       </div>
     </>
   );
