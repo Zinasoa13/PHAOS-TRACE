@@ -9,19 +9,22 @@ import {
   type Href,
 } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { View } from 'react-native';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
 import { useAuthStore } from '../src/store/auth.store';
 import { getRoleInitialRoute, RoleRoutes } from '../src/navigation/roleRoutes';
 import { demarrerSynchronisationDistributions } from '../src/services/distribution-sync.service';
+import { SplashAnimee } from '../src/components/SplashAnimee';
 
 export {
   ErrorBoundary,
 } from 'expo-router';
 
 void SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ duration: 300, fade: true });
 
 type NavigationThemeProp = NonNullable<
   Parameters<typeof ThemeProvider>[0]['value']
@@ -49,6 +52,12 @@ export default function RootLayout() {
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
   const [authChecked, setAuthChecked] = useState(false);
+  const [splashTermine, setSplashTermine] = useState(false);
+  // Le splash natif cède la place à l'écran d'ouverture animé dès son affichage.
+  const masquerSplashNatif = useCallback(() => {
+    void SplashScreen.hideAsync().catch(() => undefined);
+  }, []);
+  const terminerSplash = useCallback(() => setSplashTermine(true), []);
 
   const checkAuth = useAuthStore((state) => state.checkAuth);
 
@@ -64,9 +73,6 @@ export default function RootLayout() {
       } finally {
         if (!actif) return;
         setAuthChecked(true);
-        if (loaded) {
-          await SplashScreen.hideAsync();
-        }
       }
     }
     if (loaded) {
@@ -77,11 +83,20 @@ export default function RootLayout() {
     };
   }, [loaded, checkAuth]);
 
-  if (!loaded || !authChecked) {
-    return null;
-  }
+  const pret = loaded && authChecked;
 
-  return <RootLayoutNav />;
+  return (
+    <View style={{ flex: 1 }}>
+      {pret && <RootLayoutNav />}
+      {!splashTermine && (
+        <SplashAnimee
+          pret={pret}
+          onAffichee={masquerSplashNatif}
+          onTerminee={terminerSplash}
+        />
+      )}
+    </View>
+  );
 }
 
 function RootLayoutNav() {

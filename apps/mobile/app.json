@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "mobile",
+    "name": "COOKTRACE",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -29,7 +29,8 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/logo/logo_phaos.png",
+          "imageWidth": 220,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
