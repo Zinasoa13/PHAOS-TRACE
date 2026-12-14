@@ -9,7 +9,11 @@ import { CodeQR, StatutCodeQr } from '../qr/entities/code-qr.entity';
 import { Organization } from '../organizations/entities/organization.entity';
 import { Projet } from '../projets/entities/projet.entity';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
-import { TypeVente, Vente } from '../ventes/entities/vente.entity';
+import {
+  StatutPaiementVente,
+  TypeVente,
+  Vente,
+} from '../ventes/entities/vente.entity';
 
 @Injectable()
 export class DashboardService {
@@ -110,7 +114,17 @@ export class DashboardService {
       .getCount();
     const chiffreAffairesMoisRaw = await ventesQuery
       .clone()
-      .select('COALESCE(SUM(vente.montant_total), 0)', 'total')
+      .select(
+        `COALESCE(SUM(CASE
+          WHEN vente.montant_total > 0 THEN vente.montant_total
+          WHEN vente.prix_unitaire > 0 THEN vente.prix_unitaire * GREATEST((SELECT COALESCE(SUM(vp_q.quantite), 0) FROM vente_produits vp_q WHERE vp_q.vente_id = vente.id), 1)
+          ELSE (SELECT COALESCE(SUM(COALESCE(vp_m.prix_unitaire, 0) * COALESCE(vp_m.quantite, 1)), 0) FROM vente_produits vp_m WHERE vp_m.vente_id = vente.id)
+        END), 0)`,
+        'total',
+      )
+      .andWhere('vente.statut_paiement = :statutPaye', {
+        statutPaye: StatutPaiementVente.PAYE,
+      })
       .andWhere('vente.date_vente >= :dateDebutMois', { dateDebutMois })
       .getRawOne<{ total: string }>();
 
@@ -287,7 +301,7 @@ export class DashboardService {
     const qb = this.venteRepository.createQueryBuilder('vente');
     if (organizationId) {
       qb.where(
-        '(EXISTS (SELECT 1 FROM users vendeur_direct WHERE vendeur_direct.id = vente.vendeur_agent_id AND vendeur_direct."organizationId" = :organizationId) OR (vente.type_vente = :typeVenteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :typeVenteRevendeur AND agent_initial."organizationId" = :organizationId)))',
+        '(EXISTS (SELECT 1 FROM users vendeur_direct WHERE vendeur_direct.id = vente.vendeur_agent_id AND vendeur_direct."organizationId" = :organizationId) OR EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits p_ent ON p_ent.id = vp_ent.produit_id INNER JOIN lots_produit lp_ent ON lp_ent.id = p_ent.lot_produit_id WHERE vp_ent.vente_id = vente.id AND lp_ent.id_entreprise_ref = :organizationId) OR (vente.type_vente = :typeVenteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :typeVenteRevendeur AND agent_initial."organizationId" = :organizationId)))',
         {
           organizationId,
           typeVenteRevendeurClient: TypeVente.VENTE_MENAGE_REVENDEUR,

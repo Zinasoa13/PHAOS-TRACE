@@ -359,6 +359,22 @@ export class UnifiedReportService {
     };
   }
 
+  /**
+   * Montant d'une vente : le total enregistré, ou à défaut calculé
+   * automatiquement (prix unitaire × quantité, puis somme des lignes produit).
+   */
+  private montantVente(vente: Vente, quantiteTotale: number): number {
+    const total = Number(vente.montant_total) || 0;
+    if (total > 0) return total;
+    const prixVente = Number(vente.prix_unitaire) || 0;
+    if (prixVente > 0) return prixVente * Math.max(quantiteTotale, 1);
+    return (vente.produits ?? []).reduce(
+      (somme, ligne) =>
+        somme + (Number(ligne.prix_unitaire) || 0) * (Number(ligne.quantite) || 1),
+      0,
+    );
+  }
+
   private async rapportEntreprise(
     filtres: UnifiedReportFilterDto,
     entrepriseId?: string,
@@ -390,7 +406,7 @@ export class UnifiedReportService {
     }
     if (entrepriseId) {
       qb.andWhere(
-        '(vendeurAgent.organizationId = :entrepriseId OR (vente.type_vente = :venteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)))',
+        '(vendeurAgent.organizationId = :entrepriseId OR EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits p_ent ON p_ent.id = vp_ent.produit_id INNER JOIN lots_produit lp_ent ON lp_ent.id = p_ent.lot_produit_id WHERE vp_ent.vente_id = vente.id AND lp_ent.id_entreprise_ref = :entrepriseId) OR (vente.type_vente = :venteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)))',
         {
           entrepriseId,
           venteRevendeurClient: TypeVente.VENTE_MENAGE_REVENDEUR,
@@ -449,7 +465,7 @@ export class UnifiedReportService {
         0,
       );
       if (vente.statut_paiement === StatutPaiementVente.PAYE) {
-        chiffreAffaires += Number(vente.montant_total) || 0;
+        chiffreAffaires += this.montantVente(vente, quantite);
       }
       if (vente.menage_id && vente.menage) {
         menagesVente.set(vente.menage_id, vente.menage);
