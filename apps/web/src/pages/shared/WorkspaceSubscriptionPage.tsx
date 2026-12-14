@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
 import { subscriptionsService, type MySubscriptionStatus } from '../../services/subscriptions.service';
+import { SubscriptionProgressGauge } from '../../components/subscription/SubscriptionProgressGauge';
 import { useAuthStore } from '../../store/auth.store';
 
 function date(value: string | null): string {
@@ -38,17 +39,21 @@ export default function WorkspaceSubscriptionPage() {
       {error && <div role="alert" className="section-error">{error}</div>}
       {loading && !status && <p role="status">Chargement de l’abonnement…</p>}
       {status && (
-        <section className="card" style={{ maxWidth: 720, padding: 20 }}>
-          <h2 style={{ marginTop: 0 }}>Plan {status.est_soumis_abonnement ? 'mensuel' : 'PHAOS TRACE'}</h2>
-          <p><strong>Statut :</strong> {status.est_actif ? 'Actif' : status.est_soumis_abonnement ? 'Inactif / expiré' : 'Sans abonnement requis'}</p>
-          <p><strong>Début :</strong> {date(status.date_debut)}</p>
-          <p><strong>Validité jusqu’au :</strong> {date(status.date_expiration)}</p>
-          <p><strong>Jours restants :</strong> {status.jours_restants}</p>
-          <div className="mt-4">
-            <div className="mb-1 flex justify-between text-sm"><span>Utilisation restante</span><strong>{Math.max(0, Math.min(100, status.pourcentage_restant))}%</strong></div>
-            <div className="h-3 overflow-hidden rounded-full bg-slate-200">
-              <div className="h-full rounded-full bg-emerald-600" style={{ width: `${Math.max(0, Math.min(100, status.pourcentage_restant))}%` }} />
-            </div>
+        <section className="card sub-card" aria-label="Détail de l’abonnement">
+          <div className="sub-card__head">
+            <h2>Plan {status.est_soumis_abonnement ? 'mensuel' : 'PHAOS TRACE'}</h2>
+            <span className={`status-pill ${status.est_actif ? 'green' : status.est_soumis_abonnement ? 'red' : 'grey'}`}>
+              {status.est_actif ? 'Actif' : status.est_soumis_abonnement ? 'Inactif / expiré' : 'Sans abonnement requis'}
+            </span>
+          </div>
+          <div className="stat-grid">
+            <div className="stat"><span>Début</span><strong>{date(status.date_debut)}</strong></div>
+            <div className="stat"><span>Validité jusqu’au</span><strong>{date(status.date_expiration)}</strong></div>
+            <div className="stat"><span>Jours restants</span><strong>{status.jours_restants}</strong></div>
+          </div>
+          <div className="gauge-block">
+            <div className="gauge-block__row"><span>Utilisation restante</span></div>
+            <SubscriptionProgressGauge percentage={status.pourcentage_restant} size="lg" />
           </div>
         </section>
       )}

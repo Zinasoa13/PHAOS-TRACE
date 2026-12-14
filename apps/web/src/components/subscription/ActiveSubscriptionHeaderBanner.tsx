@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Lock } from 'lucide-react';
+import { Clock, Lock } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
 import {
   subscriptionsService,
@@ -74,20 +74,17 @@ export const ActiveSubscriptionHeaderBanner: React.FC = () => {
 
   if (isLocked) {
     return (
-      <div
-        role="alert"
-        className="flex flex-wrap items-center justify-between gap-2 border-b border-red-300 bg-red-50 px-4 py-2 text-xs text-red-900"
-      >
-        <div className="flex items-center gap-2 font-semibold">
-          <Lock className="h-3.5 w-3.5 text-red-600" />
-          <span>
-            Abonnement expiré / bloqué —{' '}
-            {subscriptionExpiredInfo?.message ??
-              'Contactez le Superadmin pour réactiver votre cycle de 30 jours.'}
-          </span>
-        </div>
-        <span className="rounded-full bg-red-100 px-2 py-0.5 font-bold text-red-800">
-          ABONNEMENT_EXPIRE
+      <div role="alert" className="sub-banner bad">
+        <span className="sub-banner__status">
+          <Lock size={14} aria-hidden="true" />
+          Abonnement expiré ou bloqué
+        </span>
+        <span className="sub-banner__cycle">
+          {subscriptionExpiredInfo?.message ??
+            'Contactez le Superadmin pour réactiver votre cycle de 30 jours.'}
+        </span>
+        <span className="sub-banner__meter">
+          <span className="sub-banner__code">ABONNEMENT_EXPIRE</span>
         </span>
       </div>
     );
@@ -98,30 +95,38 @@ export const ActiveSubscriptionHeaderBanner: React.FC = () => {
   }
 
   const pct = Math.max(0, Math.min(100, Math.round(status.pourcentage_restant * 10) / 10));
+  // Mêmes seuils que la jauge : > 50 % vert, 20-50 % orange, < 20 % rouge.
+  const tone = pct > 50 ? '' : pct >= 20 ? ' warn' : ' bad';
 
   return (
-    <div
-      role="status"
-      className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50/80 px-4 py-2 text-xs text-emerald-950"
-    >
-      <div className="flex items-center gap-2 font-medium">
-        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-        <span>
-          <strong>Abonnement Actif</strong> · Cycle mensuel (30 jours)
-        </span>
-      </div>
+    <div role="status" className={`sub-banner${tone}`}>
+      <span className="sub-banner__status">
+        <span className="sub-banner__dot" aria-hidden="true" />
+        Abonnement actif
+      </span>
+      <span className="sub-banner__cycle">Cycle mensuel · 30 jours</span>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200">
-          <Clock className="h-3 w-3" />
-          {pct}% restant ({status.jours_restants} j)
+      <span className="sub-banner__meter">
+        <span
+          className="sub-banner__bar"
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Abonnement restant"
+        >
+          <i style={{ '--pct': `${pct}%` } as React.CSSProperties} />
+        </span>
+        <span className="sub-banner__pct">
+          {pct}% · {status.jours_restants} j
         </span>
         {status.date_expiration && (
-          <span className="text-emerald-800">
-            Échéance : <strong>{formatShortDate(status.date_expiration)}</strong>
+          <span className="sub-banner__due">
+            <Clock size={12} aria-hidden="true" />
+            Échéance <strong>{formatShortDate(status.date_expiration)}</strong>
           </span>
         )}
-      </div>
+      </span>
     </div>
   );
 };

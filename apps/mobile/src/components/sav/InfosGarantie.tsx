@@ -104,7 +104,9 @@ export function InfosGarantie({ numeroSerie }: { numeroSerie: string }) {
         <Text style={styles.texteNeutre}>
           {infos.rebute
             ? 'Produit mis au rebut : plus de suivi de garantie.'
-            : 'Aucune garantie activée pour ce produit.'}
+            : infos.retourne
+              ? 'Produit retourné : garantie effacée jusqu’à sa prochaine distribution ou vente.'
+              : 'Aucune garantie activée pour ce produit.'}
         </Text>
       ) : (
         <>

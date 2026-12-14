@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, RefreshCw, Sparkles, UserCheck, X } from 'lucide-react';
+import { CheckCircle2, RefreshCw, Sparkles, UserCheck } from 'lucide-react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import { SubscriptionProgressGauge } from '../components/subscription/SubscriptionProgressGauge';
 import {
   subscriptionsService,
   type SubscriptionAdminItem,
@@ -21,7 +22,7 @@ function getContact(item: SubscriptionAdminItem): string {
 }
 
 /** Événement déclencheur : l'abonnement du client est tombé à 0 %. */
-const estATrenteZero = (a: SubscriptionAdminItem) => (a.pourcentage_restant ?? 0) <= 0;
+const estAZero = (a: SubscriptionAdminItem) => (a.pourcentage_restant ?? 0) <= 0;
 
 export const ActivationPage: React.FC = () => {
   const [abonnements, setAbonnements] = useState<SubscriptionAdminItem[]>([]);
@@ -57,7 +58,7 @@ export const ActivationPage: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  const aActiver = useMemo(() => abonnements.filter(estATrenteZero), [abonnements]);
+  const aActiver = useMemo(() => abonnements.filter(estAZero), [abonnements]);
 
   const activer = async (abo: SubscriptionAdminItem) => {
     setActivatingId(abo.id);
@@ -75,87 +76,77 @@ export const ActivationPage: React.FC = () => {
 
   return (
     <WorkspaceLayout active="dashboard" tag="· Section ACTIVATION">
-      <div className="min-h-screen space-y-6 bg-slate-50 p-6 text-slate-900">
-        {toastMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed right-6 top-6 z-50 flex max-w-md items-start gap-3 rounded-xl border border-emerald-300 bg-emerald-600 px-4 py-3 text-sm font-medium text-white shadow-xl"
-          >
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-            <span className="flex-1">{toastMessage}</span>
-            <button
-              type="button"
-              onClick={() => setToastMessage(null)}
-              aria-label="Fermer la notification"
-              className="rounded p-0.5 text-emerald-100 hover:bg-emerald-700 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
+      {toastMessage && (
+        <div role="status" aria-live="polite" className="toast">
+          <CheckCircle2 size={14} style={{ verticalAlign: '-2px', marginRight: 8 }} aria-hidden="true" />
+          {toastMessage}
+        </div>
+      )}
 
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-orange-600 p-2.5 text-white shadow-xs">
-              <UserCheck className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">ACTIVATION — Comptes clients</h1>
-              <p className="text-sm text-slate-600">
-                Clients (Responsable entreprise, Ministère) dont l'abonnement est à 0%.
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => void charger()}
-            disabled={loading || activatingId !== null}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            {loading ? 'Actualisation...' : 'Actualiser'}
-          </button>
-        </header>
+      <header className="page-heading">
+        <div>
+          <h1>Activation des comptes clients</h1>
+          <p className="sub">
+            Clients (Responsable entreprise, Ministère) dont l'abonnement est tombé à 0%.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => void charger()}
+          disabled={loading || activatingId !== null}
+        >
+          <RefreshCw size={13} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 6 }} />
+          {loading ? 'Actualisation…' : 'Actualiser'}
+        </button>
+      </header>
 
-        {errorMessage && (
-          <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-            {errorMessage}
-          </div>
-        )}
+      {errorMessage && <div role="alert" className="section-error">{errorMessage}</div>}
 
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+      <section className="import-summary" aria-label="Résumé">
+        <article className="card">
+          <span>Clients à activer</span>
+          <strong className={aActiver.length > 0 ? 'metric-red' : 'metric-green'}>{aActiver.length}</strong>
+        </article>
+      </section>
+
+      <section className="card table-card" aria-label="Clients à activer">
+        {aActiver.length === 0 ? (
+          <div className="empty-state">
+            <UserCheck size={34} aria-hidden="true" />
+            <strong>{loading ? 'Chargement…' : 'Aucun client en attente d’activation'}</strong>
+            {!loading && <span>Les clients apparaîtront ici dès que leur abonnement atteindra 0%.</span>}
+          </div>
+        ) : (
+          <div className="table-scroll">
+            <table>
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs uppercase tracking-wider text-slate-600">
-                  <th className="px-4 py-3 font-semibold">Nom du client</th>
-                  <th className="px-4 py-3 font-semibold">Mail</th>
-                  <th className="px-4 py-3 font-semibold">Contact</th>
-                  <th className="px-4 py-3 font-semibold">Abonnement</th>
-                  <th className="px-4 py-3 text-right font-semibold">Action</th>
+                <tr>
+                  <th>Nom du client</th>
+                  <th>Mail</th>
+                  <th>Contact</th>
+                  <th>Abonnement</th>
+                  <th style={{ textAlign: 'right' }}>Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {aActiver.map((abo) => (
-                  <tr key={abo.id} className="transition hover:bg-slate-50/70">
-                    <td className="px-4 py-3.5 font-semibold text-slate-900">{getNomClient(abo)}</td>
-                    <td className="px-4 py-3.5 text-slate-700">{abo.utilisateur?.email ?? '—'}</td>
-                    <td className="px-4 py-3.5 text-slate-700">{getContact(abo)}</td>
-                    <td className="px-4 py-3.5">
-                      <span className="inline-block rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">
-                        0%
-                      </span>
+                  <tr key={abo.id}>
+                    <td className="strong-cell">{getNomClient(abo)}</td>
+                    <td>{abo.utilisateur?.email ?? '—'}</td>
+                    <td>{getContact(abo)}</td>
+                    <td style={{ minWidth: 150 }}>
+                      <SubscriptionProgressGauge percentage={0} size="sm" />
                     </td>
-                    <td className="px-4 py-3.5 text-right">
+                    <td style={{ textAlign: 'right' }}>
                       <button
                         type="button"
+                        className="btn ok sm"
                         onClick={() => void activer(abo)}
                         disabled={activatingId !== null}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-emerald-700 disabled:opacity-50"
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
-                        {activatingId === abo.id ? 'Activation...' : 'ACTIVER'}
+                        <Sparkles size={13} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 6 }} />
+                        {activatingId === abo.id ? 'Activation…' : 'ACTIVER'}
                       </button>
                     </td>
                   </tr>
@@ -163,13 +154,8 @@ export const ActivationPage: React.FC = () => {
               </tbody>
             </table>
           </div>
-          {aActiver.length === 0 && (
-            <div className="p-8 text-center text-sm text-slate-500">
-              {loading ? 'Chargement...' : 'Aucun client en attente d\'activation.'}
-            </div>
-          )}
-        </section>
-      </div>
+        )}
+      </section>
     </WorkspaceLayout>
   );
 };

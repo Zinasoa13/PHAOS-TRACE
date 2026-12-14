@@ -49,6 +49,8 @@ export interface InfosGarantieProduit {
   } | null;
   /** true : produit mis au rebut, plus de suivi de garantie. */
   rebute?: boolean;
+  /** true : produit retourné, garantie suspendue jusqu'à redistribution/vente. */
+  retourne?: boolean;
 }
 
 export interface PhotoRetourUpload {

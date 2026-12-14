@@ -153,7 +153,7 @@ export default function ProduitDetailPage() {
               <div><dt className="text-sm text-slate-500">Responsable du mouvement</dt>
                 <dd className="font-medium">{s.dernier_mouvement ? `${s.dernier_mouvement.responsable ?? 'Non renseigné'} — ${s.dernier_mouvement.fonction_responsable}` : '—'}</dd></div>
               <div><dt className="text-sm text-slate-500">Garantie</dt>
-                <dd className="font-medium">{s.garantie ? `${s.garantie.statut === 'actif' ? 'Active' : 'Expirée'} · ${Math.round(s.garantie.pourcentage_restant)} % restant · expire le ${date(s.garantie.date_expiration)}` : s.dernier_mouvement?.type === 'Rebut' ? 'Sans garantie — produit rebuté' : 'Aucune garantie activée'}</dd></div>
+                <dd className="font-medium">{s.garantie ? `${s.garantie.statut === 'actif' ? 'Active' : 'Expirée'} · ${Math.round(s.garantie.pourcentage_restant)} % restant · expire le ${date(s.garantie.date_expiration)}` : s.dernier_mouvement?.type === 'Rebut' ? 'Sans garantie — produit rebuté' : s.dernier_mouvement?.type === 'Retour' ? 'Sans garantie — produit retourné' : 'Aucune garantie activée'}</dd></div>
               {s.incident && <div className="sm:col-span-2"><dt className="text-sm text-red-700">Incident signalé</dt>
                 <dd className="font-medium text-red-800">{(s.incident.detail && LIBELLES_INCIDENT[s.incident.detail]) || s.incident.detail || 'Incident'} · {date(s.incident.date)} · ménage {s.incident.menage}</dd></div>}
             </dl>

@@ -54,8 +54,8 @@ export default function Sidebar({
           { path: `${base}/qrcodes`, label: "QR Codes", icon: <ScanLine size={14} /> },
           { path: `${base}/traceabilite`, label: "Traçabilité Produit", icon: <Search size={14} /> },
           { path: `${base}/carte`, label: "Cartographie", icon: <Map size={14} /> },
-          { path: `${base}/acheteurs`, label: "ACHETEURS", icon: <Users size={14} /> },
-          { path: `${base}/menages`, label: "MENAGES", icon: <Home size={14} /> },
+          { path: `${base}/acheteurs`, label: "Acheteurs", icon: <Users size={14} /> },
+          { path: `${base}/menages`, label: "Ménages", icon: <Home size={14} /> },
           { path: `${base}/rapports`, label: "Rapports Entreprise", icon: <FileText size={14} /> },
           { path: `${base}/abonnement`, label: "Abonnement", icon: <CreditCard size={14} /> },
           { path: `${base}/profile`, label: "Profil", icon: <UserRound size={14} /> },
@@ -63,6 +63,7 @@ export default function Sidebar({
 
     return (
       <nav className={className ?? "sidebar"} aria-label="Navigation principale">
+        <div className="sidebar-head">{isMinistere ? "Espace Institution" : "Espace Entreprise"}</div>
         {items.map((item) => (
           <NavLink
             key={item.path}

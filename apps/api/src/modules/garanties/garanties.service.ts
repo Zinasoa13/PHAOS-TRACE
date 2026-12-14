@@ -10,6 +10,9 @@ import {
 } from './entities/garantie.entity';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Rebut } from '../sav/entities/rebut.entity';
+import { Retour } from '../sav/entities/retour.entity';
+import { VenteProduit } from '../ventes/entities/vente-produit.entity';
+import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../../common/enums';
 
@@ -40,7 +43,13 @@ export class GarantiesService {
       relations: { produit: true, beneficiaire: true, utilisateur: true },
       order: { date_activation: 'DESC' },
     });
-    return garanties.map((g) => this.rafraichirEtatGarantie(g));
+    // Les produits rebutés ou retournés n'ont plus de suivi de garantie.
+    const motifs = await this.motifsSansGarantie(
+      garanties.map((g) => g.produit_id),
+    );
+    return garanties
+      .filter((g) => !motifs.has(g.produit_id))
+      .map((g) => this.rafraichirEtatGarantie(g));
   }
 
   /**
@@ -57,6 +66,7 @@ export class GarantiesService {
     };
     garantie: Garantie | null;
     rebute: boolean;
+    retourne: boolean;
   }> {
     const valeur = numero.trim();
     const produit = await this.dataSource
@@ -73,18 +83,18 @@ export class GarantiesService {
         `Aucun produit trouvé pour le numéro de série "${valeur}".`,
       );
     }
-    // Un produit mis au rebut (bloqué définitivement) n'a plus de suivi de garantie.
-    const rebute = await this.dataSource
-      .getRepository(Rebut)
-      .exists({ where: { produit_id: produit.id } });
-    const garantie = rebute
+    // Rebut ou retour : plus de suivi de garantie, jusqu'à une nouvelle
+    // distribution ou vente (qui réactive la garantie).
+    const motifSansGarantie = await this.motifSansGarantie(produit.id);
+    const garantie = motifSansGarantie
       ? null
       : await this.garantieRepository.findOne({
           where: { produit_id: produit.id },
           relations: { beneficiaire: true },
         });
     return {
-      rebute,
+      rebute: motifSansGarantie === 'rebut',
+      retourne: motifSansGarantie === 'retour',
       produit: {
         id: produit.id,
         numero_serie: produit.numero_serie,
@@ -95,6 +105,70 @@ export class GarantiesService {
     };
   }
 
+  /**
+   * 'rebut' ou 'retour' si le dernier mouvement du produit est un rebut ou un
+   * retour SAV (pas de garantie), sinon null (garantie applicable).
+   */
+  private async motifSansGarantie(
+    produitId: string,
+  ): Promise<'rebut' | 'retour' | null> {
+    const motifs = await this.motifsSansGarantie([produitId]);
+    return motifs.get(produitId) ?? null;
+  }
+
+  /** Version groupée : motif par produit (les produits sous garantie sont absents). */
+  private async motifsSansGarantie(
+    produitIds: string[],
+  ): Promise<Map<string, 'rebut' | 'retour'>> {
+    const resultat = new Map<string, 'rebut' | 'retour'>();
+    if (produitIds.length === 0) return resultat;
+
+    const derniers = async (
+      entity: new () => object,
+      alias: string,
+      champDate: string,
+      avecVente = false,
+    ): Promise<Map<string, number>> => {
+      const qb = this.dataSource
+        .getRepository(entity)
+        .createQueryBuilder(alias)
+        .where(`${alias}.produit_id IN (:...produitIds)`, { produitIds });
+      if (avecVente) qb.innerJoin(`${alias}.vente`, 'v');
+      const lignes = await qb
+        .select(`${alias}.produit_id`, 'produit_id')
+        .addSelect(`MAX(${champDate})`, 'max')
+        .groupBy(`${alias}.produit_id`)
+        .getRawMany<{ produit_id: string; max: Date | null }>();
+      return new Map(
+        lignes.map((l) => [
+          l.produit_id,
+          l.max ? new Date(l.max).getTime() : 0,
+        ]),
+      );
+    };
+    const [rebuts, retours, ventes, distributions] = await Promise.all([
+      derniers(Rebut, 'r', 'r.date_rebut'),
+      derniers(Retour, 'r', 'r.date_retour'),
+      derniers(VenteProduit, 'vp', 'v.date_vente', true),
+      derniers(Distribution, 'd', 'd.date_distribution'),
+    ]);
+
+    for (const id of produitIds) {
+      if ((rebuts.get(id) ?? 0) > 0) {
+        resultat.set(id, 'rebut'); // le rebut bloque définitivement le produit
+        continue;
+      }
+      const retour = retours.get(id) ?? 0;
+      if (
+        retour > 0 &&
+        retour >= Math.max(ventes.get(id) ?? 0, distributions.get(id) ?? 0)
+      ) {
+        resultat.set(id, 'retour');
+      }
+    }
+    return resultat;
+  }
+
   async obtenirParProduit(produitId: string): Promise<Garantie> {
     const garantie = await this.garantieRepository.findOne({
       where: { produit_id: produitId },
@@ -103,6 +177,14 @@ export class GarantiesService {
     if (!garantie) {
       throw new NotFoundException(
         `Aucune garantie trouvée pour le produit "${produitId}".`,
+      );
+    }
+    const motif = await this.motifSansGarantie(produitId);
+    if (motif) {
+      throw new NotFoundException(
+        motif === 'rebut'
+          ? 'Produit mis au rebut : plus de suivi de garantie.'
+          : 'Produit retourné : garantie effacée jusqu’à sa prochaine distribution ou vente.',
       );
     }
     return this.rafraichirEtatGarantie(garantie);
