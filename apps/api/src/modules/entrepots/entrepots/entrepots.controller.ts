@@ -43,6 +43,9 @@ export class EntrepotsController {
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
     RoleName.RESPONSABLE_PRODUIT,
+    // L'agent terrain choisit l'entrepôt de réintégration (retour / rebut SAV).
+    // Il ne voit que les entrepôts de son entreprise (filtre du service).
+    RoleName.AGENT_TERRAIN,
   )
   async lister(@CurrentUser() user: User) {
     return { success: true, data: await this.entrepotsService.lister(user) };

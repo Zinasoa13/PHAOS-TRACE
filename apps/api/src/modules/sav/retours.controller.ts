@@ -65,6 +65,15 @@ export class RetoursController {
     }
   }
 
+  @Get('entreprises-entrepots')
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
+  async listerEntreprisesAvecEntrepots() {
+    return {
+      success: true,
+      data: await this.retoursService.listerEntreprisesAvecEntrepots(),
+    };
+  }
+
   @Get('retours')
   @Roles(RoleName.SUPERADMIN, RoleName.RESPONSABLE_PRODUIT, RoleName.AGENT_TERRAIN)
   async listerRetours() {

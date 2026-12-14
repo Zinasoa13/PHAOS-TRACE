@@ -12,6 +12,21 @@ export interface EntrepotSavItem {
   is_default?: boolean;
 }
 
+export interface EntrepotEntrepriseItem {
+  id: string;
+  nom: string;
+  code: string;
+  region: string | null;
+  is_default: boolean;
+}
+
+export interface EntrepriseEntrepotsItem {
+  /** null pour le groupe des entrepôts sans entreprise. */
+  id: string | null;
+  nom: string;
+  entrepots: EntrepotEntrepriseItem[];
+}
+
 export interface PhotoRetourUpload {
   id: string;
   uri: string;
@@ -70,6 +85,27 @@ export interface CreateUsageFollowupPayload {
 }
 
 export const savApi = {
+  /** Toutes les entreprises de la base avec leurs entrepôts (retour SAV). */
+  async listerEntreprisesEntrepots(): Promise<EntrepriseEntrepotsItem[]> {
+    const response = await authenticatedFetch(
+      `${API_BASE}/api/v1/sav/entreprises-entrepots`,
+      { headers: { 'x-channel': 'MOBILE' } },
+    );
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        body.message ||
+          `Erreur chargement des entreprises et entrepôts (${response.status}).`,
+      );
+    }
+    const list = Array.isArray(body)
+      ? body
+      : Array.isArray(body.data)
+        ? body.data
+        : [];
+    return list as EntrepriseEntrepotsItem[];
+  },
+
   async listerEntrepots(): Promise<EntrepotSavItem[]> {
     try {
       const response = await authenticatedFetch(`${API_BASE}/api/v1/entrepots`, {

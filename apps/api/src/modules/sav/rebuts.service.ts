@@ -1,3 +1,4 @@
+import { regionDepuisCoordonnees } from '../../common/constants/madagascar-regions';
 import {
   BadRequestException,
   Injectable,
@@ -107,7 +108,12 @@ export class RebutsService {
         `Entrepôt "${dto.entrepot_id}" introuvable.`,
       );
     }
-    const region = dto.region?.trim() || entrepot.region?.trim();
+    // Région saisie, sinon déduite de la position GPS du mouvement, sinon
+    // région de l'entrepôt.
+    const region =
+      dto.region?.trim() ||
+      regionDepuisCoordonnees(dto.latitude, dto.longitude) ||
+      entrepot.region?.trim();
     if (!region) {
       throw new BadRequestException(
         'La région du lieu de mise au rebut doit être renseignée.',

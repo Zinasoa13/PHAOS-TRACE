@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -18,9 +18,8 @@ import {
 import { useGeolocation } from '../../hooks/useGeolocation';
 import { estAgentTerrainPhaos } from '../../navigation/roleRoutes';
 import {
-  ENTREPOT_DEFAUT_ID,
   savApi,
-  type EntrepotSavItem,
+  type EntrepriseEntrepotsItem,
 } from '../../services/sav.api';
 import { useAuthStore } from '../../store/auth.store';
 import { compresserImages } from '../../utils/imageCompression';
@@ -47,8 +46,12 @@ export const RetourProduitScreen: React.FC = () => {
 
   const [numeroSerie, setNumeroSerie] = useState('');
   const [motif, setMotif] = useState('');
-  const [entrepots, setEntrepots] = useState<EntrepotSavItem[]>([]);
-  const [entrepotId, setEntrepotId] = useState<string>(ENTREPOT_DEFAUT_ID);
+  const [entreprises, setEntreprises] = useState<EntrepriseEntrepotsItem[]>([]);
+  const [chargementEntreprises, setChargementEntreprises] = useState(true);
+  const [erreurEntreprises, setErreurEntreprises] = useState<string | null>(null);
+  // Clé du groupe sélectionné ('__sans__' pour les entrepôts sans entreprise).
+  const [entrepriseCle, setEntrepriseCle] = useState<string | null>(null);
+  const [entrepotId, setEntrepotId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<PhotoPreuveItem[]>([]);
   const [cameraVisible, setCameraVisible] = useState(false);
 
@@ -56,16 +59,33 @@ export const RetourProduitScreen: React.FC = () => {
   const [erreur, setErreur] = useState<string | null>(null);
   const [succes, setSucces] = useState<string | null>(null);
 
+  const chargerEntreprises = useCallback(async () => {
+    setChargementEntreprises(true);
+    setErreurEntreprises(null);
+    try {
+      setEntreprises(await savApi.listerEntreprisesEntrepots());
+    } catch (err: unknown) {
+      setErreurEntreprises(
+        err instanceof Error
+          ? err.message
+          : 'Impossible de charger les entreprises et leurs entrepôts.',
+      );
+    } finally {
+      setChargementEntreprises(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!autorise) return;
-    void savApi.listerEntrepots().then((list) => {
-      setEntrepots(list);
-      if (list.length > 0) {
-        const def = list.find((e) => e.is_default) ?? list[0];
-        setEntrepotId(def.id);
-      }
-    });
-  }, [autorise]);
+    void chargerEntreprises();
+  }, [autorise, chargerEntreprises]);
+
+  const cleEntreprise = (entreprise: EntrepriseEntrepotsItem) =>
+    entreprise.id ?? '__sans__';
+  const entrepriseSelectionnee = useMemo(
+    () => entreprises.find((e) => cleEntreprise(e) === entrepriseCle) ?? null,
+    [entreprises, entrepriseCle],
+  );
 
   if (!autorise) {
     return (
@@ -91,6 +111,14 @@ export const RetourProduitScreen: React.FC = () => {
     }
     if (!motif.trim()) {
       setErreur('Le motif du retour est obligatoire.');
+      return;
+    }
+    if (!entrepriseSelectionnee) {
+      setErreur("Veuillez sélectionner l'entreprise du produit retourné.");
+      return;
+    }
+    if (!entrepotId) {
+      setErreur("Veuillez cocher l'entrepôt de retour.");
       return;
     }
     if (photos.length === 0) {
@@ -198,38 +226,92 @@ export const RetourProduitScreen: React.FC = () => {
           placeholder="Décrivez l'état ou la raison du retour produit..."
         />
 
-        {entrepots.length > 0 && (
-          <>
-            <Text style={styles.label}>Entrepôt de réintégration</Text>
-            <View style={styles.chipRow}>
-              {entrepots.map((e) => (
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.sectionTitle}>3. Entreprise *</Text>
+        {chargementEntreprises ? (
+          <ActivityIndicator />
+        ) : erreurEntreprises ? (
+          <View style={{ gap: 4 }}>
+            <Text style={styles.errorText}>{erreurEntreprises}</Text>
+            <TouchableOpacity onPress={() => void chargerEntreprises()}>
+              <Text style={styles.link}>Réessayer</Text>
+            </TouchableOpacity>
+          </View>
+        ) : entreprises.length === 0 ? (
+          <Text style={styles.muted}>Aucune entreprise enregistrée.</Text>
+        ) : (
+          <View style={styles.chipRow}>
+            {entreprises.map((entreprise) => {
+              const cle = cleEntreprise(entreprise);
+              const actif = cle === entrepriseCle;
+              return (
                 <TouchableOpacity
-                  key={e.id}
-                  onPress={() => setEntrepotId(e.id)}
-                  style={[
-                    styles.chip,
-                    entrepotId === e.id && styles.chipActive,
-                  ]}
+                  key={cle}
+                  onPress={() => {
+                    setEntrepriseCle(cle);
+                    // Un seul entrepôt : il est coché d'office.
+                    setEntrepotId(
+                      entreprise.entrepots.length === 1
+                        ? entreprise.entrepots[0].id
+                        : null,
+                    );
+                  }}
+                  style={[styles.chip, actif && styles.chipActive]}
                 >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      entrepotId === e.id && styles.chipTextActive,
-                    ]}
-                  >
-                    {e.nom}
+                  <Text style={[styles.chipText, actif && styles.chipTextActive]}>
+                    {entreprise.nom} ({entreprise.entrepots.length})
                   </Text>
                 </TouchableOpacity>
-              ))}
-            </View>
-          </>
+              );
+            })}
+          </View>
         )}
+
+        {entrepriseSelectionnee ? (
+          <>
+            <Text style={styles.label}>
+              Entrepôts de {entrepriseSelectionnee.nom} — cochez l&apos;entrepôt
+              de retour *
+            </Text>
+            {entrepriseSelectionnee.entrepots.length === 0 ? (
+              <Text style={styles.muted}>
+                Aucun entrepôt enregistré pour cette entreprise.
+              </Text>
+            ) : (
+              entrepriseSelectionnee.entrepots.map((entrepot) => {
+                const coche = entrepot.id === entrepotId;
+                return (
+                  <TouchableOpacity
+                    key={entrepot.id}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: coche }}
+                    onPress={() => setEntrepotId(coche ? null : entrepot.id)}
+                    style={[styles.entrepotItem, coche && styles.entrepotItemActif]}
+                  >
+                    <View style={[styles.checkbox, coche && styles.checkboxActif]}>
+                      {coche ? <Text style={styles.checkboxCoche}>✓</Text> : null}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.entrepotNom}>{entrepot.nom}</Text>
+                      <Text style={styles.entrepotInfo}>
+                        {[entrepot.code, entrepot.region].filter(Boolean).join(' · ')}
+                        {entrepot.is_default ? ' · par défaut' : ''}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })
+            )}
+          </>
+        ) : null}
       </View>
 
       <View style={styles.card}>
         <View style={styles.rowBetween}>
           <Text style={styles.sectionTitle}>
-            3. Photos d&apos;état ({photos.length}) *
+            4. Photos d&apos;état ({photos.length}) *
           </Text>
           <TouchableOpacity onPress={() => setCameraVisible(true)}>
             <Text style={styles.link}>Prendre / Choisir photo</Text>
@@ -252,7 +334,7 @@ export const RetourProduitScreen: React.FC = () => {
 
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>4. GPS certifié (auto)</Text>
+          <Text style={styles.sectionTitle}>5. GPS certifié (auto)</Text>
           <TouchableOpacity onPress={() => void rafraichirPosition()}>
             <Text style={styles.link}>Actualiser</Text>
           </TouchableOpacity>
@@ -321,6 +403,13 @@ const styles = StyleSheet.create({
   muted: { fontSize: 13, color: '#64748B', fontStyle: 'italic' },
   thumbnail: { width: 72, height: 72, borderRadius: 8 },
   gpsText: { fontSize: 13, fontWeight: '600', color: '#166534' },
+  entrepotItem: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, backgroundColor: '#F8FAFC' },
+  entrepotItemActif: { borderColor: '#EA580C', backgroundColor: '#FFF7ED' },
+  entrepotNom: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
+  entrepotInfo: { fontSize: 12, color: '#64748B' },
+  checkbox: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: '#94A3B8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+  checkboxActif: { borderColor: '#EA580C', backgroundColor: '#EA580C' },
+  checkboxCoche: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', lineHeight: 16 },
   errorBox: { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 10, padding: 12 },
   errorText: { color: '#991B1B', fontSize: 13 },
   successBox: { backgroundColor: '#ECFDF5', borderColor: '#6EE7B7', borderWidth: 1, borderRadius: 10, padding: 12 },

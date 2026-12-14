@@ -1,3 +1,6 @@
+import { Organization } from '../organizations/entities/organization.entity';
+import { OrganizationType } from '../../common/enums';
+import { regionDepuisCoordonnees } from '../../common/constants/madagascar-regions';
 import {
   BadRequestException,
   Injectable,
@@ -24,6 +27,19 @@ import {
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../../common/enums';
 import { CreateReturnDto } from './dto/create-return.dto';
+
+export interface EntrepriseEntrepotsSav {
+  /** null pour le groupe des entrepôts sans entreprise. */
+  id: string | null;
+  nom: string;
+  entrepots: Array<{
+    id: string;
+    nom: string;
+    code: string;
+    region: string | null;
+    is_default: boolean;
+  }>;
+}
 
 @Injectable()
 export class RetoursService {
@@ -56,6 +72,58 @@ export class RetoursService {
     const nomFichier = `retour-${Date.now()}-${randomUUID()}.${ext}`;
     await fs.promises.writeFile(path.join(this.storageDir, nomFichier), buffer);
     return `/uploads/sav/${nomFichier}`;
+  }
+
+  /**
+   * Toutes les entreprises de la base avec leurs entrepôts, pour que l'agent
+   * terrain choisisse l'entreprise puis l'entrepôt de réintégration d'un
+   * retour SAV. Les entrepôts rattachés à aucune entreprise (ex. entrepôt par
+   * défaut) sont regroupés à part.
+   */
+  async listerEntreprisesAvecEntrepots(): Promise<EntrepriseEntrepotsSav[]> {
+    const [entreprises, entrepots] = await Promise.all([
+      this.dataSource.getRepository(Organization).find({
+        where: { type: OrganizationType.ENTREPRISE },
+        select: { id: true, name: true },
+        order: { name: 'ASC' },
+      }),
+      this.entrepotRepository.find({
+        relations: { organizations: true },
+        order: { is_default: 'DESC', nom: 'ASC' },
+      }),
+    ]);
+
+    const groupes = new Map<string, EntrepriseEntrepotsSav>();
+    for (const entreprise of entreprises) {
+      groupes.set(entreprise.id, {
+        id: entreprise.id,
+        nom: entreprise.name,
+        entrepots: [],
+      });
+    }
+    const nonRattaches: EntrepriseEntrepotsSav = {
+      id: null,
+      nom: 'Entrepôts non rattachés à une entreprise',
+      entrepots: [],
+    };
+    for (const entrepot of entrepots) {
+      const item = {
+        id: entrepot.id,
+        nom: entrepot.nom,
+        code: entrepot.code,
+        region: entrepot.region ?? null,
+        is_default: entrepot.is_default,
+      };
+      const rattachements = (entrepot.organizations ?? []).filter((org) =>
+        groupes.has(org.id),
+      );
+      if (rattachements.length === 0) nonRattaches.entrepots.push(item);
+      for (const org of rattachements) groupes.get(org.id)!.entrepots.push(item);
+    }
+
+    const resultat = Array.from(groupes.values());
+    if (nonRattaches.entrepots.length > 0) resultat.push(nonRattaches);
+    return resultat;
   }
 
   async listerRetours(): Promise<Retour[]> {
@@ -106,7 +174,12 @@ export class RetoursService {
         `Entrepôt de réintégration "${dto.entrepot_id}" introuvable.`,
       );
     }
-    const region = dto.region?.trim() || entrepot.region?.trim();
+    // Région saisie, sinon déduite de la position GPS du mouvement, sinon
+    // région de l'entrepôt.
+    const region =
+      dto.region?.trim() ||
+      regionDepuisCoordonnees(dto.latitude, dto.longitude) ||
+      entrepot.region?.trim();
     if (!region) {
       throw new BadRequestException(
         'La région du lieu de retour doit être renseignée.',

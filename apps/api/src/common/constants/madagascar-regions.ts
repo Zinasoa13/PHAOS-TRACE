@@ -80,3 +80,33 @@ export function resoudreCoordonneesRegion(
     longitude: Number((centre.lng + jitterLongitude).toFixed(6)),
   };
 }
+
+/**
+ * Région de Madagascar la plus proche d'une position GPS (distance au centre
+ * de région). Approximation suffisante pour rattacher un mouvement terrain à
+ * sa région quand l'agent ne la saisit pas. Renvoie undefined hors Madagascar.
+ */
+export function regionDepuisCoordonnees(
+  latitude: number | null | undefined,
+  longitude: number | null | undefined,
+): string | undefined {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
+  // Emprise approximative de Madagascar.
+  if (lat < -26 || lat > -11.5 || lng < 43 || lng > 51) return undefined;
+
+  let plusProche: CentreRegionMadagascar | undefined;
+  let distanceMin = Number.POSITIVE_INFINITY;
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+  for (const region of REGIONS_MADAGASCAR) {
+    const dLat = region.lat - lat;
+    const dLng = (region.lng - lng) * cosLat;
+    const distance = dLat * dLat + dLng * dLng;
+    if (distance < distanceMin) {
+      distanceMin = distance;
+      plusProche = region;
+    }
+  }
+  return plusProche?.nom;
+}
