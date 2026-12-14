@@ -33,7 +33,18 @@ import { Abonnement } from '../../abonnements/entities/abonnement.entity';
 import { MailService } from '../../mail/mail.service';
 import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
 import { LotProduit } from '../../products/entities/lot-produit.entity';
-import { Produit } from '../../products/entities/produit.entity';
+import {
+  Produit,
+  StatutVenteProduit,
+} from '../../products/entities/produit.entity';
+
+export interface ProduitStockRevendeur {
+  produit_id: string;
+  numero_serie: string;
+  statut: 'EN_STOCK_CHEZ_REVENDEUR' | 'VENDU';
+  date_cession: Date;
+  date_vente_finale: Date | null;
+}
 import {
   RoleName,
   OrganizationType,
@@ -1053,6 +1064,81 @@ export class UsersService {
       .orWhere('user.subRole = :subRole', { subRole: 'REVENDEUR' })
       .orderBy('user.createdAt', 'DESC')
       .getMany();
+  }
+
+  /**
+   * Stock détenu par chaque revendeur, calculé à partir des ventes :
+   * - un produit entre dans le stock quand il est cédé au revendeur
+   *   (vente à revendeur) ;
+   * - il en sort (statut VENDU) dès que le revendeur enregistre une vente
+   *   finale par revendeur pour ce produit (ligne vente_produits, ou QR foyer
+   *   saisi = numéro de série / code QR du produit), ou si le produit porte le
+   *   statut « vente finale par revendeur ».
+   * Le stock diminue donc automatiquement, sans compteur à maintenir.
+   */
+  async stockParRevendeur(
+    revendeurIds: string[],
+  ): Promise<Map<string, ProduitStockRevendeur[]>> {
+    const resultat = new Map<string, ProduitStockRevendeur[]>();
+    if (revendeurIds.length === 0) return resultat;
+
+    const lignes: Array<{
+      revendeur_id: string;
+      produit_id: string;
+      numero_serie: string;
+      statut_vente: string | null;
+      date_cession: Date;
+      date_vente_finale: Date | null;
+    }> = await this.userRepository.manager.query(
+      `WITH cedes AS (
+         SELECT DISTINCT ON (vp.produit_id)
+           v.revendeur_cree_id AS revendeur_id,
+           vp.produit_id,
+           p.numero_serie,
+           p.statut_vente::text AS statut_vente,
+           v.date_vente AS date_cession
+         FROM vente_produits vp
+         INNER JOIN ventes v ON v.id = vp.vente_id
+         INNER JOIN produits p ON p.id = vp.produit_id
+         WHERE v.type_vente = 'VENTE_REVENDEUR'
+           AND v.revendeur_cree_id = ANY($1::uuid[])
+         ORDER BY vp.produit_id, v.date_vente DESC
+       )
+       SELECT c.*,
+         (SELECT MAX(vf.date_vente)
+            FROM ventes vf
+           WHERE vf.type_vente = 'VENTE_MENAGE_REVENDEUR'
+             AND vf.vendeur_agent_id = c.revendeur_id
+             AND vf.date_vente >= c.date_cession
+             AND (
+               EXISTS (SELECT 1 FROM vente_produits vpf
+                        WHERE vpf.vente_id = vf.id AND vpf.produit_id = c.produit_id)
+               OR TRIM(vf.qr_code_foyer) = c.numero_serie
+               OR EXISTS (SELECT 1 FROM codes_qr cq
+                           WHERE cq.produit_id = c.produit_id
+                             AND cq.code = TRIM(vf.qr_code_foyer))
+             )
+         ) AS date_vente_finale
+       FROM cedes c
+       ORDER BY c.date_cession DESC, c.numero_serie`,
+      [revendeurIds],
+    );
+
+    for (const ligne of lignes) {
+      const vendu =
+        Boolean(ligne.date_vente_finale) ||
+        ligne.statut_vente === StatutVenteProduit.VENTE_FINALE_PAR_REVENDEUR;
+      const liste = resultat.get(ligne.revendeur_id) ?? [];
+      liste.push({
+        produit_id: ligne.produit_id,
+        numero_serie: ligne.numero_serie,
+        statut: vendu ? 'VENDU' : 'EN_STOCK_CHEZ_REVENDEUR',
+        date_cession: ligne.date_cession,
+        date_vente_finale: ligne.date_vente_finale,
+      });
+      resultat.set(ligne.revendeur_id, liste);
+    }
+    return resultat;
   }
 
   async modifierRevendeur(

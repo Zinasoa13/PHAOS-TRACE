@@ -25,9 +25,22 @@ export class RevendeursController {
   @Roles(RoleName.SUPERADMIN)
   async lister() {
     const revendeurs = await this.usersService.listerRevendeurs();
+    const stocks = await this.usersService.stockParRevendeur(
+      revendeurs.map((revendeur) => revendeur.id),
+    );
     return {
       success: true,
-      data: revendeurs.map(serialiserUtilisateur),
+      data: revendeurs.map((revendeur) => {
+        const produits = stocks.get(revendeur.id) ?? [];
+        return {
+          ...serialiserUtilisateur(revendeur),
+          // Stock actuel = produits cédés pas encore revendus au client final.
+          stock: produits.filter(
+            (produit) => produit.statut === 'EN_STOCK_CHEZ_REVENDEUR',
+          ).length,
+          produits_stock: produits,
+        };
+      }),
     };
   }
 
