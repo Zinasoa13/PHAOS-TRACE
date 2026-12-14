@@ -101,6 +101,7 @@ const CONFIG_PDF: Record<TypeRapport, ConfigPdf> = {
       'ventes_effectuees',
       'distributions_effectuees',
       'chiffre_affaires_encaisse',
+      'recettes_declarees_subventionnees',
       'menages_statut_vente_validee',
       'menages_total_vente',
       'revendeurs_enregistres',
@@ -281,6 +282,11 @@ export class UnifiedReportService {
     }
 
     if (filtres.type_rapport === TypeRapport.ENTREPRISE) {
+      if (filtres.ministere_id) {
+        throw new BadRequestException(
+          'Le filtre ministere_id est réservé à la vue MINISTERE.',
+        );
+      }
       const entrepriseId =
         role === RoleName.SUPERADMIN ? filtres.entreprise_id : organizationId;
       return this.rapportEntreprise(filtres, entrepriseId);
@@ -289,6 +295,11 @@ export class UnifiedReportService {
     if (filtres.entreprise_id) {
       throw new BadRequestException(
         'Le filtre entreprise_id est réservé à la vue ENTREPRISE.',
+      );
+    }
+    if (filtres.ministere_id && role !== RoleName.SUPERADMIN) {
+      throw new ForbiddenException(
+        'Le filtre par ministère est réservé au superadmin.',
       );
     }
     return this.rapportMinistere(
@@ -406,7 +417,7 @@ export class UnifiedReportService {
     }
     if (entrepriseId) {
       qb.andWhere(
-        '(vendeurAgent.organizationId = :entrepriseId OR EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits p_ent ON p_ent.id = vp_ent.produit_id INNER JOIN lots_produit lp_ent ON lp_ent.id = p_ent.lot_produit_id WHERE vp_ent.vente_id = vente.id AND lp_ent.id_entreprise_ref = :entrepriseId) OR (vente.type_vente = :venteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)))',
+        '(vendeurAgent.organizationId = :entrepriseId OR EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits p_ent ON p_ent.id = vp_ent.produit_id INNER JOIN lots_produit lp_ent ON lp_ent.id = p_ent.lot_produit_id WHERE vp_ent.vente_id = vente.id AND lp_ent.id_entreprise_ref = :entrepriseId) OR (vente.type_vente = :venteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND (agent_initial."organizationId" = :entrepriseId OR EXISTS (SELECT 1 FROM vente_produits vp_init INNER JOIN produits p_init ON p_init.id = vp_init.produit_id INNER JOIN lots_produit lp_init ON lp_init.id = p_init.lot_produit_id WHERE vp_init.vente_id = vente_initiale.id AND lp_init.id_entreprise_ref = :entrepriseId)))))',
         {
           entrepriseId,
           venteRevendeurClient: TypeVente.VENTE_MENAGE_REVENDEUR,
@@ -525,16 +536,36 @@ export class UnifiedReportService {
     const pointsVentes = Array.from(ventesParCanal.values()).sort(
       this.trierParDate,
     );
-    const distributionsParDate = new Map<string, number>();
+    const distributionsParDate = new Map<
+      string,
+      { total: number; gratuit: number; subventionne: number }
+    >();
+    let recettesSubventionnees = 0;
     for (const distribution of distributions) {
       const periode = this.periode(distribution.date_distribution, filtres);
-      distributionsParDate.set(
-        periode,
-        (distributionsParDate.get(periode) ?? 0) + 1,
-      );
+      const point = distributionsParDate.get(periode) ?? {
+        total: 0,
+        gratuit: 0,
+        subventionne: 0,
+      };
+      point.total += 1;
+      if (distribution.canal === CanalDistribution.SUBVENTIONNE) {
+        point.subventionne += 1;
+        if (distribution.prix !== null) {
+          recettesSubventionnees += Number(distribution.prix) || 0;
+        }
+      } else {
+        point.gratuit += 1;
+      }
+      distributionsParDate.set(periode, point);
     }
     const pointsDistributions = Array.from(distributionsParDate.entries())
-      .map(([date, count]) => ({ date, distributions_effectuees: count }))
+      .map(([date, c]) => ({
+        date,
+        distributions_effectuees: c.total,
+        distributions_gratuites: c.gratuit,
+        distributions_subventionnees: c.subventionne,
+      }))
       .sort(this.trierParDate);
     const pointsEcoulement = Array.from(ecoulement.values()).sort(
       this.trierParDate,
@@ -584,6 +615,9 @@ export class UnifiedReportService {
         ventes_effectuees: ventes.length,
         distributions_effectuees: distributions.length,
         chiffre_affaires_encaisse: Number(chiffreAffaires.toFixed(2)),
+        recettes_declarees_subventionnees: Number(
+          recettesSubventionnees.toFixed(2),
+        ),
         menages_total_vente: menagesVente.size,
         menages_statut_vente_validee: Array.from(menagesVente.values()).filter(
           (menage) => menage.statut_vente === StatutVenteMenage.VALIDEE,
@@ -633,6 +667,11 @@ export class UnifiedReportService {
         projetId: filtres.projet_id,
       });
     }
+    if (role === RoleName.SUPERADMIN && filtres.ministere_id) {
+      projetsQb.andWhere('projet.ministere_id = :ministereId', {
+        ministereId: filtres.ministere_id,
+      });
+    }
     if (organizationId && role !== RoleName.SUPERADMIN) {
       const champOrganisation =
         role === RoleName.MINISTERE
@@ -652,7 +691,8 @@ export class UnifiedReportService {
       quotasQb.andWhere('pr.projet_id IN (:...projetIds)', { projetIds });
     } else if (
       (organizationId && role !== RoleName.SUPERADMIN) ||
-      filtres.projet_id
+      filtres.projet_id ||
+      filtres.ministere_id
     ) {
       quotasQb.andWhere('1 = 0');
     }
@@ -687,7 +727,8 @@ export class UnifiedReportService {
       );
     } else if (
       (organizationId && role !== RoleName.SUPERADMIN) ||
-      filtres.projet_id
+      filtres.projet_id ||
+      filtres.ministere_id
     ) {
       qb.andWhere('1 = 0');
     }

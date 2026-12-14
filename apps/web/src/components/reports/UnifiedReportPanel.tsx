@@ -9,7 +9,7 @@ import {
   type UnifiedReportFilters,
   type UnifiedReportRegion,
 } from '../../services/reports.service';
-import { listEnterprises } from '../../services/entreprises.service';
+import { listEnterprises, listOrganizations } from '../../services/entreprises.service';
 import { listerProjets } from '../../services/projets.api';
 import { useAuthStore } from '../../store/auth.store';
 import EnterpriseSalesReportView from './EnterpriseSalesReportView';
@@ -25,6 +25,8 @@ interface UnifiedReportPanelProps {
 interface OptionPerimetre {
   id: string;
   libelle: string;
+  /** Ministère de rattachement (projets uniquement). */
+  ministereId?: string | null;
 }
 
 const LIBELLES_MODELE: Record<TypeRapport, string> = {
@@ -66,6 +68,8 @@ export default function UnifiedReportPanel({
   const [dateFin, setDateFin] = useState('');
   const [projetId, setProjetId] = useState('');
   const [entrepriseId, setEntrepriseId] = useState('');
+  const [ministereId, setMinistereId] = useState('');
+  const [ministeres, setMinisteres] = useState<OptionPerimetre[]>([]);
   const [entreprises, setEntreprises] = useState<OptionPerimetre[]>([]);
   const [projets, setProjets] = useState<OptionPerimetre[]>([]);
   const [rapport, setRapport] = useState<UnifiedReportData | null>(null);
@@ -92,6 +96,18 @@ export default function UnifiedReportPanel({
         })
         .catch(() => undefined);
     }
+    if (estSuperAdmin && typeRapport === 'MINISTERE') {
+      listOrganizations('MINISTERE')
+        .then((reponse) => {
+          if (annule) return;
+          setMinisteres(
+            (reponse.data ?? [])
+              .map((org) => ({ id: org.id, libelle: org.name }))
+              .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr-FR')),
+          );
+        })
+        .catch(() => undefined);
+    }
     if (typeRapport === 'MINISTERE' && (estSuperAdmin || roleNormalise === 'MINISTERE')) {
       listerProjets()
         .then((liste) => {
@@ -99,7 +115,7 @@ export default function UnifiedReportPanel({
           setProjets(
             liste
               .filter((projet) => estSuperAdmin || projet.ministere_id === organisationId)
-              .map((projet) => ({ id: projet.id, libelle: projet.titre }))
+              .map((projet) => ({ id: projet.id, libelle: projet.titre, ministereId: projet.ministere_id ?? null }))
               .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr-FR')),
           );
         })
@@ -118,8 +134,10 @@ export default function UnifiedReportPanel({
       projet_id: typeRapport === 'MINISTERE' ? projetId || undefined : undefined,
       entreprise_id:
         typeRapport === 'ENTREPRISE' ? entrepriseId || undefined : undefined,
+      ministere_id:
+        typeRapport === 'MINISTERE' && estSuperAdmin ? ministereId || undefined : undefined,
     }),
-    [typeRapport, dateDebut, dateFin, projetId, entrepriseId],
+    [typeRapport, dateDebut, dateFin, projetId, entrepriseId, ministereId, estSuperAdmin],
   );
 
   const filtre: UnifiedReportFilters = useMemo(
@@ -218,7 +236,7 @@ export default function UnifiedReportPanel({
     return Array.from(noms).sort((a, b) => a.localeCompare(b, 'fr-FR'));
   }, [regionsReference, region]);
 
-  const filtreActif = Boolean(region || dateDebut || dateFin || projetId || entrepriseId);
+  const filtreActif = Boolean(region || dateDebut || dateFin || projetId || entrepriseId || ministereId);
 
   const basculerRegion = (valeur: string) => {
     setRegion((precedente) => (precedente === valeur ? '' : valeur));
@@ -234,12 +252,22 @@ export default function UnifiedReportPanel({
         ? (entreprises.find((e) => e.id === entrepriseId)?.libelle ?? 'toutes les entreprises')
         : 'votre entreprise'
       : (projets.find((p) => p.id === projetId)?.libelle ??
-        (estSuperAdmin ? 'tous les projets' : 'projets de votre ministère'));
+        (estSuperAdmin
+          ? ministeres.find((m) => m.id === ministereId)?.libelle ?? 'tous les projets'
+          : 'projets de votre ministère'));
   const perimetre = `${portee}, ${region || 'toutes les régions'}`;
 
   return (
     <div style={{ display: 'grid', gap: 0 }}>
-      <div className="grid g4 no-print" style={{ alignItems: 'end' }}>
+      <div
+        className="grid g4 no-print"
+        style={{
+          alignItems: 'end',
+          ...(estSuperAdmin && typeRapport === 'MINISTERE'
+            ? { gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }
+            : {}),
+        }}
+      >
         <label className="field">
           Modèle de rapport
           <select
@@ -250,6 +278,7 @@ export default function UnifiedReportPanel({
               setRegion('');
               setProjetId('');
               setEntrepriseId('');
+              setMinistereId('');
             }}
           >
             {modelesDisponibles.map((type) => (
@@ -277,17 +306,40 @@ export default function UnifiedReportPanel({
             </select>
           </label>
         ) : (
+          <>
+            {estSuperAdmin && (
+              <label className="field">
+                Ministères
+                <select
+                  value={ministereId}
+                  onChange={(event) => {
+                    setMinistereId(event.target.value);
+                    setProjetId('');
+                  }}
+                >
+                  <option value="">Tous</option>
+                  {ministeres.map((ministere) => (
+                    <option key={ministere.id} value={ministere.id}>
+                      {ministere.libelle}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           <label className="field">
             Projet
             <select value={projetId} onChange={(event) => setProjetId(event.target.value)}>
               <option value="">Tous</option>
-              {projets.map((projet) => (
+              {projets
+                .filter((projet) => !ministereId || projet.ministereId === ministereId)
+                .map((projet) => (
                 <option key={projet.id} value={projet.id}>
                   {projet.libelle}
                 </option>
               ))}
             </select>
           </label>
+          </>
         )}
 
         <label className="field">
@@ -368,6 +420,7 @@ export default function UnifiedReportPanel({
               setDateFin('');
               setProjetId('');
               setEntrepriseId('');
+              setMinistereId('');
             }}
           >
             Réinitialiser

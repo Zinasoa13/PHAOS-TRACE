@@ -37,6 +37,11 @@ export class UnifiedReportFilterDto {
   @IsOptional()
   @IsUUID()
   entreprise_id?: string;
+
+  /** Filtre par ministère (vue MINISTERE), réservé au superadmin. */
+  @IsOptional()
+  @IsUUID()
+  ministere_id?: string;
 }
 
 export const FORMATS_EXPORT_RAPPORT = ['csv', 'xlsx', 'pdf'] as const;

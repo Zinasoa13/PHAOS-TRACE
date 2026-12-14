@@ -61,6 +61,12 @@ export interface ReportDocumentConfig {
   /** KPI mis en avant (bordure verte). */
   kpiValide?: string;
   courbe: { points: UnifiedReportPoint[]; series: Record<string, ReportSerie> };
+  /** Courbe supplémentaire affichée sous le bloc courbe / régions (ex. distributions). */
+  courbeSecondaire?: {
+    titre: string;
+    points: UnifiedReportPoint[];
+    series: Record<string, ReportSerie>;
+  };
   /** Série principale du graphique « Par région ». */
   barre: ReportBarSerie;
   /** Colonnes du tableau régional (hors « region »). */
@@ -195,6 +201,17 @@ export default function ReportDocument({
         </span>
       </div>
 
+      {regionSelectionnee && (
+        <div className="report-filter no-print" role="status">
+          <span>
+            Les indicateurs ci-dessous sont filtrés sur la région <strong>{regionSelectionnee}</strong>.
+          </span>
+          <button type="button" className="btn sm" onClick={() => onSelectRegion(regionSelectionnee)}>
+            Retirer le filtre
+          </button>
+        </div>
+      )}
+
       <div className="grid g4" style={{ marginTop: 14 }}>
         {config.kpis
           .filter((cle) => typeof rapport.kpis[cle] === 'number')
@@ -230,6 +247,19 @@ export default function ReportDocument({
           />
         </div>
       </div>
+
+      {config.courbeSecondaire && (
+        <div style={{ margin: '0 0 16px', minWidth: 0 }}>
+          <h2>
+            {config.courbeSecondaire.titre}
+            {seriesMensuelles(config.courbeSecondaire.points) ? ' — évolution mensuelle' : ''}
+          </h2>
+          <ReportLineChartDocument
+            points={config.courbeSecondaire.points}
+            series={config.courbeSecondaire.series}
+          />
+        </div>
+      )}
 
       <div className="table-scroll">
         <table>

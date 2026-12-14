@@ -12,6 +12,7 @@ export interface UnifiedReportFilters {
   date_fin?: string;
   projet_id?: string;
   entreprise_id?: string;
+  ministere_id?: string;
 }
 
 export interface UnifiedReportPoint {
