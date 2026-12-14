@@ -67,7 +67,33 @@ export interface ProduitDetails extends Produit {
   dolibarr_indisponible: boolean;
   source_donnees: 'dolibarr' | 'local_fallback';
   message_information?: string;
+  situation?: SituationProduit | null;
 }
+
+export interface SituationProduit {
+  possesseur: { nom: string; type: string } | null;
+  dernier_mouvement: {
+    type: string;
+    date: string;
+    responsable: string | null;
+    fonction_responsable: string;
+  } | null;
+  garantie: {
+    statut: string;
+    pourcentage_restant: number;
+    date_activation: string;
+    date_expiration: string;
+  } | null;
+  incident: { detail: string | null; date: string; menage: string } | null;
+}
+
+export const LIBELLES_INCIDENT: Record<string, string> = {
+  casse: 'Casse',
+  defaut_fabrication: 'Défaut de fabrication',
+  inadaptation_marmites_locales: 'Inadaptation aux habitudes culinaires / marmites locales',
+  poignee_desserree: 'Poignée desserrée',
+  allumage_difficile: 'Allumage difficile',
+};
 
 export interface ProductHistoryProof {
   id: string;

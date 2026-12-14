@@ -32,7 +32,10 @@ import { Vente } from '../ventes/entities/vente.entity';
 import { VenteProduit } from '../ventes/entities/vente-produit.entity';
 import { Retour } from '../sav/entities/retour.entity';
 import { Rebut } from '../sav/entities/rebut.entity';
-import { SuiviUsageSAV } from '../sav/entities/suivi-usage-sav.entity';
+import {
+  CategorieSuiviUsage,
+  SuiviUsageSAV,
+} from '../sav/entities/suivi-usage-sav.entity';
 import { Garantie } from '../garanties/entities/garantie.entity';
 import { Alerte } from '../alertes/entities/alerte.entity';
 import { RoleName } from '../../common/enums';
@@ -55,6 +58,23 @@ export interface FicheProduitCommerciale {
   description: string | null;
   prix_reference: number | null;
   reference: string | null;
+}
+
+export interface SituationProduit {
+  possesseur: { nom: string; type: string } | null;
+  dernier_mouvement: {
+    type: string;
+    date: Date;
+    responsable: string | null;
+    fonction_responsable: string;
+  } | null;
+  garantie: {
+    statut: string;
+    pourcentage_restant: number;
+    date_activation: Date;
+    date_expiration: Date;
+  } | null;
+  incident: { detail: string | null; date: Date; menage: string } | null;
 }
 
 interface EntreeCacheDolibarr {
@@ -454,27 +474,169 @@ export class ProductsService {
       autoriserProduitNonRattache: true,
     });
 
+    const situation = await this.calculerSituationProduit(produit);
     const idDolibarr = produit.id_produit_dolibarr?.trim();
     if (!idDolibarr) {
-      return this.assemblerDetails(
-        produit,
-        null,
-        'Produit non synchronisé avec Dolibarr.',
-      );
+      return {
+        ...this.assemblerDetails(
+          produit,
+          null,
+          'Produit non synchronisé avec Dolibarr.',
+        ),
+        situation,
+      };
     }
 
     try {
       const fiche = await this.recupererFicheDolibarrAvecCache(idDolibarr);
-      return this.assemblerDetails(produit, fiche);
+      return { ...this.assemblerDetails(produit, fiche), situation };
     } catch (error) {
       this.logger.warn(
         `Fiche Dolibarr indisponible pour le produit PHAOS ${produit.id}: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
       );
-      return this.assemblerDetails(
-        produit,
-        null,
-        'Dolibarr est momentanément indisponible. Les données locales sont affichées.',
+      return {
+        ...this.assemblerDetails(
+          produit,
+          null,
+          'Dolibarr est momentanément indisponible. Les données locales sont affichées.',
+        ),
+        situation,
+      };
+    }
+  }
+
+  /**
+   * Situation actuelle du produit : possesseur, responsable du dernier
+   * mouvement, type de mouvement, garantie et incident SAV éventuel.
+   */
+  private async calculerSituationProduit(
+    produit: Produit,
+  ): Promise<SituationProduit | null> {
+    try {
+      const manager = this.produitsRepository.manager;
+      const [ventesProduits, distribution, retours, rebuts, garantie, incident] =
+        await Promise.all([
+          manager.getRepository(VenteProduit).find({
+            where: { produit_id: produit.id },
+            relations: { vente: { vendeurAgent: { role: true } } },
+          }),
+          manager
+            .getRepository(Distribution)
+            .findOne({ where: { produit_id: produit.id } }),
+          manager.getRepository(Retour).find({
+            where: { produit_id: produit.id },
+            relations: { agent: { role: true } },
+          }),
+          manager.getRepository(Rebut).find({
+            where: { produit_id: produit.id },
+            relations: { agent: { role: true } },
+          }),
+          manager
+            .getRepository(Garantie)
+            .findOne({ where: { produit_id: produit.id } }),
+          manager.getRepository(SuiviUsageSAV).findOne({
+            where: { produit_id: produit.id, categorie_suivi: CategorieSuiviUsage.INCIDENT },
+            order: { date_suivi: 'DESC' },
+          }),
+        ]);
+
+      const fonction = (u?: User | null): string =>
+        u?.role?.name === RoleName.REVENDEUR ? 'Revendeur' : 'Agent terrain';
+      const nomUser = (u?: User | null): string | null =>
+        u ? `${u.firstName} ${u.lastName}`.trim() || u.username : null;
+
+      interface Mouvement {
+        date: Date;
+        type: string;
+        responsable: string | null;
+        fonction: string;
+        possesseur: { nom: string; type: string } | null;
+      }
+      const mouvements: Mouvement[] = [];
+
+      for (const vp of ventesProduits) {
+        const v = vp.vente;
+        if (!v) continue;
+        const versRevendeur = v.type_vente === 'VENTE_REVENDEUR';
+        mouvements.push({
+          date: v.date_vente,
+          type: versRevendeur
+            ? 'Vente à revendeur'
+            : v.type_vente === 'VENTE_MENAGE_REVENDEUR'
+              ? 'Vente finale par revendeur'
+              : 'Vente finale',
+          responsable: nomUser(v.vendeurAgent),
+          fonction: fonction(v.vendeurAgent),
+          possesseur: {
+            nom: v.nom_acheteur,
+            type: versRevendeur ? 'Revendeur' : 'Ménage',
+          },
+        });
+      }
+      if (distribution) {
+        mouvements.push({
+          date: distribution.date_distribution,
+          type: 'Distribution',
+          responsable: distribution.responsable_distributeur,
+          fonction: 'Agent terrain',
+          possesseur: { nom: distribution.beneficiaire, type: 'Ménage' },
+        });
+      }
+      for (const r of retours) {
+        mouvements.push({
+          date: r.date_retour,
+          type: 'Retour',
+          responsable: nomUser(r.agent),
+          fonction: fonction(r.agent),
+          possesseur: null,
+        });
+      }
+      for (const r of rebuts) {
+        mouvements.push({
+          date: r.date_rebut,
+          type: 'Rebut',
+          responsable: nomUser(r.agent),
+          fonction: fonction(r.agent),
+          possesseur: null,
+        });
+      }
+
+      mouvements.sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
       );
+      const dernier = mouvements[0] ?? null;
+
+      return {
+        possesseur: dernier?.possesseur ?? null,
+        dernier_mouvement: dernier
+          ? {
+              type: dernier.type,
+              date: dernier.date,
+              responsable: dernier.responsable,
+              fonction_responsable: dernier.fonction,
+            }
+          : null,
+        garantie: garantie
+          ? {
+              statut: garantie.statut,
+              pourcentage_restant: garantie.calculerPourcentage(),
+              date_activation: garantie.date_activation,
+              date_expiration: garantie.date_expiration,
+            }
+          : null,
+        incident: incident
+          ? {
+              detail: incident.detail_incident ?? null,
+              date: incident.date_suivi,
+              menage: incident.nom_menage,
+            }
+          : null,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `Situation produit indisponible pour ${produit.id}: ${error instanceof Error ? error.message : 'erreur inconnue'}`,
+      );
+      return null;
     }
   }
 

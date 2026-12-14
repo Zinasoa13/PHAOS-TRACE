@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Button, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
+import { produitsApi, LIBELLES_INCIDENT, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/ProductHistoryTimeline';
 import { useAuthStore } from '../store/auth.store';
 import { SubscriptionBlockedBanner } from '../components/SubscriptionBlockedBanner';
@@ -93,6 +93,14 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
     <View style={styles.row}><Text style={styles.label}>Libellé commercial</Text><Text style={styles.value}>{produit.donnees_commerciales.libelle || 'Non synchronisé'}</Text></View>
     <View style={styles.row}><Text style={styles.label}>Prix de référence</Text><Text style={styles.value}>{produit.donnees_commerciales.prix_reference ?? 'Non renseigné'}</Text></View>
     {!!produit.donnees_commerciales.description && <View style={styles.row}><Text style={styles.label}>Description</Text><Text style={styles.value}>{produit.donnees_commerciales.description}</Text></View>}
+    {produit.situation && <>
+      <Text style={styles.sectionTitle}>Situation actuelle</Text>
+      <View style={styles.row}><Text style={styles.label}>Bénéficiaire actuel</Text><Text style={styles.value}>{produit.situation.possesseur ? `${produit.situation.possesseur.nom} (${produit.situation.possesseur.type})` : 'Aucun (stock PHAOS / retourné / rebut)'}</Text></View>
+      <View style={styles.row}><Text style={styles.label}>Dernier mouvement</Text><Text style={styles.value}>{produit.situation.dernier_mouvement ? `${produit.situation.dernier_mouvement.type} · ${new Date(produit.situation.dernier_mouvement.date).toLocaleDateString('fr-FR')}` : 'Aucun mouvement'}</Text></View>
+      {!!produit.situation.dernier_mouvement && <View style={styles.row}><Text style={styles.label}>Responsable du mouvement</Text><Text style={styles.value}>{`${produit.situation.dernier_mouvement.responsable ?? 'Non renseigné'} — ${produit.situation.dernier_mouvement.fonction_responsable}`}</Text></View>}
+      <View style={styles.row}><Text style={styles.label}>Garantie</Text><Text style={styles.value}>{produit.situation.garantie ? `${produit.situation.garantie.statut === 'actif' ? 'Active' : 'Expirée'} · ${Math.round(produit.situation.garantie.pourcentage_restant)} % restant · expire le ${new Date(produit.situation.garantie.date_expiration).toLocaleDateString('fr-FR')}` : 'Aucune garantie activée'}</Text></View>
+      {!!produit.situation.incident && <View style={[styles.row, { borderColor: '#fca5a5', backgroundColor: '#fef2f2' }]}><Text style={styles.label}>Incident signalé</Text><Text style={[styles.value, { color: '#991b1b' }]}>{`${(produit.situation.incident.detail && LIBELLES_INCIDENT[produit.situation.incident.detail]) || produit.situation.incident.detail || 'Incident'} · ${new Date(produit.situation.incident.date).toLocaleDateString('fr-FR')}`}</Text></View>}
+    </>}
     {!!produit.codeQr?.code && <View style={styles.row}><Text style={styles.label}>Code QR</Text><Text selectable style={styles.value}>{produit.codeQr.code}</Text></View>}
 
     <Pressable style={styles.historyToggle} onPress={() => setHistoriqueOuvert((ouvert) => !ouvert)}>

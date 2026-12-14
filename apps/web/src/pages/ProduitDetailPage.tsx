@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { produitsApi, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
+import { produitsApi, LIBELLES_INCIDENT, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/products/ProductHistoryTimeline';
 import CarteTrajetProduit from '../components/products/CarteTrajetProduit';
 import QrCodeImage from '../components/products/QrCodeImage';
@@ -137,6 +137,25 @@ export default function ProduitDetailPage() {
             <div className="sm:col-span-2"><dt className="text-sm text-slate-500">Description</dt><dd className="whitespace-pre-wrap">{produit.donnees_commerciales.description || 'Aucune description'}</dd></div>
           </dl>
         </section>
+        {produit.situation && (() => {
+          const s = produit.situation;
+          const date = (d: string) => new Date(d).toLocaleDateString('fr-FR');
+          return <section className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-5">
+            <h2 className="mb-3 text-lg font-semibold">Situation actuelle du produit</h2>
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div><dt className="text-sm text-slate-500">Bénéficiaire actuel</dt>
+                <dd className="font-medium">{s.possesseur ? `${s.possesseur.nom} (${s.possesseur.type})` : 'Aucun — produit non détenu (stock PHAOS / retourné / rebut)'}</dd></div>
+              <div><dt className="text-sm text-slate-500">Dernier mouvement</dt>
+                <dd className="font-medium">{s.dernier_mouvement ? `${s.dernier_mouvement.type} · ${date(s.dernier_mouvement.date)}` : 'Aucun mouvement enregistré'}</dd></div>
+              <div><dt className="text-sm text-slate-500">Responsable du mouvement</dt>
+                <dd className="font-medium">{s.dernier_mouvement ? `${s.dernier_mouvement.responsable ?? 'Non renseigné'} — ${s.dernier_mouvement.fonction_responsable}` : '—'}</dd></div>
+              <div><dt className="text-sm text-slate-500">Garantie</dt>
+                <dd className="font-medium">{s.garantie ? `${s.garantie.statut === 'actif' ? 'Active' : 'Expirée'} · ${Math.round(s.garantie.pourcentage_restant)} % restant · expire le ${date(s.garantie.date_expiration)}` : 'Aucune garantie activée'}</dd></div>
+              {s.incident && <div className="sm:col-span-2"><dt className="text-sm text-red-700">Incident signalé</dt>
+                <dd className="font-medium text-red-800">{(s.incident.detail && LIBELLES_INCIDENT[s.incident.detail]) || s.incident.detail || 'Incident'} · {date(s.incident.date)} · ménage {s.incident.menage}</dd></div>}
+            </dl>
+          </section>;
+        })()}
         <section>
           <h2 className="mb-3 text-lg font-semibold">Traçabilité et caractéristiques PHAOS</h2>
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">{lignes.filter(([, valeur]) => valeur !== undefined && valeur !== null).map(([label, valeur]) =>
