@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { produitsApi, LIBELLES_INCIDENT, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
+import { produitsApi, COULEURS_MOUVEMENT, LIBELLES_INCIDENT, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/products/ProductHistoryTimeline';
 import CarteTrajetProduit from '../components/products/CarteTrajetProduit';
 import QrCodeImage from '../components/products/QrCodeImage';
@@ -146,11 +146,14 @@ export default function ProduitDetailPage() {
               <div><dt className="text-sm text-slate-500">Bénéficiaire actuel</dt>
                 <dd className="font-medium">{s.possesseur ? `${s.possesseur.nom} (${s.possesseur.type})` : 'Aucun — produit non détenu (stock PHAOS / retourné / rebut)'}</dd></div>
               <div><dt className="text-sm text-slate-500">Dernier mouvement</dt>
-                <dd className="font-medium">{s.dernier_mouvement ? `${s.dernier_mouvement.type} · ${date(s.dernier_mouvement.date)}` : 'Aucun mouvement enregistré'}</dd></div>
+                <dd className="font-medium">{s.dernier_mouvement ? (() => {
+                  const c = COULEURS_MOUVEMENT[s.dernier_mouvement.type] ?? { bg: 'rgba(148,163,184,0.15)', border: 'rgba(148,163,184,0.5)', text: '#94a3b8' };
+                  return <><span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, background: c.bg, border: `1px solid ${c.border}`, color: c.text }}>{s.dernier_mouvement.type}</span> <span className="text-slate-500">· {date(s.dernier_mouvement.date)}</span></>;
+                })() : 'Aucun mouvement enregistré'}</dd></div>
               <div><dt className="text-sm text-slate-500">Responsable du mouvement</dt>
                 <dd className="font-medium">{s.dernier_mouvement ? `${s.dernier_mouvement.responsable ?? 'Non renseigné'} — ${s.dernier_mouvement.fonction_responsable}` : '—'}</dd></div>
               <div><dt className="text-sm text-slate-500">Garantie</dt>
-                <dd className="font-medium">{s.garantie ? `${s.garantie.statut === 'actif' ? 'Active' : 'Expirée'} · ${Math.round(s.garantie.pourcentage_restant)} % restant · expire le ${date(s.garantie.date_expiration)}` : 'Aucune garantie activée'}</dd></div>
+                <dd className="font-medium">{s.garantie ? `${s.garantie.statut === 'actif' ? 'Active' : 'Expirée'} · ${Math.round(s.garantie.pourcentage_restant)} % restant · expire le ${date(s.garantie.date_expiration)}` : s.dernier_mouvement?.type === 'Rebut' ? 'Sans garantie — produit rebuté' : 'Aucune garantie activée'}</dd></div>
               {s.incident && <div className="sm:col-span-2"><dt className="text-sm text-red-700">Incident signalé</dt>
                 <dd className="font-medium text-red-800">{(s.incident.detail && LIBELLES_INCIDENT[s.incident.detail]) || s.incident.detail || 'Incident'} · {date(s.incident.date)} · ménage {s.incident.menage}</dd></div>}
             </dl>

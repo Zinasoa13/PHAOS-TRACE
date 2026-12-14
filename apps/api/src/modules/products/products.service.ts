@@ -616,7 +616,9 @@ export class ProductsService {
               fonction_responsable: dernier.fonction,
             }
           : null,
-        garantie: garantie
+        // Un produit mis au rebut n'a plus de suivi de garantie.
+        garantie:
+          garantie && dernier?.type !== 'Rebut'
           ? {
               statut: garantie.statut,
               pourcentage_restant: garantie.calculerPourcentage(),

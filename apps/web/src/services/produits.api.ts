@@ -87,6 +87,16 @@ export interface SituationProduit {
   incident: { detail: string | null; date: string; menage: string } | null;
 }
 
+/** Couleurs (fond, bordure, texte) du badge de chaque type de mouvement. */
+export const COULEURS_MOUVEMENT: Record<string, { bg: string; border: string; text: string }> = {
+  'Distribution': { bg: 'rgba(59,130,246,0.15)', border: 'rgba(59,130,246,0.5)', text: '#60a5fa' },
+  'Vente finale': { bg: 'rgba(34,197,94,0.15)', border: 'rgba(34,197,94,0.5)', text: '#4ade80' },
+  'Vente à revendeur': { bg: 'rgba(168,85,247,0.15)', border: 'rgba(168,85,247,0.5)', text: '#c084fc' },
+  'Vente finale par revendeur': { bg: 'rgba(20,184,166,0.15)', border: 'rgba(20,184,166,0.5)', text: '#2dd4bf' },
+  'Retour': { bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.5)', text: '#fbbf24' },
+  'Rebut': { bg: 'rgba(239,68,68,0.15)', border: 'rgba(239,68,68,0.5)', text: '#f87171' },
+};
+
 export const LIBELLES_INCIDENT: Record<string, string> = {
   casse: 'Casse',
   defaut_fabrication: 'Défaut de fabrication',
