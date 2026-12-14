@@ -1,6 +1,7 @@
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -36,4 +37,19 @@ export class UnifiedReportFilterDto {
   @IsOptional()
   @IsUUID()
   entreprise_id?: string;
+}
+
+export const FORMATS_EXPORT_RAPPORT = ['csv', 'xlsx', 'pdf'] as const;
+export type FormatExportRapport = (typeof FORMATS_EXPORT_RAPPORT)[number];
+
+/**
+ * Paramètres de l'export : mêmes filtres que le rapport + le format. Le format
+ * doit être déclaré ici, sinon la validation globale (forbidNonWhitelisted)
+ * rejette la requête avec « property format should not exist ».
+ */
+export class UnifiedReportExportDto extends UnifiedReportFilterDto {
+  @IsIn(FORMATS_EXPORT_RAPPORT, {
+    message: 'Le format doit être csv, xlsx ou pdf.',
+  })
+  format!: FormatExportRapport;
 }
