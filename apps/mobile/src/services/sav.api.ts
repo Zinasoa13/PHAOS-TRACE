@@ -47,6 +47,8 @@ export interface InfosGarantieProduit {
       numero_serie?: string | null;
     } | null;
   } | null;
+  /** true : produit mis au rebut, plus de suivi de garantie. */
+  rebute?: boolean;
 }
 
 export interface PhotoRetourUpload {

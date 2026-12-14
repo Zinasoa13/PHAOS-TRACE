@@ -9,6 +9,7 @@ import {
   StatutGarantie,
 } from './entities/garantie.entity';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
+import { Rebut } from '../sav/entities/rebut.entity';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../../common/enums';
 
@@ -55,6 +56,7 @@ export class GarantiesService {
       statut_stock: string | null;
     };
     garantie: Garantie | null;
+    rebute: boolean;
   }> {
     const valeur = numero.trim();
     const produit = await this.dataSource
@@ -71,11 +73,18 @@ export class GarantiesService {
         `Aucun produit trouvé pour le numéro de série "${valeur}".`,
       );
     }
-    const garantie = await this.garantieRepository.findOne({
-      where: { produit_id: produit.id },
-      relations: { beneficiaire: true },
-    });
+    // Un produit mis au rebut (bloqué définitivement) n'a plus de suivi de garantie.
+    const rebute = await this.dataSource
+      .getRepository(Rebut)
+      .exist({ where: { produit_id: produit.id } });
+    const garantie = rebute
+      ? null
+      : await this.garantieRepository.findOne({
+          where: { produit_id: produit.id },
+          relations: { beneficiaire: true },
+        });
     return {
+      rebute,
       produit: {
         id: produit.id,
         numero_serie: produit.numero_serie,
