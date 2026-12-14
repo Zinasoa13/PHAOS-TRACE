@@ -274,7 +274,10 @@ export class CartographieService {
           date_mouvement: vente.date_vente,
           type_mouvement: typeVente,
           produit_id: vente.produits?.[0]?.produit?.id ?? null,
-          numero_serie: vente.produits?.[0]?.produit?.numero_serie ?? null,
+          numero_serie:
+            vente.produits?.[0]?.produit?.numero_serie ??
+            vente.qr_code_foyer ??
+            null,
           agent: vente.vendeurAgent
             ? `${vente.vendeurAgent.firstName} ${vente.vendeurAgent.lastName}`.trim()
             : vente.vendeur_agent_id,
@@ -433,9 +436,19 @@ export class CartographieService {
       .leftJoinAndSelect('revendeurCree.organization', 'revendeurOrganisation')
       .leftJoinAndSelect('vente.produits', 'venteProduit')
       .leftJoinAndSelect('venteProduit.produit', 'produit');
+    // Un produit appartient à l'entreprise par son lot OU par son entrepôt.
+    const produitDeLEntreprise = (alias: string) =>
+      `(EXISTS (SELECT 1 FROM lots_produit lp_${alias} WHERE lp_${alias}.id = ${alias}.lot_produit_id AND lp_${alias}.id_entreprise_ref = :entrepriseId) OR EXISTS (SELECT 1 FROM entrepots_organizations eo_${alias} WHERE eo_${alias}.entrepot_id = ${alias}.entrepot_id AND eo_${alias}.organization_id = :entrepriseId))`;
     if (role === RoleName.RESPONSABLE_ENTREPRISE && entrepriseId) {
       query.andWhere(
-        '(vendeurAgent.organizationId = :entrepriseId OR EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits prod_ent ON prod_ent.id = vp_ent.produit_id LEFT JOIN lots_produit lp_ent ON lp_ent.id = prod_ent.lot_produit_id WHERE vp_ent.vente_id = vente.id AND lp_ent.id_entreprise_ref = :entrepriseId) OR (vente.type_vente = :venteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)))',
+        '(vendeurAgent.organizationId = :entrepriseId' +
+          // Produits liés à la vente.
+          ` OR EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits prod_ent ON prod_ent.id = vp_ent.produit_id WHERE vp_ent.vente_id = vente.id AND ${produitDeLEntreprise('prod_ent')})` +
+          // Vente finale par revendeur : produit retrouvé par le QR foyer saisi
+          // (valeur d'un code QR ou numéro de série), même si la vente n'a pas
+          // de ligne vente_produits (ventes enregistrées avant correctif).
+          ` OR (vente.type_vente = :venteRevendeurClient AND vente.qr_code_foyer IS NOT NULL AND EXISTS (SELECT 1 FROM produits prod_qr LEFT JOIN codes_qr cq_qr ON cq_qr.produit_id = prod_qr.id WHERE (prod_qr.numero_serie = TRIM(vente.qr_code_foyer) OR cq_qr.code = TRIM(vente.qr_code_foyer)) AND ${produitDeLEntreprise('prod_qr')}))` +
+          ' OR (vente.type_vente = :venteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)))',
         {
           entrepriseId,
           venteRevendeurClient: TypeVente.VENTE_MENAGE_REVENDEUR,
