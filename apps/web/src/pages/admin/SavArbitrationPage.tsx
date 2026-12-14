@@ -1,26 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { MapPin, RefreshCw, RotateCcw, ShieldAlert, Trash2 } from 'lucide-react';
+import { MapPin, RefreshCw, ShieldAlert } from 'lucide-react';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
 import Badge from '../../components/ui/Badge';
 import PageHeader from '../../components/ui/PageHeader';
-import {
-  savService,
-  type ArbitrageSavResponse,
-  type SuiviUsageItem,
-} from '../../services/sav.service';
+import TablePagination from '../../components/ui/TablePagination';
+import { usePagination } from '../../hooks/usePagination';
+import { savService, type SuiviUsageItem } from '../../services/sav.service';
+
+const LIBELLES_CONSTAT: Record<string, string> = {
+  // Incidents
+  casse: 'Casse',
+  defaut_fabrication: 'Défaut de fabrication',
+  inadaptation_marmites_locales: 'Inadaptation aux habitudes culinaires / marmites locales',
+  poignee_desserree: 'Poignée desserrée',
+  allumage_difficile: 'Allumage difficile',
+  // Utilisation
+  utilise_regulierement_partiellement: 'Utilisé régulièrement / partiellement',
+  mauvaises_pratiques: "Mauvaises pratiques d'usage",
+  jamais_utilise: 'Jamais utilisé',
+};
+
+const libelleConstat = (valeur?: string | null) =>
+  valeur ? LIBELLES_CONSTAT[valeur] ?? valeur : '—';
+
+const etoiles = (note: number) => '★'.repeat(Math.max(0, Math.min(5, note)));
 
 export default function SavArbitrationPage() {
   const [suivis, setSuivis] = useState<SuiviUsageItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filtreCategorie, setFiltreCategorie] = useState<'' | 'incident' | 'utilisation'>('');
-  const [motifDecision, setMotifDecision] = useState('');
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [historiqueArbitrages, setHistoriqueArbitrages] = useState<
-    Record<string, ArbitrageSavResponse>
-  >({});
 
   const charger = useCallback(async () => {
     setLoading(true);
@@ -28,13 +38,9 @@ export default function SavArbitrationPage() {
     try {
       const data = await savService.listerSuivisUsage();
       setSuivis(data);
-      if (data.length > 0) {
-        setSelectedId((prev) =>
-          prev && data.some((d) => d.id === prev) ? prev : data[0].id,
-        );
-      } else {
-        setSelectedId(null);
-      }
+      setSelectedId((prev) =>
+        prev && data.some((d) => d.id === prev) ? prev : (data[0]?.id ?? null),
+      );
     } catch (err: unknown) {
       setErreur(
         err instanceof Error
@@ -50,396 +56,174 @@ export default function SavArbitrationPage() {
     void charger();
   }, [charger]);
 
-  const suivisFiltres = useMemo(() => {
-    if (!filtreCategorie) return suivis;
-    return suivis.filter((s) => s.categorie_suivi === filtreCategorie);
-  }, [suivis, filtreCategorie]);
+  const suivisFiltres = useMemo(
+    () => (filtreCategorie ? suivis.filter((s) => s.categorie_suivi === filtreCategorie) : suivis),
+    [suivis, filtreCategorie],
+  );
+
+  const pagination = usePagination(suivisFiltres, { resetKey: filtreCategorie });
 
   const selected = useMemo(
     () => suivis.find((s) => s.id === selectedId) ?? null,
     [suivis, selectedId],
   );
 
-  const handleArbitrer = async (decision: 'retour' | 'rebut') => {
-    if (!selected) return;
-    setErreur(null);
-    setFeedback(null);
-
-    if (!motifDecision.trim()) {
-      setErreur('Veuillez saisir un motif décisionnel pour tracer l’arbitrage.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await savService.arbitrerSuiviUsage(selected.id, {
-        decision,
-        motif_decision: motifDecision.trim(),
-        entrepot_id: selected.produit?.entrepot_id ?? undefined,
-      });
-      setHistoriqueArbitrages((prev) => ({ ...prev, [selected.id]: res }));
-      setMotifDecision('');
-      setFeedback(
-        decision === 'retour'
-          ? 'Arbitrage *Retour validé : le produit réintègre le stock (En stock).'
-          : 'Arbitrage *Rebut validé : sortie de stock définitive et blocage irréversible produit/QR appliqués.',
-      );
-      await charger();
-    } catch (err: unknown) {
-      setErreur(
-        err instanceof Error ? err.message : "Erreur lors de l'arbitrage SAV.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const estIncident = selected?.categorie_suivi === 'incident';
 
   return (
-    <WorkspaceLayout tag="· PHAOS TRACE — Arbitrage SAV">
+    <WorkspaceLayout tag="· PHAOS TRACE — Suivi d'usage SAV">
       <PageHeader
-        title="Revue de suivi d'usage & Arbitrage SAV"
-        subtitle="Contrôlez la garantie (1 mois), instruisez les incidents terrain et arbitrez entre *Retour et *Rebut"
+        title="Revue de suivi d'usage SAV"
+        subtitle="Contrôlez la garantie (1 mois) et instruisez les incidents et suivis remontés du terrain."
       />
 
-      <div
-        className="card"
-        style={{
-          padding: 14,
-          marginBottom: 16,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-        }}
-      >
+      <div className="card sav-filter">
         <select
           value={filtreCategorie}
-          onChange={(e) =>
-            setFiltreCategorie(
-              e.target.value as '' | 'incident' | 'utilisation',
-            )
-          }
-          style={{
-            padding: '8px 12px',
-            borderRadius: 7,
-            border: '1px solid var(--line)',
-            background: 'var(--card-bg)',
-            color: 'var(--ink)',
-          }}
+          onChange={(e) => setFiltreCategorie(e.target.value as '' | 'incident' | 'utilisation')}
+          aria-label="Filtrer par catégorie"
         >
           <option value="">Toutes les fiches ({suivis.length})</option>
           <option value="incident">Incidents uniquement</option>
           <option value="utilisation">Suivis d&apos;utilisation</option>
         </select>
-
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void charger()}
-          disabled={loading}
-        >
-          <RefreshCw size={14} /> Actualiser
+        <button type="button" className="btn" onClick={() => void charger()} disabled={loading}>
+          <RefreshCw size={14} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 6 }} />
+          {loading ? 'Actualisation…' : 'Actualiser'}
         </button>
       </div>
 
-      {erreur && (
-        <div
-          style={{
-            padding: 12,
-            borderRadius: 8,
-            background: 'rgba(239,68,68,0.1)',
-            border: '1px solid rgba(239,68,68,0.35)',
-            color: '#f87171',
-            marginBottom: 16,
-          }}
-        >
-          {erreur}
-        </div>
-      )}
+      {erreur && <div role="alert" className="section-error">{erreur}</div>}
 
-      {feedback && (
-        <div
-          style={{
-            padding: 12,
-            borderRadius: 8,
-            background: 'rgba(16,185,129,0.12)',
-            border: '1px solid rgba(16,185,129,0.35)',
-            color: '#15803d',
-            marginBottom: 16,
-            fontWeight: 600,
-          }}
-        >
-          {feedback}
-        </div>
-      )}
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(280px, 1fr) minmax(360px, 1.4fr)',
-          gap: 16,
-          alignItems: 'start',
-        }}
-      >
-        <div className="card" style={{ padding: 12, display: 'grid', gap: 8 }}>
-          <h3 style={{ margin: '0 0 6px 0', fontSize: 15 }}>
-            Dossiers de suivi ({suivisFiltres.length})
-          </h3>
-          {loading ? (
+      <div className="sav-layout">
+        <section className="card sav-list" aria-label="Dossiers de suivi">
+          <h2>Dossiers de suivi ({suivisFiltres.length})</h2>
+          {loading && suivis.length === 0 ? (
             <p className="sub">Chargement…</p>
           ) : suivisFiltres.length === 0 ? (
             <p className="sub">Aucun dossier à afficher.</p>
           ) : (
-            suivisFiltres.map((item) => {
-              const active = item.id === selectedId;
-              const estIncident = item.categorie_suivi === 'incident';
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSelectedId(item.id)}
-                  style={{
-                    textAlign: 'left',
-                    padding: 12,
-                    borderRadius: 8,
-                    border: active
-                      ? '2px solid var(--accent, #2563eb)'
-                      : '1px solid var(--line)',
-                    background: active
-                      ? 'rgba(37,99,235,0.06)'
-                      : 'var(--card-bg)',
-                    cursor: 'pointer',
-                    display: 'grid',
-                    gap: 4,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 8,
-                    }}
+            <>
+              {pagination.pageItems.map((item) => {
+                const incident = item.categorie_suivi === 'incident';
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="sav-item"
+                    aria-pressed={item.id === selectedId}
+                    onClick={() => setSelectedId(item.id)}
                   >
-                    <strong className="mono" style={{ fontSize: 13 }}>
-                      {item.produit?.numero_serie ?? item.produit_id}
-                    </strong>
-                    <Badge tone={estIncident ? 'red' : 'blue'}>
-                      {estIncident ? 'Incident' : 'Utilisation'}
-                    </Badge>
-                  </div>
-                  <div style={{ fontSize: 13 }}>
-                    {item.id_menage} - {item.nom_menage}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                    {new Date(item.date_suivi).toLocaleString('fr-FR')} •{' '}
-                    {'★'.repeat(item.satisfaction_etoiles)}
-                  </div>
-                </button>
-              );
-            })
+                    <span className="sav-item__top">
+                      <strong className="mono sav-item__serial">
+                        {item.produit?.numero_serie ?? item.produit_id}
+                      </strong>
+                      <Badge tone={incident ? 'red' : 'blue'}>
+                        {incident ? 'Incident' : 'Utilisation'}
+                      </Badge>
+                    </span>
+                    <span className="sav-item__who">
+                      {item.id_menage} - {item.nom_menage}
+                    </span>
+                    <span className="sav-item__meta">
+                      {new Date(item.date_suivi).toLocaleString('fr-FR')} ·{' '}
+                      <span className="stars" aria-label={`${item.satisfaction_etoiles} sur 5`}>
+                        {etoiles(item.satisfaction_etoiles)}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+              <TablePagination {...pagination} onPageChange={pagination.setPage} libelle="dossiers" />
+            </>
           )}
-        </div>
+        </section>
 
-        <div className="card" style={{ padding: 18 }}>
+        <section className="card" style={{ padding: 18 }} aria-label="Instruction du dossier">
           {!selected ? (
             <p className="sub">Sélectionnez un dossier pour l&apos;instruire.</p>
           ) : (
-            <div style={{ display: 'grid', gap: 14 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <h3 style={{ margin: 0 }}>Instruction du dossier SAV</h3>
-                <Badge
-                  tone={
-                    selected.categorie_suivi === 'incident' ? 'red' : 'blue'
-                  }
-                >
-                  {selected.categorie_suivi === 'incident'
-                    ? 'Incident signalé'
-                    : "Suivi d'utilisation"}
+            <div className="sav-detail" key={selected.id}>
+              <div className="sav-detail__head">
+                <h2>Instruction du dossier SAV</h2>
+                <Badge tone={estIncident ? 'red' : 'blue'}>
+                  {estIncident ? 'Incident signalé' : "Suivi d'utilisation"}
                 </Badge>
               </div>
 
-              <div style={{ display: 'grid', gap: 6, fontSize: 14 }}>
-                <div>
-                  <strong>Produit :</strong>{' '}
-                  <span className="mono">
-                    {selected.produit?.numero_serie ?? selected.produit_id}
-                  </span>{' '}
-                  ({selected.produit?.modele ?? '—'}) • Statut actuel :{' '}
-                  <Badge tone="grey">
-                    {selected.produit?.statut_stock ?? '—'}
-                  </Badge>
+              <div className="kv-grid">
+                <div className="kv">
+                  <span>Produit</span>
+                  <strong className="mono">{selected.produit?.numero_serie ?? selected.produit_id}</strong>
                 </div>
-                <div>
-                  <strong>Ménage bénéficiaire :</strong> {selected.id_menage} -{' '}
-                  {selected.nom_menage}
+                <div className="kv">
+                  <span>Modèle</span>
+                  <strong>{selected.produit?.modele ?? '—'}</strong>
                 </div>
-                <div>
-                  <strong>Sensibilisation réalisée :</strong>{' '}
-                  {selected.sensibilisation_realisee ? 'Oui' : 'Non'} •{' '}
-                  <strong>Satisfaction :</strong> {selected.satisfaction_etoiles}/5 ★
+                <div className="kv">
+                  <span>Statut actuel</span>
+                  <div><Badge tone="grey">{selected.produit?.statut_stock ?? '—'}</Badge></div>
                 </div>
-                <div>
-                  <strong>Constat :</strong>{' '}
-                  {selected.categorie_suivi === 'incident'
-                    ? selected.detail_incident ?? '—'
-                    : selected.detail_utilisation ?? '—'}
+                <div className="kv">
+                  <span>Ménage bénéficiaire</span>
+                  <strong>{selected.id_menage} - {selected.nom_menage}</strong>
                 </div>
-                <div>
-                  <strong>GPS :</strong> {selected.latitude.toFixed(6)},{' '}
-                  {selected.longitude.toFixed(6)}{' '}
-                  <a
-                    href={`https://www.openstreetmap.org/?mlat=${selected.latitude}&mlon=${selected.longitude}#map=16/${selected.latitude}/${selected.longitude}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      marginLeft: 8,
-                    }}
-                  >
-                    <MapPin size={14} /> Voir carte
-                  </a>
+                <div className="kv">
+                  <span>Sensibilisation réalisée</span>
+                  <strong>{selected.sensibilisation_realisee ? 'Oui' : 'Non'}</strong>
                 </div>
-              </div>
-
-              <div
-                style={{
-                  padding: 12,
-                  borderRadius: 8,
-                  border: '1px solid var(--line)',
-                  background: 'var(--soft, rgba(148,163,184,0.08))',
-                }}
-              >
-                <strong style={{ display: 'block', marginBottom: 6 }}>
-                  État de la garantie (1 mois)
-                </strong>
-                {selected.garantie ? (
-                  <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <span>
-                        Du{' '}
-                        {new Date(
-                          selected.garantie.date_activation,
-                        ).toLocaleDateString('fr-FR')}{' '}
-                        au{' '}
-                        {new Date(
-                          selected.garantie.date_expiration,
-                        ).toLocaleDateString('fr-FR')}
-                      </span>
-                      <Badge
-                        tone={
-                          selected.garantie.statut === 'active'
-                            ? 'green'
-                            : 'red'
-                        }
-                      >
-                        {selected.garantie.statut === 'active'
-                          ? `Active (${selected.garantie.pourcentage_restant.toFixed(0)}%)`
-                          : 'Expirée (0%)'}
-                      </Badge>
-                    </div>
+                <div className="kv">
+                  <span>Satisfaction</span>
+                  <div>
+                    <span className="stars">{etoiles(selected.satisfaction_etoiles)}</span>{' '}
+                    {selected.satisfaction_etoiles}/5
                   </div>
-                ) : (
-                  <span style={{ fontSize: 13, color: 'var(--muted)' }}>
-                    <ShieldAlert size={14} style={{ verticalAlign: 'middle' }} />{' '}
-                    Aucune garantie enregistrée pour ce produit.
-                  </span>
-                )}
-              </div>
-
-              {historiqueArbitrages[selected.id] && (
-                <div
-                  style={{
-                    padding: 10,
-                    borderRadius: 8,
-                    background: 'rgba(16,185,129,0.1)',
-                    fontSize: 13,
-                  }}
-                >
-                  <strong>Dernier arbitrage :</strong> *
-                  {historiqueArbitrages[selected.id].decision === 'retour'
-                    ? 'Retour'
-                    : 'Rebut'}{' '}
-                  — {historiqueArbitrages[selected.id].motif_decision} (
-                  {new Date(
-                    historiqueArbitrages[selected.id].date_arbitrage,
-                  ).toLocaleString('fr-FR')}
-                  )
                 </div>
-              )}
+                <div className="kv kv--wide">
+                  <span>Constat</span>
+                  <strong>
+                    {libelleConstat(estIncident ? selected.detail_incident : selected.detail_utilisation)}
+                  </strong>
+                </div>
+                <div className="kv kv--wide">
+                  <span>Position GPS</span>
+                  <div>
+                    {selected.latitude.toFixed(6)}, {selected.longitude.toFixed(6)}
+                    <a
+                      href={`https://www.openstreetmap.org/?mlat=${selected.latitude}&mlon=${selected.longitude}#map=16/${selected.latitude}/${selected.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <MapPin size={14} aria-hidden="true" /> Voir la carte
+                    </a>
+                  </div>
+                </div>
+              </div>
 
               <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    marginBottom: 6,
-                  }}
-                >
-                  Motif décisionnel d&apos;arbitrage *
-                </label>
-                <textarea
-                  rows={3}
-                  value={motifDecision}
-                  onChange={(e) => setMotifDecision(e.target.value)}
-                  placeholder="Motif de la décision Superadmin (remise en stock ou déclassement)..."
-                  style={{
-                    width: '100%',
-                    padding: 10,
-                    borderRadius: 8,
-                    border: '1px solid var(--line)',
-                    background: 'var(--card-bg)',
-                    color: 'var(--ink)',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn primary"
-                  disabled={submitting}
-                  onClick={() => void handleArbitrer('retour')}
-                  style={{
-                    backgroundColor: '#0f766e',
-                    borderColor: '#0f766e',
-                  }}
-                >
-                  <RotateCcw size={14} /> *Retour (Remise en stock)
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={submitting}
-                  onClick={() => void handleArbitrer('rebut')}
-                  style={{
-                    backgroundColor: '#dc2626',
-                    borderColor: '#dc2626',
-                    color: '#ffffff',
-                  }}
-                >
-                  <Trash2 size={14} /> *Rebut (Blocage définitif)
-                </button>
+                <h2 style={{ marginBottom: 8 }}>État de la garantie (1 mois)</h2>
+                {selected.garantie ? (
+                  <div className="sav-guarantee">
+                    <span>
+                      Du {new Date(selected.garantie.date_activation).toLocaleDateString('fr-FR')} au{' '}
+                      {new Date(selected.garantie.date_expiration).toLocaleDateString('fr-FR')}
+                    </span>
+                    <Badge tone={selected.garantie.statut === 'active' ? 'green' : 'red'}>
+                      {selected.garantie.statut === 'active'
+                        ? `Active (${selected.garantie.pourcentage_restant.toFixed(0)}%)`
+                        : 'Expirée (0%)'}
+                    </Badge>
+                  </div>
+                ) : (
+                  <div className="sav-guarantee sav-guarantee--none">
+                    <ShieldAlert size={15} aria-hidden="true" />
+                    Aucune garantie enregistrée pour ce produit.
+                  </div>
+                )}
               </div>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </WorkspaceLayout>
   );

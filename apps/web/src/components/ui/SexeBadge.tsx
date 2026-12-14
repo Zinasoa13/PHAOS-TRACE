@@ -14,20 +14,20 @@ export default function SexeBadge({ valeur }: SexeBadgeProps) {
   const palette =
     code === 'FEMME'
       ? {
-          background: '#fce7f3',
-          border: '1px solid #f9a8d4',
-          color: '#be185d',
+          background: 'var(--chip-pink-bg)',
+          border: '1px solid var(--chip-border)',
+          color: 'var(--chip-pink-text)',
         }
       : code === 'HOMME'
         ? {
-            background: '#dbeafe',
-            border: '1px solid #93c5fd',
-            color: '#1d4ed8',
+            background: 'var(--chip-blue-bg)',
+            border: '1px solid var(--chip-border)',
+            color: 'var(--chip-blue-text)',
           }
         : {
-            background: '#f1f5f9',
-            border: '1px solid #cbd5e1',
-            color: '#64748b',
+            background: 'var(--chip-grey-bg)',
+            border: '1px solid var(--chip-border)',
+            color: 'var(--chip-grey-text)',
           };
 
   return (

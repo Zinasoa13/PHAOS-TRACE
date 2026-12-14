@@ -37,7 +37,7 @@ export default function RechercheProduitPage() {
           <button
             type="button"
             className="btn"
-            style={{ color: '#dc2626', borderColor: '#fecaca' }}
+            style={{ color: 'var(--danger-text)', borderColor: 'var(--danger-border)' }}
             disabled={purging}
             onClick={() => setConfirmOpen(true)}
           >
@@ -47,8 +47,8 @@ export default function RechercheProduitPage() {
         </div>
       </header>
 
-      {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}
-      {statusMessage && <p role="status" style={{ color: '#15803d' }}>{statusMessage}</p>}
+      {error && <p role="alert" style={{ color: 'var(--danger-text)' }}>{error}</p>}
+      {statusMessage && <p role="status" style={{ color: 'var(--success-text)' }}>{statusMessage}</p>}
 
       {confirmOpen && (
         <Modal title="Confirmer la suppression des données produits" onClose={() => !purging && setConfirmOpen(false)}>

@@ -59,7 +59,7 @@ export default function AlertesSection() {
           {chargement ? 'Actualisation…' : 'Actualiser'}
         </button>
       </div>
-      {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+      {erreur && <p role="alert" style={{ color: 'var(--danger-text)' }}>{erreur}</p>}
 
       <div className="grid g3">
         <KpiCard
@@ -98,10 +98,10 @@ export default function AlertesSection() {
             <tbody>
               {alertesTriees.map((alerte, index) => {
                 const couleur = alerte.couleur === 'rouge'
-                  ? { background: '#fee2e2', color: '#b91c1c' }
+                  ? { background: 'var(--chip-red-bg)', color: 'var(--chip-red-text)' }
                   : alerte.couleur === 'jaune'
-                    ? { background: '#fef3c7', color: '#a16207' }
-                    : { background: '#ffedd5', color: '#c2410c' };
+                    ? { background: 'var(--chip-amber-bg)', color: 'var(--chip-amber-text)' }
+                    : { background: 'var(--chip-orange-bg)', color: 'var(--chip-orange-text)' };
                 return (
                   <tr key={`${alerte.projet_id}-${alerte.region}-${alerte.type}-${index}`}>
                     <td style={{ padding: 10, borderBottom: '1px solid var(--line)' }}>{LABELS[alerte.type]}</td>

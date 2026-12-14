@@ -220,7 +220,7 @@ export default function MenagesSection() {
               <button
                 type="button"
                 className="btn"
-                style={{ color: "#dc2626", borderColor: "#fecaca" }}
+                style={{ color: "var(--danger-text)", borderColor: "var(--danger-border)" }}
                 disabled={loading || purging || menages.length === 0}
                 onClick={() => setConfirmOpen(true)}
               >
@@ -235,7 +235,7 @@ export default function MenagesSection() {
       </div>
 
       {statusMessage && (
-        <p role="status" style={{ color: "#15803d", marginBottom: "1rem" }}>
+        <p role="status" style={{ color: "var(--success-text)", marginBottom: "1rem" }}>
           {statusMessage}
         </p>
       )}
@@ -263,7 +263,7 @@ export default function MenagesSection() {
       )}
 
       {error && (
-        <p role="alert" style={{ color: "#dc2626", marginBottom: "1rem" }}>
+        <p role="alert" style={{ color: "var(--danger-text)", marginBottom: "1rem" }}>
           {error}
         </p>
       )}

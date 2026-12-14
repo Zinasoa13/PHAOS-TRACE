@@ -487,8 +487,8 @@ export default function DistributionTab() {
             </p>
           )}
 
-          {formErreur && <p role="alert" style={{ color: '#dc2626', marginBottom: 0 }}>{formErreur}</p>}
-          {formMessage && <p role="status" style={{ color: '#15803d', marginBottom: 0 }}>{formMessage}</p>}
+          {formErreur && <p role="alert" style={{ color: 'var(--danger-text)', marginBottom: 0 }}>{formErreur}</p>}
+          {formMessage && <p role="status" style={{ color: 'var(--success-text)', marginBottom: 0 }}>{formMessage}</p>}
 
           <div style={{ marginTop: 14 }}>
             <button type="submit" className="btn" disabled={envoiEnCours || optionsLoading}>

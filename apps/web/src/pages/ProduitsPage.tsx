@@ -65,10 +65,10 @@ function BadgeConformite({ value }: { value?: string | null }) {
     (valeurNormalisee === "conforme" ||
       valeurNormalisee.startsWith("conformitedocumentee"));
   const couleur = estConforme
-    ? { background: "#dcfce7", color: "#166534" }
+    ? { background: "var(--chip-green-bg)", color: "var(--chip-green-text)" }
     : estNonConforme
-      ? { background: "#fee2e2", color: "#991b1b" }
-      : { background: "#f1f5f9", color: "#475569" };
+      ? { background: "var(--chip-red-bg)", color: "var(--chip-red-text)" }
+      : { background: "var(--chip-grey-bg)", color: "var(--chip-grey-text)" };
 
   return (
     <span
@@ -557,7 +557,7 @@ export default function ProduitsPage() {
         <div
           role="status"
           className="card"
-          style={{ padding: 12, color: "#15803d", marginBottom: 16 }}
+          style={{ padding: 12, color: "var(--success-text)", marginBottom: 16 }}
         >
           {message}
         </div>

@@ -17,9 +17,9 @@ const TYPE_LABEL: Record<string, string> = {
 
 function badgeStyle(anomalie: AnomalieItem): CSSProperties {
   const couleurs: Record<string, { background: string; color: string }> = {
-    rouge: { background: '#fee2e2', color: '#b91c1c' },
-    orange: { background: '#ffedd5', color: '#c2410c' },
-    jaune: { background: '#fef3c7', color: '#a16207' },
+    rouge: { background: 'var(--chip-red-bg)', color: 'var(--chip-red-text)' },
+    orange: { background: 'var(--chip-orange-bg)', color: 'var(--chip-orange-text)' },
+    jaune: { background: 'var(--chip-amber-bg)', color: 'var(--chip-amber-text)' },
   };
   return {
     display: 'inline-block',
@@ -111,7 +111,7 @@ export default function AnomaliesTable() {
           Actualiser
         </button>
       </div>
-      {erreur && <p role="alert" style={{ color: '#b91c1c' }}>{erreur}</p>}
+      {erreur && <p role="alert" style={{ color: 'var(--danger-text)' }}>{erreur}</p>}
       {chargement && anomalies.length === 0 ? (
         <p role="status">Chargement des anomalies…</p>
       ) : anomalies.length === 0 ? (

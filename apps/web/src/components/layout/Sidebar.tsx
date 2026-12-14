@@ -100,7 +100,7 @@ export default function Sidebar({
         <NavLink to="/admin/abonnements" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><CreditCard size={14} />Abonnement</NavLink>
         <NavLink to="/admin/activation" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><UserCheck size={14} />Activation</NavLink>
         <NavLink to="/admin/garantie"onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ShieldCheck size={14} />GARANTIE</NavLink>
-        <NavLink to="/admin/sav/arbitrage" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ShieldCheck size={14} />Arbitrage SAV</NavLink>
+        <NavLink to="/admin/sav/arbitrage" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ShieldCheck size={14} />Suivi d'usage SAV</NavLink>
         <NavLink to="/admin/users" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Users size={14} />Utilisateurs</NavLink>
         <NavLink to="/admin/revendeurs" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Store size={14} />Revendeurs</NavLink>
         <NavLink to="/admin/produits" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Package size={14} />Produits</NavLink>

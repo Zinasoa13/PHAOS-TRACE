@@ -75,7 +75,7 @@ export default function ProduitDetailPage() {
       <button
         type="button"
         className="btn"
-        style={{ color: '#dc2626', borderColor: '#fecaca' }}
+        style={{ color: 'var(--danger-text)', borderColor: 'var(--danger-border)' }}
         onClick={() => setConfirmOpen(true)}
       >
         Supprimer les données

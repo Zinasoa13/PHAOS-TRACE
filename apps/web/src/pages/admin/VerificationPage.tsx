@@ -246,9 +246,9 @@ export default function VerificationPage() {
         <div
           role="alert"
           style={{
-            border: '1px solid #fecaca',
-            background: '#fef2f2',
-            color: '#b91c1c',
+            border: '1px solid var(--danger-border)',
+            background: 'var(--danger-bg)',
+            color: 'var(--danger-text)',
             padding: '10px 14px',
             borderRadius: 8,
             margin: '14px 0',
@@ -337,7 +337,7 @@ export default function VerificationPage() {
       </div>
 
       {erreur && (
-        <p role="alert" style={{ color: '#dc2626', marginBottom: 12 }}>
+        <p role="alert" style={{ color: 'var(--danger-text)', marginBottom: 12 }}>
           {erreur}
         </p>
       )}
@@ -385,7 +385,7 @@ export default function VerificationPage() {
                     onClick={() => void ouvrirFiche(mouvement)}
                     style={{
                       cursor: 'pointer',
-                      background: bloque ? '#fef2f2' : undefined,
+                      background: bloque ? 'var(--danger-bg)' : undefined,
                       borderLeft: bloque
                         ? '3px solid #dc2626'
                         : '3px solid transparent',
@@ -421,7 +421,7 @@ export default function VerificationPage() {
                       {bloque && (
                         <div
                           style={{
-                            color: '#b91c1c',
+                            color: 'var(--danger-text)',
                             fontSize: 10,
                             fontWeight: 700,
                             marginTop: 3,
@@ -479,7 +479,7 @@ export default function VerificationPage() {
             <p style={{ marginTop: 0 }}>Chargement de la fiche…</p>
           )}
           {detailErreur && (
-            <p role="alert" style={{ color: '#b45309' }}>
+            <p role="alert" style={{ color: 'var(--warn-text)' }}>
               {detailErreur}
             </p>
           )}
@@ -488,9 +488,9 @@ export default function VerificationPage() {
             <div
               role="alert"
               style={{
-                border: '1px solid #fecaca',
-                background: '#fef2f2',
-                color: '#b91c1c',
+                border: '1px solid var(--danger-border)',
+                background: 'var(--danger-bg)',
+                color: 'var(--danger-text)',
                 padding: 10,
                 borderRadius: 8,
                 marginBottom: 14,
@@ -558,7 +558,7 @@ export default function VerificationPage() {
                   </a>
                 </p>
               ) : (
-                <p style={{ marginTop: 0, fontSize: 12, color: '#b91c1c' }}>
+                <p style={{ marginTop: 0, fontSize: 12, color: 'var(--danger-text)' }}>
                   <Badge tone="red">Manquante</Badge> Aucune facture de
                   paiement fournie pour ce mouvement.
                 </p>
@@ -624,7 +624,7 @@ export default function VerificationPage() {
 
               <h3 style={{ fontSize: 13 }}>Anomalies liées</h3>
               {!selection.anomalies.length && (
-                <p style={{ marginTop: 0, fontSize: 12, color: '#15803d' }}>
+                <p style={{ marginTop: 0, fontSize: 12, color: 'var(--success-text)' }}>
                   Aucune anomalie active sur ce mouvement.
                 </p>
               )}

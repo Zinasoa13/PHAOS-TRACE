@@ -234,7 +234,7 @@ export default function SalesHistoryPage() {
             borderRadius: 8,
             background: 'rgba(239,68,68,0.1)',
             border: '1px solid rgba(239,68,68,0.35)',
-            color: '#f87171',
+            color: 'var(--danger-text)',
             marginBottom: 16,
           }}
         >

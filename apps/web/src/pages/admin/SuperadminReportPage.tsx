@@ -102,13 +102,13 @@ export default function SuperadminReportPage() {
       >
         <div className="card" style={{ padding: 14 }}>
           <small className="cell-secondary">Régions en alerte Rouge</small>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#b91c1c' }}>
+          <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--danger-text)' }}>
             {rapport.resume.total_rouge}
           </div>
         </div>
         <div className="card" style={{ padding: 14 }}>
           <small className="cell-secondary">Régions en alerte Orange</small>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#c2410c' }}>
+          <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--chip-orange-text)' }}>
             {rapport.resume.total_orange}
           </div>
         </div>
@@ -122,7 +122,7 @@ export default function SuperadminReportPage() {
           <small className="cell-secondary">Réalisé / Écart restant</small>
           <div style={{ fontSize: 18, fontWeight: 700 }}>
             {rapport.resume.total_realise.toLocaleString('fr-FR')} /{' '}
-            <span style={{ color: '#b91c1c' }}>
+            <span style={{ color: 'var(--danger-text)' }}>
               -{rapport.resume.total_ecart.toLocaleString('fr-FR')}
             </span>
           </div>

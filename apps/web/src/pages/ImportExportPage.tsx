@@ -161,7 +161,7 @@ export default function ImportExportPage() {
 
   return <WorkspaceLayout tag="· COOKTRACE — Import / Export">
     <h1>Import / Export</h1><p className="sub">Importez un fichier Excel ou CSV, vérifiez son empreinte puis relisez les lignes et leur conformité.</p>
-    {error && <p role="alert" style={{ color: '#dc2626' }}>{error}</p>}{message && <p role="status" style={{ color: '#15803d', overflowWrap: 'anywhere' }}>{message}</p>}
+    {error && <p role="alert" style={{ color: 'var(--danger-text)' }}>{error}</p>}{message && <p role="status" style={{ color: 'var(--success-text)', overflowWrap: 'anywhere' }}>{message}</p>}
     <section className="card import-upload-card" style={{ padding: 20, marginBottom: 20 }}><h2>Nouvel import</h2>
       <div style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
         <label><input type="radio" name="importMode" checked={importMode === 'produits'} onChange={() => setImportMode('produits')} /> Produits</label>
@@ -177,7 +177,7 @@ export default function ImportExportPage() {
             Chaînage obligatoire : chaque ménage importé sera rattaché à la distribution et au projet sélectionnés,
             puis au Ministère du projet.
           </p>
-          {referentielError && <p role="alert" style={{ color: '#dc2626' }}>{referentielError}</p>}
+          {referentielError && <p role="alert" style={{ color: 'var(--danger-text)' }}>{referentielError}</p>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <label>
               Distribution ciblée *
@@ -217,7 +217,7 @@ export default function ImportExportPage() {
             <p className="sub">Aucune distribution disponible. Créez d’abord une distribution et un projet rattaché.</p>
           )}
           {distributionId && !projetsDeLaDistribution.length && (
-            <p role="alert" style={{ color: '#b45309' }}>
+            <p role="alert" style={{ color: 'var(--warn-text)' }}>
               Aucun projet n’est rattaché à cette distribution. Rattachez un projet à la distribution avant d’importer les ménages.
             </p>
           )}
@@ -292,7 +292,7 @@ export default function ImportExportPage() {
           </table>
         )}
         {clientsSummary.erreurs.length > 0 && (
-          <div role="alert" style={{ color: '#b91c1c', fontSize: '0.875rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: 12 }}>
+          <div role="alert" style={{ color: 'var(--danger-text)', fontSize: '0.875rem', background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', borderRadius: 8, padding: 12 }}>
             <strong>Lignes ignorées ou rejetées ({clientsSummary.erreurs.length}) :</strong>
             <ul style={{ marginBottom: 0 }}>
               {clientsSummary.erreurs.map((err, idx) => (
@@ -374,7 +374,7 @@ export default function ImportExportPage() {
           </div>
         )}
         {menagesSummary.erreurs.length > 0 && (
-          <div role="alert" style={{ color: '#b91c1c', fontSize: '0.85rem' }}>
+          <div role="alert" style={{ color: 'var(--danger-text)', fontSize: '0.85rem' }}>
             <strong>Anomalies par ligne :</strong>
             <ul>
               {menagesSummary.erreurs.map((err) => (
@@ -413,7 +413,7 @@ export default function ImportExportPage() {
                     background: 'none',
                     border: 'none',
                     padding: 0,
-                    color: '#dc2626',
+                    color: 'var(--danger-text)',
                     cursor: deletingId === item.id ? 'not-allowed' : 'pointer',
                     fontWeight: 600,
                     fontSize: 'inherit',

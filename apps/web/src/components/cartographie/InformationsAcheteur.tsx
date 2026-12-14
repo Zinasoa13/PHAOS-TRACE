@@ -89,7 +89,7 @@ export default function InformationsAcheteur({
     <section
       aria-label="Informations complètes de l'acheteur"
       style={{
-        borderTop: '1px solid #cbd5e1',
+        borderTop: '1px solid var(--line)',
         marginTop: 8,
         paddingTop: 8,
       }}

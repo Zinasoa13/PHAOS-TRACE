@@ -1,14 +1,10 @@
-import { ArrowLeftRight, LogOut, User } from "lucide-react";
-import { useState } from "react";
+import { LogOut, User } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import ThemeToggle from "../ui/ThemeToggle";
 import { useAuthStore } from "../../store/auth.store";
 
-export default function TopBar({ admin, tag, onChangeView }: { admin?: boolean; tag?: string; onChangeView?: () => void }) {
-  const [lang, setLang] = useState<"FR" | "MG">(() => {
-    try { return localStorage.getItem('cooktrace-language') === 'MG' ? 'MG' : 'FR'; }
-    catch { return 'FR'; }
-  });
+// `onChangeView` est conservé dans le type pour les appelants existants, mais le bouton « Changer de vue » a été retiré.
+export default function TopBar({ admin, tag }: { admin?: boolean; tag?: string; onChangeView?: () => void }) {
   const navigate = useNavigate();
   const { isAuthenticated, user, logout } = useAuthStore();
 
@@ -29,37 +25,19 @@ export default function TopBar({ admin, tag, onChangeView }: { admin?: boolean; 
       </div>
       <div className="row">
         <ThemeToggle />
-        {onChangeView ? (
-          <button className="btn" onClick={onChangeView}>
-            <ArrowLeftRight size={12} /> Changer de vue
-          </button>
-        ) : (
-          <button className="btn" onClick={() => navigate("/")}>
-            <ArrowLeftRight size={12} /> Changer de vue
-          </button>
-        )}
-        <div className="lang">{(["FR", "MG"] as const).map((l) => <button key={l} className={lang === l ? "on" : ""} onClick={() => {
-          setLang(l);
-          try { localStorage.setItem('cooktrace-language', l); } catch { /* Keep the current-page selection if storage is unavailable. */ }
-        }}>{l}</button>)}</div>
 
         {isAuthenticated ? (
           <div className="row" style={{ gap: 8, alignItems: "center" }}>
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: "var(--muted, #8892a4)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 4,
-              }}
+            <button
+              type="button"
+              className="btn"
+              onClick={() => navigate("/profile")}
+              title="Voir mon profil"
+              aria-label={`Mon profil (${user?.nom_utilisateur || "Connecté"})`}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}
             >
               <User size={13} />
               {user?.nom_utilisateur || "Connecté"}
-            </span>
-            <button className="btn" onClick={() => navigate("/profile")} title="Profil">
-              <User size={12} /> Profil
             </button>
             <button
               className="btn"

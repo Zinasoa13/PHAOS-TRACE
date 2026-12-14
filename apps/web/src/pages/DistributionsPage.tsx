@@ -83,7 +83,7 @@ export default function DistributionsPage() {
         </button>
       </div>
 
-      {erreur && <p role="alert" style={{ color: '#dc2626' }}>{erreur}</p>}
+      {erreur && <p role="alert" style={{ color: 'var(--danger-text)' }}>{erreur}</p>}
 
       <section className="card" style={{ padding: 16, marginBottom: 16, display: 'flex', gap: 20, flexWrap: 'wrap' }}>
         <div><strong>{distributions.length}</strong><div className="sub">distribution(s) enregistrée(s)</div></div>
@@ -153,7 +153,7 @@ export default function DistributionsPage() {
                   <td style={{ padding: 12, borderBottom: '1px solid var(--line)' }}>
                     {statutDolibarr(distribution)}
                     {distribution.dolibarr_sync_error && (
-                      <div role="note" style={{ color: '#b91c1c', maxWidth: 220, overflowWrap: 'anywhere' }}>
+                      <div role="note" style={{ color: 'var(--danger-text)', maxWidth: 220, overflowWrap: 'anywhere' }}>
                         {distribution.dolibarr_sync_error}
                       </div>
                     )}
