@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import QrCodeImage from '../components/products/QrCodeImage';
 import { qrcodesApi, type QrActivationItem } from '../services/qrcodes.api';
@@ -87,16 +88,15 @@ export default function QrCodesPage() {
       style={{ justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginTop: 16 }}
       aria-label="Navigation par tranche de QR codes"
     >
-      <button type="button" className="btn" disabled={pageCourante === 0} onClick={() => setPage(0)}>
-        « Première
-      </button>
       <button
         type="button"
         className="btn"
         disabled={pageCourante === 0}
         onClick={() => setPage(pageCourante - 1)}
+        aria-label="Tranche précédente"
+        title="Tranche précédente"
       >
-        ‹ Précédente
+        <ChevronsLeft size={16} />
       </button>
       <label className="row" style={{ gap: 6, alignItems: 'center' }}>
         Tranche
@@ -121,16 +121,10 @@ export default function QrCodesPage() {
         className="btn"
         disabled={pageCourante + 1 >= nombrePages}
         onClick={() => setPage(pageCourante + 1)}
+        aria-label="Tranche suivante"
+        title="Tranche suivante"
       >
-        Suivante ›
-      </button>
-      <button
-        type="button"
-        className="btn"
-        disabled={pageCourante + 1 >= nombrePages}
-        onClick={() => setPage(nombrePages - 1)}
-      >
-        Dernière »
+        <ChevronsRight size={16} />
       </button>
     </nav>
   );
