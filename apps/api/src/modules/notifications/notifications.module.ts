@@ -15,6 +15,7 @@ import { NotificationsController } from './notifications.controller';
 import { NotificationsListener } from './notifications.listener';
 import { NotificationsScheduler } from './notifications.scheduler';
 import { NotificationsStockGarantiesWatcher } from './notifications-stock-garanties.watcher';
+import { ProjetsModule } from '../projets/projets.module';
 
 /**
  * Centre de notifications des trois espaces (Superadmin, Entreprise, Ministère).
@@ -34,6 +35,8 @@ import { NotificationsStockGarantiesWatcher } from './notifications-stock-garant
       Abonnement,
     ]),
     JwtModule.register({}),
+    // Alertes de distribution (centre d'alertes du superadmin).
+    ProjetsModule,
   ],
   controllers: [NotificationsController],
   providers: [

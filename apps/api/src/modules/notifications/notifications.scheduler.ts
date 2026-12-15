@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, IsNull, Repository } from 'typeorm';
 import { RoleName } from '../../common/enums';
@@ -8,6 +9,7 @@ import { Abonnement } from '../abonnements/entities/abonnement.entity';
 import { StatutAbonnement } from '../abonnements/enums/statut-abonnement.enum';
 import type { NiveauNotification } from './entities/notification.entity';
 import { NotificationsService } from './notifications.service';
+import { ProjetsService } from '../projets/projets.service';
 
 const JOUR_MS = 24 * 60 * 60 * 1000;
 
@@ -26,6 +28,21 @@ const formaterDuree = (jours: number) =>
 const formaterDate = (date: Date) =>
   date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
 
+/** Alerte de distribution telle qu'affichée dans le centre d'alertes. */
+interface AlerteDistribution {
+  type: string;
+  projet_id?: string;
+  projet?: string;
+  region?: string;
+  quota_cible?: number;
+  foyers_distribues?: number;
+  ecart_quota?: number;
+  jours_retard?: number;
+  jours_restants?: number;
+}
+
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
 /**
  * Vérifie toutes les heures les échéances (fenêtres de distribution, fins
  * d'abonnement). La clé de déduplication garantit un seul envoi par palier.
@@ -41,6 +58,7 @@ export class NotificationsScheduler {
     private readonly projetsRepository: Repository<Projet>,
     @InjectRepository(Abonnement)
     private readonly abonnementsRepository: Repository<Abonnement>,
+    private readonly projetsService: ProjetsService,
   ) {}
 
   @Cron(CronExpression.EVERY_HOUR)
@@ -49,6 +67,7 @@ export class NotificationsScheduler {
     this.enCours = true;
     try {
       await this.verifierProjets(maintenant);
+      await this.verifierAlertesDistribution();
       await this.verifierAbonnements(maintenant);
     } catch (erreur) {
       this.logger.error(
@@ -72,8 +91,10 @@ export class NotificationsScheduler {
 
       if (fin.getTime() < maintenant.getTime()) {
         const joursRetard = Math.max(1, Math.floor((maintenant.getTime() - fin.getTime()) / JOUR_MS));
+        // Le superadmin est averti par les alertes du centre d'alertes
+        // (par région), voir verifierAlertesDistribution.
         await this.notifications.emettre(
-          { organisationIds: institutions, roles: [RoleName.SUPERADMIN] },
+          { organisationIds: institutions },
           {
             type: 'RETARD_PROJET_DISTRIBUTION',
             niveau: 'critique',
@@ -90,10 +111,7 @@ export class NotificationsScheduler {
       const palier = palierPour(joursRestants);
       if (!palier) continue;
       await this.notifications.emettre(
-        {
-          organisationIds: institutions,
-          roles: palier.jours === 1 ? [RoleName.SUPERADMIN] : [],
-        },
+        { organisationIds: institutions },
         {
           type: 'APPROCHE_ECHEANCE_PROJET_DISTRIBUTION',
           niveau: palier.niveau,
@@ -104,6 +122,92 @@ export class NotificationsScheduler {
           cleDedup: `projet:${projet.id}:${palier.cle}:${fin.toISOString().slice(0, 10)}`,
         },
       );
+    }
+  }
+
+  /**
+   * Une création de projet ou une distribution peut faire apparaître une
+   * alerte (écart de quota, retard par région) : vérification immédiate sans
+   * attendre la prochaine heure.
+   */
+  @OnEvent('projet.cree', { async: true })
+  @OnEvent('distribution.enregistree', { async: true })
+  async surEvenementProjet(): Promise<void> {
+    try {
+      await this.verifierAlertesDistribution();
+    } catch (erreur) {
+      this.logger.error(
+        `Vérification des alertes de distribution impossible : ${erreur instanceof Error ? erreur.message : String(erreur)}`,
+      );
+    }
+  }
+
+  /**
+   * Centre d'alertes du superadmin : chaque alerte de distribution (retard,
+   * échéance proche, écart de quota par région) donne lieu à une notification.
+   * Même calcul que la page « Centre d'alertes » ; la clé de déduplication
+   * garantit un seul envoi par alerte (projet, région, type).
+   */
+  private async verifierAlertesDistribution(): Promise<void> {
+    const resultat = await this.projetsService.obtenirAlertesDistribution();
+    const alertes = (
+      Array.isArray(resultat) ? [] : resultat.alertes
+    ) as AlerteDistribution[];
+
+    for (const alerte of alertes) {
+      if (!alerte.projet_id) continue;
+      const projet = alerte.projet ?? 'sans titre';
+      const region = alerte.region?.trim() || 'région non renseignée';
+      const realise = Number(alerte.foyers_distribues ?? 0);
+      const cible = Number(alerte.quota_cible ?? 0);
+      const avancement = `${realise}/${cible} foyers distribués`;
+      const cle = `alerte:${alerte.type}:${alerte.projet_id}:${region.toLowerCase()}`;
+      const base = {
+        liens: { [RoleName.SUPERADMIN]: '/admin/alertes' },
+        metadata: {
+          projet_id: alerte.projet_id,
+          region: alerte.region ?? null,
+          type_alerte: alerte.type,
+        },
+        cleDedup: cle,
+      };
+
+      if (alerte.type === 'RETARD_PROJET_DISTRIBUTION') {
+        const jours = Number(alerte.jours_retard ?? 0);
+        await this.notifications.emettre(
+          { roles: [RoleName.SUPERADMIN] },
+          {
+            ...base,
+            type: 'ALERTE_RETARD_DISTRIBUTION',
+            niveau: 'critique',
+            titre: 'Alerte : distribution en retard',
+            message: `Projet « ${projet} » — ${region} : ${jours > 0 ? `${pluriel(jours, 'jour')} de retard, ` : ''}${avancement}.`,
+          },
+        );
+      } else if (alerte.type === 'APPROCHE_ECHEANCE_PROJET_DISTRIBUTION') {
+        const jours = Number(alerte.jours_restants ?? 0);
+        await this.notifications.emettre(
+          { roles: [RoleName.SUPERADMIN] },
+          {
+            ...base,
+            type: 'ALERTE_ECHEANCE_DISTRIBUTION',
+            niveau: 'importante',
+            titre: 'Alerte : échéance de distribution proche',
+            message: `Projet « ${projet} » — ${region} : fin de distribution ${formaterDuree(jours)}, ${avancement}.`,
+          },
+        );
+      } else if (alerte.type === 'ECART_QUOTA_DISTRIBUTION') {
+        await this.notifications.emettre(
+          { roles: [RoleName.SUPERADMIN] },
+          {
+            ...base,
+            type: 'ALERTE_ECART_QUOTA',
+            niveau: 'info',
+            titre: 'Alerte : écart de quota',
+            message: `Projet « ${projet} » — ${region} : ${pluriel(Number(alerte.ecart_quota ?? 0), 'foyer')} restant${Number(alerte.ecart_quota ?? 0) > 1 ? 's' : ''} à distribuer (${avancement}).`,
+          },
+        );
+      }
     }
   }
 
