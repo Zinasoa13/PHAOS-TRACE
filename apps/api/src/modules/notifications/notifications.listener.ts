@@ -148,7 +148,7 @@ export class NotificationsListener {
           message: fin
             ? `Le projet « ${projet.titre} » vous a été rattaché. Fin de distribution prévue le ${formaterDate(fin)}.`
             : `Le projet « ${projet.titre} » vous a été rattaché.`,
-          liens: { defaut: '/institution' },
+          liens: { [RoleName.SUPERADMIN]: '/admin/projets', defaut: '/institution/projets' },
           metadata: { projet_id: projet.id },
           cleDedup: `projet:${projet.id}:cree`,
         },
@@ -185,7 +185,7 @@ export class NotificationsListener {
               : `Une distribution du projet « ${projet.titre} » a été enregistrée${lieu}.`,
             liens: {
               [RoleName.SUPERADMIN]: '/admin/distributions',
-              defaut: '/institution',
+              defaut: '/institution/projets',
             },
             metadata: { distribution_id: payload.distribution_id, projet_id: projet.id },
             cleDedup: `distribution:${payload.distribution_id}`,

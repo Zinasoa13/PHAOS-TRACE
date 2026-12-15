@@ -68,7 +68,7 @@ export class NotificationsScheduler {
       const fin = new Date(finBrute);
       const joursRestants = Math.ceil((fin.getTime() - maintenant.getTime()) / JOUR_MS);
       const institutions = [projet.ministere_id, projet.bailleur_id];
-      const liens = { [RoleName.SUPERADMIN]: '/admin/projets', defaut: '/institution' };
+      const liens = { [RoleName.SUPERADMIN]: '/admin/projets', defaut: '/institution/projets' };
 
       if (fin.getTime() < maintenant.getTime()) {
         const joursRetard = Math.max(1, Math.floor((maintenant.getTime() - fin.getTime()) / JOUR_MS));

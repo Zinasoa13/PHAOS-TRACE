@@ -397,6 +397,7 @@ export class SuiviUsageService {
       `SELECT p.id FROM projets p
          LEFT JOIN organizations o ON o.id = $1
         WHERE p.ministere_id = $1
+           OR p.bailleur_id = $1
            OR (o.name IS NOT NULL AND LOWER(TRIM(p.nom_ministere)) = LOWER(TRIM(o.name)))`,
       [user.organizationId],
     );
@@ -438,6 +439,8 @@ export class SuiviUsageService {
          ) m ON TRUE
          LEFT JOIN projets pr ON pr.id = m.projet_id
         WHERE m.id IS NOT NULL
+          -- Le ministère suit uniquement les ménages, pas les acheteurs de revendeurs.
+          AND COALESCE(s.type_beneficiaire, 'MENAGE') = 'MENAGE'
         ORDER BY s.date_suivi DESC`,
       [projetIds],
     );

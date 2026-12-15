@@ -106,14 +106,14 @@ export default function FicheTerritorialePanel({
                     {nombre(agregat.menages_distribution)}
                   </strong>
                 </div>
-              {!modeMinistere && (
-                <div className="card" style={{ padding: 10 }}>
-                  <span className="cell-secondary">Mouvements SAV</span>
-                  <strong style={{ display: 'block', fontSize: 18 }}>
-                    {nombre(agregat.sav)}
-                  </strong>
-                </div>
-              )}
+              <div className="card" style={{ padding: 10 }}>
+                <span className="cell-secondary">
+                  {modeMinistere ? "Suivis d'usage" : 'Mouvements SAV'}
+                </span>
+                <strong style={{ display: 'block', fontSize: 18 }}>
+                  {nombre(agregat.sav)}
+                </strong>
+              </div>
               {!modeMinistere && (
                 <div className="card" style={{ padding: 10 }}>
                   <span className="cell-secondary">Non définis</span>
@@ -175,7 +175,13 @@ export default function FicheTerritorialePanel({
                 <LieuPointMouvement mouvement={mouvementSelectionne} />
               </p>
               <p style={{ margin: '2px 0', fontSize: 13 }}>
-                <strong>{modeMinistere ? 'Agent de distribution :' : 'Agent / revendeur :'}</strong>{' '}
+                <strong>
+                  {mouvementSelectionne.type_mouvement === 'SAV_SUIVI'
+                    ? 'Agent de suivi :'
+                    : modeMinistere
+                      ? 'Agent de distribution :'
+                      : 'Agent / revendeur :'}
+                </strong>{' '}
                 {mouvementSelectionne.agent ??
                   (!modeMinistere ? mouvementSelectionne.revendeur : null) ??
                   '—'}
@@ -190,7 +196,7 @@ export default function FicheTerritorialePanel({
 
           <section style={{ marginTop: 14 }}>
             <h3 style={{ fontSize: 14, margin: '0 0 8px' }}>
-              {modeMinistere ? 'Distributions enregistrées' : 'Mouvements enregistrés'}{' '}
+              {modeMinistere ? "Distributions et suivis d'usage" : 'Mouvements enregistrés'}{' '}
               ({nombre(mouvements.length)})
             </h3>
             {mouvements.length === 0 ? (

@@ -187,7 +187,9 @@ export default function CarteCartographie({
     () =>
       donnees.mouvements.filter(
         (mouvement) =>
-          (!modeMinistere || mouvement.type_mouvement === 'DISTRIBUTION') &&
+          (!modeMinistere ||
+            mouvement.type_mouvement === 'DISTRIBUTION' ||
+            mouvement.type_mouvement === 'SAV_SUIVI') &&
           estPositionnable(mouvement),
       ),
     [donnees.mouvements, modeMinistere],
@@ -240,6 +242,12 @@ export default function CarteCartographie({
                   ? centre.agregat.distributions
                   : centre.agregat.mouvements_total
                 ).toLocaleString('fr-FR')}
+                {modeMinistere && (
+                  <>
+                    <br />
+                    Suivis d'usage : {centre.agregat.sav.toLocaleString('fr-FR')}
+                  </>
+                )}
                 {!modeMinistere && (
                   <>
                     <br />
@@ -323,7 +331,9 @@ export default function CarteCartographie({
         </span>
         {Object.entries(COULEURS_MOUVEMENT)
           .filter(([type]) =>
-            modeMinistere ? type.startsWith('DISTRIBUTION') : true,
+            modeMinistere
+              ? type.startsWith('DISTRIBUTION') || type === 'SAV_SUIVI'
+              : true,
           )
           .map(([type, couleur]) => (
             <span key={type}>

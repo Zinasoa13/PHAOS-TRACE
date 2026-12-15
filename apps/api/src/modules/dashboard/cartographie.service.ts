@@ -173,9 +173,12 @@ export class CartographieService {
       throw new ForbiddenException('Aucun ministère n’est associé à ce compte.');
     }
 
-    const typeMouvement =
+    // Ministère : distributions et suivis d'usage des ménages de ses projets.
+    const typeMouvement: TypeMouvement =
       role === RoleName.MINISTERE
-        ? 'DISTRIBUTION'
+        ? filtres.typeMouvement === 'DISTRIBUTION' || filtres.typeMouvement === 'SAV_SUIVI'
+          ? filtres.typeMouvement
+          : 'TOUS'
         : this.normaliserTypeMouvement(filtres.typeMouvement);
     const statutMenage = this.normaliserStatutMenage(filtres.statutMenage);
 
@@ -345,6 +348,15 @@ export class CartographieService {
           : mouvementsSav.filter(
               (mouvement) => mouvement.type_mouvement === typeMouvement,
             )),
+      );
+    }
+
+    if (
+      role === RoleName.MINISTERE &&
+      (typeMouvement === 'TOUS' || typeMouvement === 'SAV_SUIVI')
+    ) {
+      mouvements.push(
+        ...(await this.chargerSuivisMenagesMinistere(projetIds ?? [], filtres)),
       );
     }
 
@@ -671,6 +683,76 @@ export class CartographieService {
     return mapped;
   }
 
+  /**
+   * Suivis d'usage SAV des ménages bénéficiaires des projets du ministère.
+   * Les suivis d'acheteurs (ventes revendeur) ne relèvent pas du ministère.
+   */
+  private async chargerSuivisMenagesMinistere(
+    projetIds: string[],
+    filtres: FiltresCartographie,
+  ): Promise<MouvementCarte[]> {
+    if (projetIds.length === 0) return [];
+    const lignes: Array<{
+      id: string;
+      date_suivi: Date;
+      latitude: number | null;
+      longitude: number | null;
+      produit_id: string | null;
+      numero_serie: string | null;
+      agent: string | null;
+      menage_id: string;
+      menage_nom: string | null;
+      menage_numero_serie: string | null;
+      region: string | null;
+    }> = await this.suiviSavRepository.query(
+      `SELECT s.id, s.date_suivi, s.latitude, s.longitude, s.produit_id,
+              p.numero_serie,
+              NULLIF(TRIM(CONCAT(a."firstName", ' ', a."lastName")), '') AS agent,
+              m.id AS menage_id,
+              COALESCE(m.anarana_sy_fanampiny_loham_pianakaviana, m.nom_chef_menage, m.nom) AS menage_nom,
+              m.numero_serie AS menage_numero_serie,
+              COALESCE(m.region, m.faritra) AS region
+         FROM suivi_usage_sav s
+         LEFT JOIN produits p ON p.id = s.produit_id
+         LEFT JOIN users a ON a.id = s.agent_id
+         JOIN LATERAL (
+           SELECT b.* FROM beneficiaires b
+            WHERE b.projet_id = ANY($1::uuid[])
+              AND (b.id = s.menage_id
+                   OR b.id::text = s.id_menage
+                   OR b.numero_serie = s.id_menage)
+            LIMIT 1
+         ) m ON TRUE
+        WHERE COALESCE(s.type_beneficiaire, 'MENAGE') = 'MENAGE'
+        ORDER BY s.date_suivi DESC`,
+      [projetIds],
+    );
+    const mouvements: MouvementCarte[] = [];
+    for (const ligne of lignes) {
+      if (!this.regionCorrespond(ligne.region, filtres.region)) continue;
+      if (!this.periodeCorrespond(ligne.date_suivi, filtres.periode)) continue;
+      mouvements.push({
+        id: ligne.id,
+        ...this.resoudrePosition(
+          ligne.latitude === null ? null : Number(ligne.latitude),
+          ligne.longitude === null ? null : Number(ligne.longitude),
+          ligne.region,
+          ligne.id,
+        ),
+        date_mouvement: ligne.date_suivi,
+        type_mouvement: 'SAV_SUIVI',
+        produit_id: ligne.produit_id,
+        numero_serie: ligne.numero_serie,
+        agent: ligne.agent,
+        menage_id: ligne.menage_id,
+        menage: ligne.menage_nom,
+        menage_numero_serie: ligne.menage_numero_serie,
+        region: ligne.region,
+      });
+    }
+    return mouvements;
+  }
+
   private agregerParRegion(
     menages: Beneficiaire[],
     mouvements: MouvementCarte[],
@@ -717,7 +799,8 @@ export class CartographieService {
     for (const mouvement of mouvements) {
       if (
         ministereUniquement &&
-        mouvement.type_mouvement !== 'DISTRIBUTION'
+        mouvement.type_mouvement !== 'DISTRIBUTION' &&
+        mouvement.type_mouvement !== 'SAV_SUIVI'
       ) {
         continue;
       }
@@ -727,7 +810,7 @@ export class CartographieService {
         agregat.distributions += 1;
       } else if (!ministereUniquement && mouvement.type_mouvement === 'REVENDEUR') {
         agregat.revendeurs += 1;
-      } else if (!ministereUniquement && mouvement.type_mouvement.startsWith('SAV_')) {
+      } else if (mouvement.type_mouvement.startsWith('SAV_')) {
         agregat.sav += 1;
       } else if (!ministereUniquement) {
         agregat.ventes += 1;

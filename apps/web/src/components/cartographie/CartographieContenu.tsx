@@ -60,19 +60,26 @@ const TYPES_MOUVEMENT: Record<
 > = {
   superadmin: TYPES_MOUVEMENT_COMPLETS,
   entreprise: TYPES_MOUVEMENT_COMPLETS,
-  ministere: [{ value: 'DISTRIBUTION', label: 'Distribution' }],
+  // Ministère : distributions et suivis d'usage des ménages uniquement.
+  ministere: [
+    { value: 'TOUS', label: "Distributions et suivis d'usage" },
+    { value: 'DISTRIBUTION', label: 'Distribution' },
+    { value: 'SAV_SUIVI', label: "Suivi d'usage des ménages" },
+  ],
 };
 
-function typeMouvementInitial(scope: CartographieScope): TypeMouvementFiltre {
-  return scope === 'ministere' ? 'DISTRIBUTION' : 'TOUS';
-}
+/** Mouvements visibles par le ministère. */
+const TYPES_MINISTERE = new Set(['DISTRIBUTION', 'SAV_SUIVI']);
+
+/** Tous les espaces démarrent sur l'ensemble des mouvements qu'ils peuvent voir. */
+const TYPE_MOUVEMENT_INITIAL: TypeMouvementFiltre = 'TOUS';
 
 export default function CartographieContenu({
   scope,
 }: CartographieContenuProps) {
   const estMinistere = scope === 'ministere';
   const [filtres, setFiltres] = useState<FiltresCartographie>(() => ({
-    typeMouvement: typeMouvementInitial(scope),
+    typeMouvement: TYPE_MOUVEMENT_INITIAL,
     periode: 'ALL',
   }));
   const [donnees, setDonnees] = useState<DonneesCartographie | null>(null);
@@ -107,10 +114,7 @@ export default function CartographieContenu({
     setChargement(true);
     setErreur('');
     try {
-      const resultat = await cartographieService.obtenirDonnees({
-        ...filtres,
-        ...(estMinistere ? { typeMouvement: 'DISTRIBUTION' } : {}),
-      });
+      const resultat = await cartographieService.obtenirDonnees(filtres);
       if (id !== requeteId.current) return;
       setDonnees(resultat);
       setRegionsDisponibles((anciennes) => {
@@ -128,7 +132,7 @@ export default function CartographieContenu({
     } finally {
       if (id === requeteId.current) setChargement(false);
     }
-  }, [estMinistere, filtres]);
+  }, [filtres]);
 
   useEffect(() => {
     void charger();
@@ -151,8 +155,8 @@ export default function CartographieContenu({
     const menages = donnees.menages
       .filter((menage) => menage.statut === 'DISTRIBUTION_EFFECTUEE')
       .map((menage) => ({ ...menage, canal: 'distribution' }));
-    const mouvements = donnees.mouvements.filter(
-      (mouvement) => mouvement.type_mouvement === 'DISTRIBUTION',
+    const mouvements = donnees.mouvements.filter((mouvement) =>
+      TYPES_MINISTERE.has(mouvement.type_mouvement),
     );
     return {
       ...donnees,
@@ -164,7 +168,6 @@ export default function CartographieContenu({
         menages_non_definis: 0,
         ventes: 0,
         revendeurs: 0,
-        sav: 0,
       })),
       total_menages: menages.length,
       total_mouvements: mouvements.length,
@@ -189,13 +192,14 @@ export default function CartographieContenu({
   }, [donneesAffichees, regionSelectionnee, regionNormalisee]);
   const mouvementAfficheSelectionne =
     estMinistere &&
-    mouvementSelectionne?.type_mouvement !== 'DISTRIBUTION'
+    mouvementSelectionne &&
+    !TYPES_MINISTERE.has(mouvementSelectionne.type_mouvement)
       ? null
       : mouvementSelectionne;
 
   const reinitialiser = () => {
     setFiltres({
-      typeMouvement: typeMouvementInitial(scope),
+      typeMouvement: TYPE_MOUVEMENT_INITIAL,
       statutMenage: 'TOUS',
       periode: 'ALL',
     });
@@ -253,8 +257,7 @@ export default function CartographieContenu({
           <label className="field">
             Type de mouvement
             <select
-              value={filtres.typeMouvement ?? typeMouvementInitial(scope)}
-              disabled={estMinistere}
+              value={filtres.typeMouvement ?? TYPE_MOUVEMENT_INITIAL}
               onChange={(event) =>
                 majFiltre(
                   'typeMouvement',
@@ -318,7 +321,7 @@ export default function CartographieContenu({
             <span className="cell-secondary" style={{ alignSelf: 'center' }}>
               {donneesAffichees.total_menages.toLocaleString('fr-FR')} ménage(s) ·{' '}
               {donneesAffichees.total_mouvements.toLocaleString('fr-FR')}{' '}
-              {estMinistere ? 'distribution(s)' : 'mouvement(s)'}
+              {estMinistere ? "distribution(s) et suivi(s) d'usage" : 'mouvement(s)'}
             </span>
           )}
         </div>
