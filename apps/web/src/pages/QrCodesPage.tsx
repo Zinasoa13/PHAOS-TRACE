@@ -2,11 +2,24 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import QrCodeImage from '../components/products/QrCodeImage';
-import { qrcodesApi, type QrActivationItem } from '../services/qrcodes.api';
+import { qrcodesApi, type QrActivationItem, type StatutQrItem } from '../services/qrcodes.api';
 import { useAuthStore } from '../store/auth.store';
 
 /** Nombre de QR codes affichés (et exportés en PDF) par tranche. */
 const TAILLE_PAGE = 5;
+
+type FiltreStatutQr = 'tous' | StatutQrItem;
+
+/** Statuts d'un QR code, dans l'ordre de son cycle de vie. */
+const STATUTS_QR: Array<{ valeur: StatutQrItem; libelle: string; ton: 'grey' | 'green' | 'blue' | 'red' }> = [
+  { valeur: 'non-attribue', libelle: 'Non attribué', ton: 'grey' },
+  { valeur: 'active', libelle: 'Activé', ton: 'green' },
+  { valeur: 'distribue', libelle: 'Distribué', ton: 'blue' },
+  { valeur: 'bloque', libelle: 'Bloqué', ton: 'red' },
+];
+
+/** Seuls les QR codes non attribués peuvent être exportés en PDF (impression des étiquettes). */
+const STATUT_EXPORTABLE: StatutQrItem = 'non-attribue';
 
 function formaterDate(value?: string): string {
   if (!value) return '—';
@@ -20,6 +33,7 @@ export default function QrCodesPage() {
   const isEntreprise = useAuthStore((state) => state.role)?.toUpperCase() === 'RESPONSABLE_ENTREPRISE';
   const [qrcodes, setQrCodes] = useState<QrActivationItem[]>([]);
   const [recherche, setRecherche] = useState('');
+  const [filtreStatut, setFiltreStatut] = useState<FiltreStatutQr>('tous');
   const [page, setPage] = useState(0);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState('');
@@ -43,15 +57,23 @@ export default function QrCodesPage() {
     charger();
   }, [charger]);
 
+  const compteursStatut = useMemo(() => {
+    const compteurs = new Map<StatutQrItem, number>();
+    for (const qr of qrcodes) compteurs.set(qr.statut, (compteurs.get(qr.statut) ?? 0) + 1);
+    return compteurs;
+  }, [qrcodes]);
+
   const qrcodesFiltres = useMemo(() => {
     const terme = recherche.trim().toLocaleLowerCase();
-    if (!terme) return qrcodes;
-    return qrcodes.filter((qr) =>
-      [qr.numero_serie, qr.code, qr.modele, qr.reference_lot]
+    return qrcodes.filter((qr) => {
+      if (filtreStatut !== 'tous' && qr.statut !== filtreStatut) return false;
+      if (!terme) return true;
+      return [qr.numero_serie, qr.code, qr.modele, qr.reference_lot]
         .filter(Boolean)
-        .some((valeur) => String(valeur).toLocaleLowerCase().includes(terme)),
-    );
-  }, [qrcodes, recherche]);
+        .some((valeur) => String(valeur).toLocaleLowerCase().includes(terme));
+    });
+  }, [qrcodes, recherche, filtreStatut]);
+  const exportAutorise = filtreStatut === STATUT_EXPORTABLE;
   const nombrePages = Math.ceil(qrcodesFiltres.length / TAILLE_PAGE);
   const pageCourante = Math.min(page, Math.max(0, nombrePages - 1));
   const debutTranche = pageCourante * TAILLE_PAGE;
@@ -59,12 +81,13 @@ export default function QrCodesPage() {
   const libelleTranche = `QR ${debutTranche + 1}–${debutTranche + qrcodesPage.length} sur ${qrcodesFiltres.length}`;
 
   const exporterTranchePdf = async () => {
-    if (qrcodesPage.length === 0) return;
+    const exportables = qrcodesPage.filter((qr) => qr.statut === STATUT_EXPORTABLE);
+    if (!exportAutorise || exportables.length === 0) return;
     setExportEnCours(true);
     setErreur('');
     try {
       const blob = await qrcodesApi.exporterPdfSelection(
-        qrcodesPage.map((qr) => qr.id),
+        exportables.map((qr) => qr.id),
         `Tranche ${pageCourante + 1}/${nombrePages} · ${libelleTranche}`,
       );
       const url = URL.createObjectURL(blob);
@@ -139,15 +162,17 @@ export default function QrCodesPage() {
           </p>
         </div>
         <div className="row" style={{ gap: 8 }}>
-          <button
-            type="button"
-            className="btn dark"
-            onClick={() => void exporterTranchePdf()}
-            disabled={chargement || exportEnCours || qrcodesPage.length === 0}
-            title="Exporte en PDF les QR codes de la tranche affichée"
-          >
-            {exportEnCours ? 'Export PDF…' : 'Exporter cette tranche en PDF'}
-          </button>
+          {exportAutorise && (
+            <button
+              type="button"
+              className="btn dark"
+              onClick={() => void exporterTranchePdf()}
+              disabled={chargement || exportEnCours || qrcodesPage.length === 0}
+              title="Exporte en PDF les QR codes non attribués de la tranche affichée"
+            >
+              {exportEnCours ? 'Export PDF…' : 'Exporter cette tranche en PDF'}
+            </button>
+          )}
           <button type="button" className="btn" onClick={charger} disabled={chargement}>
             {chargement ? 'Actualisation…' : 'Actualiser'}
           </button>
@@ -169,6 +194,23 @@ export default function QrCodesPage() {
               placeholder="Numéro de série, code, modèle ou lot…"
             />
           </label>
+          <label className="field" style={{ flex: '0 1 240px', margin: 0 }}>
+            Statut
+            <select
+              value={filtreStatut}
+              onChange={(event) => {
+                setFiltreStatut(event.target.value as FiltreStatutQr);
+                setPage(0);
+              }}
+            >
+              <option value="tous">Tous les statuts ({qrcodes.length})</option>
+              {STATUTS_QR.map((statut) => (
+                <option key={statut.valeur} value={statut.valeur}>
+                  {statut.libelle} ({compteursStatut.get(statut.valeur) ?? 0})
+                </option>
+              ))}
+            </select>
+          </label>
           {qrcodesFiltres.length > 0 && (
             <small className="cell-secondary">
               Tranche {pageCourante + 1} sur {nombrePages} · {libelleTranche}
@@ -176,10 +218,31 @@ export default function QrCodesPage() {
           )}
         </div>
 
+        {!exportAutorise && !chargement && (compteursStatut.get(STATUT_EXPORTABLE) ?? 0) > 0 && (
+          <p className="cell-secondary" style={{ marginTop: 10 }}>
+            L’export PDF est réservé aux QR codes non attribués.{' '}
+            <button
+              type="button"
+              className="link"
+              style={{ color: 'var(--orange)' }}
+              onClick={() => {
+                setFiltreStatut(STATUT_EXPORTABLE);
+                setPage(0);
+              }}
+            >
+              Afficher les QR non attribués
+            </button>
+          </p>
+        )}
+
         {erreur && <p role="alert" className="section-error">{erreur}</p>}
         {chargement && <p role="status">Chargement des QR codes…</p>}
         {!chargement && !erreur && qrcodesFiltres.length === 0 && (
-          <p className="sub">Aucun QR code trouvé.</p>
+          <p className="sub">
+            {filtreStatut === 'tous'
+              ? 'Aucun QR code trouvé.'
+              : `Aucun QR code « ${STATUTS_QR.find((s) => s.valeur === filtreStatut)?.libelle} » trouvé.`}
+          </p>
         )}
 
         {!chargement && qrcodesPage.length > 0 && (
@@ -209,7 +272,16 @@ export default function QrCodesPage() {
                         <div className="cell-secondary">{qr.modele || 'Modèle non renseigné'}</div>
                       </td>
                       <td>{qr.reference_lot || '—'}</td>
-                      <td><span className="status-pill">{qr.statut}</span></td>
+                      <td>
+                        {(() => {
+                          const statut = STATUTS_QR.find((s) => s.valeur === qr.statut);
+                          return (
+                            <span className={`status-pill ${statut?.ton ?? 'grey'}`}>
+                              {statut?.libelle ?? qr.statut}
+                            </span>
+                          );
+                        })()}
+                      </td>
                       <td>{formaterDate(qr.date_activation || qr.date_generation)}</td>
                     </tr>
                   ))}
