@@ -3,7 +3,9 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DolibarrService } from '../dolibarr/dolibarr/dolibarr.service';
@@ -24,6 +26,8 @@ export class DistributionDolibarrSyncProcessor
     @InjectRepository(Distribution)
     private readonly distributionsRepository: Repository<Distribution>,
     private readonly dolibarrService: DolibarrService,
+    @Optional()
+    private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   onModuleInit(): void {
@@ -73,6 +77,10 @@ export class DistributionDolibarrSyncProcessor
       this.logger.warn(
         `Synchronisation Dolibarr en attente pour la distribution ${id} : ${distribution.dolibarr_sync_error}`,
       );
+      this.eventEmitter?.emit('distribution.dolibarr.echec', {
+        distribution_id: distribution.id,
+        erreur: distribution.dolibarr_sync_error,
+      });
     }
 
     return this.distributionsRepository.save(distribution);

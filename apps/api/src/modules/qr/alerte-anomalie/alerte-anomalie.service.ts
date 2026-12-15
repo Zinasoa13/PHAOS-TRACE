@@ -129,6 +129,9 @@ export class AlerteAnomalieService {
       this.logger.error(`Erreur émission WebSocket alerte: ${wsErr}`);
     }
 
+    // 4. Événement interne (notifications ciblées Superadmin / entreprise)
+    this.eventEmitter?.emit('anomalie.detectee', alerteSauvegardee);
+
     return alerteSauvegardee;
   }
 

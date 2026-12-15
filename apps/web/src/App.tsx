@@ -48,6 +48,7 @@ import AcheteursPage from "./pages/shared/AcheteursPage";
 import MenagesPage from "./pages/menages/MenagesPage";
 import WorkspaceLayout from "./components/layout/WorkspaceLayout";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
+import NotificationCenter from "./components/notifications/NotificationCenter";
 import type { SectionId } from "./components/layout/Sidebar";
 
 export type Space = "home" | "company" | "admin" | "institution";
@@ -106,6 +107,21 @@ function SessionExpirationRedirect() {
   return null;
 }
 
+/** Pages publiques sans cloche de notifications. */
+const PAGES_SANS_NOTIFICATIONS = new Set(["/", "/login"]);
+
+/** Cloche de notifications commune aux espaces Superadmin, Entreprise et Ministère. */
+function NotificationsGlobales() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const subscriptionExpired = useAuthStore((state) => state.subscriptionExpired);
+  const { pathname } = useLocation();
+
+  if (!isAuthenticated || subscriptionExpired || PAGES_SANS_NOTIFICATIONS.has(pathname)) {
+    return null;
+  }
+  return <NotificationCenter />;
+}
+
 export default function App() {
   const restoreSession = useAuthStore((state) => state.restoreSession);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
@@ -119,6 +135,7 @@ export default function App() {
   return (
     <ThemeProvider>
       <SessionExpirationRedirect />
+      <NotificationsGlobales />
       <SubscriptionExpiredLockScreen
         isOpen={isAuthenticated && subscriptionExpired}
         message={subscriptionExpiredInfo?.message}

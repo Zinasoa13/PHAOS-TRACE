@@ -1,0 +1,474 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { RoleName } from '../../common/enums';
+import { Produit } from '../products/entities/produit.entity';
+import { Projet } from '../projets/entities/projet.entity';
+import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
+import { SuiviUsageSAV } from '../sav/entities/suivi-usage-sav.entity';
+import type { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
+import type { NiveauNotification } from './entities/notification.entity';
+import { NotificationsService } from './notifications.service';
+
+const LIBELLES_ANOMALIE: Record<string, string> = {
+  STOCK_NEGATIF: 'Stock négatif',
+  DOUBLON_QR: 'QR code en doublon',
+  DOUBLON_QR_CODE: 'QR code en doublon',
+  QR_CODE_INCONNU: 'QR code inconnu',
+  COLLISION_PRODUIT: 'Collision de produits',
+  CORRUPTED_PAYLOAD: 'Données de scan corrompues',
+  UNAUTHORIZED_ACTIVATION: 'Activation non autorisée',
+  LOT_INSUFFISANT: 'Lot insuffisant',
+  ECART_QUOTA_DISTRIBUTION: 'Écart de quota de distribution',
+  MANQUE_PREUVE_FACTURE: 'Preuve ou facture manquante',
+  INCIDENT_SUIVI_USAGE: 'Incident de suivi d’usage',
+};
+
+const LIBELLES_INCIDENT: Record<string, string> = {
+  casse: 'casse',
+  defaut_fabrication: 'défaut de fabrication',
+  inadaptation_marmites_locales: 'inadaptation aux marmites locales',
+  poignee_desserree: 'poignée desserrée',
+  allumage_difficile: 'allumage difficile',
+};
+
+const NIVEAU_PAR_GRAVITE: Record<string, NiveauNotification> = {
+  CRITIQUE: 'critique',
+  ELEVEE: 'importante',
+  MOYENNE: 'info',
+};
+
+const formaterDate = (date: Date | string) =>
+  new Date(date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+
+const formaterMontant = (montant: number) =>
+  `${new Intl.NumberFormat('fr-FR').format(Math.round(montant))} Ar`;
+
+/**
+ * Traduit les événements métier déjà émis par les modules (ventes, SAV,
+ * distributions, abonnements, anomalies…) en notifications ciblées par rôle
+ * et par organisation.
+ */
+@Injectable()
+export class NotificationsListener {
+  private readonly logger = new Logger(NotificationsListener.name);
+
+  constructor(
+    private readonly notifications: NotificationsService,
+    @InjectRepository(Produit)
+    private readonly produitsRepository: Repository<Produit>,
+    @InjectRepository(Projet)
+    private readonly projetsRepository: Repository<Projet>,
+    @InjectRepository(Beneficiaire)
+    private readonly beneficiairesRepository: Repository<Beneficiaire>,
+    @InjectRepository(SuiviUsageSAV)
+    private readonly suivisRepository: Repository<SuiviUsageSAV>,
+  ) {}
+
+  private async entreprisesDesProduits(produitIds: (string | null | undefined)[]): Promise<string[]> {
+    const ids = produitIds.filter((id): id is string => Boolean(id));
+    if (ids.length === 0) return [];
+    const produits = await this.produitsRepository.find({
+      select: { id: true, entreprise: true },
+      where: { id: In(ids) },
+    });
+    return [...new Set(produits.map((p) => p.entreprise).filter((c): c is string => Boolean(c)))];
+  }
+
+  private async projet(projetId?: string | null): Promise<Projet | null> {
+    if (!projetId) return null;
+    return this.projetsRepository.findOne({ where: { id: projetId } });
+  }
+
+  private executer(evenement: string, traitement: () => Promise<unknown>): Promise<void> {
+    return traitement().then(
+      () => undefined,
+      (erreur) => {
+        this.logger.error(
+          `Traitement de l'événement "${evenement}" impossible : ${erreur instanceof Error ? erreur.message : String(erreur)}`,
+        );
+      },
+    );
+  }
+
+  // ─── Anomalies (QR, stock, mouvements) ────────────────────────────────────
+
+  @OnEvent('anomalie.detectee')
+  onAnomalieDetectee(alerte: AlerteAnomalie) {
+    return this.executer('anomalie.detectee', async () => {
+      if (!alerte?.id) return;
+      const niveau = NIVEAU_PAR_GRAVITE[alerte.niveau_gravite] ?? 'importante';
+      const libelle = LIBELLES_ANOMALIE[alerte.type_anomalie] ?? alerte.type_anomalie;
+      const entreprises = await this.entreprisesDesProduits([alerte.produit_id]);
+      await this.notifications.emettre(
+        { roles: [RoleName.SUPERADMIN], organisationCodes: entreprises },
+        {
+          type: 'ANOMALIE',
+          niveau,
+          titre: `Anomalie : ${libelle}`,
+          message: alerte.numero_serie
+            ? `${alerte.description} (n° de série ${alerte.numero_serie}).`
+            : alerte.description,
+          liens: {
+            [RoleName.SUPERADMIN]: '/admin/alertes',
+            [RoleName.RESPONSABLE_ENTREPRISE]: '/company/traceabilite',
+            defaut: '/company',
+          },
+          metadata: { alerte_id: alerte.id, type_anomalie: alerte.type_anomalie },
+          cleDedup: `anomalie:${alerte.id}`,
+        },
+      );
+    });
+  }
+
+  // ─── Projets & distributions ──────────────────────────────────────────────
+
+  @OnEvent('projet.cree')
+  onProjetCree(payload: { projet_id: string }) {
+    return this.executer('projet.cree', async () => {
+      const projet = await this.projet(payload?.projet_id);
+      if (!projet) return;
+      const fin = projet.date_fin_distribution ?? projet.date_distribution_prevue;
+      await this.notifications.emettre(
+        { organisationIds: [projet.ministere_id, projet.bailleur_id] },
+        {
+          type: 'PROJET_CREE',
+          niveau: 'importante',
+          titre: 'Nouveau projet de distribution',
+          message: fin
+            ? `Le projet « ${projet.titre} » vous a été rattaché. Fin de distribution prévue le ${formaterDate(fin)}.`
+            : `Le projet « ${projet.titre} » vous a été rattaché.`,
+          liens: { defaut: '/institution' },
+          metadata: { projet_id: projet.id },
+          cleDedup: `projet:${projet.id}:cree`,
+        },
+      );
+    });
+  }
+
+  @OnEvent('distribution.enregistree')
+  onDistributionEnregistree(payload: {
+    distribution_id: string;
+    produit_id: string;
+    acteur_id?: string;
+    projet_id?: string | null;
+    region?: string | null;
+  }) {
+    return this.executer('distribution.enregistree', async () => {
+      const projet = await this.projet(payload?.projet_id);
+      const lieu = payload.region ? ` (${payload.region})` : '';
+
+      if (projet) {
+        const horsFenetre = projet.hors_fenetre_distribution;
+        await this.notifications.emettre(
+          {
+            organisationIds: [projet.ministere_id, projet.bailleur_id],
+            roles: horsFenetre ? [RoleName.SUPERADMIN] : [],
+            exclure: [payload.acteur_id],
+          },
+          {
+            type: horsFenetre ? 'DISTRIBUTION_HORS_FENETRE' : 'DISTRIBUTION_ENREGISTREE',
+            niveau: horsFenetre ? 'importante' : 'succes',
+            titre: horsFenetre ? 'Distribution hors fenêtre' : 'Distribution réalisée',
+            message: horsFenetre
+              ? `Une distribution du projet « ${projet.titre} » a été enregistrée hors de la fenêtre prévue${lieu}.`
+              : `Une distribution du projet « ${projet.titre} » a été enregistrée${lieu}.`,
+            liens: {
+              [RoleName.SUPERADMIN]: '/admin/distributions',
+              defaut: '/institution',
+            },
+            metadata: { distribution_id: payload.distribution_id, projet_id: projet.id },
+            cleDedup: `distribution:${payload.distribution_id}`,
+          },
+        );
+      }
+    });
+  }
+
+  @OnEvent('distribution.dolibarr.echec')
+  onDolibarrEchec(payload: { distribution_id: string; erreur?: string }) {
+    return this.executer('distribution.dolibarr.echec', () =>
+      this.notifications.emettre(
+        { roles: [RoleName.SUPERADMIN] },
+        {
+          type: 'DOLIBARR_ECHEC',
+          niveau: 'importante',
+          titre: 'Synchronisation Dolibarr en attente',
+          message: `La distribution ${payload.distribution_id.slice(0, 8)} n'a pas pu être envoyée à Dolibarr. Nouvelle tentative automatique.${payload.erreur ? ` Motif : ${payload.erreur.slice(0, 160)}` : ''}`,
+          liens: { defaut: '/admin/distributions' },
+          metadata: { distribution_id: payload.distribution_id },
+          cleDedup: `dolibarr:${payload.distribution_id}`,
+        },
+      ),
+    );
+  }
+
+  // ─── Ventes ───────────────────────────────────────────────────────────────
+
+  @OnEvent('vente.validee')
+  onVenteValidee(payload: {
+    venteId: string;
+    produitIds: string[];
+    montantTotal: number;
+    vendeurAgentId?: string;
+  }) {
+    return this.executer('vente.validee', async () => {
+      const entreprises = await this.entreprisesDesProduits(payload?.produitIds ?? []);
+      if (entreprises.length === 0) return;
+      const nombre = payload.produitIds.length;
+      await this.notifications.emettre(
+        { organisationCodes: entreprises, exclure: [payload.vendeurAgentId] },
+        {
+          type: 'VENTE_VALIDEE',
+          niveau: 'succes',
+          titre: 'Nouvelle vente validée',
+          message: `${nombre} produit${nombre > 1 ? 's' : ''} vendu${nombre > 1 ? 's' : ''} pour ${formaterMontant(payload.montantTotal || 0)}.`,
+          liens: { [RoleName.RESPONSABLE_ENTREPRISE]: '/company/ventes', defaut: '/company' },
+          metadata: { vente_id: payload.venteId },
+          cleDedup: `vente:${payload.venteId}`,
+        },
+      );
+    });
+  }
+
+  // ─── SAV ──────────────────────────────────────────────────────────────────
+
+  @OnEvent('sav.suivi_usage.enregistre')
+  onSuiviUsage(payload: {
+    suiviId: string;
+    produitId: string;
+    nomMenage: string;
+    categorieSuivi: string;
+    detailIncident?: string | null;
+    detailUtilisation?: string | null;
+    agentId?: string;
+  }) {
+    return this.executer('sav.suivi_usage.enregistre', async () => {
+      const estIncident = payload?.categorieSuivi === 'incident';
+      const jamaisUtilise = payload?.detailUtilisation === 'jamais_utilise';
+      if (!estIncident && !jamaisUtilise) return;
+
+      const [entreprises, beneficiaire] = await Promise.all([
+        this.entreprisesDesProduits([payload.produitId]),
+        this.beneficiairesRepository.findOne({
+          select: { id: true, projet_id: true },
+          where: { produit_id: payload.produitId },
+        }),
+      ]);
+      const projet = await this.projet(beneficiaire?.projet_id);
+      const institutions = projet ? [projet.ministere_id, projet.bailleur_id] : [];
+
+      if (estIncident) {
+        const detail = LIBELLES_INCIDENT[payload.detailIncident ?? ''] ?? 'incident';
+        await this.notifications.emettre(
+          {
+            roles: [RoleName.SUPERADMIN],
+            organisationCodes: entreprises,
+            organisationIds: institutions,
+            exclure: [payload.agentId],
+          },
+          {
+            type: 'INCIDENT_SUIVI_USAGE',
+            niveau: 'importante',
+            titre: 'Incident signalé chez un ménage',
+            message: `Ménage ${payload.nomMenage} : ${detail}. Un arbitrage SAV (retour ou rebut) est attendu.`,
+            liens: {
+              [RoleName.SUPERADMIN]: '/admin/sav/arbitrage',
+              [RoleName.RESPONSABLE_ENTREPRISE]: '/company/traceabilite',
+              [RoleName.MINISTERE]: '/institution/suivi-usage',
+              defaut: '/company',
+            },
+            metadata: { suivi_id: payload.suiviId, produit_id: payload.produitId },
+            cleDedup: `suivi:${payload.suiviId}`,
+          },
+        );
+        return;
+      }
+
+      await this.notifications.emettre(
+        { organisationIds: institutions },
+        {
+          type: 'PRODUIT_NON_UTILISE',
+          niveau: 'info',
+          titre: 'Foyer amélioré non utilisé',
+          message: `Le ménage ${payload.nomMenage} déclare n'avoir jamais utilisé son foyer. Une sensibilisation est recommandée.`,
+          liens: { defaut: '/institution/suivi-usage' },
+          metadata: { suivi_id: payload.suiviId, produit_id: payload.produitId },
+          cleDedup: `suivi:${payload.suiviId}`,
+        },
+      );
+    });
+  }
+
+  @OnEvent('sav.arbitrage.effectue')
+  onArbitrage(payload: {
+    suiviId: string;
+    decision: 'retour' | 'rebut';
+    motifDecision: string;
+    administrateurId?: string;
+  }) {
+    return this.executer('sav.arbitrage.effectue', async () => {
+      const suivi = await this.suivisRepository.findOne({
+        where: { id: payload?.suiviId },
+        relations: { produit: true },
+      });
+      if (!suivi) return;
+      const entreprise = suivi.produit?.entreprise;
+      await this.notifications.emettre(
+        { organisationCodes: [entreprise], exclure: [payload.administrateurId] },
+        {
+          type: 'ARBITRAGE_SAV',
+          niveau: payload.decision === 'rebut' ? 'importante' : 'info',
+          titre: `Arbitrage SAV : ${payload.decision === 'rebut' ? 'rebut' : 'retour en entrepôt'}`,
+          message: `Produit ${suivi.produit?.numero_serie ?? ''} (ménage ${suivi.nom_menage}). Motif : ${payload.motifDecision}`,
+          liens: { [RoleName.RESPONSABLE_ENTREPRISE]: '/company/traceabilite', defaut: '/company' },
+          metadata: { suivi_id: suivi.id, decision: payload.decision },
+          cleDedup: `arbitrage:${suivi.id}`,
+        },
+      );
+    });
+  }
+
+  @OnEvent('sav.rebut.confirme')
+  onRebut(payload: { rebutId: string; produitId: string; numeroSerie: string; agentId?: string }) {
+    return this.executer('sav.rebut.confirme', async () => {
+      const entreprises = await this.entreprisesDesProduits([payload?.produitId]);
+      await this.notifications.emettre(
+        { organisationCodes: entreprises, exclure: [payload.agentId] },
+        {
+          type: 'REBUT',
+          niveau: 'importante',
+          titre: 'Produit rebuté',
+          message: `Le produit ${payload.numeroSerie} a été mis au rebut et son QR code bloqué.`,
+          liens: { [RoleName.RESPONSABLE_ENTREPRISE]: '/company/stock', defaut: '/company' },
+          metadata: { rebut_id: payload.rebutId, produit_id: payload.produitId },
+          cleDedup: `rebut:${payload.rebutId}`,
+        },
+      );
+    });
+  }
+
+  @OnEvent('sav.retour.effectue')
+  onRetour(payload: { retourId: string; produitId: string; numeroSerie: string; agentId?: string }) {
+    return this.executer('sav.retour.effectue', async () => {
+      const entreprises = await this.entreprisesDesProduits([payload?.produitId]);
+      await this.notifications.emettre(
+        { organisationCodes: entreprises, exclure: [payload.agentId] },
+        {
+          type: 'RETOUR',
+          niveau: 'info',
+          titre: 'Retour produit en entrepôt',
+          message: `Le produit ${payload.numeroSerie} est revenu en entrepôt.`,
+          liens: { [RoleName.RESPONSABLE_ENTREPRISE]: '/company/stock', defaut: '/company' },
+          metadata: { retour_id: payload.retourId, produit_id: payload.produitId },
+          cleDedup: `retour:${payload.retourId}`,
+        },
+      );
+    });
+  }
+
+  // ─── Imports ──────────────────────────────────────────────────────────────
+
+  @OnEvent('menages.importes')
+  onMenagesImportes(payload: { import_id: string; menages_crees: number; menages_mis_a_jour: number }) {
+    return this.executer('menages.importes', () =>
+      this.notifications.emettre(
+        { roles: [RoleName.SUPERADMIN] },
+        {
+          type: 'IMPORT_MENAGES',
+          niveau: 'succes',
+          titre: 'Import des ménages terminé',
+          message: `${payload.menages_crees} ménage(s) créé(s), ${payload.menages_mis_a_jour} mis à jour.`,
+          liens: { defaut: '/admin/menages' },
+          metadata: { import_id: payload.import_id },
+          cleDedup: `import-menages:${payload.import_id}`,
+        },
+      ),
+    );
+  }
+
+  // ─── Comptes & abonnements ────────────────────────────────────────────────
+
+  @OnEvent('user.client.created')
+  onClientCree(payload: { utilisateurId: string; role: string; authorId?: string }) {
+    return this.executer('user.client.created', () =>
+      this.notifications.emettre(
+        { roles: [RoleName.SUPERADMIN], exclure: [payload?.authorId] },
+        {
+          type: 'CLIENT_CREE',
+          niveau: 'info',
+          titre: 'Nouveau compte client',
+          message: `Un compte ${payload.role === RoleName.MINISTERE ? 'ministère' : 'entreprise'} a été créé avec un abonnement d'un mois.`,
+          liens: { defaut: '/admin/users' },
+          metadata: { utilisateur_id: payload.utilisateurId },
+          cleDedup: `client:${payload.utilisateurId}`,
+        },
+      ),
+    );
+  }
+
+  @OnEvent('abonnement.mis_a_jour')
+  onAbonnement(payload: {
+    abonnement_id: string;
+    utilisateur_id: string;
+    statut: string;
+    date_expiration: Date | string;
+  }) {
+    return this.executer('abonnement.mis_a_jour', async () => {
+      const statut = String(payload?.statut ?? '').toLowerCase();
+      const echeance = new Date(payload.date_expiration).toISOString().slice(0, 10);
+      const liens = {
+        [RoleName.RESPONSABLE_ENTREPRISE]: '/company/abonnement',
+        [RoleName.MINISTERE]: '/institution/abonnement',
+        [RoleName.SUPERADMIN]: '/admin/abonnements',
+      };
+
+      if (statut === 'actif') {
+        await this.notifications.emettre(
+          { utilisateurIds: [payload.utilisateur_id] },
+          {
+            type: 'ABONNEMENT_ACTIF',
+            niveau: 'succes',
+            titre: 'Abonnement actif',
+            message: `Votre abonnement est actif jusqu'au ${formaterDate(payload.date_expiration)}.`,
+            liens,
+            metadata: { abonnement_id: payload.abonnement_id },
+            cleDedup: `abonnement:${payload.abonnement_id}:actif:${echeance}`,
+          },
+        );
+        return;
+      }
+
+      if (statut === 'expiree' || statut === 'suspendu') {
+        const expire = statut === 'expiree';
+        await this.notifications.emettre(
+          { utilisateurIds: [payload.utilisateur_id] },
+          {
+            type: expire ? 'ABONNEMENT_EXPIRE' : 'ABONNEMENT_SUSPENDU',
+            niveau: 'critique',
+            titre: expire ? 'Abonnement expiré' : 'Abonnement suspendu',
+            message: expire
+              ? 'Votre abonnement a expiré. Contactez PHAOS pour le renouveler et retrouver l’accès complet.'
+              : 'Votre abonnement a été suspendu. Contactez PHAOS pour plus d’informations.',
+            liens,
+            metadata: { abonnement_id: payload.abonnement_id },
+            cleDedup: `abonnement:${payload.abonnement_id}:${statut}:${echeance}`,
+          },
+        );
+        await this.notifications.emettre(
+          { roles: [RoleName.SUPERADMIN] },
+          {
+            type: expire ? 'ABONNEMENT_CLIENT_EXPIRE' : 'ABONNEMENT_CLIENT_SUSPENDU',
+            niveau: 'info',
+            titre: expire ? 'Abonnement client expiré' : 'Abonnement client suspendu',
+            message: 'Un client a perdu l’accès à son espace. Un renouvellement peut être proposé.',
+            liens,
+            metadata: { abonnement_id: payload.abonnement_id, utilisateur_id: payload.utilisateur_id },
+            cleDedup: `abonnement:${payload.abonnement_id}:${statut}:${echeance}`,
+          },
+        );
+      }
+    });
+  }
+}

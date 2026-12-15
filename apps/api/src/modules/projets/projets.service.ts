@@ -3,7 +3,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
@@ -52,6 +54,8 @@ export class ProjetsService {
     private readonly organizationsRepository: Repository<Organization>,
     private readonly tiersDolibarr: TiersDolibarrService,
     private readonly dataSource: DataSource,
+    @Optional()
+    private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /** Référentiel des 24 régions de Madagascar avec leur chef-lieu. */
@@ -335,6 +339,7 @@ export class ProjetsService {
     });
 
     await this.synchroniserTiersDolibarr(enregistre);
+    this.eventEmitter?.emit('projet.cree', { projet_id: enregistre.id });
     return this.trouverParId(enregistre.id);
   }
 
