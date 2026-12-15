@@ -125,9 +125,15 @@ describe('UnifiedReportService', () => {
         longitude: 47.4,
       },
     ]);
+    const sav = jest
+      .fn()
+      .mockResolvedValue([{ retours: '2', rebuts: '1', incidents: '3' }]);
     const service = new UnifiedReportService(
       {} as never,
-      { createQueryBuilder: jest.fn().mockReturnValue(distributions) } as never,
+      {
+        createQueryBuilder: jest.fn().mockReturnValue(distributions),
+        manager: { query: sav },
+      } as never,
       { createQueryBuilder: jest.fn().mockReturnValue(quotas) } as never,
       { createQueryBuilder: jest.fn().mockReturnValue(projects) } as never,
     );
@@ -143,7 +149,15 @@ describe('UnifiedReportService', () => {
       menages_total_distribution: 2,
       menages_statut_distribution_validee: 1,
       ecart_distribution_quota: 8,
+      sav_retours: 2,
+      sav_rebuts: 1,
+      sav_incidents: 3,
     });
+    // Retours, rebuts et incidents limités aux foyers des projets du ministère.
+    expect(sav).toHaveBeenCalledWith(
+      expect.stringContaining("s.categorie_suivi = 'incident'"),
+      expect.arrayContaining([['project-1'], ['Projet Nord']]),
+    );
     expect(rapport.linecharts.rythme_distributions).toEqual([
       { date: '2026-03', distributions_effectuees: 2 },
     ]);

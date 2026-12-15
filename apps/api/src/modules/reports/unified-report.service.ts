@@ -74,6 +74,7 @@ const LABELS_KPI_PDF: Record<string, string> = {
   revendeurs_enregistres: 'Revendeurs enregistrés',
   sav_retours: 'Retours SAV',
   sav_rebuts: 'Rebuts SAV',
+  sav_incidents: 'Incidents signalés',
   distributions_effectuees: 'Distributions effectuées',
   recettes_declarees_subventionnees: 'Recettes déclarées (subventionné)',
   menages_total_distribution: 'Ménages (distribution)',
@@ -142,6 +143,9 @@ const CONFIG_PDF: Record<TypeRapport, ConfigPdf> = {
       'menages_total_distribution',
       'ecart_distribution_quota',
       'recettes_declarees_subventionnees',
+      'sav_retours',
+      'sav_rebuts',
+      'sav_incidents',
     ],
     kpiValide: 'menages_statut_distribution_validee',
     courbe: 'progression_quota',
@@ -167,7 +171,7 @@ const CONFIG_PDF: Record<TypeRapport, ConfigPdf> = {
       'ecart_distribution_quota',
     ],
     methode:
-      'les distributions gratuites et subventionnées sont comptées à leur enregistrement terrain et rapportées au quota de foyers des projets du périmètre. Un ménage est compté « validé » uniquement après validation de sa distribution. Les recettes déclarées ne concernent que le canal subventionné. Aucun impact environnemental n’est déduit automatiquement des distributions.',
+      'les distributions gratuites et subventionnées sont comptées à leur enregistrement terrain et rapportées au quota de foyers des projets du périmètre. Un ménage est compté « validé » uniquement après validation de sa distribution. Les recettes déclarées ne concernent que le canal subventionné. Les retours, rebuts et incidents signalés (suivi d’usage des ménages) portent sur les foyers distribués dans les projets du périmètre, sur la période filtrée et la région de distribution du foyer. Aucun impact environnemental n’est déduit automatiquement des distributions.',
   },
 };
 
@@ -733,6 +737,17 @@ export class UnifiedReportService {
       qb.andWhere('1 = 0');
     }
     const distributions = await qb.getMany();
+    const perimetreRestreint = Boolean(
+      (organizationId && role !== RoleName.SUPERADMIN) ||
+        filtres.projet_id ||
+        filtres.ministere_id,
+    );
+    const sav = await this.compterSavMinistere(
+      filtres,
+      projetIds,
+      titresProjet,
+      perimetreRestreint,
+    );
 
     const countByRegion = new Map<string, number>();
     const uniqueMenages = new Set<string>();
@@ -858,6 +873,9 @@ export class UnifiedReportService {
           totalQuota > 0
             ? Number(((distributions.length / totalQuota) * 100).toFixed(2))
             : 0,
+        sav_retours: sav.retours,
+        sav_rebuts: sav.rebuts,
+        sav_incidents: sav.incidents,
       },
       linecharts: {
         progression_quota: progression,
@@ -872,6 +890,90 @@ export class UnifiedReportService {
         menages_valides: cartographieMenages,
         revendeurs: [],
       },
+    };
+  }
+
+  /**
+   * Retours, rebuts et incidents (suivi d'usage des ménages) des foyers
+   * distribués dans les projets du périmètre du rapport ministère.
+   * Période : date du mouvement / du suivi. Région : région où le foyer a été
+   * distribué (et non celle de l'entrepôt qui a traité le retour ou le rebut).
+   */
+  private async compterSavMinistere(
+    filtres: UnifiedReportFilterDto,
+    projetIds: string[],
+    titresProjet: string[],
+    perimetreRestreint: boolean,
+  ): Promise<{ retours: number; rebuts: number; incidents: number }> {
+    if (!projetIds.length && perimetreRestreint) {
+      return { retours: 0, rebuts: 0, incidents: 0 };
+    }
+    const params: unknown[] = [];
+    const param = (valeur: unknown) => {
+      params.push(valeur);
+      return `$${params.length}`;
+    };
+    const perimetre = projetIds.length
+      ? `(b.projet_id = ANY(${param(projetIds)}::uuid[]) OR d.nom_projet = ANY(${param(titresProjet)}::text[]))`
+      : 'TRUE';
+    const dateDebut = filtres.date_debut
+      ? param(new Date(filtres.date_debut))
+      : null;
+    let dateFin: string | null = null;
+    if (filtres.date_fin) {
+      const fin = new Date(filtres.date_fin);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(filtres.date_fin)) {
+        fin.setDate(fin.getDate() + 1);
+      }
+      dateFin = param(fin);
+    }
+    const regionBrute = filtres.region?.trim();
+    const sansRegion =
+      !!regionBrute && this.normaliser(regionBrute) === 'non renseignée';
+    const region =
+      regionBrute && !sansRegion ? param(`%${regionBrute}%`) : null;
+    const conditions = (colonneDate: string, colonneRegion: string) => {
+      const morceaux: string[] = [];
+      if (dateDebut) morceaux.push(`${colonneDate} >= ${dateDebut}`);
+      if (dateFin) morceaux.push(`${colonneDate} < ${dateFin}`);
+      if (sansRegion) {
+        morceaux.push(`NULLIF(TRIM(${colonneRegion}), '') IS NULL`);
+      } else if (region) {
+        morceaux.push(`${colonneRegion} ILIKE ${region}`);
+      }
+      return morceaux.map((morceau) => ` AND ${morceau}`).join('');
+    };
+
+    const lignes: Array<{
+      retours: string | number;
+      rebuts: string | number;
+      incidents: string | number;
+    }> = await this.distributionRepository.manager.query(
+      `WITH foyers AS (
+         SELECT DISTINCT d.produit_id, d.region
+           FROM distributions d
+           LEFT JOIN beneficiaires b ON b.id = d.menage_id
+          WHERE d.produit_id IS NOT NULL AND ${perimetre}
+       )
+       SELECT
+         (SELECT COUNT(*) FROM retours r
+           WHERE EXISTS (SELECT 1 FROM foyers f
+                          WHERE f.produit_id = r.produit_id${conditions('r.date_retour', 'f.region')})) AS retours,
+         (SELECT COUNT(*) FROM rebuts x
+           WHERE EXISTS (SELECT 1 FROM foyers f
+                          WHERE f.produit_id = x.produit_id${conditions('x.date_rebut', 'f.region')})) AS rebuts,
+         (SELECT COUNT(*) FROM suivi_usage_sav s
+           WHERE s.categorie_suivi = 'incident'
+             AND COALESCE(s.type_beneficiaire, 'MENAGE') = 'MENAGE'
+             AND EXISTS (SELECT 1 FROM foyers f
+                          WHERE f.produit_id = s.produit_id${conditions('s.date_suivi', 'f.region')})) AS incidents`,
+      params,
+    );
+    const ligne = lignes[0];
+    return {
+      retours: Number(ligne?.retours ?? 0),
+      rebuts: Number(ligne?.rebuts ?? 0),
+      incidents: Number(ligne?.incidents ?? 0),
     };
   }
 

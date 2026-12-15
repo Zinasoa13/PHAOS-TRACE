@@ -13,6 +13,9 @@ const KPIS_DISTRIBUTIONS = [
   'menages_total_distribution',
   'ecart_distribution_quota',
   'recettes_declarees_subventionnees',
+  'sav_retours',
+  'sav_rebuts',
+  'sav_incidents',
 ];
 
 const SERIES_PROGRESSION: Record<string, ReportSerie> = {
@@ -54,7 +57,9 @@ export default function MinistryDistributionReportView({
         les distributions gratuites et subventionnées sont comptées à leur enregistrement terrain
         et rapportées au quota de foyers des projets du périmètre. Un ménage est compté « validé »
         uniquement après validation de sa distribution. Les recettes déclarées ne concernent que le
-        canal subventionné. Aucun impact environnemental n’est déduit automatiquement des
+        canal subventionné. Les retours, rebuts et incidents signalés (suivi d’usage des ménages)
+        portent sur les foyers distribués dans les projets du périmètre, sur la période filtrée et la
+        région de distribution du foyer. Aucun impact environnemental n’est déduit automatiquement des
         distributions.
       </>
     ),

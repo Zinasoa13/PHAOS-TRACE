@@ -19,6 +19,7 @@ export const LABELS_KPI: Record<string, string> = {
   revendeurs_enregistres: 'Revendeurs enregistrés',
   sav_retours: 'Retours SAV',
   sav_rebuts: 'Rebuts SAV',
+  sav_incidents: 'Incidents signalés',
   distributions_effectuees: 'Distributions effectuées',
   recettes_declarees_subventionnees: 'Recettes déclarées (subventionné)',
   menages_total_distribution: 'Ménages (distribution)',
