@@ -68,11 +68,11 @@ export class EntrepotsController {
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(RoleName.SUPERADMIN)
-  async creer(@Body() dto: CreateEntrepotDto) {
+  async creer(@Body() dto: CreateEntrepotDto, @CurrentUser() user: User) {
     return {
       success: true,
       message: 'Entrepôt créé et stock synchronisé avec Dolibarr.',
-      data: await this.entrepotsService.creer(dto),
+      data: await this.entrepotsService.creer(dto, user?.id),
     };
   }
 
@@ -82,11 +82,12 @@ export class EntrepotsController {
   async mettreAJour(
     @Param('id') id: string,
     @Body() dto: UpdateEntrepotDto,
+    @CurrentUser() user: User,
   ) {
     return {
       success: true,
       message: 'Entrepôt mis à jour et stock synchronisé avec Dolibarr.',
-      data: await this.entrepotsService.mettreAJour(id, dto),
+      data: await this.entrepotsService.mettreAJour(id, dto, user?.id),
     };
   }
 

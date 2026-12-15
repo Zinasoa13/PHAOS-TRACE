@@ -24,6 +24,7 @@ import { OrganizationType, RoleName } from '../../../common/enums';
 import { CreateEntrepotDto } from '../dto/create-entrepot.dto';
 import { UpdateEntrepotDto } from '../dto/update-entrepot.dto';
 import { DolibarrService } from '../../dolibarr/dolibarr/dolibarr.service';
+import { libelleLot, typeFoyerLot } from '../../products/libelle-lot';
 import { User } from '../../identity/users/entities/user.entity';
 
 @Injectable()
@@ -130,6 +131,7 @@ export class EntrepotsService {
         "(array_agg(produit.aspects_techniques->>'type_foyer'))[1]",
         'type_foyer',
       )
+      .addSelect('(array_agg(produit.combustible))[1]', 'combustible')
       .addSelect('COUNT(produit.id)', 'nombre_produits')
       .addSelect('COALESCE(SUM(produit.unites), 0)', 'unites')
       .where('produit.entrepot_id = :entrepotId', {
@@ -154,26 +156,27 @@ export class EntrepotsService {
         numero_lot: string;
         modele: string | null;
         type_foyer: string | null;
+        combustible: string | null;
         nombre_produits: string | number;
         unites: string | number;
       }>();
 
     return lots.map((lot) => {
       const modele = lot.modele || 'Non renseigné';
-      const typeFoyer = lot.type_foyer || 'Non renseigné';
+      const typeFoyer = typeFoyerLot(lot.modele, lot.combustible, lot.type_foyer);
       return {
         id: lot.id,
         numero_lot: lot.numero_lot,
         modele,
         type_foyer: typeFoyer,
-        regroupement: `${modele} + ${typeFoyer}`,
+        regroupement: libelleLot(lot.modele, lot.combustible, lot.type_foyer),
         nombre_produits: Number(lot.nombre_produits),
         unites: Number(lot.unites),
       };
     });
   }
 
-  async creer(dto: CreateEntrepotDto): Promise<Entrepot> {
+  async creer(dto: CreateEntrepotDto, acteurId?: string): Promise<Entrepot> {
     const nom = dto.nom.trim();
     const lotsDemandes = [
       ...new Set((dto.lots ?? []).map((lot) => lot.trim()).filter(Boolean)),
@@ -510,6 +513,13 @@ export class EntrepotsService {
           entrepot_id: entrepotCree.id,
           date: new Date(),
         });
+        this.eventEmitter?.emit('entrepot.lots_affectes', {
+          entrepot_id: entrepotCree.id,
+          produit_ids: produitsAffectes,
+          organisation_ids: [...new Set(dto.entrepriseIds)],
+          acteur_id: acteurId,
+          creation: true,
+        });
       }
       return entrepotCree;
     } catch (error) {
@@ -575,7 +585,7 @@ export class EntrepotsService {
    * La synchronisation Dolibarr n'a lieu que lorsqu'au moins un lot est
    * effectivement rattaché à l'entrepôt de l'entreprise.
    */
-  async mettreAJour(id: string, dto: UpdateEntrepotDto): Promise<Entrepot> {
+  async mettreAJour(id: string, dto: UpdateEntrepotDto, acteurId?: string): Promise<Entrepot> {
     const entrepotExistant = await this.entrepotRepository.findOne({
       where: { id },
       relations: { organizations: true },
@@ -1011,6 +1021,13 @@ export class EntrepotsService {
           produit_ids: produitsAffectes,
           entrepot_id: entrepotMisAJour.id,
           date: new Date(),
+        });
+        this.eventEmitter?.emit('entrepot.lots_affectes', {
+          entrepot_id: entrepotMisAJour.id,
+          produit_ids: produitsAffectes,
+          organisation_ids: organisationsDemandees,
+          acteur_id: acteurId,
+          creation: false,
         });
       }
       this.eventEmitter?.emit('entrepot.mis_a_jour', {

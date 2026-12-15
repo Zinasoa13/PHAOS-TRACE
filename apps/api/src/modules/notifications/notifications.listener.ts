@@ -10,6 +10,7 @@ import { SuiviUsageSAV } from '../sav/entities/suivi-usage-sav.entity';
 import type { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import type { NiveauNotification } from './entities/notification.entity';
 import { NotificationsService } from './notifications.service';
+import { libelleLot } from '../products/libelle-lot';
 
 const LIBELLES_ANOMALIE: Record<string, string> = {
   STOCK_NEGATIF: 'Stock négatif',
@@ -460,6 +461,100 @@ export class NotificationsListener {
       );
     } catch (erreur) {
       this.logger.error(`Notification d'activation QR impossible : ${String(erreur)}`);
+    }
+  }
+
+  /**
+   * Lots affectés à un entrepôt d'entreprise (création ou modification de
+   * l'entrepôt) : l'entreprise propriétaire de l'entrepôt — et celle des lots
+   * si elle diffère — est prévenue de chaque arrivée de lot, ainsi que les
+   * autres Superadmins.
+   */
+  @OnEvent('entrepot.lots_affectes')
+  async onLotsAffectes(payload: {
+    entrepot_id: string;
+    produit_ids?: string[];
+    organisation_ids?: string[];
+    acteur_id?: string;
+    creation?: boolean;
+  }): Promise<void> {
+    try {
+      const ids = (payload?.produit_ids ?? []).filter(Boolean);
+      if (!payload?.entrepot_id || ids.length === 0) return;
+
+      const [entrepot]: Array<{ nom: string; code: string | null }> =
+        await this.produitsRepository.query(
+          `SELECT nom, code FROM entrepots WHERE id = $1`,
+          [payload.entrepot_id],
+        );
+      const lots: Array<{
+        numero_lot: string;
+        modele: string | null;
+        combustible: string | null;
+        type_foyer: string | null;
+        produits: number;
+        unites: number;
+        entreprises: string[] | null;
+      }> = await this.produitsRepository.query(
+        `SELECT COALESCE(lp.code_lot, p.reference_lot, 'SANS-LOT') AS numero_lot,
+                (array_agg(p.modele))[1] AS modele,
+                (array_agg(p.combustible))[1] AS combustible,
+                (array_agg(p.aspects_techniques->>'type_foyer'))[1] AS type_foyer,
+                COUNT(*)::int AS produits,
+                COALESCE(SUM(p.unites), 0)::int AS unites,
+                array_remove(array_agg(DISTINCT lp.id_entreprise_ref::text), NULL) AS entreprises
+           FROM produits p
+           LEFT JOIN lots_produit lp ON lp.id = p.lot_produit_id
+          WHERE p.id = ANY($1::uuid[])
+          GROUP BY 1
+          ORDER BY 1`,
+        [ids],
+      );
+      if (lots.length === 0) return;
+
+      const nomEntrepot = entrepot?.nom ?? 'l’entrepôt';
+      const totalProduits = lots.reduce((s, l) => s + Number(l.produits), 0);
+      const totalUnites = lots.reduce((s, l) => s + Number(l.unites), 0);
+      const decrireLot = (l: (typeof lots)[number]) =>
+        `${l.numero_lot} (${libelleLot(l.modele, l.combustible, l.type_foyer)})`;
+      const quantite = `${totalProduits} produit${totalProduits > 1 ? 's' : ''}, ${totalUnites} unité${totalUnites > 1 ? 's' : ''}`;
+
+      const unSeul = lots.length === 1;
+      const message = unSeul
+        ? `Le lot ${decrireLot(lots[0])} — ${quantite} — a été ajouté à l’entrepôt ${nomEntrepot}.`
+        : `${lots.length} lots ont été ajoutés à l’entrepôt ${nomEntrepot} (${quantite}) : ${lots.map(decrireLot).join(', ')}.`;
+
+      const entreprises = [
+        ...(payload.organisation_ids ?? []),
+        ...lots.flatMap((l) => l.entreprises ?? []),
+      ];
+      await this.notifications.emettre(
+        {
+          organisationIds: entreprises,
+          roles: [RoleName.SUPERADMIN],
+          exclure: [payload.acteur_id],
+        },
+        {
+          type: 'LOTS_AFFECTES_ENTREPOT',
+          niveau: 'info',
+          titre: unSeul ? 'Nouveau lot en entrepôt' : 'Nouveaux lots en entrepôt',
+          message,
+          liens: {
+            [RoleName.SUPERADMIN]: '/admin/entrepots',
+            [RoleName.RESPONSABLE_ENTREPRISE]: '/company/stock',
+            defaut: '/admin/stock',
+          },
+          metadata: {
+            entrepot_id: payload.entrepot_id,
+            lots: lots.map((l) => l.numero_lot),
+            produits: totalProduits,
+            unites: totalUnites,
+            creation: Boolean(payload.creation),
+          },
+        },
+      );
+    } catch (erreur) {
+      this.logger.error(`Notification d'affectation de lots impossible : ${String(erreur)}`);
     }
   }
 

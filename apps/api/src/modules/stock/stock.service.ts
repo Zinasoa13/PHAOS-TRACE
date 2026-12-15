@@ -8,6 +8,7 @@ import { Repository } from 'typeorm';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { Organization } from '../organizations/entities/organization.entity';
 import { OrganizationType, RoleName } from '../../common/enums';
+import { typeFoyerLot } from '../products/libelle-lot';
 import { User } from '../identity/users/entities/user.entity';
 
 export interface StockLotDetail {
@@ -144,8 +145,7 @@ export class StockService {
       const courant = lotsMap.get(cleLot) ?? {
         numero_lot: numeroLot,
         modele: p.modele || 'Non renseigné',
-        type_foyer:
-          p.combustible || p.aspects_techniques?.type_foyer || 'Non renseigné',
+        type_foyer: typeFoyerLot(p.modele, p.combustible, p.aspects_techniques?.type_foyer),
         entreprise_id: entId,
         entreprise_nom: entNom,
         entrepot_id: entrepotId,

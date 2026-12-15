@@ -159,7 +159,8 @@ export default function CreateEnterpriseModal({ onClose, onCreated }: Props) {
               >
                 {lots.map((lot) => (
                   <option key={lot.id} value={lot.id}>
-                    {lot.code_lot} — {lot.caracteristiques.modele ?? 'Modèle non renseigné'} ·{' '}
+                    {lot.code_lot} — {lot.caracteristiques.modele ?? 'Modèle non renseigné'}
+                    {lot.caracteristiques.combustible ? ` + ${lot.caracteristiques.combustible}` : ''} ·{' '}
                     {lot.nombre_produits} produit(s) · {lot.unites} unité(s)
                   </option>
                 ))}
