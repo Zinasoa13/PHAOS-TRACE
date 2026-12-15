@@ -1,9 +1,10 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { RoleName } from '../../common/enums';
 import { User } from '../identity/users/entities/user.entity';
 import { TypeVente, Vente } from './entities/vente.entity';
+import { SQL_JOURNAL_MOUVEMENTS } from '../historique/historique.sql';
 
 export interface AcheteurVenteItem {
   id: string;
@@ -82,28 +83,12 @@ export class AcheteursService {
       });
 
     if (roleNormalise === RoleName.RESPONSABLE_ENTREPRISE) {
-      // Produit de l'entreprise : par son lot OU par un entrepôt rattaché.
-      const produitDeLEntreprise = (alias: string) =>
-        `(EXISTS (SELECT 1 FROM lots_produit lp_${alias} WHERE lp_${alias}.id = ${alias}.lot_produit_id AND lp_${alias}.id_entreprise_ref = :entrepriseId) OR EXISTS (SELECT 1 FROM entrepots_organizations eo_${alias} WHERE eo_${alias}.entrepot_id = ${alias}.entrepot_id AND eo_${alias}.organization_id = :entrepriseId))`;
+      // Périmètre unique, partagé avec l'historique : la vente porte (ou a
+      // porté) au moins un produit d'un lot de l'entreprise. Ni l'entrepôt
+      // (partageable) ni l'organisation du vendeur ne suffisent.
       query.andWhere(
-        new Brackets((scope) => {
-          scope
-            // Produits liés à la vente.
-            .where(
-              `EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits prod_ent ON prod_ent.id = vp_ent.produit_id WHERE vp_ent.vente_id = vente.id AND ${produitDeLEntreprise('prod_ent')})`,
-              { entrepriseId },
-            )
-            // Produit retrouvé par le QR foyer saisi (ventes sans ligne produit).
-            .orWhere(
-              `(vente.qr_code_foyer IS NOT NULL AND EXISTS (SELECT 1 FROM produits prod_qr LEFT JOIN codes_qr cq_qr ON cq_qr.produit_id = prod_qr.id WHERE (prod_qr.numero_serie = TRIM(vente.qr_code_foyer) OR cq_qr.code = TRIM(vente.qr_code_foyer)) AND ${produitDeLEntreprise('prod_qr')}))`,
-              { entrepriseId },
-            )
-            // Revendeur approvisionné par un agent de l'entreprise.
-            .orWhere(
-              'EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :venteRevendeur AND agent_initial."organizationId" = :entrepriseId)',
-              { venteRevendeur: TypeVente.VENTE_REVENDEUR, entrepriseId },
-            );
-        }),
+        `vente.id::text IN (SELECT j.source_id FROM (${SQL_JOURNAL_MOUVEMENTS}) j WHERE j.type = 'VENTE' AND j.entreprise_id = :entrepriseId)`,
+        { entrepriseId },
       );
     }
 

@@ -47,6 +47,8 @@ import CartographiePage from "./pages/cartographie/CartographiePage";
 import AbonnementPage from "./pages/shared/AbonnementPage";
 import AcheteursPage from "./pages/shared/AcheteursPage";
 import MenagesPage from "./pages/menages/MenagesPage";
+import HistoriquePage from "./pages/shared/HistoriquePage";
+import RevendeursHistoriquePage from "./pages/shared/RevendeursHistoriquePage";
 import WorkspaceLayout from "./components/layout/WorkspaceLayout";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import NotificationCenter from "./components/notifications/NotificationCenter";
@@ -215,6 +217,8 @@ export default function App() {
         <Route path="/company/profile" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><ProfilePage /></ProtectedRoute>} />
         <Route path="/company/acheteurs" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><AcheteursPage /></ProtectedRoute>} />
         <Route path="/company/menages" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><WorkspaceLayout basePath="/company"><MenagesPage /></WorkspaceLayout></ProtectedRoute>} />
+        <Route path="/company/historique" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><HistoriquePage /></ProtectedRoute>} />
+        <Route path="/company/revendeurs" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><RevendeursHistoriquePage /></ProtectedRoute>} />
         <Route
           path="/company/stock"
           element={
@@ -284,6 +288,8 @@ export default function App() {
         <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelRapportsPage /></ProtectedRoute>} />
         <Route path="/institution/demo" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelDemoLabPage /></ProtectedRoute>} />
         <Route path="/institution/suivi-usage" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelSuiviUsagePage /></ProtectedRoute>} />
+        <Route path="/institution/historique" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><HistoriquePage /></ProtectedRoute>} />
+        <Route path="/institution/menages" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><WorkspaceLayout basePath="/institution"><MenagesPage /></WorkspaceLayout></ProtectedRoute>} />
         <Route path="/institution/abonnement" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><AbonnementPage /></ProtectedRoute>} />
         <Route path="/institution/profile" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><ProfilePage /></ProtectedRoute>} />
         <Route

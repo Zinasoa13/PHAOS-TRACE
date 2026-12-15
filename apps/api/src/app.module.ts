@@ -38,6 +38,7 @@ import { MenagesModule } from './modules/beneficiaires/menages.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { VerificationModule } from './modules/verification/verification.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { HistoriqueModule } from './modules/historique/historique.module';
 
 @Module({
   imports: [
@@ -99,6 +100,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 
     // Centre de notifications (cloche des trois espaces)
     NotificationsModule,
+    HistoriqueModule,
 
 	// Sender mail
 	MailModule,

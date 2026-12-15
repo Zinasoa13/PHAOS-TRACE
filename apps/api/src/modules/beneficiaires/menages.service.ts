@@ -10,7 +10,10 @@ import {
 } from './entities/beneficiaire.entity';
 import { RoleName } from '../../common/enums';
 import { User } from '../identity/users/entities/user.entity';
-import { TypeVente } from '../ventes/entities/vente.entity';
+import {
+  SQL_JOURNAL_MOUVEMENTS,
+  conditionPerimetreJournal,
+} from '../historique/historique.sql';
 
 export interface MenagesFiltrageReponse {
   items: Beneficiaire[];
@@ -140,38 +143,42 @@ export class MenagesService {
       });
   }
 
+  /**
+   * Périmètre des ménages selon le compte, dérivé de l'historique des
+   * mouvements (anciens comme récents) :
+   *  - entreprise : ménage concerné par un mouvement d'un produit de ses lots
+   *    (vente, distribution, suivi SAV, garantie…) ou détenteur d'un tel produit ;
+   *  - ministère / bailleur : ménage d'un de ses projets, ou concerné par un
+   *    mouvement rattaché à un de ses projets.
+   */
   private appliquerPerimetreEntreprise(
     qb: SelectQueryBuilder<Beneficiaire>,
     user: User,
   ): void {
-    const role =
-      typeof user.role === 'string' ? user.role : user.role?.name ?? '';
-    if (role.toUpperCase() !== RoleName.RESPONSABLE_ENTREPRISE) return;
+    const role = (
+      typeof user.role === 'string' ? user.role : user.role?.name ?? ''
+    ).toUpperCase();
+    const estEntreprise = role === RoleName.RESPONSABLE_ENTREPRISE;
+    const estInstitution = role === RoleName.MINISTERE;
+    if (!estEntreprise && !estInstitution) return;
     if (!user.organizationId) {
       throw new ForbiddenException(
-        'Aucune entreprise n’est associée à ce compte.',
+        'Aucune organisation n’est associée à ce compte.',
       );
     }
 
-    // Ménages servis par l'entreprise : vente finale par un de ses agents
-    // terrain, ou vente / distribution d'un de ses produits (produit de
-    // l'entreprise par son lot OU par un entrepôt rattaché).
-    const produitDeLEntreprise = (alias: string) =>
-      `(EXISTS (SELECT 1 FROM "lots_produit" lp_${alias} WHERE lp_${alias}.id = ${alias}."lot_produit_id" AND lp_${alias}."id_entreprise_ref" = :organizationId) OR EXISTS (SELECT 1 FROM "entrepots_organizations" eo_${alias} WHERE eo_${alias}."entrepot_id" = ${alias}."entrepot_id" AND eo_${alias}."organization_id" = :organizationId))`;
-    qb.andWhere(
-      '(' +
-        // Vente finale (ménage) par un agent terrain de l'entreprise.
-        'EXISTS (SELECT 1 FROM "ventes" vente_entreprise INNER JOIN "users" agent_entreprise ON agent_entreprise.id = vente_entreprise."vendeur_agent_id" WHERE vente_entreprise."menage_id" = m.id AND vente_entreprise."type_vente" = :typeVenteEntreprise AND agent_entreprise."organizationId" = :organizationId)' +
-        // Vente finale (ménage) d'un produit de l'entreprise.
-        ` OR EXISTS (SELECT 1 FROM "ventes" vente_prod INNER JOIN "vente_produits" vp_ent ON vp_ent."vente_id" = vente_prod.id INNER JOIN "produits" prod_ent ON prod_ent.id = vp_ent."produit_id" WHERE vente_prod."menage_id" = m.id AND vente_prod."type_vente" = :typeVenteEntreprise AND ${produitDeLEntreprise('prod_ent')})` +
-        // Distribution d'un produit de l'entreprise à ce ménage.
-        ` OR EXISTS (SELECT 1 FROM "distributions" dist_ent INNER JOIN "produits" prod_dist ON prod_dist.id = dist_ent."produit_id" WHERE (dist_ent."menage_id" = m.id OR dist_ent.id = m."distribution_id") AND ${produitDeLEntreprise('prod_dist')})` +
-        ')',
-      {
-        typeVenteEntreprise: TypeVente.VENTE_MENAGE_AGENT,
-        organizationId: user.organizationId,
-      },
-    );
+    const menagesDuJournal = `m.id IN (SELECT j.menage_id FROM (${SQL_JOURNAL_MOUVEMENTS}) j WHERE j.menage_id IS NOT NULL AND ${conditionPerimetreJournal(
+      estEntreprise ? 'ENTREPRISE' : 'INSTITUTION',
+      ':organizationId',
+    )})`;
+
+    const rattachementDirect = estEntreprise
+      ? 'EXISTS (SELECT 1 FROM "produits" prod_m INNER JOIN "lots_produit" lp_m ON lp_m.id = prod_m."lot_produit_id" WHERE prod_m.id = m."produit_id" AND lp_m."id_entreprise_ref" = :organizationId)'
+      : 'EXISTS (SELECT 1 FROM "projets" pj_m WHERE pj_m.id = m."projet_id" AND (pj_m."ministere_id" = :organizationId OR pj_m."bailleur_id" = :organizationId))';
+
+    qb.andWhere(`(${menagesDuJournal} OR ${rattachementDirect})`, {
+      organizationId: user.organizationId,
+    });
   }
 
   private async calculerCompteurs(

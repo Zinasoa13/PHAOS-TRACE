@@ -18,6 +18,7 @@ export class MenagesController {
     RoleName.SUPERADMIN,
     RoleName.RESPONSABLE_ENTREPRISE,
     RoleName.RESPONSABLE_PRODUIT,
+    RoleName.MINISTERE,
   )
   async lister(
     @CurrentUser() user: User,

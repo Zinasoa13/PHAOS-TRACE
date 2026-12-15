@@ -15,6 +15,11 @@ import { Distribution } from '../distributions/entities/distribution.entity/dist
 import { Retour } from '../sav/entities/retour.entity';
 import { Rebut } from '../sav/entities/rebut.entity';
 import { User } from '../identity/users/entities/user.entity';
+import { RoleName } from '../../common/enums';
+import {
+  SQL_JOURNAL_MOUVEMENTS,
+  conditionPerimetreJournal,
+} from '../historique/historique.sql';
 import {
   AnomalieMouvement,
   FiltresMouvements,
@@ -696,10 +701,49 @@ export class VerificationService {
     return enrichis;
   }
 
+  /**
+   * Mouvements visibles par le compte, sous forme de clés
+   * `source_id|produit_id` extraites de l'historique. `null` = accès global
+   * (Superadmin, Responsable produit de la plateforme).
+   */
+  async mouvementsAutorises(user?: User | null): Promise<Set<string> | null> {
+    const role = (
+      typeof user?.role === 'string' ? user.role : user?.role?.name ?? ''
+    ).toUpperCase();
+    const perimetre =
+      role === RoleName.RESPONSABLE_ENTREPRISE
+        ? 'ENTREPRISE'
+        : role === RoleName.MINISTERE
+          ? 'INSTITUTION'
+          : null;
+    if (!perimetre) return null;
+    if (!user?.organizationId) return new Set();
+    const lignes: Array<{ cle: string }> =
+      await this.venteProduitRepository.query(
+        `SELECT DISTINCT j.source_id || '|' || COALESCE(j.produit_id::text, '') AS cle
+           FROM (${SQL_JOURNAL_MOUVEMENTS}) j
+          WHERE j.type IN ('VENTE', 'DISTRIBUTION', 'RETOUR', 'REBUT')
+            AND ${conditionPerimetreJournal(perimetre, '$1')}`,
+        [user.organizationId],
+      );
+    return new Set(lignes.map((l) => l.cle));
+  }
+
+  private estAutorise(
+    mouvement: MouvementVerification,
+    autorises: Set<string> | null,
+  ): boolean {
+    if (!autorises) return true;
+    return autorises.has(`${mouvement.source_id}|${mouvement.produit?.id ?? ''}`);
+  }
+
   async listerMouvements(
     filtres: FiltresMouvements = {},
+    autorises: Set<string> | null = null,
   ): Promise<ReponseMouvements> {
-    const enrichis = await this.chargerTousMouvementsEnrichis();
+    const enrichis = (await this.chargerTousMouvementsEnrichis()).filter(
+      (mouvement) => this.estAutorise(mouvement, autorises),
+    );
 
     const filtresAppliques = this.appliquerFiltres(enrichis, filtres);
     const triees = filtresAppliques.sort(
@@ -758,7 +802,10 @@ export class VerificationService {
     return alertes;
   }
 
-  async obtenirMouvement(id: string): Promise<MouvementVerification> {
+  async obtenirMouvement(
+    id: string,
+    autorises: Set<string> | null = null,
+  ): Promise<MouvementVerification> {
     let mouvement: MouvementVerification | null = null;
 
     const ligneVente = await this.venteProduitRepository.findOne({
@@ -823,7 +870,8 @@ export class VerificationService {
       }
     }
 
-    if (!mouvement) {
+    // Hors périmètre : même réponse qu'un identifiant inexistant.
+    if (!mouvement || !this.estAutorise(mouvement, autorises)) {
       throw new NotFoundException(
         `Mouvement de vérification avec l'identifiant "${id}" introuvable.`,
       );

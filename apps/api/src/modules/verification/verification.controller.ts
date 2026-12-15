@@ -1,5 +1,7 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { User } from '../identity/users/entities/user.entity';
 import { RoleName } from '../../common/enums';
 import { FiltresMouvementsQueryDto } from './dto/filtres-mouvements-query.dto';
 import { VerificationService } from './verification.service';
@@ -67,7 +69,10 @@ export class VerificationController {
     RoleName.RESPONSABLE_PRODUIT,
     RoleName.MINISTERE,
   )
-  async listerMouvements(@Query() query: FiltresMouvementsQueryDto) {
+  async listerMouvements(
+    @CurrentUser() user: User,
+    @Query() query: FiltresMouvementsQueryDto,
+  ) {
     const filtres: FiltresMouvements = {
       type: normaliserType(query.type),
       canal: query.canal,
@@ -83,7 +88,10 @@ export class VerificationController {
 
     return {
       success: true,
-      data: await this.verificationService.listerMouvements(filtres),
+      data: await this.verificationService.listerMouvements(
+        filtres,
+        await this.verificationService.mouvementsAutorises(user),
+      ),
     };
   }
 
@@ -94,10 +102,13 @@ export class VerificationController {
     RoleName.RESPONSABLE_PRODUIT,
     RoleName.MINISTERE,
   )
-  async obtenirMouvement(@Param('id') id: string) {
+  async obtenirMouvement(@CurrentUser() user: User, @Param('id') id: string) {
     return {
       success: true,
-      data: await this.verificationService.obtenirMouvement(id),
+      data: await this.verificationService.obtenirMouvement(
+        id,
+        await this.verificationService.mouvementsAutorises(user),
+      ),
     };
   }
 }

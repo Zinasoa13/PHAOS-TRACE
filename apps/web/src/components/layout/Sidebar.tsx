@@ -1,4 +1,4 @@
-import { LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, CreditCard, Home, FolderOpen, Package, Boxes, Store, UserRound, UserCheck } from "lucide-react";
+import { History, LayoutGrid, Building2, Flame, ShieldCheck, Bell, Map, FileText, FlaskConical, Users, Upload, Search, ScanLine, CreditCard, Home, FolderOpen, Package, Boxes, Store, UserRound, UserCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/auth.store";
@@ -43,6 +43,8 @@ export default function Sidebar({
       ? [
           { path: base, label: "Tableau de bord", icon: <LayoutGrid size={14} />, end: true },
           { path: `${base}/carte`, label: "Cartographie", icon: <Map size={14} /> },
+          { path: `${base}/historique`, label: "Historique", icon: <History size={14} /> },
+          { path: `${base}/menages`, label: "Ménages", icon: <Home size={14} /> },
           { path: `${base}/suivi-usage`, label: "Suivi d'usage", icon: <ShieldCheck size={14} /> },
           { path: `${base}/rapports`, label: "Rapports Ministère", icon: <FileText size={14} /> },
           { path: `${base}/demo`, label: "Demo Lab", icon: <FlaskConical size={14} /> },
@@ -56,7 +58,9 @@ export default function Sidebar({
           { path: `${base}/fiches-techniques`, label: "Fiches techniques", icon: <Flame size={14} /> },
           { path: `${base}/traceabilite`, label: "Traçabilité Produit", icon: <Search size={14} /> },
           { path: `${base}/carte`, label: "Cartographie", icon: <Map size={14} /> },
+          { path: `${base}/historique`, label: "Historique", icon: <History size={14} /> },
           { path: `${base}/acheteurs`, label: "Acheteurs", icon: <Users size={14} /> },
+          { path: `${base}/revendeurs`, label: "Revendeurs", icon: <Store size={14} /> },
           { path: `${base}/menages`, label: "Ménages", icon: <Home size={14} /> },
           { path: `${base}/rapports`, label: "Rapports Entreprise", icon: <FileText size={14} /> },
           { path: `${base}/demo`, label: "Demo Lab", icon: <FlaskConical size={14} /> },

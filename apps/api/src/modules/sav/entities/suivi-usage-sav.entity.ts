@@ -10,10 +10,20 @@ import {
 } from 'typeorm';
 import { Produit } from '../../products/entities/produit.entity';
 import { User } from '../../identity/users/entities/user.entity';
+import { Beneficiaire } from '../../beneficiaires/entities/beneficiaire.entity';
+import { Vente } from '../../ventes/entities/vente.entity';
 
 export enum CategorieSuiviUsage {
   UTILISATION = 'utilisation',
   INCIDENT = 'incident',
+}
+
+/** À qui appartient le foyer suivi. */
+export enum TypeBeneficiaireSuivi {
+  /** Ménage bénéficiaire (vente agent terrain ou distribution). */
+  MENAGE = 'MENAGE',
+  /** Acheteur simple (vente finale par revendeur). */
+  ACHETEUR = 'ACHETEUR',
 }
 
 export enum DetailUtilisationSAV {
@@ -51,6 +61,28 @@ export class SuiviUsageSAV {
   @JoinColumn({ name: 'agent_id' })
   agent?: User;
 
+  @Column({ type: 'varchar', length: 20, default: TypeBeneficiaireSuivi.MENAGE })
+  type_beneficiaire!: TypeBeneficiaireSuivi;
+
+  /** Ménage suivi (type MENAGE). */
+  @Index('IDX_suivi_usage_sav_menage_id')
+  @Column({ type: 'uuid', nullable: true })
+  menage_id?: string | null;
+
+  @ManyToOne(() => Beneficiaire, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'menage_id' })
+  menage?: Beneficiaire | null;
+
+  /** Vente finale par revendeur de l'acheteur suivi (type ACHETEUR). */
+  @Index('IDX_suivi_usage_sav_vente_id')
+  @Column({ type: 'uuid', nullable: true })
+  vente_id?: string | null;
+
+  @ManyToOne(() => Vente, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({ name: 'vente_id' })
+  vente?: Vente | null;
+
+  /** Identifiant affiché (ménage : id / code ; acheteur : id de la vente). */
   @Index('IDX_suivi_usage_sav_id_menage')
   @Column({ type: 'varchar', length: 120 })
   id_menage!: string;

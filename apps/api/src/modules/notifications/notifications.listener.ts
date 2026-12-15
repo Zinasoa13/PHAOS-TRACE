@@ -66,14 +66,22 @@ export class NotificationsListener {
     private readonly suivisRepository: Repository<SuiviUsageSAV>,
   ) {}
 
+  /**
+   * Organisations (ids) propriétaires des produits, via le lot du produit
+   * (`lots_produit.id_entreprise_ref`). `produits.entreprise` n'est qu'une
+   * marque commerciale et ne désigne aucune organisation.
+   */
   private async entreprisesDesProduits(produitIds: (string | null | undefined)[]): Promise<string[]> {
-    const ids = produitIds.filter((id): id is string => Boolean(id));
+    const ids = [...new Set(produitIds.filter((id): id is string => Boolean(id)))];
     if (ids.length === 0) return [];
-    const produits = await this.produitsRepository.find({
-      select: { id: true, entreprise: true },
-      where: { id: In(ids) },
-    });
-    return [...new Set(produits.map((p) => p.entreprise).filter((c): c is string => Boolean(c)))];
+    const lignes: Array<{ id: string }> = await this.produitsRepository.query(
+      `SELECT DISTINCT lp.id_entreprise_ref AS id
+         FROM produits p
+         JOIN lots_produit lp ON lp.id = p.lot_produit_id
+        WHERE p.id = ANY($1::uuid[]) AND lp.id_entreprise_ref IS NOT NULL`,
+      [ids],
+    );
+    return lignes.map((l) => l.id);
   }
 
   private async projet(projetId?: string | null): Promise<Projet | null> {
@@ -102,7 +110,7 @@ export class NotificationsListener {
       const libelle = LIBELLES_ANOMALIE[alerte.type_anomalie] ?? alerte.type_anomalie;
       const entreprises = await this.entreprisesDesProduits([alerte.produit_id]);
       await this.notifications.emettre(
-        { roles: [RoleName.SUPERADMIN], organisationCodes: entreprises },
+        { roles: [RoleName.SUPERADMIN], organisationIds: entreprises },
         {
           type: 'ANOMALIE',
           niveau,
@@ -218,7 +226,7 @@ export class NotificationsListener {
       if (entreprises.length === 0) return;
       const nombre = payload.produitIds.length;
       await this.notifications.emettre(
-        { organisationCodes: entreprises, exclure: [payload.vendeurAgentId] },
+        { organisationIds: entreprises, exclure: [payload.vendeurAgentId] },
         {
           type: 'VENTE_VALIDEE',
           niveau: 'succes',
@@ -264,8 +272,7 @@ export class NotificationsListener {
         await this.notifications.emettre(
           {
             roles: [RoleName.SUPERADMIN],
-            organisationCodes: entreprises,
-            organisationIds: institutions,
+            organisationIds: [...entreprises, ...institutions],
             exclure: [payload.agentId],
           },
           {
@@ -314,9 +321,9 @@ export class NotificationsListener {
         relations: { produit: true },
       });
       if (!suivi) return;
-      const entreprise = suivi.produit?.entreprise;
+      const entreprises = await this.entreprisesDesProduits([suivi.produit_id]);
       await this.notifications.emettre(
-        { organisationCodes: [entreprise], exclure: [payload.administrateurId] },
+        { organisationIds: entreprises, exclure: [payload.administrateurId] },
         {
           type: 'ARBITRAGE_SAV',
           niveau: payload.decision === 'rebut' ? 'importante' : 'info',
@@ -335,7 +342,7 @@ export class NotificationsListener {
     return this.executer('sav.rebut.confirme', async () => {
       const entreprises = await this.entreprisesDesProduits([payload?.produitId]);
       await this.notifications.emettre(
-        { organisationCodes: entreprises, exclure: [payload.agentId] },
+        { organisationIds: entreprises, exclure: [payload.agentId] },
         {
           type: 'REBUT',
           niveau: 'importante',
@@ -354,7 +361,7 @@ export class NotificationsListener {
     return this.executer('sav.retour.effectue', async () => {
       const entreprises = await this.entreprisesDesProduits([payload?.produitId]);
       await this.notifications.emettre(
-        { organisationCodes: entreprises, exclure: [payload.agentId] },
+        { organisationIds: entreprises, exclure: [payload.agentId] },
         {
           type: 'RETOUR',
           niveau: 'info',

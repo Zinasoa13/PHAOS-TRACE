@@ -18,9 +18,12 @@ import {
 } from "../services/menages.api";
 
 export default function MenagesSection() {
-  const isEntreprise =
-    useAuthStore((state) => state.role)?.toUpperCase() ===
-    "RESPONSABLE_ENTREPRISE";
+  const role = useAuthStore((state) => state.role)?.toUpperCase();
+  const isEntreprise = role === "RESPONSABLE_ENTREPRISE";
+  const isMinistere = role === "MINISTERE";
+  // Entreprise et ministère : liste en lecture seule, limitée à leur périmètre
+  // (ménages rattachés à leurs produits / projets d'après l'historique).
+  const isLectureSeule = isEntreprise || isMinistere;
   const [searchParams, setSearchParams] = useSearchParams();
   const lotFilter = searchParams.get("lot");
   const [menages, setMenages] = useState<MenageItem[]>([]);
@@ -61,7 +64,7 @@ export default function MenagesSection() {
     } finally {
       setLoading(false);
     }
-  }, [isEntreprise, regionFilter, canalFilter, lotFilter, search]);
+  }, [regionFilter, canalFilter, lotFilter, search]);
 
   useEffect(() => {
     void chargerMenages();
@@ -116,10 +119,18 @@ export default function MenagesSection() {
       <PageHeader
         title={
           isEntreprise
-            ? "Ménages servis (vente finale par agent terrain + distribution)"
-            : "Ménages importés"
+            ? "Ménages liés à vos produits"
+            : isMinistere
+              ? "Ménages de vos projets"
+              : "Ménages importés"
         }
-        subtitle={`${compteurs.total} ménage(s) enregistré(s) en base`}
+        subtitle={
+          isEntreprise
+            ? `${compteurs.total} ménage(s) ayant reçu, acheté ou suivi un produit de vos lots (anciens et récents mouvements)`
+            : isMinistere
+              ? `${compteurs.total} ménage(s) bénéficiaires de vos projets ou concernés par leurs mouvements`
+              : `${compteurs.total} ménage(s) enregistré(s) en base`
+        }
       />
 
       <div
@@ -215,7 +226,7 @@ export default function MenagesSection() {
           >
             {loading ? "Actualisation…" : "Actualiser"}
           </button>
-          {!isEntreprise && (
+          {!isLectureSeule && (
             <>
               <button
                 type="button"
@@ -240,7 +251,7 @@ export default function MenagesSection() {
         </p>
       )}
 
-      {!isEntreprise && confirmOpen && (
+      {!isLectureSeule && confirmOpen && (
         <Modal title="Confirmer la suppression des données" onClose={() => !purging && setConfirmOpen(false)}>
           <p style={{ marginTop: 0 }}>
             Voulez-vous vraiment supprimer {lotFilter ? "les ménages du lot sélectionné" : "toutes les données ménages importées"} en base de données ?
@@ -298,6 +309,7 @@ export default function MenagesSection() {
               <th>Adultes (Lehibe)</th>
               <th>Enfants (Ankizy)</th>
               <th>Sonia</th>
+              {isLectureSeule && <th>Projet</th>}
               <th>Canal</th>
             </tr>
           </thead>
@@ -339,6 +351,9 @@ export default function MenagesSection() {
                 <td>{m.lehibe ?? m.nombre_adultes ?? "-"}</td>
                 <td>{m.ankizy ?? m.nombre_enfants ?? "-"}</td>
                 <td>{m.sonia ?? "-"}</td>
+                {isLectureSeule && (
+                  <td>{m.projet?.titre ?? m.distribution?.nom_projet ?? "-"}</td>
+                )}
                 <td>
                   {canal === "vente" ? (
                     <Badge tone="blue">
@@ -355,12 +370,14 @@ export default function MenagesSection() {
             })}
             {!menagesAffiches.length && (
               <tr>
-                <td colSpan={17} className="empty-cell">
+                <td colSpan={isLectureSeule ? 18 : 17} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
                     : sexeFilter
                       ? "Aucun ménage ne correspond au sexe sélectionné."
-                      : "Aucun ménage importé via Excel."}
+                      : isLectureSeule
+                        ? "Aucun ménage n'est encore rattaché à votre périmètre."
+                        : "Aucun ménage importé via Excel."}
                 </td>
               </tr>
             )}

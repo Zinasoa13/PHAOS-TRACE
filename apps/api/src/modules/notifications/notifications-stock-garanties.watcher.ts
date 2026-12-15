@@ -77,17 +77,21 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
     try {
       const ids = (payload?.produit_ids ?? []).filter(Boolean);
       if (ids.length === 0) return;
-      const produits = await this.produitsRepository.find({
-        select: { id: true, entreprise: true },
-        where: { id: In(ids) },
-      });
-      for (const p of produits) if (p.entreprise) this.entreprisesAVerifier.add(p.entreprise);
+      // Entreprise propriétaire = organisation du lot du produit.
+      const proprietaires: Array<{ id: string }> = await this.produitsRepository.query(
+        `SELECT DISTINCT lp.id_entreprise_ref AS id
+           FROM produits p
+           JOIN lots_produit lp ON lp.id = p.lot_produit_id
+          WHERE p.id = ANY($1::uuid[]) AND lp.id_entreprise_ref IS NOT NULL`,
+        [ids],
+      );
+      for (const p of proprietaires) this.entreprisesAVerifier.add(p.id);
       if (this.entreprisesAVerifier.size > 0 && !this.minuterie) {
         this.minuterie = setTimeout(() => {
           this.minuterie = null;
-          const codes = [...this.entreprisesAVerifier];
+          const organisationIds = [...this.entreprisesAVerifier];
           this.entreprisesAVerifier.clear();
-          void this.verifierStock(codes);
+          void this.verifierStock(organisationIds);
         }, DELAI_REGROUPEMENT_MS);
       }
     } catch (erreur) {
@@ -100,16 +104,19 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
     await this.verifierStock();
   }
 
-  /** Vérifie le stock des entreprises données (toutes si omis). */
-  async verifierStock(codes?: string[], maintenant: Date = new Date()): Promise<void> {
+  /** Vérifie le stock des entreprises données (ids d'organisation ; toutes si omis). */
+  async verifierStock(organisationIds?: string[], maintenant: Date = new Date()): Promise<void> {
     try {
       const requete = this.produitsRepository
         .createQueryBuilder('p')
-        .select('p.entreprise', 'entreprise')
+        .innerJoin('lots_produit', 'lp', 'lp.id = p.lot_produit_id')
+        .select('lp.id_entreprise_ref', 'entreprise')
         .addSelect(`COUNT(*) FILTER (WHERE p.statut_stock = 'en_stock')::int`, 'en_stock')
-        .where('p.entreprise IS NOT NULL')
-        .groupBy('p.entreprise');
-      if (codes?.length) requete.andWhere('p.entreprise IN (:...codes)', { codes });
+        .where('lp.id_entreprise_ref IS NOT NULL')
+        .groupBy('lp.id_entreprise_ref');
+      if (organisationIds?.length) {
+        requete.andWhere('lp.id_entreprise_ref IN (:...organisationIds)', { organisationIds });
+      }
       const lignes = await requete.getRawMany<LigneStock>();
       if (lignes.length === 0) return;
 
@@ -118,10 +125,10 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
       if (enAlerte.length === 0) return;
 
       const organisations = await this.organizationsRepository.find({
-        select: { code: true, name: true },
-        where: { code: In(enAlerte.map((l) => l.entreprise)) },
+        select: { id: true, name: true },
+        where: { id: In(enAlerte.map((l) => l.entreprise)) },
       });
-      const noms = new Map(organisations.map((o) => [o.code, o.name]));
+      const noms = new Map(organisations.map((o) => [o.id, o.name]));
       const jour = cleJour(maintenant);
 
       for (const ligne of enAlerte) {
@@ -129,7 +136,7 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
         const rupture = enStock === 0;
         const nom = noms.get(ligne.entreprise) ?? ligne.entreprise;
         await this.notifications.emettre(
-          { organisationCodes: [ligne.entreprise], roles: [RoleName.SUPERADMIN] },
+          { organisationIds: [ligne.entreprise], roles: [RoleName.SUPERADMIN] },
           {
             type: rupture ? 'RUPTURE_STOCK' : 'STOCK_BAS',
             niveau: rupture ? 'critique' : 'importante',
@@ -181,10 +188,12 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
   private compter(regroupement: 'entreprise' | 'institution' | 'global', debut: Date, fin: Date) {
     const select =
       regroupement === 'entreprise'
-        ? `SELECT p.entreprise AS cle, COUNT(*)::int AS total
-           FROM garanties g JOIN produits p ON p.id = g.produit_id
-           WHERE g.date_expiration > $1 AND g.date_expiration <= $2 AND p.entreprise IS NOT NULL
-           GROUP BY p.entreprise`
+        ? `SELECT lp.id_entreprise_ref::text AS cle, COUNT(*)::int AS total
+           FROM garanties g
+           JOIN produits p ON p.id = g.produit_id
+           JOIN lots_produit lp ON lp.id = p.lot_produit_id
+           WHERE g.date_expiration > $1 AND g.date_expiration <= $2 AND lp.id_entreprise_ref IS NOT NULL
+           GROUP BY lp.id_entreprise_ref`
         : regroupement === 'institution'
           ? `SELECT inst.id::text AS cle, COUNT(DISTINCT g.id)::int AS total
              FROM garanties g
@@ -210,7 +219,7 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
     for (const ligne of await this.compter('entreprise', aVenir.debut, aVenir.fin)) {
       if (!ligne.cle || !ligne.total) continue;
       await this.notifications.emettre(
-        { organisationCodes: [ligne.cle] },
+        { organisationIds: [ligne.cle] },
         {
           type: 'GARANTIES_EXPIRATION_PROCHE',
           niveau: 'info',
@@ -225,7 +234,7 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
     for (const ligne of await this.compter('entreprise', expirees.debut, expirees.fin)) {
       if (!ligne.cle || !ligne.total) continue;
       await this.notifications.emettre(
-        { organisationCodes: [ligne.cle] },
+        { organisationIds: [ligne.cle] },
         {
           type: 'GARANTIES_EXPIREES',
           niveau: 'importante',

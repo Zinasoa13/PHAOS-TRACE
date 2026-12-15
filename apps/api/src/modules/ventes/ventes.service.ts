@@ -419,6 +419,13 @@ export class VentesService {
       dto.produit_ids,
       dto.numeros_serie,
     );
+    // Sans produit, la vente ne peut être rattachée à aucune entreprise
+    // (historique, acheteurs, revendeurs) : elle est refusée.
+    if (produits.length === 0) {
+      throw new BadRequestException(
+        'Sélectionnez au moins un produit (identifiant ou numéro de série) pour enregistrer la vente.',
+      );
+    }
     const quantite = Math.max(1, produits.length);
     const montantTotal =
       typeof dto.montant_total === 'number'
@@ -597,6 +604,13 @@ export class VentesService {
       dto.numeros_serie,
       dto.qr_code_foyer,
     );
+    if (produits.length === 0) {
+      throw new BadRequestException(
+        dto.qr_code_foyer?.trim()
+          ? `Aucun produit ne correspond au QR code / numéro de série "${dto.qr_code_foyer.trim()}". Vérifiez le code scanné.`
+          : 'Sélectionnez ou scannez le produit vendu pour enregistrer la vente.',
+      );
+    }
     const quantite = Math.max(1, produits.length);
     const montantTotal =
       typeof dto.montant_total === 'number'
