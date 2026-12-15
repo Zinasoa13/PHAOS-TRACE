@@ -1,6 +1,5 @@
 import { useFonts } from 'expo-font';
 import {
-  DarkTheme,
   DefaultTheme,
   Stack,
   ThemeProvider,
@@ -13,11 +12,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import 'react-native-reanimated';
 
-import { useColorScheme } from '@/components/useColorScheme';
 import { useAuthStore } from '../src/store/auth.store';
 import { getRoleInitialRoute, RoleRoutes } from '../src/navigation/roleRoutes';
 import { demarrerSynchronisationDistributions } from '../src/services/distribution-sync.service';
 import { SplashAnimee } from '../src/components/SplashAnimee';
+import { couleurs, optionsEnTete } from '../src/theme';
 
 export {
   ErrorBoundary,
@@ -30,18 +29,22 @@ type NavigationThemeProp = NonNullable<
   Parameters<typeof ThemeProvider>[0]['value']
 >;
 
-function buildNavigationTheme(isDark: boolean): NavigationThemeProp {
-  const source = isDark ? DarkTheme : DefaultTheme;
+/**
+ * Thème de navigation aux couleurs PHAOS. Les écrans métier sont conçus en
+ * clair : on garde donc des en-têtes clairs même si l'appareil est en mode
+ * sombre, pour éviter un en-tête noir au-dessus d'un contenu clair.
+ */
+function buildNavigationTheme(): NavigationThemeProp {
+  const source = DefaultTheme;
   return {
-    dark: Boolean(source.dark),
+    dark: false,
     colors: {
-      primary: (source.colors.primary as unknown as string) ?? (isDark ? '#0A84FF' : '#007AFF'),
-      background: (source.colors.background as unknown as string) ?? (isDark ? '#000000' : '#FFFFFF'),
-      card: (source.colors.card as unknown as string) ?? (isDark ? '#121212' : '#FFFFFF'),
-      text: (source.colors.text as unknown as string) ?? (isDark ? '#FFFFFF' : '#111827'),
-      border: (source.colors.border as unknown as string) ?? (isDark ? '#27272A' : '#E5E7EB'),
-      notification:
-        (source.colors.notification as unknown as string) ?? (isDark ? '#0A84FF' : '#007AFF'),
+      primary: couleurs.orange,
+      background: couleurs.fond,
+      card: couleurs.surface,
+      text: couleurs.encre,
+      border: couleurs.bordure,
+      notification: couleurs.orange,
     },
     fonts: source.fonts as NavigationThemeProp['fonts'],
   };
@@ -100,16 +103,12 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav() {
-  const colorScheme = useColorScheme();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const role = useAuthStore((state) => state.role);
   const segments = useSegments();
   const router = useRouter();
 
-  const theme = useMemo<NavigationThemeProp>(
-    () => buildNavigationTheme(colorScheme === 'dark'),
-    [colorScheme],
-  );
+  const theme = useMemo<NavigationThemeProp>(() => buildNavigationTheme(), []);
 
   // Synchronisation de la file de distributions uniquement pendant une session active.
   useEffect(() => {
@@ -161,7 +160,7 @@ function RootLayoutNav() {
 
   return (
     <ThemeProvider value={theme}>
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack screenOptions={{ ...optionsEnTete, headerShown: false }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="LoginScreen" options={{ headerShown: false }} />
         <Stack.Screen name="canal" options={{ title: 'Espace Terrain' }} />

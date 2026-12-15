@@ -2,10 +2,12 @@ import React from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   ViewStyle,
 } from 'react-native';
+
+import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, typo } from '../theme';
+import { Bouton } from './ui/Bouton';
 
 export interface SubscriptionBlockedBannerProps {
   /** Indique si l'abonnement du responsable entreprise est expiré ou inactif. */
@@ -40,25 +42,36 @@ export const SubscriptionBlockedBanner: React.FC<
   return (
     <View
       accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
       style={[styles.banner, style]}
     >
       <View style={styles.headerRow}>
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>SUBSCRIPTION_EXPIRED</Text>
+        {/* Cadenas dessiné en pur style : aucune dépendance d'icônes. */}
+        <View style={styles.cadenas} accessibilityElementsHidden importantForAccessibility="no">
+          <View style={styles.cadenasAnse} />
+          <View style={styles.cadenasCorps} />
         </View>
-        <Text style={styles.title}>Accès verrouillé</Text>
+        <View style={styles.headerTextes}>
+          <Text style={styles.surtitre}>Abonnement</Text>
+          <Text accessibilityRole="header" style={styles.title}>Accès verrouillé</Text>
+        </View>
+        <View style={styles.badge}>
+          <Text style={styles.badgeText} numberOfLines={1}>SUBSCRIPTION_EXPIRED</Text>
+        </View>
       </View>
 
       <Text style={styles.message}>{message}</Text>
 
       {onRetry && (
-        <TouchableOpacity
+        <Bouton
+          titre="Actualiser le statut"
+          variante="danger"
+          taille="compact"
+          icone="↻"
           onPress={onRetry}
-          activeOpacity={0.8}
+          accessibilityHint="Vérifie à nouveau l'état de l'abonnement"
           style={styles.retryButton}
-        >
-          <Text style={styles.retryButtonText}>Actualiser le statut</Text>
-        </TouchableOpacity>
+        />
       )}
     </View>
   );
@@ -86,6 +99,7 @@ export const SubscriptionBlockedGuard: React.FC<
       <View
         pointerEvents="none"
         accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
         style={styles.disabledContent}
       >
         {children}
@@ -96,53 +110,75 @@ export const SubscriptionBlockedGuard: React.FC<
 
 const styles = StyleSheet.create({
   banner: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FCA5A5',
+    backgroundColor: couleurs.surface,
+    borderColor: couleurs.dangerBordure,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: couleurs.dangerVif,
+    borderRadius: rayon.lg,
+    padding: espace.lg,
+    marginBottom: espace.md,
+    gap: espace.md,
+    ...ombres.douce,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 6,
+    gap: espace.md,
   },
+  cadenas: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: couleurs.dangerFond,
+    borderWidth: 1,
+    borderColor: couleurs.dangerBordure,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cadenasAnse: {
+    width: 12,
+    height: 9,
+    borderWidth: 2,
+    borderBottomWidth: 0,
+    borderColor: couleurs.danger,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 6,
+    marginBottom: -1,
+  },
+  cadenasCorps: {
+    width: 16,
+    height: 11,
+    borderRadius: 3,
+    backgroundColor: couleurs.danger,
+  },
+  headerTextes: { flex: 1, gap: 2 },
+  surtitre: { ...typo.surtitre, color: couleurs.danger },
+  title: { ...typo.sousTitre, color: couleurs.danger },
   badge: {
-    backgroundColor: '#DC2626',
-    borderRadius: 6,
-    paddingHorizontal: 8,
+    backgroundColor: couleurs.dangerFond,
+    borderWidth: 1,
+    borderColor: couleurs.dangerBordure,
+    borderRadius: rayon.pilule,
+    paddingHorizontal: espace.sm,
     paddingVertical: 3,
+    flexShrink: 1,
   },
   badgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-  },
-  title: {
-    color: '#991B1B',
-    fontSize: 15,
-    fontWeight: '700',
+    color: couleurs.danger,
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
   },
   message: {
-    color: '#7F1D1D',
-    fontSize: 13,
-    lineHeight: 18,
+    ...typo.corps,
+    fontSize: 14,
+    lineHeight: 21,
+    color: couleurs.texteSecondaire,
   },
   retryButton: {
     alignSelf: 'flex-start',
-    marginTop: 10,
-    backgroundColor: '#991B1B',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  retryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
+    minHeight: CIBLE_TACTILE,
   },
   guardContainer: {
     flex: 1,

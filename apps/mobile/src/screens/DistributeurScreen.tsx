@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../store/auth.store';
 import { getAgentTypeLabel } from '../services/auth.service';
+import { couleurs, espace, rayon } from '../theme';
 import DistributionScreen from './DistributionScreen';
 
 interface DistributeurScreenProps {
@@ -26,6 +27,14 @@ export default function DistributeurScreen({ route, navigation }: DistributeurSc
 
   const agentLabel = getAgentTypeLabel(user?.type_agent);
   const nomComplet = [user?.prenom, user?.nom].filter(Boolean).join(' ').trim() || user?.nom_utilisateur || 'Agent terrain';
+  // Initiales affichées dans la pastille d'identité (rendu uniquement).
+  const initiales =
+    nomComplet
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((mot) => mot[0]?.toUpperCase())
+      .join('') || 'AT';
 
   async function handleLogout() {
     if (deconnexionEnCours) return;
@@ -41,19 +50,36 @@ export default function DistributeurScreen({ route, navigation }: DistributeurSc
   return (
     <View style={styles.wrapper}>
       <View style={styles.topBar}>
+        <View style={styles.lueur} pointerEvents="none" />
+        <View style={styles.avatar}>
+          <Text style={styles.avatarTexte}>{initiales}</Text>
+        </View>
         <View style={styles.roleInfo}>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>{agentLabel.toUpperCase()} • DISTRIBUTION</Text>
-          </View>
-          <Text style={styles.userName}>{nomComplet}</Text>
+          <Text style={styles.badgeText} numberOfLines={1}>
+            {agentLabel.toUpperCase()} • DISTRIBUTION
+          </Text>
+          <Text style={styles.userName} numberOfLines={1}>
+            {nomComplet}
+          </Text>
         </View>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Se déconnecter"
+          accessibilityState={{ disabled: deconnexionEnCours, busy: deconnexionEnCours }}
           onPress={() => void handleLogout()}
           disabled={deconnexionEnCours}
-          style={styles.logoutBtn}
+          hitSlop={8}
+          style={({ pressed }) => [
+            styles.logoutBtn,
+            pressed && styles.presse,
+            deconnexionEnCours && styles.inactif,
+          ]}
         >
-          <Text style={styles.logoutText}>{deconnexionEnCours ? '...' : 'Déconnexion'}</Text>
+          {deconnexionEnCours ? (
+            <ActivityIndicator size="small" color={couleurs.texteInverseDoux} />
+          ) : (
+            <Text style={styles.logoutText}>Déconnexion</Text>
+          )}
         </Pressable>
       </View>
 
@@ -67,56 +93,70 @@ export default function DistributeurScreen({ route, navigation }: DistributeurSc
 const styles = StyleSheet.create({
   wrapper: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: couleurs.fond,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    backgroundColor: '#0f172a',
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
+    gap: espace.md,
+    paddingHorizontal: espace.lg,
+    paddingVertical: espace.md,
+    backgroundColor: couleurs.encre,
+    overflow: 'hidden',
   },
+  lueur: {
+    position: 'absolute',
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    right: -60,
+    top: -90,
+    backgroundColor: 'rgba(234, 88, 12, 0.2)',
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: couleurs.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  avatarTexte: { color: couleurs.texteInverse, fontWeight: '800', fontSize: 14, letterSpacing: 0.5 },
   roleInfo: {
     flex: 1,
-    gap: 4,
-  },
-  badge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(249,115,22,0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(249,115,22,0.45)',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    gap: 2,
   },
   badgeText: {
-    color: '#fb923c',
-    fontSize: 11,
+    color: couleurs.orangeClair,
+    fontSize: 10.5,
     fontWeight: '700',
-    letterSpacing: 0.6,
+    letterSpacing: 1.2,
   },
   userName: {
-    color: '#f8fafc',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  logoutBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    backgroundColor: '#1e293b',
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  logoutText: {
-    color: '#e2e8f0',
-    fontSize: 12,
+    color: couleurs.texteInverse,
+    fontSize: 15,
     fontWeight: '700',
   },
+  logoutBtn: {
+    minHeight: 40,
+    minWidth: 104,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: rayon.pilule,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  logoutText: {
+    color: couleurs.bordure,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  presse: { opacity: 0.85, transform: [{ scale: 0.985 }] },
+  inactif: { opacity: 0.6 },
   content: {
     flex: 1,
   },

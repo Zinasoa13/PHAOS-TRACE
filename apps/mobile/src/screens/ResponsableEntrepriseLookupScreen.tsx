@@ -1,16 +1,15 @@
 import React, { useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { authenticatedFetch } from '../services/api-client';
 import { authStorage } from '../services/auth.storage';
 import { useAuthStore } from '../store/auth.store';
@@ -19,6 +18,9 @@ import {
   SubscriptionBlockedGuard,
 } from '../components/SubscriptionBlockedBanner';
 import { SubscriptionStatusHeader } from '../components/SubscriptionStatusHeader';
+import { Bouton } from '../components/ui/Bouton';
+import { Carte, LigneInfo, Pastille } from '../components/ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, typo } from '../theme';
 
 import { API_BASE_URL as API_BASE } from '../services/api-base';
 
@@ -63,6 +65,7 @@ interface DolibarrProductLookupResult {
  */
 export default function ResponsableEntrepriseLookupScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraActive, setCameraActive] = useState(false);
   const [queryText, setQueryText] = useState('');
@@ -155,255 +158,301 @@ export default function ResponsableEntrepriseLookupScreen() {
 
   const nomComplet = [user?.prenom, user?.nom].filter(Boolean).join(' ').trim() || user?.nom_utilisateur || 'Responsable Entreprise';
 
-  if (subscriptionBlocked) {
+  const initiales =
+    nomComplet
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((mot) => mot[0]?.toUpperCase())
+      .join('') || 'RE';
+
+  /** En-tête « hero » encre : identité, rôle et déconnexion (pas d'en-tête de pile). */
+  function renderEnTete(afficherNom: boolean) {
     return (
-      <View style={styles.container}>
-        <SubscriptionStatusHeader />
+      <View style={[styles.hero, { paddingTop: insets.top + espace.lg }]}>
+        <View style={styles.heroLueur} pointerEvents="none" />
         <View style={styles.topRow}>
-          <View style={styles.headerBadge}>
-            <Text style={styles.headerBadgeText}>RESPONSABLE ENTREPRISE • LECTURE SEULE</Text>
+          <View style={styles.avatar} accessibilityElementsHidden importantForAccessibility="no">
+            <Text style={styles.avatarTexte}>{initiales}</Text>
           </View>
-          <Pressable onPress={() => void handleLogout()} style={styles.logoutBtn}>
-            <Text style={styles.logoutText}>Déconnexion</Text>
+          <View style={styles.identite}>
+            <Text style={styles.headerBadgeText} numberOfLines={1}>RESPONSABLE ENTREPRISE • LECTURE SEULE</Text>
+            {afficherNom && <Text style={styles.userSub} numberOfLines={1}>{nomComplet}</Text>}
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Se déconnecter"
+            accessibilityState={{ busy: deconnexionEnCours, disabled: deconnexionEnCours }}
+            onPress={() => void handleLogout()}
+            disabled={deconnexionEnCours}
+            hitSlop={8}
+            style={({ pressed }) => [styles.logoutBtn, pressed && styles.presse]}
+          >
+            <Text style={styles.logoutText}>{deconnexionEnCours ? '...' : 'Déconnexion'}</Text>
           </Pressable>
         </View>
-        <Text style={styles.title}>Consultation Fiche Produit Dolibarr</Text>
-        <SubscriptionBlockedBanner
-          blocked={subscriptionBlocked}
-          message={subscriptionBlockedMessage ?? undefined}
-          onRetry={clearSubscriptionBlocked}
-        />
+        <Text accessibilityRole="header" style={styles.title}>Consultation Fiche Produit Dolibarr</Text>
+      </View>
+    );
+  }
+
+  if (subscriptionBlocked) {
+    return (
+      <View style={styles.wrapper}>
+        {renderEnTete(false)}
+        <View style={[styles.container, { paddingBottom: insets.bottom + espace.xxl }]}>
+          <SubscriptionStatusHeader />
+          <SubscriptionBlockedBanner
+            blocked={subscriptionBlocked}
+            message={subscriptionBlockedMessage ?? undefined}
+            onRetry={clearSubscriptionBlocked}
+          />
+        </View>
       </View>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <SubscriptionStatusHeader />
-
-      <View style={styles.topRow}>
-        <View style={styles.headerBadge}>
-          <Text style={styles.headerBadgeText}>RESPONSABLE ENTREPRISE • LECTURE SEULE</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void handleLogout()}
-          disabled={deconnexionEnCours}
-          style={styles.logoutBtn}
-        >
-          <Text style={styles.logoutText}>{deconnexionEnCours ? '...' : 'Déconnexion'}</Text>
-        </Pressable>
-      </View>
-
-      <Text style={styles.userSub}>{nomComplet}</Text>
-      <Text style={styles.title}>Consultation Fiche Produit Dolibarr</Text>
-
-      <SubscriptionBlockedGuard
-        blocked={subscriptionBlocked}
-        message={subscriptionBlockedMessage ?? undefined}
-        onRetry={clearSubscriptionBlocked}
+    <View style={styles.wrapper}>
+      {renderEnTete(true)}
+      <ScrollView
+        contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + espace.xxl }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.card}>
-          <Text style={styles.label}>Recherche par numéro de série ou code QR</Text>
-          <View style={styles.searchRow}>
-            <TextInput
-              value={queryText}
-              onChangeText={setQueryText}
-              placeholder="Ex: PHS-2026-FBA-000123"
-              placeholderTextColor="#64748b"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              style={styles.input}
-              onSubmitEditing={() => void rechercherFicheDolibarr(queryText)}
-            />
-            <TouchableOpacity
-              style={[styles.searchBtn, loading && styles.btnDisabled]}
-              onPress={() => void rechercherFicheDolibarr(queryText)}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color="#ffffff" size="small" />
-              ) : (
-                <Text style={styles.searchBtnText}>Rechercher</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
+        <SubscriptionStatusHeader />
 
-        <TouchableOpacity
-          style={styles.scanToggleBtn}
-          onPress={() => void handleToggleCamera()}
-          disabled={loading}
+        <SubscriptionBlockedGuard
+          blocked={subscriptionBlocked}
+          message={subscriptionBlockedMessage ?? undefined}
+          onRetry={clearSubscriptionBlocked}
         >
-          <Text style={styles.scanToggleBtnText}>
-            {cameraActive ? 'Fermer le scanner QR' : 'Scanner un QR code'}
-          </Text>
-        </TouchableOpacity>
+          <Carte>
+            <Text style={styles.label}>Recherche par numéro de série ou code QR</Text>
+            <View style={styles.searchRow}>
+              <TextInput
+                value={queryText}
+                onChangeText={setQueryText}
+                placeholder="Ex: PHS-2026-FBA-000123"
+                placeholderTextColor={couleurs.texteDesactive}
+                accessibilityLabel="Numéro de série ou code QR"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                returnKeyType="search"
+                style={styles.input}
+                onSubmitEditing={() => void rechercherFicheDolibarr(queryText)}
+              />
+              <Bouton
+                titre="Rechercher"
+                variante="sombre"
+                taille="compact"
+                chargement={loading}
+                onPress={() => void rechercherFicheDolibarr(queryText)}
+                style={styles.searchBtn}
+              />
+            </View>
+          </Carte>
 
-        {cameraActive && (
-          <View style={styles.cameraContainer}>
-            <CameraView
-              style={styles.camera}
-              facing="back"
-              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              onBarcodeScanned={
-                loading ? undefined : ({ data }) => void rechercherFicheDolibarr(data)
-              }
-            />
-          </View>
-        )}
+          <Bouton
+            titre={cameraActive ? 'Fermer le scanner QR' : 'Scanner un QR code'}
+            variante={cameraActive ? 'secondaire' : 'primaire'}
+            icone={cameraActive ? '✕' : '▦'}
+            desactive={loading}
+            pleineLargeur
+            onPress={() => void handleToggleCamera()}
+          />
 
-        <Text accessibilityLiveRegion="polite" style={styles.feedback}>
-          {feedback}
-        </Text>
-
-        {fiche && (
-          <View style={styles.resultCard}>
-            <View style={styles.resultHeader}>
-              <Text style={styles.resultTitle}>
-                {fiche.dolibarr?.label || fiche.produit?.modele || 'Fiche Produit'}
-              </Text>
-              <View style={styles.sourceBadge}>
-                <Text style={styles.sourceBadgeText}>
-                  {fiche.source_donnees === 'dolibarr' ? 'Dolibarr' : 'Local'}
-                </Text>
+          {cameraActive && (
+            <View style={styles.cameraContainer}>
+              <CameraView
+                style={styles.camera}
+                facing="back"
+                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                onBarcodeScanned={
+                  loading ? undefined : ({ data }) => void rechercherFicheDolibarr(data)
+                }
+              />
+              <View style={styles.viseurConteneur} pointerEvents="none">
+                <View style={styles.viseur} />
               </View>
             </View>
+          )}
 
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Référence Dolibarr</Text>
-              <Text style={styles.rowValue}>{fiche.dolibarr?.ref || fiche.produit?.numero_serie || '—'}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Numéro de série</Text>
-              <Text style={styles.rowValue}>{fiche.produit?.numero_serie || fiche.dolibarr?.ref || '—'}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Statut stock</Text>
-              <Text style={styles.rowValue}>{fiche.statut_stock_effectif || fiche.produit?.statut_stock || '—'}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Disponibilité en stock</Text>
-              <Text style={styles.rowValue}>
-                {fiche.disponible ? `${fiche.stock_disponible ?? 'Disponible'}` : 'Non disponible'}
-              </Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Statut QR code</Text>
-              <Text style={styles.rowValue}>{fiche.produit?.codeQr?.statut || '—'}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Prix Dolibarr</Text>
-              <Text style={styles.rowValue}>
-                {fiche.dolibarr?.price_ttc ?? fiche.dolibarr?.price ?? fiche.produit?.prix_indicatif ?? '—'}
-              </Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Lot</Text>
-              <Text style={styles.rowValue}>{fiche.produit?.lotProduit?.code_lot || '—'}</Text>
-            </View>
-            {(fiche.dolibarr?.description || fiche.dolibarr?.note_public) && (
-              <View style={styles.descriptionBox}>
-                <Text style={styles.rowLabel}>Description Dolibarr</Text>
-                <Text style={styles.descriptionText}>
-                  {fiche.dolibarr?.description || fiche.dolibarr?.note_public}
-                </Text>
-              </View>
-            )}
+          <View style={styles.feedbackCarte}>
+            <View style={[styles.feedbackPoint, loading && styles.feedbackPointActif]} />
+            <Text accessibilityLiveRegion="polite" style={styles.feedback}>
+              {feedback}
+            </Text>
           </View>
-        )}
-      </SubscriptionBlockedGuard>
-    </ScrollView>
+
+          {fiche && (
+            <Carte accent={couleurs.orange} style={styles.resultCard}>
+              <View style={styles.resultHeader}>
+                <View style={styles.resultTitres}>
+                  <Text style={styles.resultSurtitre}>Fiche produit</Text>
+                  <Text accessibilityRole="header" style={styles.resultTitle} numberOfLines={2}>
+                    {fiche.dolibarr?.label || fiche.produit?.modele || 'Fiche Produit'}
+                  </Text>
+                </View>
+                <Pastille
+                  libelle={fiche.source_donnees === 'dolibarr' ? 'Dolibarr' : 'Local'}
+                  ton={fiche.source_donnees === 'dolibarr' ? 'succes' : 'alerte'}
+                />
+              </View>
+
+              <View>
+                <LigneInfo libelle="Référence Dolibarr" valeur={fiche.dolibarr?.ref || fiche.produit?.numero_serie || '—'} />
+                <LigneInfo libelle="Numéro de série" valeur={fiche.produit?.numero_serie || fiche.dolibarr?.ref || '—'} />
+                <LigneInfo libelle="Statut stock" valeur={fiche.statut_stock_effectif || fiche.produit?.statut_stock || '—'} />
+                <LigneInfo
+                  libelle="Disponibilité en stock"
+                  valeur={
+                    <View style={styles.valeurDroite}>
+                      <Pastille
+                        libelle={fiche.disponible ? `${fiche.stock_disponible ?? 'Disponible'}` : 'Non disponible'}
+                        ton={fiche.disponible ? 'succes' : 'danger'}
+                        style={styles.pastilleDroite}
+                      />
+                    </View>
+                  }
+                />
+                <LigneInfo libelle="Statut QR code" valeur={fiche.produit?.codeQr?.statut || '—'} />
+                <LigneInfo
+                  libelle="Prix Dolibarr"
+                  valeur={String(fiche.dolibarr?.price_ttc ?? fiche.dolibarr?.price ?? fiche.produit?.prix_indicatif ?? '—')}
+                />
+                <LigneInfo
+                  libelle="Lot"
+                  valeur={fiche.produit?.lotProduit?.code_lot || '—'}
+                  derniere={!(fiche.dolibarr?.description || fiche.dolibarr?.note_public)}
+                />
+              </View>
+              {(fiche.dolibarr?.description || fiche.dolibarr?.note_public) && (
+                <View style={styles.descriptionBox}>
+                  <Text style={styles.rowLabel}>Description Dolibarr</Text>
+                  <Text style={styles.descriptionText}>
+                    {fiche.dolibarr?.description || fiche.dolibarr?.note_public}
+                  </Text>
+                </View>
+              )}
+            </Carte>
+          )}
+        </SubscriptionBlockedGuard>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: 16, backgroundColor: '#0f172a', gap: 12 },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  headerBadge: {
-    backgroundColor: '#1e3a8a',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    flex: 1,
+  wrapper: { flex: 1, backgroundColor: couleurs.fond },
+  hero: {
+    backgroundColor: couleurs.encre,
+    paddingHorizontal: espace.xl,
+    paddingBottom: espace.xxl,
+    borderBottomLeftRadius: rayon.xl + 6,
+    borderBottomRightRadius: rayon.xl + 6,
+    overflow: 'hidden',
+    gap: espace.md,
   },
-  headerBadgeText: { color: '#bfdbfe', fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  heroLueur: {
+    position: 'absolute',
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    right: -90,
+    top: -70,
+    backgroundColor: 'rgba(234, 88, 12, 0.22)',
+  },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: espace.md, marginBottom: espace.sm },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: couleurs.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  avatarTexte: { color: couleurs.texteInverse, fontWeight: '800', fontSize: 15, letterSpacing: 0.5 },
+  identite: { flex: 1, gap: 2 },
+  headerBadgeText: { color: couleurs.orangeClair, fontSize: 10.5, fontWeight: '700', letterSpacing: 1.2 },
+  userSub: { color: couleurs.texteInverse, fontSize: 16, fontWeight: '700' },
   logoutBtn: {
-    backgroundColor: '#1e293b',
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: rayon.pilule,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
   },
-  logoutText: { color: '#e2e8f0', fontSize: 12, fontWeight: '700' },
-  userSub: { color: '#94a3b8', fontSize: 13 },
-  title: { color: '#f8fafc', fontSize: 20, fontWeight: '800' },
-  card: {
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#334155',
-    gap: 8,
-  },
-  label: { color: '#cbd5e1', fontSize: 13, fontWeight: '600' },
-  searchRow: { flexDirection: 'row', gap: 8 },
+  logoutText: { color: couleurs.texteInverseDoux, fontSize: 12.5, fontWeight: '700' },
+  presse: { opacity: 0.85, transform: [{ scale: 0.985 }] },
+  title: { ...typo.affiche, fontSize: 24, lineHeight: 30, color: couleurs.texteInverse },
+
+  container: { flexGrow: 1, paddingHorizontal: espace.lg, paddingTop: espace.xl, gap: espace.lg },
+  label: typo.etiquette,
+  searchRow: { flexDirection: 'row', gap: espace.sm, alignItems: 'stretch' },
   input: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    minHeight: CIBLE_TACTILE,
+    backgroundColor: couleurs.fond,
     borderWidth: 1,
-    borderColor: '#334155',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    height: 44,
-    color: '#f8fafc',
-  },
-  searchBtn: {
-    backgroundColor: '#2563eb',
-    borderRadius: 8,
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
     paddingHorizontal: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
+    fontSize: 15,
+    color: couleurs.texte,
   },
-  btnDisabled: { opacity: 0.6 },
-  searchBtnText: { color: '#ffffff', fontWeight: '700', fontSize: 13 },
-  scanToggleBtn: {
-    backgroundColor: '#0284c7',
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
+  searchBtn: { minHeight: CIBLE_TACTILE, borderRadius: rayon.md },
+  cameraContainer: {
+    height: 260,
+    borderRadius: rayon.xl,
+    overflow: 'hidden',
+    backgroundColor: couleurs.encre,
+    ...ombres.carte,
   },
-  scanToggleBtnText: { color: '#ffffff', fontWeight: '700', fontSize: 14 },
-  cameraContainer: { height: 260, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#334155' },
   camera: { flex: 1 },
-  feedback: { color: '#cbd5e1', fontSize: 13, textAlign: 'center', paddingVertical: 4 },
-  resultCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
-    gap: 10,
+  viseurConteneur: {
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  resultHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  resultTitle: { color: '#f8fafc', fontSize: 17, fontWeight: '800', flex: 1 },
-  sourceBadge: {
-    backgroundColor: '#065f46',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+  viseur: {
+    width: 170,
+    height: 170,
+    borderRadius: rayon.lg,
+    borderWidth: 3,
+    borderColor: couleurs.orangeVif,
   },
-  sourceBadgeText: { color: '#a7f3d0', fontSize: 11, fontWeight: '700' },
-  row: {
+  feedbackCarte: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: '#334155',
-    paddingBottom: 6,
+    alignItems: 'center',
+    gap: espace.md,
+    backgroundColor: couleurs.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: couleurs.bordure,
+    borderRadius: rayon.md,
+    paddingHorizontal: espace.lg,
+    paddingVertical: espace.md,
   },
-  rowLabel: { color: '#94a3b8', fontSize: 13 },
-  rowValue: { color: '#f8fafc', fontSize: 13, fontWeight: '600' },
-  descriptionBox: { gap: 4, paddingTop: 4 },
-  descriptionText: { color: '#e2e8f0', fontSize: 13, lineHeight: 18 },
+  feedbackPoint: { width: 8, height: 8, borderRadius: 4, backgroundColor: couleurs.texteDesactive },
+  feedbackPointActif: { backgroundColor: couleurs.orange },
+  feedback: { flex: 1, fontSize: 14, lineHeight: 20, color: couleurs.texteSecondaire },
+  resultCard: { gap: espace.sm },
+  resultHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: espace.sm },
+  resultTitres: { flex: 1, gap: 2 },
+  resultSurtitre: typo.surtitre,
+  resultTitle: typo.titre,
+  valeurDroite: { flex: 1, alignItems: 'flex-end' },
+  pastilleDroite: { alignSelf: 'flex-end' },
+  rowLabel: { fontSize: 13, color: couleurs.texteDiscret },
+  descriptionBox: {
+    gap: espace.xs,
+    paddingTop: espace.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: couleurs.bordure,
+  },
+  descriptionText: { ...typo.corps, fontSize: 14, lineHeight: 21, color: couleurs.texteSecondaire },
 });

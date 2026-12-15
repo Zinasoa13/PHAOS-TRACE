@@ -3,8 +3,19 @@ import { Search } from 'lucide-react';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
 import Modal from '../../components/ui/Modal';
 import PageHeader from '../../components/ui/PageHeader';
+import KpiCard from '../../components/ui/KpiCard';
+import { ListeSuivis, ResumeSuivi } from '../../components/suivi/SuiviUsage';
+import {
+  OPTIONS_FILTRE_SUIVI,
+  correspondFiltreSuivi,
+  type FiltreSuivi,
+} from '../../components/suivi/suiviUsage.utils';
 import LieuGps from '../../components/geo/LieuGps';
-import { fetchAcheteurs, type AcheteurItem, type TypeOperationAcheteur } from '../../services/acheteurs.api';
+import {
+  fetchAcheteurs,
+  type AcheteurItem,
+  type TypeOperationAcheteur,
+} from '../../services/acheteurs.api';
 import { useAuthStore } from '../../store/auth.store';
 
 const LIBELLES_OPERATION: Record<TypeOperationAcheteur, string> = {
@@ -35,6 +46,7 @@ export default function AcheteursPage() {
   const role = useAuthStore((state) => state.role)?.toUpperCase();
   const [acheteurs, setAcheteurs] = useState<AcheteurItem[]>([]);
   const [recherche, setRecherche] = useState('');
+  const [filtreSuivi, setFiltreSuivi] = useState<FiltreSuivi>('tous');
   const [selection, setSelection] = useState<AcheteurItem | null>(null);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState('');
@@ -64,6 +76,7 @@ export default function AcheteursPage() {
     return acheteurs.filter((item) => {
       // Seuls les clients finaux enregistrés par un revendeur sont affichés.
       if (item.type_vente !== 'VENTE_MENAGE_REVENDEUR') return false;
+      if (!correspondFiltreSuivi(item.suivis ?? [], filtreSuivi)) return false;
       if (!query) return true;
       const champs = [
         item.acheteur.nom_complet,
@@ -80,7 +93,23 @@ export default function AcheteursPage() {
         champ?.toLocaleLowerCase('fr').includes(query),
       );
     });
-  }, [acheteurs, recherche]);
+  }, [acheteurs, recherche, filtreSuivi]);
+
+  // Indicateurs de suivi d'usage sur l'ensemble des acheteurs (hors filtres).
+  const indicateurs = useMemo(() => {
+    const clients = acheteurs.filter((item) => item.type_vente === 'VENTE_MENAGE_REVENDEUR');
+    const suivis = clients.flatMap((item) => item.suivis ?? []);
+    const moyenne = suivis.length
+      ? suivis.reduce((somme, suivi) => somme + suivi.satisfaction_etoiles, 0) / suivis.length
+      : null;
+    return {
+      acheteurs: clients.length,
+      suivis: clients.filter((item) => (item.suivis ?? []).length > 0).length,
+      jamais: clients.filter((item) => (item.suivis ?? []).length === 0).length,
+      incidents: suivis.filter((suivi) => suivi.categorie_suivi === 'incident').length,
+      satisfaction: moyenne,
+    };
+  }, [acheteurs]);
 
   return (
     <WorkspaceLayout
@@ -95,6 +124,22 @@ export default function AcheteursPage() {
             : 'Clients finaux enregistrés lors des ventes finales par revendeur.'
         }
       />
+
+      <div className="grid g4" style={{ marginBottom: 14 }}>
+        <KpiCard label="Acheteurs" value={indicateurs.acheteurs} />
+        <KpiCard
+          tone="green"
+          label="Acheteurs suivis (SAV)"
+          value={indicateurs.suivis}
+          note={`${indicateurs.jamais} jamais suivi(s)`}
+        />
+        <KpiCard tone="red" label="Incidents signalés" value={indicateurs.incidents} />
+        <KpiCard
+          tone="blue"
+          label="Satisfaction moyenne"
+          value={indicateurs.satisfaction === null ? '—' : `${indicateurs.satisfaction.toFixed(1)} / 5`}
+        />
+      </div>
 
       <section
         className="card"
@@ -137,6 +182,24 @@ export default function AcheteursPage() {
             }}
           />
         </div>
+        <select
+          aria-label="Filtrer par suivi d'usage"
+          value={filtreSuivi}
+          onChange={(event) => setFiltreSuivi(event.target.value as FiltreSuivi)}
+          style={{
+            padding: '8px 10px',
+            border: '1px solid var(--line)',
+            borderRadius: 7,
+            background: 'var(--card-bg)',
+            color: 'var(--ink)',
+          }}
+        >
+          {OPTIONS_FILTRE_SUIVI.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           className="btn"
@@ -163,6 +226,7 @@ export default function AcheteursPage() {
               <th>Produit / N° série</th>
               <th>Région</th>
               <th>Date</th>
+              <th>Suivi d'usage</th>
               <th>Détails</th>
             </tr>
           </thead>
@@ -182,6 +246,9 @@ export default function AcheteursPage() {
                 <td>{item.region ?? '—'}</td>
                 <td>{formaterDate(item.date_vente)}</td>
                 <td>
+                  <ResumeSuivi suivis={item.suivis ?? []} />
+                </td>
+                <td>
                   <button
                     type="button"
                     className="btn"
@@ -194,14 +261,14 @@ export default function AcheteursPage() {
             ))}
             {!chargement && acheteursAffiches.length === 0 && (
               <tr>
-                <td colSpan={7} className="empty-cell">
+                <td colSpan={8} className="empty-cell">
                   Aucun acheteur ne correspond aux filtres.
                 </td>
               </tr>
             )}
             {chargement && acheteursAffiches.length === 0 && (
               <tr>
-                <td colSpan={7} className="empty-cell">
+                <td colSpan={8} className="empty-cell">
                   Chargement des acheteurs…
                 </td>
               </tr>
@@ -297,6 +364,13 @@ export default function AcheteursPage() {
               ) : (
                 <p style={{ margin: 0 }}>Aucun produit associé.</p>
               )}
+            </section>
+
+            <section>
+              <h3 style={{ margin: '0 0 8px' }}>
+                Suivis d'usage ({(selection.suivis ?? []).length})
+              </h3>
+              <ListeSuivis suivis={selection.suivis ?? []} sujet="cet acheteur" />
             </section>
 
             <p style={{ margin: 0 }}>

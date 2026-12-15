@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Image,
   Pressable,
@@ -14,6 +13,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraPreuveModal, type PhotoPreuveItem } from '../components/CameraPreuveModal';
 import SyncStatusBanner from '../components/SyncStatusBanner';
 import { ScanProduitInline } from '../components/produit/ScanProduitInline';
@@ -22,6 +22,16 @@ import { distributionsApi, type CanalDistribution, type CreationDistribution, ty
 import { compresserImages } from '../utils/imageCompression';
 import { API_BASE_URL as API_BASE } from '../services/api-base';
 import { SkeletonListe } from '../components/ui/Skeleton';
+import { Bouton } from '../components/ui/Bouton';
+import {
+  Bandeau,
+  Carte,
+  ChampTexte,
+  EnTeteSection,
+  LigneInfo,
+  Pastille,
+} from '../components/ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, typo } from '../theme';
 
 interface DistributionScreenProps {
   route?: { params?: { productId?: string; numeroSerie?: string; modele?: string } };
@@ -48,6 +58,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     modele?: string;
   }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [coordonnees, setCoordonnees] = useState<{ latitude: number; longitude: number; precisionGps?: number | null } | null>(null);
   const [gpsEnCours, setGpsEnCours] = useState(true);
   const [erreurGps, setErreurGps] = useState('');
@@ -427,116 +438,189 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
     }
   }
 
+  const recharger = () => setDonneesARecharger((valeur) => valeur + 1);
+  const localisationMenage = menageSelectionne
+    ? [menageSelectionne.localite, menageSelectionne.commune, menageSelectionne.district, menageSelectionne.region]
+      .filter(Boolean)
+      .join(' · ') || 'Non renseignée'
+    : '';
+  const tailleMenage = menageSelectionne
+    ? `${menageSelectionne.nombre_personnes ?? 'Non renseignée'}${
+      menageSelectionne.nombre_adultes !== null ? ` · Adultes : ${menageSelectionne.nombre_adultes}` : ''
+    }${menageSelectionne.nombre_enfants !== null ? ` · Enfants : ${menageSelectionne.nombre_enfants}` : ''}`
+    : '';
+  const statutGps: { libelle: string; ton: 'neutre' | 'succes' | 'danger' } = gpsEnCours
+    ? { libelle: 'Acquisition…', ton: 'neutre' }
+    : coordonnees
+      ? { libelle: 'Position acquise', ton: 'succes' }
+      : { libelle: 'Indisponible', ton: 'danger' };
+
   return (
     <>
       <SyncStatusBanner />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>Nouvelle distribution</Text>
-        <Text style={styles.intro}>Sélectionnez le projet, le ménage bénéficiaire importé et l’équipement à remettre.</Text>
+      <ScrollView
+        style={styles.ecran}
+        contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + espace.xxxl }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.enTete}>
+          <Text style={typo.surtitre}>Distribution terrain</Text>
+          <Text accessibilityRole="header" style={styles.title}>Nouvelle distribution</Text>
+          <Text style={styles.intro}>Sélectionnez le projet, le ménage bénéficiaire importé et l’équipement à remettre.</Text>
+        </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Canal de distribution</Text>
-          <View style={styles.segment}>
+        {/* Étape 1 — Canal */}
+        <Carte style={styles.section}>
+          <EnTeteSection surtitre="Étape 1" titre="Canal de distribution" />
+          <View accessibilityRole="tablist" style={styles.segment}>
             {([
               ['gratuit', 'Distribution Gratuite'],
               ['subventionne', 'Distribution Subventionnée'],
-            ] as const).map(([valeur, libelle]) => (
-              <Pressable key={valeur} accessibilityRole="button" accessibilityState={{ selected: canal === valeur }}
-                onPress={() => {
-                  setCanal(valeur);
-                  if (valeur === 'gratuit') setFacturePaiement(null);
-                  setErreur('');
-                }}
-                style={[styles.segmentButton, canal === valeur && styles.segmentActive]}>
-                <Text style={[styles.segmentText, canal === valeur && styles.segmentTextActive]}>{libelle}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {canal === 'subventionne' && <View style={styles.financeBox}>
-            <Text style={styles.label}>Prix convenu par foyer (MGA) *</Text>
-            <TextInput value={prix} onChangeText={setPrix} placeholder="Ex. 25000" keyboardType="decimal-pad" style={styles.input} />
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Paiement acquitté *</Text>
-              <Switch value={paiementAcquitte} onValueChange={setPaiementAcquitte} accessibilityLabel="Paiement acquitté" />
-            </View>
-            {!paiementAcquitte && <Text style={styles.helper}>Confirmez l’encaissement pour valider une distribution subventionnée.</Text>}
-            <View style={{ borderTopWidth: 1, borderTopColor: '#bfdbfe', paddingTop: 8, gap: 5 }}>
-              <Text style={styles.label}>Facture de paiement (facultative)</Text>
-              <Text style={styles.helper}>
-                Vous pouvez soumettre sans facture. Son absence créera une anomalie « Manque de preuves — Facture de paiement ».
-              </Text>
-              {facturePaiement ? (
-                <View style={styles.photoActions}>
-                  <Text style={[styles.helper, { flex: 1 }]}>{facturePaiement.name}</Text>
-                  <Pressable onPress={() => setFacturePaiement(null)}>
-                    <Text style={styles.removePhoto}>Retirer</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <Pressable onPress={() => void choisirFacturePaiement()}>
-                  <Text style={styles.link}>Ajouter la facture de paiement</Text>
+            ] as const).map(([valeur, libelle]) => {
+              const actif = canal === valeur;
+              return (
+                <Pressable
+                  key={valeur}
+                  accessibilityRole="tab"
+                  accessibilityLabel={libelle}
+                  accessibilityState={{ selected: actif }}
+                  onPress={() => {
+                    setCanal(valeur);
+                    if (valeur === 'gratuit') setFacturePaiement(null);
+                    setErreur('');
+                  }}
+                  style={({ pressed }) => [
+                    styles.segmentButton,
+                    actif && styles.segmentActive,
+                    pressed && styles.presse,
+                  ]}
+                >
+                  <Text style={[styles.segmentText, actif && styles.segmentTextActive]}>{libelle}</Text>
                 </Pressable>
-              )}
+              );
+            })}
+          </View>
+          {canal === 'subventionne' && (
+            <View style={styles.financeBox}>
+              <ChampTexte
+                libelle="Prix convenu par foyer (MGA)"
+                obligatoire
+                value={prix}
+                onChangeText={setPrix}
+                placeholder="Ex. 25000"
+                keyboardType="decimal-pad"
+              />
+              <View style={styles.switchRow}>
+                <Text style={styles.switchLabel}>
+                  Paiement acquitté <Text style={styles.obligatoire}>*</Text>
+                </Text>
+                <Switch
+                  value={paiementAcquitte}
+                  onValueChange={setPaiementAcquitte}
+                  accessibilityLabel="Paiement acquitté"
+                  trackColor={{ false: couleurs.bordureForte, true: couleurs.orangeClair }}
+                  thumbColor={paiementAcquitte ? couleurs.orange : couleurs.surface}
+                  ios_backgroundColor={couleurs.bordureForte}
+                />
+              </View>
+              {!paiementAcquitte && <Text style={styles.helper}>Confirmez l’encaissement pour valider une distribution subventionnée.</Text>}
+              <View style={styles.factureBloc}>
+                <Text style={styles.label}>Facture de paiement (facultative)</Text>
+                <Text style={styles.helper}>
+                  Vous pouvez soumettre sans facture. Son absence créera une anomalie « Manque de preuves — Facture de paiement ».
+                </Text>
+                {facturePaiement ? (
+                  <View style={styles.factureLigne}>
+                    <Text style={styles.factureNom} numberOfLines={1}>{facturePaiement.name}</Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Retirer la facture de paiement"
+                      hitSlop={12}
+                      onPress={() => setFacturePaiement(null)}
+                      style={({ pressed }) => pressed && styles.presse}
+                    >
+                      <Text style={styles.removeText}>Retirer</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Bouton
+                    titre="Ajouter la facture de paiement"
+                    variante="secondaire"
+                    taille="compact"
+                    icone="＋"
+                    onPress={() => void choisirFacturePaiement()}
+                  />
+                )}
+              </View>
             </View>
-          </View>}
-        </View>
+          )}
+        </Carte>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Projet &amp; Bailleur / Ministère</Text>
+        {/* Étape 2 — Projet */}
+        <Carte style={styles.section}>
+          <EnTeteSection surtitre="Étape 2" titre="Projet & Bailleur / Ministère" />
           {projetsEnCours ? (
             <SkeletonListe lignes={3} sousLignes={1} libelle="Chargement des projets" />
           ) : !!erreurProjets ? (
             <>
-              <Text style={styles.errorText}>{erreurProjets}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setDonneesARecharger((valeur) => valeur + 1)}
-                style={styles.secondaryButton}
-              >
-                <Text style={styles.secondaryButtonText}>Réessayer le chargement</Text>
-              </Pressable>
+              <Bandeau ton="danger" message={erreurProjets} />
+              <Bouton titre="Réessayer le chargement" variante="secondaire" taille="compact" onPress={recharger} />
             </>
           ) : projets.length === 0 ? (
-            <Text style={styles.helper}>Aucun projet disponible. Créez un projet avant d’enregistrer une distribution.</Text>
+            <Bandeau ton="alerte" message="Aucun projet disponible. Créez un projet avant d’enregistrer une distribution." />
           ) : (
             <>
-              <View style={{ gap: 6 }}>
+              <View accessibilityRole="radiogroup" style={styles.liste}>
                 {projets.map((p) => {
                   const actif = p.id === projetIdSelectionne;
                   return (
                     <Pressable
                       key={p.id}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: actif }}
                       onPress={() => {
                         setProjetIdSelectionne(p.id);
                         setMenageIdSelectionne('');
                         setRechercheMenage('');
                         setListeMenagesOuverte(false);
                       }}
-                      style={[
-                        styles.segmentButton,
-                        { minHeight: 42, alignItems: 'flex-start', paddingHorizontal: 12 },
-                        actif && styles.segmentActive,
+                      style={({ pressed }) => [
+                        styles.optionLigne,
+                        actif && styles.optionActive,
+                        pressed && styles.presse,
                       ]}
                     >
-                      <Text style={[styles.segmentText, actif && styles.segmentTextActive]}>
-                        {p.titre} ({p.id.slice(0, 8)}…)
+                      <View style={[styles.radio, actif && styles.radioActif]}>
+                        {actif && <View style={styles.radioPoint} />}
+                      </View>
+                      <Text style={[styles.optionTexte, actif && styles.optionTexteActif]} numberOfLines={2}>
+                        {p.titre} <Text style={styles.optionId}>({p.id.slice(0, 8)}…)</Text>
                       </Text>
                     </Pressable>
                   );
                 })}
               </View>
               {projetSelectionne && (
-                <Text style={styles.helper}>
-                  Bailleur / Ministère rattaché : {bailleurAssocie}
-                </Text>
+                <View style={styles.bailleurLigne}>
+                  <Text style={styles.helper}>Bailleur / Ministère rattaché :</Text>
+                  <Pastille libelle={bailleurAssocie} ton="info" />
+                </View>
               )}
             </>
           )}
-        </View>
+        </Carte>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Foyers à distribuer</Text>
-          <Text style={styles.helper}>Scannez un QR (la caméra s’ouvre ici) pour reconnaître et ajouter automatiquement le foyer à la sélection, ou choisissez-le dans la liste. Le stock et les statuts changent à l’enregistrement du formulaire.</Text>
+        {/* Étape 3 — Foyers */}
+        <Carte style={styles.section}>
+          <EnTeteSection
+            surtitre="Étape 3"
+            titre="Foyers à distribuer"
+            description="Scannez un QR (la caméra s’ouvre ici) pour reconnaître et ajouter automatiquement le foyer à la sélection, ou choisissez-le dans la liste. Le stock et les statuts changent à l’enregistrement du formulaire."
+            action={produitsSelectionnes.length > 0 ? (
+              <Pastille libelle={`${produitsSelectionnes.length}`} ton="marque" />
+            ) : undefined}
+          />
           <ScanProduitInline
             libelle="Scanner et sélectionner un foyer (optionnel)"
             onNumeroSerie={selectionnerParNumeroSerie}
@@ -548,20 +632,22 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
             />
           )}
           {produitsSelectionnes.length > 0 && (
-            <View style={styles.productCard}>
-              <Text style={styles.switchLabel}>Sélectionnés : {produitsSelectionnes.length}</Text>
+            <View style={styles.selectionCard}>
+              <Text style={styles.selectionTitre}>Sélectionnés : {produitsSelectionnes.length}</Text>
               {produitsSelectionnes.map((item) => (
                 <View key={item.id} style={styles.selectedProductRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.productSerial}>{item.numero_serie}</Text>
-                    {!!item.modele && <Text style={styles.helper}>{item.modele}</Text>}
+                  <View style={styles.flex}>
+                    <Text style={styles.productSerial} numberOfLines={1}>{item.numero_serie}</Text>
+                    {!!item.modele && <Text style={styles.helper} numberOfLines={1}>{item.modele}</Text>}
                   </View>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Retirer le foyer ${item.numero_serie}`}
+                    hitSlop={12}
                     onPress={() => basculerSelectionProduit(item)}
+                    style={({ pressed }) => [styles.retirerPilule, pressed && styles.presse]}
                   >
-                    <Text style={styles.removePhoto}>Retirer</Text>
+                    <Text style={styles.removeText}>Retirer</Text>
                   </Pressable>
                 </View>
               ))}
@@ -571,33 +657,30 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
             <SkeletonListe lignes={4} sousLignes={1} libelle="Chargement des foyers disponibles" />
           ) : !!erreurProduits ? (
             <>
-              <Text style={styles.errorText}>{erreurProduits}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setDonneesARecharger((valeur) => valeur + 1)}
-                style={styles.secondaryButton}
-              >
-                <Text style={styles.secondaryButtonText}>Réessayer le chargement</Text>
-              </Pressable>
+              <Bandeau ton="danger" message={erreurProduits} />
+              <Bouton titre="Réessayer le chargement" variante="secondaire" taille="compact" onPress={recharger} />
             </>
           ) : produitsDisponibles.length === 0 ? (
-            <Text style={styles.helper}>Aucun foyer disponible en stock avec un QR actif.</Text>
+            <Bandeau ton="alerte" message="Aucun foyer disponible en stock avec un QR actif." />
           ) : (
             <>
               <TextInput
                 value={rechercheProduit}
                 onChangeText={setRechercheProduit}
                 placeholder={`Rechercher parmi ${produitsDisponibles.length} foyers par numéro ou modèle`}
+                placeholderTextColor={couleurs.texteDesactive}
+                accessibilityLabel="Rechercher un foyer"
                 autoCapitalize="characters"
                 style={styles.input}
               />
               <ScrollView
                 nestedScrollEnabled
                 keyboardShouldPersistTaps="handled"
-                style={{ maxHeight: 280 }}
+                style={styles.listeDefilante}
+                contentContainerStyle={styles.liste}
               >
                 {produitsFiltres.length === 0 ? (
-                  <Text style={styles.helper}>Aucun foyer ne correspond à cette recherche.</Text>
+                  <Text style={styles.helperCentre}>Aucun foyer ne correspond à cette recherche.</Text>
                 ) : (
                   produitsFiltres.map((item) => {
                     const actif = produitsSelectionnes.some((selection) => selection.id === item.id);
@@ -606,19 +689,25 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
                         key={item.id}
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked: actif }}
+                        accessibilityLabel={`Foyer ${item.numero_serie}${item.modele ? `, ${item.modele}` : ''}`}
                         onPress={() => basculerSelectionProduit(item)}
-                        style={[
-                          styles.segmentButton,
-                          { minHeight: 52, alignItems: 'flex-start', paddingHorizontal: 12, paddingVertical: 8 },
-                          actif && styles.segmentActive,
+                        style={({ pressed }) => [
+                          styles.optionLigne,
+                          actif && styles.optionActive,
+                          pressed && styles.presse,
                         ]}
                       >
-                        <Text style={[styles.segmentText, { textAlign: 'left' }, actif && styles.segmentTextActive]}>
-                          {actif ? '✓ ' : ''}{item.numero_serie}
-                        </Text>
-                        {!!item.modele && (
-                          <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>{item.modele}</Text>
-                        )}
+                        <View style={[styles.caseACocher, actif && styles.caseACocherActive]}>
+                          {actif && <Text style={styles.coche}>✓</Text>}
+                        </View>
+                        <View style={styles.flex}>
+                          <Text style={[styles.optionTexte, actif && styles.optionTexteActif]} numberOfLines={1}>
+                            {item.numero_serie}
+                          </Text>
+                          {!!item.modele && (
+                            <Text style={styles.helper} numberOfLines={1}>{item.modele}</Text>
+                          )}
+                        </View>
                       </Pressable>
                     );
                   })
@@ -626,21 +715,21 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
               </ScrollView>
             </>
           )}
-        </View>
+        </Carte>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Bénéficiaires (ménage importé)</Text>
-          <Text style={styles.helper}>
-            Recherchez puis sélectionnez un ménage enregistré. Ses informations seront reprises automatiquement dans la distribution.
-          </Text>
+        {/* Étape 4 — Ménage bénéficiaire */}
+        <Carte style={styles.section}>
+          <EnTeteSection
+            surtitre="Étape 4"
+            titre="Bénéficiaires (ménage importé)"
+            description="Recherchez puis sélectionnez un ménage enregistré. Ses informations seront reprises automatiquement dans la distribution."
+          />
           {menagesEnCours ? (
             <SkeletonListe lignes={4} libelle="Chargement des ménages" />
           ) : !!erreurMenages ? (
-            <Text style={styles.errorText}>{erreurMenages}</Text>
+            <Bandeau ton="danger" message={erreurMenages} />
           ) : menages.length === 0 ? (
-            <Text style={styles.helper}>
-              Aucun ménage n’est enregistré dans la base de données.
-            </Text>
+            <Bandeau ton="alerte" message="Aucun ménage n’est enregistré dans la base de données." />
           ) : (
             <>
               <TextInput
@@ -652,61 +741,70 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
                 }}
                 onFocus={() => setListeMenagesOuverte(true)}
                 placeholder={`Rechercher parmi ${menages.length} ménages (nom, CIN, téléphone, fokontany)`}
+                placeholderTextColor={couleurs.texteDesactive}
+                accessibilityLabel="Rechercher un ménage"
                 autoCapitalize="none"
                 style={styles.input}
               />
               {menageSelectionne && (
-                <View style={styles.productCard}>
-                  <Text style={styles.productSerial}>{menageSelectionne.nom_complet}</Text>
-                  <Text style={styles.helper}>CIN : {menageSelectionne.cin || 'Non renseignée'}</Text>
-                  <Text style={styles.helper}>Téléphone : {menageSelectionne.telephone || 'Non renseigné'}</Text>
-                  <Text style={styles.helper}>
-                    Localisation : {[menageSelectionne.localite, menageSelectionne.commune, menageSelectionne.district, menageSelectionne.region]
-                      .filter(Boolean)
-                      .join(' · ') || 'Non renseignée'}
-                  </Text>
-                  <Text style={styles.helper}>Adresse : {menageSelectionne.adresse || 'Non renseignée'}</Text>
-                  <Text style={styles.helper}>
-                    Taille du ménage : {menageSelectionne.nombre_personnes ?? 'Non renseignée'}
-                    {menageSelectionne.nombre_adultes !== null && ` · Adultes : ${menageSelectionne.nombre_adultes}`}
-                    {menageSelectionne.nombre_enfants !== null && ` · Enfants : ${menageSelectionne.nombre_enfants}`}
-                  </Text>
-                </View>
+                <Carte plate accent={couleurs.orange} style={styles.menageCarte}>
+                  <View style={styles.menageEnTete}>
+                    <Text style={styles.productSerial} numberOfLines={2}>{menageSelectionne.nom_complet}</Text>
+                    <Pastille libelle="Sélectionné" ton="marque" />
+                  </View>
+                  <View>
+                    <LigneInfo libelle="CIN" valeur={menageSelectionne.cin || 'Non renseignée'} />
+                    <LigneInfo libelle="Téléphone" valeur={menageSelectionne.telephone || 'Non renseigné'} />
+                    <LigneInfo libelle="Localisation" valeur={localisationMenage} />
+                    <LigneInfo libelle="Adresse" valeur={menageSelectionne.adresse || 'Non renseignée'} />
+                    <LigneInfo libelle="Taille du ménage" valeur={tailleMenage} derniere />
+                  </View>
+                </Carte>
               )}
               {listeMenagesOuverte && (
                 <ScrollView
                   nestedScrollEnabled
                   keyboardShouldPersistTaps="handled"
-                  style={{ maxHeight: 280 }}
+                  style={styles.listeDefilante}
+                  contentContainerStyle={styles.liste}
                 >
                   {menagesFiltres.length === 0 ? (
-                    <Text style={styles.helper}>Aucun ménage ne correspond à cette recherche.</Text>
+                    <Text style={styles.helperCentre}>Aucun ménage ne correspond à cette recherche.</Text>
                   ) : (
                     menagesFiltres.slice(0, menagesAffiches).map((menage) => {
                       const actif = menage.id === menageIdSelectionne;
                       return (
                         <Pressable
                           key={menage.id}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: actif }}
+                          accessibilityLabel={menage.nom_complet}
                           onPress={() => selectionnerMenage(menage)}
-                          style={[
-                            styles.segmentButton,
-                            { minHeight: 52, alignItems: 'flex-start', paddingHorizontal: 12, paddingVertical: 8 },
-                            actif && styles.segmentActive,
+                          style={({ pressed }) => [
+                            styles.optionLigne,
+                            styles.optionHaut,
+                            actif && styles.optionActive,
+                            pressed && styles.presse,
                           ]}
                         >
-                          <Text style={[styles.segmentText, { textAlign: 'left' }, actif && styles.segmentTextActive]}>
-                            {menage.nom_complet}
-                          </Text>
-                          <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>
-                            {[menage.cin ? `CIN ${menage.cin}` : null, menage.numero_serie ? `N° ${menage.numero_serie}` : null]
-                              .filter(Boolean)
-                              .join(' · ') || 'Références non renseignées'}
-                          </Text>
-                          <Text style={[styles.helper, actif && { color: '#dbeafe' }]}>
-                            {[menage.localite, menage.commune, menage.district, menage.region]
-                              .filter(Boolean)
-                              .join(' · ') || 'Localisation non renseignée'}
-                          </Text>
+                          <View style={[styles.radio, styles.radioDecale, actif && styles.radioActif]}>
+                            {actif && <View style={styles.radioPoint} />}
+                          </View>
+                          <View style={styles.flex}>
+                            <Text style={[styles.optionTexte, actif && styles.optionTexteActif]} numberOfLines={1}>
+                              {menage.nom_complet}
+                            </Text>
+                            <Text style={styles.helper} numberOfLines={1}>
+                              {[menage.cin ? `CIN ${menage.cin}` : null, menage.numero_serie ? `N° ${menage.numero_serie}` : null]
+                                .filter(Boolean)
+                                .join(' · ') || 'Références non renseignées'}
+                            </Text>
+                            <Text style={styles.helper} numberOfLines={1}>
+                              {[menage.localite, menage.commune, menage.district, menage.region]
+                                .filter(Boolean)
+                                .join(' · ') || 'Localisation non renseignée'}
+                            </Text>
+                          </View>
                         </Pressable>
                       );
                     })
@@ -715,9 +813,9 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => setMenagesAffiches((n) => n + TRANCHE_MENAGES)}
-                      style={[styles.secondaryButton, { marginTop: 6 }]}
+                      style={({ pressed }) => [styles.plusButton, pressed && styles.presse]}
                     >
-                      <Text style={styles.secondaryButtonText}>
+                      <Text style={styles.plusButtonText}>
                         Afficher {Math.min(TRANCHE_MENAGES, menagesFiltres.length - menagesAffiches)} de plus
                         ({menagesFiltres.length - menagesAffiches} restants sur {menagesFiltres.length})
                       </Text>
@@ -727,39 +825,86 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
               )}
             </>
           )}
-        </View>
+        </Carte>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Preuves photographiques</Text>
-          <Text style={styles.helper}>Photographiez le bénéficiaire avec le foyer amélioré et la fiche d’émargement signée.</Text>
+        {/* Étape 5 — Preuves */}
+        <Carte style={styles.section}>
+          <EnTeteSection
+            surtitre="Étape 5"
+            titre="Preuves photographiques"
+            description="Photographiez le bénéficiaire avec le foyer amélioré et la fiche d’émargement signée."
+            action={photos.length > 0 ? <Pastille libelle={`${photos.length}`} ton="succes" /> : undefined}
+          />
           <View style={styles.photoActions}>
-            <Pressable onPress={() => setCameraVisible(true)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Prendre une photo</Text></Pressable>
-            <Pressable onPress={() => void choisirPhoto()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Choisir des photos</Text></Pressable>
+            <Bouton
+              titre="Prendre une photo"
+              variante="secondaire"
+              taille="compact"
+              icone="📷"
+              onPress={() => setCameraVisible(true)}
+              style={styles.flex}
+            />
+            <Bouton
+              titre="Choisir des photos"
+              variante="secondaire"
+              taille="compact"
+              icone="🖼"
+              onPress={() => void choisirPhoto()}
+              style={styles.flex}
+            />
           </View>
-          {photos.length === 0 ? <Text style={styles.helper}>Aucune photo justificative jointe.</Text> :
+          {photos.length === 0 ? (
+            <View style={styles.photoVide}>
+              <Text style={styles.helperCentre}>Aucune photo justificative jointe.</Text>
+            </View>
+          ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoList}>
-              {photos.map((photo) => <Pressable key={photo.id} onPress={() => setPhotos((liste) => liste.filter((item) => item.id !== photo.id))}>
-                <Image source={{ uri: photo.uri }} style={{ width: 76, height: 76, borderRadius: 9 }} />
-                <Text style={styles.removePhoto}>Retirer</Text>
-              </Pressable>)}
-            </ScrollView>}
-        </View>
+              {photos.map((photo, index) => (
+                <Pressable
+                  key={photo.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Retirer la photo ${index + 1}`}
+                  onPress={() => setPhotos((liste) => liste.filter((item) => item.id !== photo.id))}
+                  style={({ pressed }) => [styles.photoVignette, pressed && styles.presse]}
+                >
+                  <Image source={{ uri: photo.uri }} style={styles.photoImage} />
+                  <Text style={styles.removeTextCentre}>Retirer</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+        </Carte>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Position GPS</Text>
-          <Text style={styles.label}>Latitude</Text>
-          <Text accessibilityLabel="Latitude GPS" style={styles.gpsValue}>{gpsEnCours ? 'Acquisition…' : coordonnees?.latitude.toFixed(6) || 'Indisponible'}</Text>
-          <Text style={styles.label}>Longitude</Text>
-          <Text accessibilityLabel="Longitude GPS" style={styles.gpsValue}>{gpsEnCours ? 'Acquisition…' : coordonnees?.longitude.toFixed(6) || 'Indisponible'}</Text>
+        {/* Étape 6 — GPS */}
+        <Carte style={styles.section}>
+          <EnTeteSection
+            surtitre="Étape 6"
+            titre="Position GPS"
+            action={<Pastille libelle={statutGps.libelle} ton={statutGps.ton} />}
+          />
+          <View style={styles.gpsGrille}>
+            <View style={styles.gpsTuile}>
+              <Text style={styles.label}>Latitude</Text>
+              <Text accessibilityLabel="Latitude GPS" style={styles.gpsValue}>{gpsEnCours ? 'Acquisition…' : coordonnees?.latitude.toFixed(6) || 'Indisponible'}</Text>
+            </View>
+            <View style={styles.gpsTuile}>
+              <Text style={styles.label}>Longitude</Text>
+              <Text accessibilityLabel="Longitude GPS" style={styles.gpsValue}>{gpsEnCours ? 'Acquisition…' : coordonnees?.longitude.toFixed(6) || 'Indisponible'}</Text>
+            </View>
+          </View>
           {coordonnees?.precisionGps !== null && coordonnees?.precisionGps !== undefined &&
             <Text style={styles.helper}>Précision estimée : ± {Math.round(coordonnees.precisionGps)} m</Text>}
-          {!!erreurGps && <Text style={styles.errorText}>{erreurGps}</Text>}
-        </View>
+          {!!erreurGps && <Bandeau ton="danger" message={erreurGps} />}
+        </Carte>
 
-        {!!erreur && <Text accessibilityRole="alert" style={styles.errorBox}>{erreur}</Text>}
-        <Pressable accessibilityRole="button" onPress={() => void soumettre()} disabled={soumissionEnCours} style={[styles.submitButton, soumissionEnCours && styles.disabled]}>
-          {soumissionEnCours ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>Enregistrer la distribution</Text>}
-        </Pressable>
+        {!!erreur && <Bandeau ton="danger" message={erreur} />}
+        <Bouton
+          titre="Enregistrer la distribution"
+          onPress={() => void soumettre()}
+          chargement={soumissionEnCours}
+          pleineLargeur
+          style={styles.submitButton}
+        />
       </ScrollView>
       <CameraPreuveModal visible={cameraVisible} photos={photos} onChangePhotos={setPhotos} onClose={() => setCameraVisible(false)} />
     </>
@@ -767,26 +912,211 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 18, paddingBottom: 40, gap: 14, backgroundColor: '#f8fafc' },
-  title: { fontSize: 25, fontWeight: '800', color: '#0f172a' },
-  intro: { color: '#475569', lineHeight: 21, marginBottom: 4 },
-  section: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 14, padding: 15, gap: 9 },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: '#0f172a', marginBottom: 3 },
-  segment: { flexDirection: 'row', gap: 8 },
-  segmentButton: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, backgroundColor: '#fff' },
-  segmentActive: { backgroundColor: '#1d4ed8', borderColor: '#1d4ed8' },
-  segmentText: { textAlign: 'center', fontWeight: '700', color: '#334155', fontSize: 13 }, segmentTextActive: { color: '#fff' },
-  financeBox: { marginTop: 8, padding: 12, borderRadius: 10, backgroundColor: '#eff6ff', gap: 8 },
-  label: { color: '#475569', fontSize: 13, fontWeight: '600', marginTop: 3 },
-  input: { minHeight: 46, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 9, paddingHorizontal: 12, color: '#0f172a', backgroundColor: '#fff' },
-  switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3 }, switchLabel: { color: '#1e293b', fontWeight: '700' },
-  helper: { color: '#64748b', fontSize: 12, lineHeight: 18 },
-  productCard: { borderRadius: 10, backgroundColor: '#eff6ff', padding: 13, gap: 4 }, productSerial: { fontSize: 17, color: '#1e3a8a', fontWeight: '800' },
-  selectedProductRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5, borderTopWidth: 1, borderTopColor: '#dbeafe' },
-  link: { color: '#1d4ed8', fontSize: 14, fontWeight: '700', paddingVertical: 4 },
-  scanButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#1d4ed8' }, scanText: { color: '#fff', fontWeight: '700' },
-  photoActions: { flexDirection: 'row', gap: 8 }, secondaryButton: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#2563eb', borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, secondaryButtonText: { color: '#1d4ed8', fontWeight: '700', fontSize: 13 },
-  photoList: { gap: 10, paddingTop: 5 }, removePhoto: { textAlign: 'center', color: '#b91c1c', fontSize: 12, paddingTop: 3 },
-  gpsValue: { color: '#0f172a', fontVariant: ['tabular-nums'] }, errorText: { color: '#b91c1c', fontSize: 13 }, errorBox: { color: '#991b1b', backgroundColor: '#fef2f2', borderColor: '#fecaca', borderWidth: 1, padding: 12, borderRadius: 9 },
-  submitButton: { minHeight: 52, backgroundColor: '#15803d', borderRadius: 11, justifyContent: 'center', alignItems: 'center', marginTop: 3 }, submitText: { color: '#fff', fontWeight: '800', fontSize: 16 }, disabled: { opacity: 0.6 },
+  ecran: { backgroundColor: couleurs.fond },
+  container: { padding: espace.lg, gap: espace.lg, backgroundColor: couleurs.fond },
+  flex: { flex: 1 },
+  enTete: { gap: espace.xs, paddingHorizontal: espace.xs, paddingTop: espace.xs },
+  title: { ...typo.affiche },
+  intro: { fontSize: 14, lineHeight: 21, color: couleurs.texteSecondaire },
+  section: { borderRadius: rayon.lg + 2, padding: espace.lg + 2, gap: espace.md + 2 },
+
+  // Canal
+  segment: {
+    flexDirection: 'row',
+    gap: espace.xs,
+    padding: espace.xs,
+    backgroundColor: couleurs.surfaceDouce,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+  },
+  segmentButton: {
+    flex: 1,
+    minHeight: CIBLE_TACTILE,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: espace.sm,
+    borderRadius: rayon.sm + 1,
+  },
+  segmentActive: { backgroundColor: couleurs.encre, ...ombres.douce },
+  segmentText: { textAlign: 'center', fontWeight: '600', color: couleurs.texteSecondaire, fontSize: 13 },
+  segmentTextActive: { color: couleurs.texteInverse, fontWeight: '700' },
+  financeBox: {
+    padding: espace.md + 2,
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.orangeLueur,
+    borderWidth: 1,
+    borderColor: couleurs.orangePale,
+    gap: espace.md,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: CIBLE_TACTILE,
+  },
+  switchLabel: { ...typo.corpsFort },
+  obligatoire: { color: couleurs.orange },
+  factureBloc: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: couleurs.orangePale,
+    paddingTop: espace.md,
+    gap: espace.sm,
+  },
+  factureLigne: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: CIBLE_TACTILE - 4,
+    paddingHorizontal: espace.md,
+    borderRadius: rayon.sm + 2,
+    backgroundColor: couleurs.surface,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+  },
+  factureNom: { flex: 1, fontSize: 13, fontWeight: '600', color: couleurs.texte },
+
+  label: { ...typo.etiquette },
+  helper: { ...typo.legende, fontSize: 12.5 },
+  helperCentre: { ...typo.legende, textAlign: 'center', paddingVertical: espace.md },
+
+  // Listes de choix (projets, foyers, ménages)
+  liste: { gap: espace.sm },
+  listeDefilante: { maxHeight: 300 },
+  optionLigne: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: CIBLE_TACTILE + 4,
+    paddingHorizontal: espace.md + 2,
+    paddingVertical: espace.sm + 2,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    backgroundColor: couleurs.surface,
+  },
+  optionHaut: { alignItems: 'flex-start' },
+  optionActive: { borderColor: couleurs.orange, backgroundColor: couleurs.orangeLueur },
+  optionTexte: { flexShrink: 1, fontSize: 14, fontWeight: '600', color: couleurs.encreDouce },
+  optionTexteActif: { color: couleurs.encre, fontWeight: '700' },
+  optionId: { fontSize: 12, fontWeight: '500', color: couleurs.texteDiscret },
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: couleurs.bordureForte,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioDecale: { marginTop: 2 },
+  radioActif: { borderColor: couleurs.orange },
+  radioPoint: { width: 10, height: 10, borderRadius: 5, backgroundColor: couleurs.orange },
+  caseACocher: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: couleurs.bordureForte,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: couleurs.surface,
+  },
+  caseACocherActive: { borderColor: couleurs.orange, backgroundColor: couleurs.orange },
+  coche: { color: couleurs.texteInverse, fontSize: 13, fontWeight: '800', lineHeight: 16 },
+  bailleurLigne: { gap: espace.xs + 2 },
+
+  input: {
+    minHeight: CIBLE_TACTILE + 2,
+    borderWidth: 1,
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: couleurs.texte,
+    backgroundColor: couleurs.surface,
+  },
+
+  // Foyers sélectionnés
+  selectionCard: {
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.fond,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    paddingHorizontal: espace.md + 2,
+    paddingVertical: espace.md,
+    gap: espace.xs,
+  },
+  selectionTitre: { ...typo.surtitre, color: couleurs.texteDiscret, marginBottom: espace.xs },
+  selectedProductRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    paddingVertical: espace.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: couleurs.bordure,
+  },
+  productSerial: { flexShrink: 1, fontSize: 16, color: couleurs.encre, fontWeight: '800', letterSpacing: -0.2 },
+  retirerPilule: {
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.xs + 2,
+    borderRadius: rayon.pilule,
+    backgroundColor: couleurs.dangerFond,
+    borderWidth: 1,
+    borderColor: couleurs.dangerBordure,
+  },
+  removeText: { color: couleurs.danger, fontSize: 12.5, fontWeight: '700' },
+  removeTextCentre: { textAlign: 'center', color: couleurs.danger, fontSize: 12, fontWeight: '600', paddingTop: espace.xs },
+
+  // Ménage sélectionné
+  menageCarte: { gap: espace.xs, backgroundColor: couleurs.surface },
+  menageEnTete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: espace.sm },
+  plusButton: {
+    minHeight: CIBLE_TACTILE,
+    marginTop: espace.xs,
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.sm,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordureForte,
+    backgroundColor: couleurs.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  plusButtonText: { color: couleurs.encre, fontWeight: '700', fontSize: 13, textAlign: 'center' },
+
+  // Preuves
+  photoActions: { flexDirection: 'row', gap: espace.sm },
+  photoVide: {
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: couleurs.bordureForte,
+    backgroundColor: couleurs.fond,
+  },
+  photoList: { gap: espace.md, paddingTop: espace.xs },
+  photoVignette: { alignItems: 'center' },
+  photoImage: {
+    width: 80,
+    height: 80,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+  },
+
+  // GPS
+  gpsGrille: { flexDirection: 'row', gap: espace.sm },
+  gpsTuile: {
+    flex: 1,
+    gap: espace.xs,
+    padding: espace.md,
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.fond,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+  },
+  gpsValue: { fontSize: 16, fontWeight: '700', color: couleurs.encre, fontVariant: ['tabular-nums'] },
+
+  submitButton: { marginTop: espace.xs },
+  presse: { opacity: 0.88, transform: [{ scale: 0.985 }] },
 });

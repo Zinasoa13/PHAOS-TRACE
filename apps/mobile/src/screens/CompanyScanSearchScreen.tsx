@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import {
-  ActivityIndicator,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -16,6 +15,9 @@ import {
   SubscriptionBlockedGuard,
 } from '../components/SubscriptionBlockedBanner';
 import { SubscriptionStatusHeader } from '../components/SubscriptionStatusHeader';
+import { Bouton } from '../components/ui/Bouton';
+import { Carte } from '../components/ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, rayon, typo } from '../theme';
 
 /**
  * Écran dédié au RESPONSABLE ENTREPRISE (client soumis à l'abonnement de 30 jours).
@@ -84,82 +86,88 @@ export default function CompanyScanScreen() {
 
   if (subscriptionBlocked) {
     return (
-      <View style={styles.container}>
-        <SubscriptionStatusHeader />
-        <View style={styles.headerBadge}>
-          <Text style={styles.headerBadgeText}>
-            RESPONSABLE ENTREPRISE • SCAN & RECHERCHE SÉRIE
-          </Text>
+      <View style={styles.ecran}>
+        <View style={styles.container}>
+          <SubscriptionStatusHeader />
+          <View style={styles.entete}>
+            <Text style={styles.headerBadgeText} numberOfLines={1}>
+              RESPONSABLE ENTREPRISE • SCAN & RECHERCHE SÉRIE
+            </Text>
+            <Text accessibilityRole="header" style={styles.title}>Contrôle & Recherche Équipement</Text>
+          </View>
+          <SubscriptionBlockedBanner
+            blocked={subscriptionBlocked}
+            message={subscriptionBlockedMessage ?? undefined}
+            onRetry={clearSubscriptionBlocked}
+          />
         </View>
-        <Text style={styles.title}>Contrôle & Recherche Équipement</Text>
-        <SubscriptionBlockedBanner
-          blocked={subscriptionBlocked}
-          message={subscriptionBlockedMessage ?? undefined}
-          onRetry={clearSubscriptionBlocked}
-        />
       </View>
     );
   }
 
+  const inactif = loading || subscriptionBlocked;
+
   return (
-    <View style={styles.container}>
+    <ScrollView
+      style={styles.ecran}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
       <SubscriptionStatusHeader />
-      <View style={styles.headerBadge}>
-        <Text style={styles.headerBadgeText}>
+      <View style={styles.entete}>
+        <Text style={styles.headerBadgeText} numberOfLines={1}>
           RESPONSABLE ENTREPRISE • SCAN & RECHERCHE SÉRIE
         </Text>
+        <Text accessibilityRole="header" style={styles.title}>Contrôle & Recherche Équipement</Text>
       </View>
-      <Text style={styles.title}>Contrôle & Recherche Équipement</Text>
 
       <SubscriptionBlockedGuard
         blocked={subscriptionBlocked}
         message={subscriptionBlockedMessage ?? undefined}
         onRetry={clearSubscriptionBlocked}
       >
-        <View style={styles.card}>
+        <Carte>
           <Text style={styles.label}>Recherche directe par numéro de série</Text>
           <View style={styles.searchRow}>
             <TextInput
               value={numeroSerie}
               onChangeText={setNumeroSerie}
               placeholder="Ex. SN-PHAOS-2026-001"
+              placeholderTextColor={couleurs.texteDesactive}
+              accessibilityLabel="Numéro de série"
               autoCapitalize="characters"
               autoCorrect={false}
+              returnKeyType="search"
               editable={!loading && !subscriptionBlocked}
               onSubmitEditing={() => void rechercherEquipement(numeroSerie)}
-              style={styles.input}
+              style={[styles.input, inactif && styles.inputInactif]}
             />
-            <TouchableOpacity
+            <Bouton
+              titre="Rechercher"
+              variante="sombre"
+              taille="compact"
+              chargement={loading}
+              desactive={subscriptionBlocked}
               onPress={() => void rechercherEquipement(numeroSerie)}
-              disabled={loading || subscriptionBlocked}
-              activeOpacity={0.85}
-              style={[
-                styles.searchButton,
-                (loading || subscriptionBlocked) && styles.disabledBtn,
-              ]}
-            >
-              {loading ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={styles.searchButtonText}>Rechercher</Text>
-              )}
-            </TouchableOpacity>
+              style={styles.searchButton}
+            />
           </View>
+        </Carte>
+
+        <View style={styles.separateur}>
+          <View style={styles.separateurLigne} />
+          <Text style={styles.separateurTexte}>ou</Text>
+          <View style={styles.separateurLigne} />
         </View>
 
-        <TouchableOpacity
+        <Bouton
+          titre={cameraActive ? 'Fermer le scanner QR' : 'Scanner un QR code'}
+          variante={cameraActive ? 'secondaire' : 'primaire'}
+          icone={cameraActive ? '✕' : '▦'}
+          desactive={inactif}
+          pleineLargeur
           onPress={() => void handleToggleCamera()}
-          disabled={loading || subscriptionBlocked}
-          activeOpacity={0.85}
-          style={[
-            styles.cameraToggleButton,
-            (loading || subscriptionBlocked) && styles.disabledBtn,
-          ]}
-        >
-          <Text style={styles.cameraToggleText}>
-            {cameraActive ? 'Fermer le scanner QR' : 'Scanner un QR code'}
-          </Text>
-        </TouchableOpacity>
+        />
 
         {cameraActive && permission?.granted && (
           <View style={styles.cameraWrapper}>
@@ -173,83 +181,83 @@ export default function CompanyScanScreen() {
                   : ({ data }) => void rechercherEquipement(data)
               }
             />
+            <View style={styles.viseurConteneur} pointerEvents="none">
+              <View style={styles.viseur} />
+            </View>
           </View>
         )}
 
-        <Text accessibilityLiveRegion="polite" style={styles.feedback}>
-          {feedback}
-        </Text>
+        <View style={styles.feedbackCarte}>
+          <View style={[styles.feedbackPoint, loading && styles.feedbackPointActif]} />
+          <Text accessibilityLiveRegion="polite" style={styles.feedback}>
+            {feedback}
+          </Text>
+        </View>
       </SubscriptionBlockedGuard>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 14, backgroundColor: '#F8FAFC' },
-  headerBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  headerBadgeText: {
-    color: '#166534',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-  },
-  title: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    gap: 8,
-  },
-  label: { fontSize: 13, fontWeight: '600', color: '#334155' },
-  searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  ecran: { flex: 1, backgroundColor: couleurs.fond },
+  container: { flexGrow: 1, padding: espace.lg, paddingBottom: espace.xxxl, gap: espace.lg },
+  entete: { gap: espace.xs, marginTop: espace.xs },
+  headerBadgeText: typo.surtitre,
+  title: typo.affiche,
+  label: typo.etiquette,
+  searchRow: { flexDirection: 'row', gap: espace.sm, alignItems: 'stretch' },
   input: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    minHeight: CIBLE_TACTILE,
+    backgroundColor: couleurs.fond,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    paddingHorizontal: 14,
     fontSize: 15,
-    color: '#0F172A',
+    color: couleurs.texte,
   },
-  searchButton: {
-    backgroundColor: '#0F172A',
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  searchButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '600' },
-  cameraToggleButton: {
-    marginTop: 12,
-    backgroundColor: '#1D4ED8',
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: 'center',
-  },
-  cameraToggleText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  inputInactif: { backgroundColor: couleurs.surfaceDouce, color: couleurs.texteDiscret },
+  searchButton: { minHeight: CIBLE_TACTILE, borderRadius: rayon.md },
+  separateur: { flexDirection: 'row', alignItems: 'center', gap: espace.md, paddingHorizontal: espace.xs },
+  separateurLigne: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: couleurs.bordureForte },
+  separateurTexte: { ...typo.legende, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
   cameraWrapper: {
-    marginTop: 12,
     height: 280,
-    borderRadius: 16,
+    borderRadius: rayon.xl,
     overflow: 'hidden',
+    backgroundColor: couleurs.encre,
   },
   camera: { flex: 1 },
-  disabledBtn: { opacity: 0.45 },
+  viseurConteneur: {
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viseur: {
+    width: 180,
+    height: 180,
+    borderRadius: rayon.lg,
+    borderWidth: 3,
+    borderColor: couleurs.orangeVif,
+  },
+  feedbackCarte: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    backgroundColor: couleurs.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: couleurs.bordure,
+    borderRadius: rayon.md,
+    paddingHorizontal: espace.lg,
+    paddingVertical: espace.md,
+  },
+  feedbackPoint: { width: 8, height: 8, borderRadius: 4, backgroundColor: couleurs.texteDesactive },
+  feedbackPointActif: { backgroundColor: couleurs.orange },
   feedback: {
-    marginTop: 14,
+    flex: 1,
     fontSize: 14,
-    color: '#475569',
-    textAlign: 'center',
+    lineHeight: 20,
+    color: couleurs.texteSecondaire,
   },
 });

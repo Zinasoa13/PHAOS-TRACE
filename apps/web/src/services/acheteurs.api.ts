@@ -39,6 +39,20 @@ export interface AcheteurItem {
     numero_serie: string | null;
     modele: string | null;
   }>;
+  /** Suivis d'usage SAV du foyer de l'acheteur, plus récent en premier. */
+  suivis?: SuiviUsageAcheteur[];
+}
+
+export interface SuiviUsageAcheteur {
+  id: string;
+  date_suivi: string;
+  categorie_suivi: 'utilisation' | 'incident';
+  detail_utilisation: string | null;
+  detail_incident: string | null;
+  satisfaction_etoiles: number;
+  sensibilisation_realisee: boolean;
+  numero_serie: string | null;
+  agent_nom: string | null;
 }
 
 export async function fetchAcheteurs(): Promise<AcheteurItem[]> {

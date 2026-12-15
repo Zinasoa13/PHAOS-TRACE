@@ -92,10 +92,17 @@ export class SuiviUsageController {
     RoleName.RESPONSABLE_PRODUIT,
     RoleName.AGENT_TERRAIN,
   )
-  async listerSuivis() {
+  async listerSuivis(@CurrentUser() user: User) {
+    const role =
+      typeof user.role === 'string' ? user.role : user.role?.name ?? '';
+    // Entreprise : uniquement les suivis des produits de ses lots.
+    const entrepriseId =
+      role.toUpperCase() === RoleName.RESPONSABLE_ENTREPRISE
+        ? user.organizationId ?? '00000000-0000-0000-0000-000000000000'
+        : undefined;
     return {
       success: true,
-      data: await this.suiviUsageService.listerSuivis(),
+      data: await this.suiviUsageService.listerSuivis(entrepriseId),
     };
   }
 

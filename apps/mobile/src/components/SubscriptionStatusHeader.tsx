@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { authenticatedFetch } from '../services/api-client';
 import { useAuthStore } from '../store/auth.store';
+import { couleurs, espace, ombres, rayon, typo } from '../theme';
 
 import { API_BASE_URL as API_BASE } from '../services/api-base';
 
@@ -89,10 +90,23 @@ export const SubscriptionStatusHeader: React.FC = () => {
 
   if (isLocked) {
     return (
-      <View accessibilityRole="alert" style={styles.blockedBox}>
+      <View
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        style={[styles.box, styles.blockedBox]}
+      >
         <View style={styles.rowBetween}>
-          <Text style={styles.blockedTitle}>Abonnement expiré / bloqué</Text>
-          <Text style={styles.blockedCode}>SUBSCRIPTION_EXPIRED</Text>
+          <View style={styles.titreLigne}>
+            <View style={[styles.point, styles.pointBloque]} />
+            <Text style={styles.blockedTitle} numberOfLines={1}>
+              Abonnement expiré / bloqué
+            </Text>
+          </View>
+          <View style={styles.blockedCode}>
+            <Text style={styles.blockedCodeText} numberOfLines={1}>
+              SUBSCRIPTION_EXPIRED
+            </Text>
+          </View>
         </View>
         <Text style={styles.blockedText} numberOfLines={2}>
           {subscriptionBlockedMessage ||
@@ -110,14 +124,38 @@ export const SubscriptionStatusHeader: React.FC = () => {
     0,
     Math.min(100, Math.round(status.pourcentage_restant * 10) / 10),
   );
+  // Teinte de la jauge : vert confortable, ambre quand l'échéance approche.
+  const jaugeFaible = pct <= 20;
 
   return (
-    <View style={styles.activeBox}>
+    <View
+      accessible
+      accessibilityLabel={`Abonnement actif, ${pct} % restant, ${status.jours_restants} jour(s) restant(s)`}
+      style={[styles.box, styles.activeBox]}
+    >
       <View style={styles.rowBetween}>
-        <Text style={styles.activeTitle}>Abonnement Actif · 30 jours</Text>
-        <Text style={styles.activeBadge}>{pct}% restant</Text>
+        <View style={styles.titreLigne}>
+          <View style={[styles.point, styles.pointActif]} />
+          <Text style={styles.activeTitle} numberOfLines={1}>
+            Abonnement Actif · 30 jours
+          </Text>
+        </View>
+        <View style={[styles.activeBadge, jaugeFaible && styles.activeBadgeAlerte]}>
+          <Text style={[styles.activeBadgeText, jaugeFaible && styles.texteAlerte]}>
+            {pct}% restant
+          </Text>
+        </View>
       </View>
-      <Text style={styles.activeSubtitle}>
+      <View style={styles.jauge}>
+        <View
+          style={[
+            styles.jaugeRemplie,
+            jaugeFaible && styles.jaugeRemplieAlerte,
+            { width: `${pct}%` },
+          ]}
+        />
+      </View>
+      <Text style={styles.activeSubtitle} numberOfLines={1}>
         {status.jours_restants} jour(s) restant(s)
         {status.date_expiration
           ? ` · Échéance : ${formatDateFr(status.date_expiration)}`
@@ -128,65 +166,100 @@ export const SubscriptionStatusHeader: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  activeBox: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
+  box: {
+    backgroundColor: couleurs.surface,
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 3,
+    borderRadius: rayon.md + 2,
+    paddingHorizontal: espace.md + 2,
+    paddingVertical: espace.md,
+    gap: espace.sm,
+    ...ombres.douce,
+  },
+  activeBox: {
+    borderColor: couleurs.succesBordure,
   },
   blockedBox: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FCA5A5',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 3,
+    borderColor: couleurs.dangerBordure,
+    backgroundColor: couleurs.dangerFond,
   },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: espace.sm,
   },
+  titreLigne: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.sm,
+  },
+  point: { width: 8, height: 8, borderRadius: 4 },
+  pointActif: { backgroundColor: couleurs.succes },
+  pointBloque: { backgroundColor: couleurs.dangerVif },
   activeTitle: {
-    color: '#065F46',
-    fontSize: 12,
+    flexShrink: 1,
+    color: couleurs.texte,
+    fontSize: 13,
     fontWeight: '700',
   },
   activeBadge: {
-    backgroundColor: '#D1FAE5',
-    color: '#065F46',
-    fontSize: 11,
-    fontWeight: '700',
-    paddingHorizontal: 8,
+    backgroundColor: couleurs.succesFond,
+    borderWidth: 1,
+    borderColor: couleurs.succesBordure,
+    paddingHorizontal: espace.sm,
     paddingVertical: 2,
-    borderRadius: 999,
+    borderRadius: rayon.pilule,
   },
-  activeSubtitle: {
-    color: '#047857',
+  activeBadgeAlerte: {
+    backgroundColor: couleurs.alerteFond,
+    borderColor: couleurs.alerteBordure,
+  },
+  activeBadgeText: {
+    color: couleurs.succes,
     fontSize: 11,
+    fontWeight: '800',
+  },
+  texteAlerte: { color: couleurs.alerte },
+  jauge: {
+    height: 5,
+    borderRadius: rayon.pilule,
+    backgroundColor: couleurs.surfaceDouce,
+    overflow: 'hidden',
+  },
+  jaugeRemplie: {
+    height: '100%',
+    borderRadius: rayon.pilule,
+    backgroundColor: couleurs.succes,
+  },
+  jaugeRemplieAlerte: { backgroundColor: couleurs.orange },
+  activeSubtitle: {
+    ...typo.legende,
+    fontSize: 12,
+    color: couleurs.texteDiscret,
   },
   blockedTitle: {
-    color: '#991B1B',
-    fontSize: 12,
+    flexShrink: 1,
+    color: couleurs.danger,
+    fontSize: 13,
     fontWeight: '700',
   },
   blockedCode: {
-    backgroundColor: '#DC2626',
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '700',
-    paddingHorizontal: 6,
+    backgroundColor: couleurs.dangerVif,
+    paddingHorizontal: espace.sm,
     paddingVertical: 2,
-    borderRadius: 4,
+    borderRadius: rayon.pilule,
+  },
+  blockedCodeText: {
+    color: couleurs.texteInverse,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   blockedText: {
-    color: '#7F1D1D',
-    fontSize: 11,
+    color: couleurs.danger,
+    fontSize: 12,
+    lineHeight: 17,
   },
 });
 

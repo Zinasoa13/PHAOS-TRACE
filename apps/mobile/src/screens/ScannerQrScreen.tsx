@@ -1,8 +1,12 @@
 import { useRef, useState } from 'react';
-import { Button, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { distributionsApi } from '../services/distributions.api';
+import { Bouton } from '../components/ui/Bouton';
+import { Carte } from '../components/ui/Elements';
+import { couleurs, espace, rayon, typo } from '../theme';
 
 /**
  * Écran de scan QR réservé aux AGENTS TERRAINS qui enregistrent les mouvements
@@ -33,6 +37,7 @@ export default function ScannerQrScreen({
   );
   const [rechercheEnCours, setRechercheEnCours] = useState(false);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   // Dernier code en échec : ignoré quelques secondes pour éviter que la caméra
   // relise le même QR en boucle (« Vérification… » / « Produit non trouvé »).
   const dernierEchec = useRef<{ code: string; jusqua: number } | null>(null);
@@ -91,7 +96,8 @@ export default function ScannerQrScreen({
   if (!permission) {
     return (
       <View style={styles.center}>
-        <Text>Chargement des autorisations caméra…</Text>
+        <ActivityIndicator color={couleurs.orange} />
+        <Text style={styles.centerTexte}>Chargement des autorisations caméra…</Text>
       </View>
     );
   }
@@ -99,65 +105,197 @@ export default function ScannerQrScreen({
   if (!permission.granted) {
     return (
       <View style={styles.center}>
-        <Text style={styles.message}>
-          L’accès à la caméra est nécessaire pour scanner un produit sur le terrain.
-        </Text>
-        <Button
-          title="Autoriser la caméra"
-          onPress={() => void requestPermission()}
-        />
+        <Carte style={styles.permissionCarte}>
+          <View style={styles.permissionIcone}>
+            <Text style={styles.permissionIconeTexte}>◉</Text>
+          </View>
+          <Text style={styles.permissionSurtitre}>Caméra requise</Text>
+          <Text style={styles.permissionMessage}>
+            L’accès à la caméra est nécessaire pour scanner un produit sur le terrain.
+          </Text>
+          <Bouton
+            titre="Autoriser la caméra"
+            pleineLargeur
+            onPress={() => void requestPermission()}
+          />
+        </Carte>
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.headerBadge}>
-        <Text style={styles.headerBadgeText}>AGENT TERRAIN • MOUVEMENTS PRODUITS</Text>
+    <View style={[styles.container, { paddingBottom: insets.bottom + espace.lg }]}>
+      <View style={styles.entete}>
+        <View style={styles.headerBadge}>
+          <View style={styles.headerBadgePoint} />
+          <Text style={styles.headerBadgeText} numberOfLines={1}>AGENT TERRAIN • MOUVEMENTS PRODUITS</Text>
+        </View>
+        <Text accessibilityRole="header" style={styles.title}>
+          {modeDistribution
+            ? 'Scanner l’équipement à distribuer'
+            : 'Scanner un produit (mouvement)'}
+        </Text>
       </View>
-      <Text style={styles.title}>
-        {modeDistribution
-          ? 'Scanner l’équipement à distribuer'
-          : 'Scanner un produit (mouvement)'}
-      </Text>
-      <CameraView
-        style={styles.camera}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-        onBarcodeScanned={
-          rechercheEnCours ? undefined : ({ data }) => void decoder(data)
-        }
-      />
-      <Text accessibilityLiveRegion="polite" style={styles.message}>
-        {message}
-      </Text>
+      <View style={styles.cadreCamera}>
+        <CameraView
+          style={styles.camera}
+          facing="back"
+          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+          onBarcodeScanned={
+            rechercheEnCours ? undefined : ({ data }) => void decoder(data)
+          }
+        />
+        {/* Viseur superposé : coins orange, sans intercepter les touches. */}
+        <View style={styles.viseurConteneur} pointerEvents="none">
+          <View style={styles.viseur}>
+            <View style={[styles.coin, styles.coinHautGauche]} />
+            <View style={[styles.coin, styles.coinHautDroit]} />
+            <View style={[styles.coin, styles.coinBasGauche]} />
+            <View style={[styles.coin, styles.coinBasDroit]} />
+          </View>
+        </View>
+        {rechercheEnCours && (
+          <View style={styles.voileRecherche} pointerEvents="none">
+            <ActivityIndicator color={couleurs.texteInverse} size="large" />
+          </View>
+        )}
+      </View>
+      <View style={styles.messageCarte}>
+        <View style={[styles.messagePoint, rechercheEnCours && styles.messagePointActif]} />
+        <Text accessibilityLiveRegion="polite" style={styles.message}>
+          {message}
+        </Text>
+      </View>
     </View>
   );
 }
 
+const TAILLE_COIN = 34;
+const EPAISSEUR_COIN = 4;
+
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 20, gap: 14, backgroundColor: '#fff' },
+  container: {
+    flex: 1,
+    paddingHorizontal: espace.lg,
+    paddingTop: espace.lg,
+    gap: espace.lg,
+    backgroundColor: couleurs.encre,
+  },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
-    gap: 16,
+    padding: espace.xxl,
+    gap: espace.md,
+    backgroundColor: couleurs.fond,
   },
+  centerTexte: { ...typo.legende, textAlign: 'center' },
+  permissionCarte: { alignSelf: 'stretch', alignItems: 'center', padding: espace.xxl, gap: espace.md },
+  permissionIcone: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: couleurs.orangeLueur,
+    borderWidth: 1,
+    borderColor: couleurs.orangePale,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permissionIconeTexte: { fontSize: 28, color: couleurs.orange },
+  permissionSurtitre: typo.surtitre,
+  permissionMessage: { ...typo.corps, color: couleurs.texteSecondaire, textAlign: 'center', marginBottom: espace.sm },
+
+  entete: { gap: espace.sm },
   headerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: '#E0F2FE',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 6,
+    gap: espace.sm,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    paddingHorizontal: espace.md,
+    paddingVertical: 5,
+    borderRadius: rayon.pilule,
   },
+  headerBadgePoint: { width: 6, height: 6, borderRadius: 3, backgroundColor: couleurs.orangeVif },
   headerBadgeText: {
-    color: '#0369A1',
-    fontSize: 11,
+    color: couleurs.orangeClair,
+    fontSize: 10.5,
     fontWeight: '700',
-    letterSpacing: 0.4,
+    letterSpacing: 1.2,
   },
-  camera: { flex: 1, minHeight: 320, borderRadius: 16, overflow: 'hidden' },
-  title: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
-  message: { fontSize: 15, textAlign: 'center', color: '#334155' },
+  title: { ...typo.titre, fontSize: 22, lineHeight: 28, color: couleurs.texteInverse },
+
+  cadreCamera: {
+    flex: 1,
+    minHeight: 320,
+    borderRadius: rayon.xl,
+    overflow: 'hidden',
+    backgroundColor: couleurs.encreDouce,
+    borderWidth: 1,
+    borderColor: couleurs.encreBordure,
+  },
+  camera: { flex: 1 },
+  viseurConteneur: {
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viseur: { width: '68%', aspectRatio: 1, maxWidth: 280 },
+  coin: {
+    position: 'absolute',
+    width: TAILLE_COIN,
+    height: TAILLE_COIN,
+    borderColor: couleurs.orangeVif,
+  },
+  coinHautGauche: {
+    top: 0,
+    left: 0,
+    borderTopWidth: EPAISSEUR_COIN,
+    borderLeftWidth: EPAISSEUR_COIN,
+    borderTopLeftRadius: rayon.md,
+  },
+  coinHautDroit: {
+    top: 0,
+    right: 0,
+    borderTopWidth: EPAISSEUR_COIN,
+    borderRightWidth: EPAISSEUR_COIN,
+    borderTopRightRadius: rayon.md,
+  },
+  coinBasGauche: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: EPAISSEUR_COIN,
+    borderLeftWidth: EPAISSEUR_COIN,
+    borderBottomLeftRadius: rayon.md,
+  },
+  coinBasDroit: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: EPAISSEUR_COIN,
+    borderRightWidth: EPAISSEUR_COIN,
+    borderBottomRightRadius: rayon.md,
+  },
+  voileRecherche: {
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
+    backgroundColor: couleurs.voile,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  messageCarte: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    backgroundColor: couleurs.encreDouce,
+    borderWidth: 1,
+    borderColor: couleurs.encreBordure,
+    borderRadius: rayon.lg,
+    paddingHorizontal: espace.lg,
+    paddingVertical: espace.md + 2,
+  },
+  messagePoint: { width: 8, height: 8, borderRadius: 4, backgroundColor: couleurs.texteDesactive },
+  messagePointActif: { backgroundColor: couleurs.orangeVif },
+  message: { flex: 1, fontSize: 14, lineHeight: 20, color: couleurs.texteInverseDoux },
 });

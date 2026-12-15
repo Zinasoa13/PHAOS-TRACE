@@ -39,6 +39,20 @@ export interface AcheteurVenteItem {
     numero_serie: string | null;
     modele: string | null;
   }>;
+  /** Suivis d'usage SAV du foyer de l'acheteur (plus récent en premier). */
+  suivis: SuiviUsageAcheteur[];
+}
+
+export interface SuiviUsageAcheteur {
+  id: string;
+  date_suivi: Date;
+  categorie_suivi: 'utilisation' | 'incident';
+  detail_utilisation: string | null;
+  detail_incident: string | null;
+  satisfaction_etoiles: number;
+  sensibilisation_realisee: boolean;
+  numero_serie: string | null;
+  agent_nom: string | null;
 }
 
 @Injectable()
@@ -118,6 +132,31 @@ export class AcheteursService {
       for (const ligne of lignes) produitsParQr.set(ligne.qr, ligne);
     }
 
+    // Suivis d'usage SAV rattachés à ces acheteurs (via leur vente finale).
+    const suivisParVente = new Map<string, SuiviUsageAcheteur[]>();
+    if (ventes.length > 0) {
+      const suivis: Array<SuiviUsageAcheteur & { vente_id: string }> =
+        await this.venteRepository.manager.query(
+          `SELECT s.id, s.vente_id, s.date_suivi, s.categorie_suivi::text AS categorie_suivi,
+                  s.detail_utilisation::text AS detail_utilisation,
+                  s.detail_incident::text AS detail_incident,
+                  s.satisfaction_etoiles, s.sensibilisation_realisee,
+                  p.numero_serie,
+                  NULLIF(TRIM(CONCAT_WS(' ', a."firstName", a."lastName")), '') AS agent_nom
+             FROM suivi_usage_sav s
+             LEFT JOIN produits p ON p.id = s.produit_id
+             LEFT JOIN users a ON a.id = s.agent_id
+            WHERE s.vente_id = ANY($1::uuid[])
+            ORDER BY s.date_suivi DESC`,
+          [ventes.map((vente) => vente.id)],
+        );
+      for (const { vente_id, ...suivi } of suivis) {
+        const liste = suivisParVente.get(vente_id) ?? [];
+        liste.push({ ...suivi, satisfaction_etoiles: Number(suivi.satisfaction_etoiles) });
+        suivisParVente.set(vente_id, liste);
+      }
+    }
+
     return ventes.map((vente) => {
       const revendeur = vente.vendeurAgent;
       const produitQr = vente.qr_code_foyer
@@ -165,6 +204,7 @@ export class AcheteursService {
           : produitQr
             ? [produitQr]
             : [],
+        suivis: suivisParVente.get(vente.id) ?? [],
       };
     });
   }

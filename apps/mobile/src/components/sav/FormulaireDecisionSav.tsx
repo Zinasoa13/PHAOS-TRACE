@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Image,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import {
@@ -17,6 +16,9 @@ import {
   type EntrepriseEntrepotsItem,
 } from '../../services/sav.api';
 import { SkeletonPuces } from '../ui/Skeleton';
+import { Bouton } from '../ui/Bouton';
+import { Bandeau, ChampTexte } from '../ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, rayon, tons, typo } from '../../theme';
 
 export type DecisionSav = 'RETOUR' | 'REBUT';
 
@@ -39,8 +41,6 @@ const TEXTES: Record<
     motifPlaceholder: string;
     entrepot: string;
     photos: string;
-    couleur: string;
-    fond: string;
   }
 > = {
   RETOUR: {
@@ -48,8 +48,6 @@ const TEXTES: Record<
     motifPlaceholder: "Décrivez l'état ou la raison du retour produit...",
     entrepot: "cochez l'entrepôt de retour (réintégration en stock) *",
     photos: "Photos d'état",
-    couleur: '#EA580C',
-    fond: '#FFF7ED',
   },
   REBUT: {
     motif: 'Motif technique de mise au rebut *',
@@ -57,8 +55,6 @@ const TEXTES: Record<
       "Détaillez l'avarie irréparable ou le défaut de fabrication...",
     entrepot: "cochez l'entrepôt concerné *",
     photos: 'Photos du dommage',
-    couleur: '#DC2626',
-    fond: '#FEF2F2',
   },
 };
 
@@ -116,13 +112,20 @@ export function FormulaireDecisionSav({
   const maj = (partiel: Partial<DonneesDecisionSav>) =>
     onChange({ ...valeur, ...partiel });
 
-  const chipActif = { borderColor: textes.couleur, backgroundColor: textes.fond };
+  // Styles d'accent (orange pour le retour, rouge pour le rebut) précalculés.
+  const accent = ACCENTS[decision];
 
   return (
-    <View style={[styles.bloc, { borderColor: textes.couleur }]}>
-      <Text style={styles.label}>{textes.motif}</Text>
-      <TextInput
-        style={[styles.input, styles.textArea]}
+    <View style={[styles.bloc, accent.bloc]}>
+      <View style={styles.enTete}>
+        <View style={[styles.enTetePoint, accent.plein]} />
+        <Text style={[styles.enTeteTexte, accent.texte]}>
+          {decision === 'RETOUR' ? 'Retour' : 'Rebut'}
+        </Text>
+      </View>
+
+      <ChampTexte
+        libelle={textes.motif}
         multiline
         value={valeur.motif}
         onChangeText={(motif) => maj({ motif })}
@@ -133,22 +136,30 @@ export function FormulaireDecisionSav({
       {chargement ? (
         <SkeletonPuces nombre={4} libelle="Chargement des entreprises et entrepôts" />
       ) : erreur ? (
-        <View style={{ gap: 4 }}>
-          <Text style={styles.errorText}>{erreur}</Text>
-          <TouchableOpacity onPress={() => void charger()}>
-            <Text style={[styles.link, { color: textes.couleur }]}>Réessayer</Text>
-          </TouchableOpacity>
+        <View style={styles.erreurBloc}>
+          <Bandeau ton="danger" message={erreur} />
+          <Bouton
+            titre="Réessayer"
+            variante="secondaire"
+            taille="compact"
+            onPress={() => void charger()}
+            style={styles.boutonGauche}
+          />
         </View>
       ) : entreprises.length === 0 ? (
         <Text style={styles.muted}>Aucune entreprise enregistrée.</Text>
       ) : (
-        <View style={styles.chipRow}>
+        <View style={styles.chipRow} accessibilityRole="radiogroup">
           {entreprises.map((entreprise) => {
             const cle = cleEntreprise(entreprise);
             const actif = cle === entrepriseCle;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={cle}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: actif }}
+                accessibilityLabel={`${entreprise.nom}, ${entreprise.entrepots.length} entrepôt(s)`}
+                hitSlop={4}
                 onPress={() => {
                   setEntrepriseCle(cle);
                   // Un seul entrepôt : il est coché d'office.
@@ -159,14 +170,19 @@ export function FormulaireDecisionSav({
                         : null,
                   });
                 }}
-                style={[styles.chip, actif && chipActif]}
+                style={({ pressed }) => [
+                  styles.chip,
+                  actif && accent.actif,
+                  pressed && styles.presse,
+                ]}
               >
                 <Text
-                  style={[styles.chipText, actif && { color: textes.couleur }]}
+                  numberOfLines={1}
+                  style={[styles.chipText, actif && accent.texte]}
                 >
                   {entreprise.nom} ({entreprise.entrepots.length})
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
         </View>
@@ -182,59 +198,70 @@ export function FormulaireDecisionSav({
               Aucun entrepôt enregistré pour cette entreprise.
             </Text>
           ) : (
-            entrepriseSelectionnee.entrepots.map((entrepot) => {
-              const coche = entrepot.id === valeur.entrepotId;
-              return (
-                <TouchableOpacity
-                  key={entrepot.id}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: coche }}
-                  onPress={() => maj({ entrepotId: coche ? null : entrepot.id })}
-                  style={[styles.entrepotItem, coche && chipActif]}
-                >
-                  <View
-                    style={[
-                      styles.checkbox,
-                      coche && {
-                        borderColor: textes.couleur,
-                        backgroundColor: textes.couleur,
-                      },
+            <View style={styles.listeEntrepots}>
+              {entrepriseSelectionnee.entrepots.map((entrepot) => {
+                const coche = entrepot.id === valeur.entrepotId;
+                return (
+                  <Pressable
+                    key={entrepot.id}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: coche }}
+                    accessibilityLabel={entrepot.nom}
+                    onPress={() => maj({ entrepotId: coche ? null : entrepot.id })}
+                    style={({ pressed }) => [
+                      styles.entrepotItem,
+                      coche && accent.actif,
+                      pressed && styles.presse,
                     ]}
                   >
-                    {coche ? <Text style={styles.checkboxCoche}>✓</Text> : null}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.entrepotNom}>{entrepot.nom}</Text>
-                    <Text style={styles.entrepotInfo}>
-                      {[entrepot.code, entrepot.region].filter(Boolean).join(' · ')}
-                      {entrepot.is_default ? ' · par défaut' : ''}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })
+                    <View style={[styles.checkbox, coche && accent.plein]}>
+                      {coche ? <Text style={styles.checkboxCoche}>✓</Text> : null}
+                    </View>
+                    <View style={styles.entrepotTextes}>
+                      <Text style={styles.entrepotNom} numberOfLines={1}>
+                        {entrepot.nom}
+                      </Text>
+                      <Text style={styles.entrepotInfo} numberOfLines={1}>
+                        {[entrepot.code, entrepot.region].filter(Boolean).join(' · ')}
+                        {entrepot.is_default ? ' · par défaut' : ''}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
           )}
         </>
       ) : null}
 
+      <View style={styles.separateur} />
+
       <View style={styles.rowBetween}>
-        <Text style={styles.label}>
+        <Text style={[styles.label, styles.labelFlexible]}>
           {textes.photos} ({valeur.photos.length}) *
         </Text>
-        <TouchableOpacity onPress={() => setCameraVisible(true)}>
-          <Text style={[styles.link, { color: textes.couleur }]}>
-            Prendre / Choisir photo
-          </Text>
-        </TouchableOpacity>
+        <Bouton
+          titre="Prendre / Choisir photo"
+          variante="secondaire"
+          taille="compact"
+          icone="📷"
+          onPress={() => setCameraVisible(true)}
+        />
       </View>
       {valeur.photos.length > 0 ? (
-        <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.photos}
+        >
           {valeur.photos.map((p) => (
             <Image key={p.id} source={{ uri: p.uri }} style={styles.thumbnail} />
           ))}
         </ScrollView>
       ) : (
-        <Text style={styles.muted}>Aucune photo ajoutée.</Text>
+        <View style={styles.photosVides}>
+          <Text style={styles.muted}>Aucune photo ajoutée.</Text>
+        </View>
       )}
 
       <CameraPreuveModal
@@ -270,22 +297,97 @@ export function validerDecisionSav(
   return null;
 }
 
+/** Accents visuels par décision : orange (retour) et rouge (rebut). */
+function creerAccent(couleur: string, fond: string, bordure: string, texte: string) {
+  return StyleSheet.create({
+    bloc: { borderColor: bordure, borderLeftColor: couleur },
+    actif: { borderColor: couleur, backgroundColor: fond },
+    plein: { borderColor: couleur, backgroundColor: couleur },
+    texte: { color: texte },
+  });
+}
+
+const ACCENTS: Record<DecisionSav, ReturnType<typeof creerAccent>> = {
+  RETOUR: creerAccent(couleurs.orange, couleurs.orangeLueur, couleurs.orangePale, tons.marque.texte),
+  REBUT: creerAccent(couleurs.dangerVif, couleurs.dangerFond, couleurs.dangerBordure, couleurs.danger),
+};
+
 const styles = StyleSheet.create({
-  bloc: { borderWidth: 1, borderRadius: 10, padding: 12, gap: 8, marginTop: 4 },
-  label: { fontSize: 12, fontWeight: '600', color: '#475569', marginTop: 4 },
-  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 14, backgroundColor: '#FFFFFF' },
-  textArea: { minHeight: 80, textAlignVertical: 'top' },
-  chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#475569' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  link: { fontSize: 13, fontWeight: '600' },
-  muted: { fontSize: 13, color: '#64748B', fontStyle: 'italic' },
-  thumbnail: { width: 72, height: 72, borderRadius: 8 },
-  entrepotItem: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, backgroundColor: '#F8FAFC' },
-  entrepotNom: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  entrepotInfo: { fontSize: 12, color: '#64748B' },
-  checkbox: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: '#94A3B8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
-  checkboxCoche: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', lineHeight: 16 },
-  errorText: { color: '#991B1B', fontSize: 13 },
+  bloc: {
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    borderRadius: rayon.md,
+    padding: espace.md + 2,
+    gap: espace.md,
+    marginTop: espace.xs,
+    backgroundColor: couleurs.surface,
+  },
+  enTete: { flexDirection: 'row', alignItems: 'center', gap: espace.sm },
+  enTetePoint: { width: 8, height: 8, borderRadius: 4, borderWidth: 0 },
+  enTeteTexte: { ...typo.surtitre },
+  label: { ...typo.etiquette },
+  labelFlexible: { flex: 1 },
+  erreurBloc: { gap: espace.sm },
+  boutonGauche: { alignSelf: 'flex-start' },
+  chipRow: { flexDirection: 'row', gap: espace.sm, flexWrap: 'wrap' },
+  chip: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: rayon.pilule,
+    borderWidth: 1,
+    borderColor: couleurs.bordureForte,
+    backgroundColor: couleurs.surface,
+    maxWidth: '100%',
+  },
+  chipText: { fontSize: 13, fontWeight: '600', color: couleurs.texteSecondaire },
+  presse: { opacity: 0.85, transform: [{ scale: 0.985 }] },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: espace.sm },
+  muted: { ...typo.legende, fontStyle: 'italic' },
+  separateur: { height: StyleSheet.hairlineWidth, backgroundColor: couleurs.bordure },
+  photos: { gap: espace.sm },
+  photosVides: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    paddingVertical: espace.lg,
+    alignItems: 'center',
+    backgroundColor: couleurs.fond,
+  },
+  thumbnail: {
+    width: 76,
+    height: 76,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    backgroundColor: couleurs.surfaceDouce,
+  },
+  listeEntrepots: { gap: espace.sm },
+  entrepotItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: CIBLE_TACTILE + 8,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    borderRadius: rayon.md,
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.sm + 2,
+    backgroundColor: couleurs.fond,
+  },
+  entrepotTextes: { flex: 1, gap: 2 },
+  entrepotNom: { fontSize: 14, fontWeight: '700', color: couleurs.texte },
+  entrepotInfo: { fontSize: 12, color: couleurs.texteDiscret },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: couleurs.texteDesactive,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: couleurs.surface,
+  },
+  checkboxCoche: { color: couleurs.texteInverse, fontSize: 14, fontWeight: '800', lineHeight: 16 },
 });

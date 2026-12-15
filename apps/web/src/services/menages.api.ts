@@ -1,5 +1,6 @@
 import { authenticatedFetch, readApiError } from './api-client';
 import type { PersistedMenageItem } from './imports.api';
+import type { SuiviUsageResume } from '../components/suivi/suiviUsage.utils';
 
 const API_BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
@@ -7,6 +8,15 @@ export type CanalMenage = 'non-définis' | 'vente' | 'distribution';
 
 export interface MenageItem extends PersistedMenageItem {
   canal: CanalMenage;
+  /** Entreprise : suivis d'usage des foyers de ses lots (plus récent d'abord). */
+  suivis?: SuiviUsageResume[];
+}
+
+export interface CompteursSuiviMenages {
+  menages_suivis: number;
+  jamais_suivis: number;
+  incidents: number;
+  satisfaction_moyenne: number | null;
 }
 
 export interface MenagesFiltrageReponse {
@@ -20,6 +30,7 @@ export interface MenagesFiltrageReponse {
     distribution: number;
     non_defini: number;
   };
+  compteurs_suivi?: CompteursSuiviMenages;
 }
 
 export interface FiltresMenages {

@@ -2,14 +2,14 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGeolocation } from '../../hooks/useGeolocation';
 import { useAuthStore } from '../../store/auth.store';
 import {
@@ -18,6 +18,9 @@ import {
 } from '../../services/ventes.api';
 import { ScanProduitInline } from '../../components/produit/ScanProduitInline';
 import { FicheProduitMini } from '../../components/produit/FicheProduitMini';
+import { Bouton } from '../../components/ui/Bouton';
+import { Bandeau, Carte, ChampTexte, LigneInfo, Segment } from '../../components/ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, rayon, tons, typo } from '../../theme';
 
 const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
   { value: 'ESPECES', label: 'Espèces' },
@@ -25,8 +28,32 @@ const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
   { value: 'VIREMENT', label: 'Virement' },
 ];
 
+/** En-tête de section d'une carte du formulaire. */
+function TitreCarte({
+  repere,
+  titre,
+  action,
+}: {
+  repere: string;
+  titre: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.etape}>
+      <View style={styles.etapeNumero}>
+        <Text style={styles.etapeNumeroTexte}>{repere}</Text>
+      </View>
+      <Text accessibilityRole="header" style={styles.etapeTitre} numberOfLines={1}>
+        {titre}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
 export const VenteClientFinalRevendeurScreen: React.FC = () => {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const logout = useAuthStore((s) => s.logout);
   const {
     coordonnees,
@@ -127,165 +154,177 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.topRow}>
-        <Text style={styles.badge}>REVENDEUR PHAOS</Text>
-        <TouchableOpacity onPress={() => void handleLogout()}>
-          <Text style={styles.logoutLink}>Déconnexion</Text>
-        </TouchableOpacity>
-      </View>
-
-      <Text style={styles.title}>Enregistrer une vente</Text>
-      <Text style={styles.subtitle}>
-        Scannez le QR code ou saisissez le numéro de série du foyer, puis identifiez l&apos;acheteur.
-      </Text>
-
-      {erreur ? (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{erreur}</Text>
-        </View>
-      ) : null}
-
-      {succes ? (
-        <View style={styles.successBox}>
-          <Text style={styles.successText}>{succes}</Text>
-        </View>
-      ) : null}
-
-      <View style={styles.card}>
-        <Text style={styles.label}>Numéro de série du foyer *</Text>
-        <ScanProduitInline onNumeroSerie={setQrCodeFoyer} />
-        <TextInput
-          style={styles.input}
-          value={qrCodeFoyer}
-          onChangeText={setQrCodeFoyer}
-          placeholder="ex: PM463 (ou scannez le QR code)"
-          autoCapitalize="characters"
-        />
-        <FicheProduitMini
-          numeroSerie={qrCodeFoyer}
-          avertissement={(produit) =>
-            produit.codeQr?.statut === 'bloque'
-              ? 'Le QR code de ce foyer est bloqué.'
-              : null
-          }
-        />
-
-        <Text style={styles.label}>Nom de l&apos;acheteur *</Text>
-        <TextInput
-          style={styles.input}
-          value={nomAcheteur}
-          onChangeText={setNomAcheteur}
-          placeholder="Nom complet"
-        />
-
-        <Text style={styles.label}>Téléphone *</Text>
-        <TextInput
-          style={styles.input}
-          keyboardType="phone-pad"
-          value={telephoneAcheteur}
-          onChangeText={setTelephoneAcheteur}
-          placeholder="+261 34 00 000 00"
-        />
-
-        <Text style={styles.label}>Village / Fokontany *</Text>
-        <TextInput
-          style={styles.input}
-          value={villageFokontany}
-          onChangeText={setVillageFokontany}
-          placeholder="Village / Fokontany"
-        />
-
-        <Text style={styles.label}>Région *</Text>
-        <TextInput
-          style={styles.input}
-          value={region}
-          onChangeText={setRegion}
-          placeholder="ex: Analamanga"
-        />
-
-        <Text style={styles.label}>Taille du ménage</Text>
-        <TextInput
-          style={styles.input}
-          keyboardType="number-pad"
-          value={tailleMenage}
-          onChangeText={setTailleMenage}
-          placeholder="ex: 5"
-        />
-
-        <Text style={styles.label}>Prix unitaire (Ar)</Text>
-        <TextInput
-          style={styles.input}
-          keyboardType="numeric"
-          value={prixUnitaire}
-          onChangeText={setPrixUnitaire}
-          placeholder="ex: 50000"
-        />
-
-        <Text style={styles.label}>Moyen de paiement</Text>
-        <View style={styles.chipRow}>
-          {MOYENS_PAIEMENT.map((m) => (
-            <TouchableOpacity
-              key={m.value}
-              onPress={() => setMoyenPaiement(m.value)}
-              style={[
-                styles.chip,
-                moyenPaiement === m.value && styles.chipActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  moyenPaiement === m.value && styles.chipTextActive,
-                ]}
-              >
-                {m.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>Localisation GPS</Text>
-          <TouchableOpacity
-            style={styles.gpsBtn}
-            onPress={() => void rafraichirPosition()}
-          >
-            <Text style={styles.gpsBtnText}>Utiliser ma position</Text>
-          </TouchableOpacity>
-        </View>
-
-        {gpsLoading ? (
-          <ActivityIndicator />
-        ) : coordonnees ? (
-          <View style={styles.coordsRow}>
-            <Text style={styles.coordsText}>
-              Latitude : {coordonnees.latitude.toFixed(6)}
-            </Text>
-            <Text style={styles.coordsText}>
-              Longitude : {coordonnees.longitude.toFixed(6)}
-            </Text>
+    <ScrollView
+      style={styles.ecran}
+      contentContainerStyle={{ paddingBottom: insets.bottom + espace.xxxl }}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={[styles.hero, { paddingTop: insets.top + espace.lg }]}>
+        <View style={styles.heroLueur} pointerEvents="none" />
+        <View style={styles.topRow}>
+          <View style={styles.badge}>
+            <View style={styles.badgePoint} />
+            <Text style={styles.badgeTexte}>REVENDEUR PHAOS</Text>
           </View>
-        ) : (
-          <Text style={styles.errorText}>
-            {gpsError || 'Position GPS non détectée'}
-          </Text>
-        )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Se déconnecter"
+            hitSlop={8}
+            onPress={() => void handleLogout()}
+            style={({ pressed }) => [styles.logoutBtn, pressed && styles.presse]}
+          >
+            <Text style={styles.logoutText}>Déconnexion</Text>
+          </Pressable>
+        </View>
+
+        <Text accessibilityRole="header" style={styles.heroTitre}>
+          Enregistrer une vente
+        </Text>
+        <Text style={styles.heroSousTitre}>
+          Scannez le QR code ou saisissez le numéro de série du foyer, puis identifiez l&apos;acheteur.
+        </Text>
       </View>
 
-      <TouchableOpacity
-        style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
-        disabled={submitting}
-        onPress={() => void handleEnregistrerVente()}
-      >
-        {submitting ? (
-          <ActivityIndicator color="#FFFFFF" />
-        ) : (
-          <Text style={styles.submitBtnText}>Enregistrer la vente</Text>
-        )}
-      </TouchableOpacity>
+      <View style={styles.container}>
+        {erreur ? <Bandeau ton="danger" message={erreur} /> : null}
+
+        {succes ? <Bandeau ton="succes" message={succes} /> : null}
+
+        <Carte>
+          <TitreCarte repere="1" titre="Foyer" />
+          <ScanProduitInline onNumeroSerie={setQrCodeFoyer} />
+          <ChampTexte
+            libelle="Numéro de série du foyer"
+            obligatoire
+            value={qrCodeFoyer}
+            onChangeText={setQrCodeFoyer}
+            placeholder="ex: PM463 (ou scannez le QR code)"
+            autoCapitalize="characters"
+          />
+          <FicheProduitMini
+            numeroSerie={qrCodeFoyer}
+            avertissement={(produit) =>
+              produit.codeQr?.statut === 'bloque'
+                ? 'Le QR code de ce foyer est bloqué.'
+                : null
+            }
+          />
+        </Carte>
+
+        <Carte>
+          <TitreCarte repere="2" titre="Acheteur" />
+          <ChampTexte
+            libelle="Nom de l'acheteur"
+            obligatoire
+            value={nomAcheteur}
+            onChangeText={setNomAcheteur}
+            placeholder="Nom complet"
+            autoCapitalize="words"
+          />
+
+          <ChampTexte
+            libelle="Téléphone"
+            obligatoire
+            keyboardType="phone-pad"
+            value={telephoneAcheteur}
+            onChangeText={setTelephoneAcheteur}
+            placeholder="+261 34 00 000 00"
+          />
+
+          <ChampTexte
+            libelle="Village / Fokontany"
+            obligatoire
+            value={villageFokontany}
+            onChangeText={setVillageFokontany}
+            placeholder="Village / Fokontany"
+          />
+
+          <View style={styles.ligneChamps}>
+            <ChampTexte
+              libelle="Région"
+              obligatoire
+              value={region}
+              onChangeText={setRegion}
+              placeholder="ex: Analamanga"
+              conteneurStyle={styles.champLarge}
+            />
+            <ChampTexte
+              libelle="Taille du ménage"
+              keyboardType="number-pad"
+              value={tailleMenage}
+              onChangeText={setTailleMenage}
+              placeholder="ex: 5"
+              conteneurStyle={styles.champEtroit}
+            />
+          </View>
+        </Carte>
+
+        <Carte>
+          <TitreCarte repere="3" titre="Paiement" />
+          <ChampTexte
+            libelle="Prix unitaire (Ar)"
+            keyboardType="numeric"
+            value={prixUnitaire}
+            onChangeText={setPrixUnitaire}
+            placeholder="ex: 50000"
+          />
+
+          <View style={styles.champ}>
+            <Text style={typo.etiquette}>Moyen de paiement</Text>
+            <Segment<MoyenPaiementVente>
+              options={MOYENS_PAIEMENT.map((m) => ({ valeur: m.value, libelle: m.label }))}
+              valeur={moyenPaiement}
+              onChange={setMoyenPaiement}
+            />
+          </View>
+        </Carte>
+
+        <Carte>
+          <TitreCarte
+            repere="4"
+            titre="Localisation GPS"
+            action={
+              <Bouton
+                titre="Utiliser ma position"
+                variante="secondaire"
+                taille="compact"
+                icone="◎"
+                onPress={() => void rafraichirPosition()}
+              />
+            }
+          />
+
+          {gpsLoading ? (
+            <View style={styles.gpsBloc}>
+              <ActivityIndicator color={couleurs.orange} />
+            </View>
+          ) : coordonnees ? (
+            <View style={[styles.gpsBloc, styles.gpsOk]}>
+              <LigneInfo libelle="Latitude" valeur={coordonnees.latitude.toFixed(6)} />
+              <LigneInfo
+                libelle="Longitude"
+                valeur={coordonnees.longitude.toFixed(6)}
+                derniere
+              />
+            </View>
+          ) : (
+            <View style={[styles.gpsBloc, styles.gpsKo]} accessibilityRole="alert">
+              <View style={styles.gpsPointKo} />
+              <Text style={styles.errorText}>
+                {gpsError || 'Position GPS non détectée'}
+              </Text>
+            </View>
+          )}
+        </Carte>
+
+        <Bouton
+          titre="Enregistrer la vente"
+          chargement={submitting}
+          pleineLargeur
+          onPress={() => void handleEnregistrerVente()}
+        />
+      </View>
     </ScrollView>
   );
 };
@@ -293,31 +332,109 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
 export default VenteClientFinalRevendeurScreen;
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, backgroundColor: '#F8FAFC', paddingBottom: 40, paddingTop: 48 },
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  badge: { fontSize: 11, fontWeight: '700', color: '#EA580C', backgroundColor: '#FFEDD5', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  logoutLink: { fontSize: 13, fontWeight: '600', color: '#DC2626' },
-  title: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
-  subtitle: { fontSize: 13, color: '#475569' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  label: { fontSize: 12, fontWeight: '600', color: '#475569', marginTop: 4 },
-  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 14, backgroundColor: '#FFFFFF' },
-  chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
-  chipActive: { borderColor: '#EA580C', backgroundColor: '#FFF7ED' },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#475569' },
-  chipTextActive: { color: '#EA580C' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  gpsBtn: { backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#6EE7B7', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  gpsBtnText: { color: '#047857', fontSize: 12, fontWeight: '700' },
-  coordsRow: { gap: 2 },
-  coordsText: { fontSize: 13, fontWeight: '600', color: '#166534' },
-  errorBox: { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 10, padding: 12 },
-  errorText: { color: '#991B1B', fontSize: 13 },
-  successBox: { backgroundColor: '#ECFDF5', borderColor: '#6EE7B7', borderWidth: 1, borderRadius: 10, padding: 12 },
-  successText: { color: '#065F46', fontSize: 13, fontWeight: '600' },
-  submitBtn: { backgroundColor: '#EA580C', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  submitBtnDisabled: { opacity: 0.45 },
-  submitBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  ecran: { flex: 1, backgroundColor: couleurs.fond },
+  container: { paddingHorizontal: espace.lg, paddingTop: espace.xl, gap: espace.lg },
+  presse: { opacity: 0.85, transform: [{ scale: 0.985 }] },
+
+  // En-tête « hero »
+  hero: {
+    backgroundColor: couleurs.encre,
+    paddingHorizontal: espace.xl,
+    paddingBottom: espace.xxxl,
+    borderBottomLeftRadius: rayon.xl + 6,
+    borderBottomRightRadius: rayon.xl + 6,
+    overflow: 'hidden',
+    gap: espace.sm,
+  },
+  heroLueur: {
+    position: 'absolute',
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+    right: -90,
+    top: -70,
+    backgroundColor: 'rgba(234, 88, 12, 0.22)',
+  },
+  topRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: espace.md,
+    marginBottom: espace.lg,
+  },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: espace.md,
+    paddingVertical: 6,
+    borderRadius: rayon.pilule,
+    backgroundColor: 'rgba(234, 88, 12, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 146, 60, 0.35)',
+  },
+  badgePoint: { width: 6, height: 6, borderRadius: 3, backgroundColor: couleurs.orangeClair },
+  badgeTexte: { color: couleurs.orangeClair, fontSize: 10.5, fontWeight: '700', letterSpacing: 1.2 },
+  logoutBtn: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: rayon.pilule,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  logoutText: { color: couleurs.bordure, fontSize: 12.5, fontWeight: '700' },
+  heroTitre: { ...typo.affiche, color: couleurs.texteInverse },
+  heroSousTitre: { fontSize: 14, lineHeight: 20, color: couleurs.texteInverseDoux },
+
+  // En-tête de carte
+  etape: { flexDirection: 'row', alignItems: 'center', gap: espace.sm + 2 },
+  etapeNumero: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: couleurs.orangeLueur,
+    borderWidth: 1,
+    borderColor: couleurs.orangePale,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  etapeNumeroTexte: { fontSize: 13, fontWeight: '800', color: couleurs.orange },
+  etapeTitre: { ...typo.sousTitre, flex: 1 },
+
+  champ: { gap: 6 },
+  ligneChamps: { flexDirection: 'row', alignItems: 'flex-end', gap: espace.md },
+  champLarge: { flex: 3 },
+  champEtroit: { flex: 2 },
+
+  // GPS
+  gpsBloc: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: espace.sm + 2,
+    minHeight: CIBLE_TACTILE,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    backgroundColor: couleurs.surfaceDouce,
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.xs,
+  },
+  gpsOk: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 0,
+    backgroundColor: tons.succes.fond,
+    borderColor: tons.succes.bordure,
+  },
+  gpsKo: {
+    justifyContent: 'flex-start',
+    paddingVertical: espace.sm + 2,
+    backgroundColor: tons.danger.fond,
+    borderColor: tons.danger.bordure,
+  },
+  gpsPointKo: { width: 8, height: 8, borderRadius: 4, backgroundColor: couleurs.dangerVif },
+  errorText: { flex: 1, fontSize: 13, lineHeight: 18, color: couleurs.danger },
 });

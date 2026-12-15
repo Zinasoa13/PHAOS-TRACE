@@ -11,9 +11,16 @@ import { REGIONS_MADAGASCAR } from "../constants/regions-madagascar";
 import { normaliserSexe } from "../utils/normaliserSexe";
 import { deleteImportedMenages } from "../services/imports.api";
 import { useAuthStore } from "../store/auth.store";
+import { ListeSuivis, ResumeSuivi } from "../components/suivi/SuiviUsage";
+import {
+  OPTIONS_FILTRE_SUIVI,
+  correspondFiltreSuivi,
+  type FiltreSuivi,
+} from "../components/suivi/suiviUsage.utils";
 import {
   fetchMenages,
   type CanalMenage,
+  type CompteursSuiviMenages,
   type MenageItem,
 } from "../services/menages.api";
 
@@ -42,6 +49,10 @@ export default function MenagesSection() {
   const [regionFilter, setRegionFilter] = useState("");
   const [canalFilter, setCanalFilter] = useState<Exclude<CanalMenage, "non-définis"> | "">("");
   const [sexeFilter, setSexeFilter] = useState<"" | "FEMME" | "HOMME" | "INCONNU">("");
+  // Entreprise / ministère : suivi d'usage SAV de chaque ménage de leur périmètre.
+  const [suiviFilter, setSuiviFilter] = useState<FiltreSuivi>("tous");
+  const [compteursSuivi, setCompteursSuivi] = useState<CompteursSuiviMenages | null>(null);
+  const [menageSuivis, setMenageSuivis] = useState<MenageItem | null>(null);
 
   const chargerMenages = useCallback(async () => {
     setLoading(true);
@@ -55,6 +66,7 @@ export default function MenagesSection() {
       });
       setMenages(data.items);
       setCompteurs(data.compteurs);
+      setCompteursSuivi(data.compteurs_suivi ?? null);
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -75,6 +87,7 @@ export default function MenagesSection() {
     setRegionFilter("");
     setCanalFilter("");
     setSexeFilter("");
+    setSuiviFilter("tous");
     if (lotFilter) {
       setSearchParams({});
     }
@@ -101,17 +114,17 @@ export default function MenagesSection() {
   };
 
   const aDesFiltresActifs = Boolean(
-    search || regionFilter || canalFilter || sexeFilter || lotFilter,
+    search || regionFilter || canalFilter || sexeFilter || lotFilter || suiviFilter !== "tous",
   );
 
-  const menagesAffiches = sexeFilter
-    ? menages.filter(
-        (m) => normaliserSexe(m.lahy_vavy || m.sexe).code === sexeFilter,
-      )
-    : menages;
+  const menagesAffiches = menages.filter(
+    (m) =>
+      (!sexeFilter || normaliserSexe(m.lahy_vavy || m.sexe).code === sexeFilter) &&
+      (!isLectureSeule || correspondFiltreSuivi(m.suivis ?? [], suiviFilter)),
+  );
 
   const pagination = usePagination(menagesAffiches, {
-    resetKey: `${search}|${regionFilter}|${canalFilter}|${sexeFilter}|${lotFilter}`,
+    resetKey: `${search}|${regionFilter}|${canalFilter}|${sexeFilter}|${lotFilter}|${suiviFilter}`,
   });
 
   return (
@@ -208,6 +221,24 @@ export default function MenagesSection() {
           <option value="HOMME">♂ Homme (Lahy)</option>
           <option value="INCONNU">— Non précisé</option>
         </select>
+        {isLectureSeule && (
+          <select
+            aria-label="Filtrer par suivi d'usage"
+            value={suiviFilter}
+            onChange={(e) => setSuiviFilter(e.target.value as FiltreSuivi)}
+            style={{
+              padding: "0.5rem 0.75rem",
+              borderRadius: "0.5rem",
+              border: "1px solid var(--line)",
+            }}
+          >
+            {OPTIONS_FILTRE_SUIVI.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        )}
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           {aDesFiltresActifs && (
             <button
@@ -289,6 +320,27 @@ export default function MenagesSection() {
         <KpiCard tone="green" label="Distribution" value={compteurs.distribution} />
       </div>
 
+      {isLectureSeule && compteursSuivi && (
+        <div className="grid g3" style={{ marginBottom: 14 }}>
+          <KpiCard
+            tone="green"
+            label="Ménages suivis (SAV)"
+            value={compteursSuivi.menages_suivis}
+            note={`${compteursSuivi.jamais_suivis} jamais suivi(s)`}
+          />
+          <KpiCard tone="red" label="Incidents signalés" value={compteursSuivi.incidents} />
+          <KpiCard
+            tone="blue"
+            label="Satisfaction moyenne"
+            value={
+              compteursSuivi.satisfaction_moyenne === null
+                ? "—"
+                : `${compteursSuivi.satisfaction_moyenne.toFixed(1)} / 5`
+            }
+          />
+        </div>
+      )}
+
       <div className="card" style={{ overflowX: "auto" }}>
         <table>
           <thead>
@@ -311,6 +363,7 @@ export default function MenagesSection() {
               <th>Sonia</th>
               {isLectureSeule && <th>Projet</th>}
               <th>Canal</th>
+              {isLectureSeule && <th>Suivi d'usage</th>}
             </tr>
           </thead>
           <tbody>
@@ -365,16 +418,28 @@ export default function MenagesSection() {
                     <Badge tone="grey">Non définis</Badge>
                   )}
                 </td>
+                {isLectureSeule && (
+                  <td>
+                    <button
+                      type="button"
+                      onClick={() => setMenageSuivis(m)}
+                      title="Voir tous les suivis d'usage de ce ménage"
+                      style={{ background: "none", border: 0, padding: 0, cursor: "pointer", textAlign: "left" }}
+                    >
+                      <ResumeSuivi suivis={m.suivis ?? []} />
+                    </button>
+                  </td>
+                )}
               </tr>
               );
             })}
             {!menagesAffiches.length && (
               <tr>
-                <td colSpan={isLectureSeule ? 18 : 17} className="empty-cell">
+                <td colSpan={isLectureSeule ? 19 : 17} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
-                    : sexeFilter
-                      ? "Aucun ménage ne correspond au sexe sélectionné."
+                    : sexeFilter || suiviFilter !== "tous"
+                      ? "Aucun ménage ne correspond aux filtres sélectionnés."
                       : isLectureSeule
                         ? "Aucun ménage n'est encore rattaché à votre périmètre."
                         : "Aucun ménage importé via Excel."}
@@ -385,6 +450,19 @@ export default function MenagesSection() {
         </table>
         <TablePagination {...pagination} onPageChange={pagination.setPage} libelle="ménages" />
       </div>
+      {menageSuivis && (
+        <Modal
+          title={`Suivis d'usage — ${
+            menageSuivis.anarana_sy_fanampiny_loham_pianakaviana ||
+            menageSuivis.nom_chef_menage ||
+            menageSuivis.nom ||
+            "Ménage"
+          }`}
+          onClose={() => setMenageSuivis(null)}
+        >
+          <ListeSuivis suivis={menageSuivis.suivis ?? []} sujet="ce ménage" />
+        </Modal>
+      )}
     </>
   );
 }

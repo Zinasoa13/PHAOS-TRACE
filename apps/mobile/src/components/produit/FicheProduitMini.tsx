@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { produitsApi, type Produit } from '../../services/produits.api';
+import { Pastille } from '../ui/Elements';
+import { couleurs, espace, rayon, tons, type Ton } from '../../theme';
 
 /** Délai avant recherche, pour ne pas interroger l'API à chaque frappe. */
 const DELAI_RECHERCHE_MS = 500;
@@ -12,6 +14,16 @@ const LIBELLES_STOCK: Record<string, string> = {
   distribue: 'Distribué / vendu',
   sous_garantie: 'Sous garantie',
   reforme: 'Réformé',
+};
+
+/** Ton de pastille associé à chaque statut de stock. */
+const TONS_STOCK: Record<string, Ton> = {
+  en_attente: 'alerte',
+  en_stock: 'succes',
+  bloque: 'danger',
+  distribue: 'info',
+  sous_garantie: 'info',
+  reforme: 'neutre',
 };
 
 const cache = new Map<string, Promise<Produit | null>>();
@@ -87,16 +99,27 @@ export function FicheProduitMini({ numeroSerie, avertissement }: FicheProduitMin
 
   if (etat === 'chargement') {
     return (
-      <View style={[styles.carte, styles.neutre]}>
-        <ActivityIndicator size="small" />
-        <Text style={styles.texteNeutre}>Vérification du produit {numero}…</Text>
+      <View
+        accessibilityLiveRegion="polite"
+        style={[styles.carte, styles.neutre, styles.ligneChargement]}
+      >
+        <ActivityIndicator size="small" color={couleurs.orange} />
+        <Text style={styles.texteNeutre} numberOfLines={2}>
+          Vérification du produit {numero}…
+        </Text>
       </View>
     );
   }
 
   if (etat === 'absent' || etat === 'erreur' || !produit) {
     return (
-      <View style={[styles.carte, styles.erreur]}>
+      <View
+        accessibilityRole="alert"
+        style={[styles.carte, styles.erreur, styles.ligneChargement]}
+      >
+        <View style={[styles.icone, styles.iconeErreur]}>
+          <Text style={styles.iconeTexte}>!</Text>
+        </View>
         <Text style={styles.texteErreur}>
           {etat === 'erreur'
             ? `${numero} : ${erreur}`
@@ -110,58 +133,118 @@ export function FicheProduitMini({ numeroSerie, avertissement }: FicheProduitMin
   const statutStock = produit.statut_stock
     ? LIBELLES_STOCK[produit.statut_stock] ?? produit.statut_stock
     : null;
+  const lot = produit.reference_lot || produit.lotProduit?.code_lot;
 
   return (
     <View style={[styles.carte, alerte ? styles.alerte : styles.ok]}>
       <View style={styles.entete}>
-        <Text style={styles.numero}>{produit.numero_serie}</Text>
-        <Text style={styles.coche}>{alerte ? '⚠' : '✓ Produit reconnu'}</Text>
+        <View style={styles.enteteTextes}>
+          <Text style={styles.numero} numberOfLines={1} selectable>
+            {produit.numero_serie}
+          </Text>
+          <Text style={styles.modele} numberOfLines={1}>
+            {produit.modele || 'Non renseigné'}
+          </Text>
+        </View>
+        <Pastille
+          libelle={alerte ? '⚠ Attention' : '✓ Produit reconnu'}
+          ton={alerte ? 'alerte' : 'succes'}
+        />
       </View>
-      <Text style={styles.ligne}>
-        <Text style={styles.libelle}>Modèle : </Text>
-        {produit.modele || 'Non renseigné'}
-      </Text>
-      {!!(produit.reference_lot || produit.lotProduit?.code_lot) && (
-        <Text style={styles.ligne}>
-          <Text style={styles.libelle}>Lot : </Text>
-          {produit.reference_lot || produit.lotProduit?.code_lot}
-        </Text>
-      )}
-      {!!statutStock && (
-        <Text style={styles.ligne}>
-          <Text style={styles.libelle}>Stock : </Text>
-          {statutStock}
-        </Text>
-      )}
-      {!!produit.codeQr?.statut && (
-        <Text style={styles.ligne}>
-          <Text style={styles.libelle}>QR code : </Text>
-          {produit.codeQr.statut}
-        </Text>
-      )}
-      {alerte ? <Text style={styles.texteAlerte}>{alerte}</Text> : null}
+
+      <View style={styles.details}>
+        {!!lot && (
+          <View style={styles.detail}>
+            <Text style={styles.libelle}>Lot</Text>
+            <Text style={styles.valeur} numberOfLines={1}>
+              {lot}
+            </Text>
+          </View>
+        )}
+        {!!statutStock && (
+          <View style={styles.detail}>
+            <Text style={styles.libelle}>Stock</Text>
+            <Pastille
+              libelle={statutStock}
+              ton={TONS_STOCK[produit.statut_stock ?? ''] ?? 'neutre'}
+            />
+          </View>
+        )}
+        {!!produit.codeQr?.statut && (
+          <View style={styles.detail}>
+            <Text style={styles.libelle}>QR code</Text>
+            <Text style={styles.valeur} numberOfLines={1}>
+              {produit.codeQr.statut}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {alerte ? (
+        <View accessibilityRole="alert" style={styles.alerteBloc}>
+          <Text style={styles.texteAlerte}>{alerte}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  carte: { borderRadius: 10, borderWidth: 1, padding: 10, gap: 3, marginTop: 6 },
-  neutre: {
-    borderColor: '#CBD5E1',
-    backgroundColor: '#F8FAFC',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  carte: {
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    padding: espace.md,
+    gap: espace.sm + 2,
+    marginTop: espace.xs,
   },
-  ok: { borderColor: '#86EFAC', backgroundColor: '#F0FDF4' },
-  alerte: { borderColor: '#FCD34D', backgroundColor: '#FFFBEB' },
-  erreur: { borderColor: '#FCA5A5', backgroundColor: '#FEF2F2' },
-  entete: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  numero: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
-  coche: { fontSize: 12, fontWeight: '700', color: '#15803D' },
-  ligne: { fontSize: 13, color: '#0F172A' },
-  libelle: { color: '#64748B', fontWeight: '600' },
-  texteNeutre: { fontSize: 13, color: '#475569' },
-  texteErreur: { fontSize: 13, color: '#B91C1C' },
-  texteAlerte: { fontSize: 12, color: '#92400E', fontWeight: '600', marginTop: 2 },
+  neutre: { borderColor: couleurs.bordure, backgroundColor: couleurs.surfaceDouce },
+  ok: { borderColor: tons.succes.bordure, backgroundColor: tons.succes.fond },
+  alerte: { borderColor: tons.alerte.bordure, backgroundColor: tons.alerte.fond },
+  erreur: { borderColor: tons.danger.bordure, backgroundColor: tons.danger.fond },
+  ligneChargement: { flexDirection: 'row', alignItems: 'center', gap: espace.sm + 2 },
+  icone: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconeErreur: { backgroundColor: couleurs.danger },
+  iconeTexte: { color: couleurs.texteInverse, fontSize: 12, fontWeight: '800' },
+  entete: { flexDirection: 'row', alignItems: 'center', gap: espace.sm },
+  enteteTextes: { flex: 1, gap: 1 },
+  numero: { fontSize: 15, fontWeight: '800', letterSpacing: 0.3, color: couleurs.texte },
+  modele: { fontSize: 13, color: couleurs.texteSecondaire },
+  details: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espace.sm,
+    paddingTop: espace.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: couleurs.bordureForte,
+  },
+  detail: {
+    flexGrow: 1,
+    minWidth: '30%',
+    gap: espace.xs,
+  },
+  libelle: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: couleurs.texteDiscret,
+  },
+  valeur: { fontSize: 13, fontWeight: '600', color: couleurs.texte },
+  texteNeutre: { flex: 1, fontSize: 13, color: couleurs.texteSecondaire },
+  texteErreur: { flex: 1, fontSize: 13, lineHeight: 18, color: couleurs.danger },
+  alerteBloc: {
+    borderRadius: rayon.sm,
+    backgroundColor: couleurs.surface,
+    borderWidth: 1,
+    borderColor: tons.alerte.bordure,
+    paddingHorizontal: espace.sm + 2,
+    paddingVertical: espace.sm,
+  },
+  texteAlerte: { fontSize: 12.5, lineHeight: 18, color: couleurs.alerte, fontWeight: '600' },
 });

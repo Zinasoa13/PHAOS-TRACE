@@ -3,11 +3,10 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -31,6 +30,39 @@ import {
   separerNumerosSerie,
 } from '../../components/produit/numerosSerie';
 import { SkeletonListe } from '../../components/ui/Skeleton';
+import { Bouton } from '../../components/ui/Bouton';
+import {
+  Bandeau,
+  Carte,
+  ChampTexte,
+  EnTeteSection,
+  EtatVide,
+  Pastille,
+} from '../../components/ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, tons, typo } from '../../theme';
+
+/** En-tête d'étape d'une carte du formulaire (numéro ou pictogramme). */
+function TitreEtape({
+  repere,
+  titre,
+  action,
+}: {
+  repere: string;
+  titre: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.etape}>
+      <View style={styles.etapeNumero}>
+        <Text style={styles.etapeNumeroTexte}>{repere}</Text>
+      </View>
+      <Text accessibilityRole="header" style={styles.etapeTitre} numberOfLines={2}>
+        {titre}
+      </Text>
+      {action}
+    </View>
+  );
+}
 
 export const VenteMenageAgentScreen: React.FC = () => {
   const {
@@ -178,43 +210,45 @@ export const VenteMenageAgentScreen: React.FC = () => {
     }
   };
 
+  const menageCourant = menages.find((menage) => menage.id === selectedMenageId);
+
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Vente à un ménage</Text>
-      <Text style={styles.subtitle}>
-        Sélectionnez un ménage au statut « Non validée » et finalisez la vente.
-      </Text>
+    <ScrollView
+      style={styles.ecran}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
+      <EnTeteSection
+        surtitre="Vente terrain"
+        titre="Vente à un ménage"
+        description="Sélectionnez un ménage au statut « Non validée » et finalisez la vente."
+      />
 
-      {erreur ? (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{erreur}</Text>
-        </View>
-      ) : null}
+      {erreur ? <Bandeau ton="danger" message={erreur} /> : null}
 
-      {succes ? (
-        <View style={styles.successBox}>
-          <Text style={styles.successText}>{succes}</Text>
-        </View>
-      ) : null}
+      {succes ? <Bandeau ton="succes" message={succes} /> : null}
 
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>
-            1. Ménages en attente ({menages.length})
-          </Text>
-          <TouchableOpacity onPress={() => void chargerMenages()}>
-            <Text style={styles.link}>Actualiser</Text>
-          </TouchableOpacity>
-        </View>
+      <Carte>
+        <TitreEtape
+          repere="1"
+          titre={`Ménages en attente (${menages.length})`}
+          action={
+            <Bouton
+              titre="Actualiser"
+              variante="fantome"
+              taille="compact"
+              icone="↻"
+              onPress={() => void chargerMenages()}
+            />
+          }
+        />
 
         {loadingMenages ? (
           <SkeletonListe lignes={4} sousLignes={1} libelle="Chargement des ménages en attente" />
         ) : menages.length === 0 ? (
-          <Text style={styles.muted}>
-            Aucun ménage au statut « Non validée ».
-          </Text>
+          <EtatVide icone="⌂" titre="Aucun ménage au statut « Non validée »." />
         ) : (
-          <View style={{ gap: 8 }}>
+          <View accessibilityRole="radiogroup" style={styles.liste}>
             {menages.map((m) => {
               const selected = m.id === selectedMenageId;
               const nom =
@@ -225,72 +259,64 @@ export const VenteMenageAgentScreen: React.FC = () => {
               const tel = m.telephone || m.laharana_telefaonina || '—';
               const lieu = m.fokontany || m.village || m.commune || '—';
               return (
-                <TouchableOpacity
+                <Pressable
                   key={m.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected, checked: selected }}
+                  accessibilityLabel={`${nom}, ${lieu}`}
                   onPress={() => setSelectedMenageId(m.id)}
-                  style={[
+                  style={({ pressed }) => [
                     styles.menageItem,
                     selected && styles.menageItemSelected,
+                    pressed && styles.presse,
                   ]}
                 >
-                  <Text style={styles.menageName}>{nom}</Text>
-                  <Text style={styles.menageMeta}>
-                    Tél : {tel} · {lieu}
-                  </Text>
-                </TouchableOpacity>
+                  <View style={[styles.radio, selected && styles.radioActif]}>
+                    {selected ? <View style={styles.radioPoint} /> : null}
+                  </View>
+                  <View style={styles.menageTextes}>
+                    <Text style={styles.menageName} numberOfLines={1}>
+                      {nom}
+                    </Text>
+                    <Text style={styles.menageMeta} numberOfLines={1}>
+                      Tél : {tel} · {lieu}
+                    </Text>
+                  </View>
+                </Pressable>
               );
             })}
           </View>
         )}
-      </View>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Facture de paiement (facultative)</Text>
-        <Text style={styles.muted}>
-          Vous pouvez soumettre la vente sans ce document. Son absence créera une anomalie « Manque de preuves — Facture de paiement ».
-        </Text>
-        {facturePaiement ? (
-          <View style={styles.rowBetween}>
-            <Text style={styles.menageMeta}>{facturePaiement.name}</Text>
-            <TouchableOpacity onPress={() => setFacturePaiement(null)}>
-              <Text style={styles.link}>Retirer</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <TouchableOpacity onPress={() => void choisirFacture()}>
-            <Text style={styles.link}>Ajouter la facture de paiement</Text>
-          </TouchableOpacity>
-        )}
-      </View>
+        <View style={styles.separateur} />
 
-      <View style={styles.card}>
-        <Text style={styles.label}>Région du ménage *</Text>
-        <TextInput
-          style={styles.input}
+        <ChampTexte
+          libelle="Région du ménage"
+          obligatoire
           value={regionSaisie}
           onChangeText={setRegionSaisie}
           placeholder={
-            menages.find((menage) => menage.id === selectedMenageId)?.faritra ||
-            menages.find((menage) => menage.id === selectedMenageId)?.region ||
+            menageCourant?.faritra ||
+            menageCourant?.region ||
             'ex: Analamanga'
           }
         />
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>2. Produits & Prix</Text>
-        <Text style={styles.label}>Numéro(s) de série du foyer</Text>
+      <Carte>
+        <TitreEtape repere="2" titre="Produits & Prix" />
         <ScanProduitInline
           libelle="Scanner le QR code d’un foyer"
           onNumeroSerie={(numero) =>
             setNumerosSerieText((texte) => ajouterNumeroSerie(texte, numero))
           }
         />
-        <TextInput
-          style={styles.input}
+        <ChampTexte
+          libelle="Numéro(s) de série du foyer"
           value={numerosSerieText}
           onChangeText={setNumerosSerieText}
           placeholder="ex: PT-002-000077"
+          autoCapitalize="characters"
         />
         {separerNumerosSerie(numerosSerieText).map((numero) => (
           <FicheProduitMini
@@ -300,71 +326,132 @@ export const VenteMenageAgentScreen: React.FC = () => {
           />
         ))}
 
-        <Text style={styles.label}>Prix unitaire (Ar) *</Text>
-        <TextInput
-          style={styles.input}
+        <View style={styles.separateur} />
+
+        <ChampTexte
+          libelle="Prix unitaire (Ar)"
+          obligatoire
           keyboardType="numeric"
           value={prixUnitaire}
           onChangeText={setPrixUnitaire}
           placeholder="ex: 45000"
         />
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>
-            3. Preuves photo ({photos.length})
-          </Text>
-          <TouchableOpacity onPress={() => setCameraVisible(true)}>
-            <Text style={styles.link}>Ajouter une photo</Text>
-          </TouchableOpacity>
+      <Carte>
+        <View style={styles.factureEntete}>
+          <View style={styles.factureTitre}>
+            <TitreEtape repere="▤" titre="Facture de paiement" />
+          </View>
+          <Pastille libelle="Facultative" ton={facturePaiement ? 'succes' : 'neutre'} />
         </View>
+        <Text style={styles.aide}>
+          Vous pouvez soumettre la vente sans ce document. Son absence créera une anomalie « Manque de preuves — Facture de paiement ».
+        </Text>
+        {facturePaiement ? (
+          <View style={styles.fichier}>
+            <View style={styles.fichierIcone}>
+              <Text style={styles.fichierIconeTexte}>✓</Text>
+            </View>
+            <Text style={styles.fichierNom} numberOfLines={1} ellipsizeMode="middle">
+              {facturePaiement.name}
+            </Text>
+            <Bouton
+              titre="Retirer"
+              variante="danger"
+              taille="compact"
+              accessibilityLabel="Retirer la facture de paiement"
+              onPress={() => setFacturePaiement(null)}
+            />
+          </View>
+        ) : (
+          <Bouton
+            titre="Ajouter la facture de paiement"
+            variante="secondaire"
+            icone="＋"
+            pleineLargeur
+            onPress={() => void choisirFacture()}
+          />
+        )}
+      </Carte>
+
+      <Carte>
+        <TitreEtape
+          repere="3"
+          titre={`Preuves photo (${photos.length})`}
+          action={
+            <Bouton
+              titre="Ajouter une photo"
+              variante="secondaire"
+              taille="compact"
+              icone="◉"
+              onPress={() => setCameraVisible(true)}
+            />
+          }
+        />
         {photos.length > 0 ? (
-          <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.galerie}
+          >
             {photos.map((p) => (
               <Image
                 key={p.id}
                 source={{ uri: p.uri }}
                 style={styles.thumbnail}
+                accessibilityIgnoresInvertColors
               />
             ))}
           </ScrollView>
         ) : (
-          <Text style={styles.muted}>Optionnel ou preuve de remise.</Text>
+          <View style={styles.zoneVide}>
+            <Text style={styles.muted}>Optionnel ou preuve de remise.</Text>
+          </View>
         )}
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>4. Position GPS</Text>
-          <TouchableOpacity onPress={() => void rafraichirPosition()}>
-            <Text style={styles.link}>Actualiser</Text>
-          </TouchableOpacity>
-        </View>
+      <Carte>
+        <TitreEtape
+          repere="4"
+          titre="Position GPS"
+          action={
+            <Bouton
+              titre="Actualiser"
+              variante="fantome"
+              taille="compact"
+              icone="↻"
+              onPress={() => void rafraichirPosition()}
+            />
+          }
+        />
         {gpsLoading ? (
-          <ActivityIndicator />
+          <View style={styles.gpsBloc}>
+            <ActivityIndicator color={couleurs.orange} />
+          </View>
         ) : coordonnees ? (
-          <Text style={styles.gpsText}>
-            {coordonnees.latitude.toFixed(6)}, {coordonnees.longitude.toFixed(6)}
-          </Text>
+          <View style={[styles.gpsBloc, styles.gpsOk]}>
+            <View style={[styles.gpsPoint, styles.gpsPointOk]} />
+            <Text style={styles.gpsText} selectable>
+              {coordonnees.latitude.toFixed(6)}, {coordonnees.longitude.toFixed(6)}
+            </Text>
+          </View>
         ) : (
-          <Text style={styles.errorText}>
-            {gpsError || 'Position GPS indisponible'}
-          </Text>
+          <View style={[styles.gpsBloc, styles.gpsKo]} accessibilityRole="alert">
+            <View style={[styles.gpsPoint, styles.gpsPointKo]} />
+            <Text style={styles.errorText}>
+              {gpsError || 'Position GPS indisponible'}
+            </Text>
+          </View>
         )}
-      </View>
+      </Carte>
 
-      <TouchableOpacity
-        style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
-        disabled={submitting}
+      <Bouton
+        titre="Valider la vente ménage"
+        chargement={submitting}
+        pleineLargeur
         onPress={() => void handleSoumettre()}
-      >
-        {submitting ? (
-          <ActivityIndicator color="#FFFFFF" />
-        ) : (
-          <Text style={styles.submitBtnText}>Valider la vente ménage</Text>
-        )}
-      </TouchableOpacity>
+      />
 
       <CameraPreuveModal
         visible={cameraVisible}
@@ -379,27 +466,138 @@ export const VenteMenageAgentScreen: React.FC = () => {
 export default VenteMenageAgentScreen;
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, backgroundColor: '#F8FAFC', paddingBottom: 40 },
-  title: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
-  subtitle: { fontSize: 13, color: '#475569' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  label: { fontSize: 12, fontWeight: '600', color: '#475569', marginTop: 4 },
-  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 14, backgroundColor: '#FFFFFF' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  link: { color: '#EA580C', fontSize: 13, fontWeight: '600' },
-  muted: { fontSize: 13, color: '#64748B', fontStyle: 'italic' },
-  menageItem: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 10, gap: 3 },
-  menageItemSelected: { borderColor: '#EA580C', backgroundColor: '#FFF7ED' },
-  menageName: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  menageMeta: { fontSize: 12, color: '#475569' },
-  thumbnail: { width: 72, height: 72, borderRadius: 8 },
-  gpsText: { fontSize: 13, fontWeight: '600', color: '#166534' },
-  errorBox: { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 10, padding: 12 },
-  errorText: { color: '#991B1B', fontSize: 13 },
-  successBox: { backgroundColor: '#ECFDF5', borderColor: '#6EE7B7', borderWidth: 1, borderRadius: 10, padding: 12 },
-  successText: { color: '#065F46', fontSize: 13, fontWeight: '600' },
-  submitBtn: { backgroundColor: '#EA580C', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  submitBtnDisabled: { opacity: 0.45 },
-  submitBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  ecran: { flex: 1, backgroundColor: couleurs.fond },
+  container: {
+    padding: espace.lg,
+    paddingTop: espace.xl,
+    gap: espace.lg,
+    paddingBottom: espace.xxxl + espace.lg,
+  },
+  presse: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+
+  // En-tête d'étape
+  etape: { flexDirection: 'row', alignItems: 'center', gap: espace.sm + 2 },
+  etapeNumero: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: couleurs.orangeLueur,
+    borderWidth: 1,
+    borderColor: couleurs.orangePale,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  etapeNumeroTexte: { fontSize: 13, fontWeight: '800', color: couleurs.orange },
+  etapeTitre: { ...typo.sousTitre, flex: 1 },
+
+  separateur: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: couleurs.bordure,
+    marginVertical: espace.xs,
+  },
+  aide: { ...typo.legende, color: couleurs.texteSecondaire, lineHeight: 19 },
+
+  // Liste des ménages
+  liste: { gap: espace.sm },
+  menageItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: 60,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    borderRadius: rayon.md,
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.sm + 2,
+    backgroundColor: couleurs.surface,
+  },
+  menageItemSelected: {
+    borderColor: couleurs.orange,
+    backgroundColor: couleurs.orangeLueur,
+    ...ombres.douce,
+  },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: couleurs.bordureForte,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: couleurs.surface,
+  },
+  radioActif: { borderColor: couleurs.orange },
+  radioPoint: { width: 10, height: 10, borderRadius: 5, backgroundColor: couleurs.orange },
+  menageTextes: { flex: 1, gap: 2 },
+  menageName: { ...typo.corpsFort },
+  menageMeta: { fontSize: 12.5, lineHeight: 17, color: couleurs.texteDiscret },
+
+  // Facture
+  factureEntete: { flexDirection: 'row', alignItems: 'center', gap: espace.sm },
+  factureTitre: { flex: 1 },
+  fichier: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: CIBLE_TACTILE + 8,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: tons.succes.bordure,
+    backgroundColor: tons.succes.fond,
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.sm,
+  },
+  fichierIcone: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: couleurs.succes,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fichierIconeTexte: { color: couleurs.texteInverse, fontSize: 14, fontWeight: '800' },
+  fichierNom: { flex: 1, fontSize: 13, fontWeight: '600', color: couleurs.texte },
+
+  // Photos
+  galerie: { gap: espace.sm },
+  thumbnail: {
+    width: 84,
+    height: 84,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    backgroundColor: couleurs.surfaceDouce,
+  },
+  zoneVide: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.fond,
+    paddingVertical: espace.xl,
+    alignItems: 'center',
+  },
+  muted: { ...typo.legende },
+
+  // GPS
+  gpsBloc: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: espace.sm + 2,
+    minHeight: CIBLE_TACTILE,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    backgroundColor: couleurs.surfaceDouce,
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.sm + 2,
+  },
+  gpsOk: { justifyContent: 'flex-start', backgroundColor: tons.succes.fond, borderColor: tons.succes.bordure },
+  gpsKo: { justifyContent: 'flex-start', backgroundColor: tons.danger.fond, borderColor: tons.danger.bordure },
+  gpsPoint: { width: 8, height: 8, borderRadius: 4 },
+  gpsPointOk: { backgroundColor: couleurs.succes },
+  gpsPointKo: { backgroundColor: couleurs.dangerVif },
+  gpsText: { fontSize: 14, fontWeight: '700', letterSpacing: 0.3, color: couleurs.succes },
+  errorText: { flex: 1, fontSize: 13, lineHeight: 18, color: couleurs.danger },
 });

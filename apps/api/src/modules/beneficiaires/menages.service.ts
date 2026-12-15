@@ -15,8 +15,35 @@ import {
   conditionPerimetreJournal,
 } from '../historique/historique.sql';
 
+/** Suivi d'usage SAV d'un ménage, tel qu'affiché à l'entreprise / au ministère. */
+export interface SuiviUsageMenage {
+  id: string;
+  date_suivi: Date;
+  categorie_suivi: 'utilisation' | 'incident';
+  detail_utilisation: string | null;
+  detail_incident: string | null;
+  satisfaction_etoiles: number;
+  sensibilisation_realisee: boolean;
+  numero_serie: string | null;
+  agent_nom: string | null;
+}
+
+type PerimetreSuivi = {
+  type: 'ENTREPRISE' | 'INSTITUTION';
+  organisationId: string;
+};
+
+export interface CompteursSuiviMenages {
+  menages_suivis: number;
+  jamais_suivis: number;
+  incidents: number;
+  satisfaction_moyenne: number | null;
+}
+
 export interface MenagesFiltrageReponse {
-  items: Beneficiaire[];
+  items: Array<Beneficiaire & { suivis?: SuiviUsageMenage[] }>;
+  /** Entreprise / ministère : indicateurs de suivi d'usage sur tout le périmètre filtré. */
+  compteurs_suivi?: CompteursSuiviMenages;
   total: number;
   page: number;
   limit: number;
@@ -69,8 +96,21 @@ export class MenagesService {
 
     const compteursBruts = await this.calculerCompteurs(filtres, user);
 
+    // Entreprise / ministère : suivis d'usage SAV de ces ménages.
+    const perimetreSuivi = this.perimetreSuivi(user);
+    let compteursSuivi: CompteursSuiviMenages | undefined;
+    if (perimetreSuivi) {
+      await this.attacherSuivis(items, perimetreSuivi);
+      compteursSuivi = await this.calculerCompteursSuivi(
+        filtres,
+        user,
+        perimetreSuivi,
+      );
+    }
+
     return {
       items,
+      ...(compteursSuivi ? { compteurs_suivi: compteursSuivi } : {}),
       total,
       page,
       limit,
@@ -179,6 +219,121 @@ export class MenagesService {
     qb.andWhere(`(${menagesDuJournal} OR ${rattachementDirect})`, {
       organizationId: user.organizationId,
     });
+  }
+
+  /**
+   * Périmètre des suivis affichés avec les ménages :
+   *  - entreprise : suivis des foyers de ses lots ;
+   *  - ministère : tous les suivis des ménages de son périmètre (ménages de
+   *    ses projets ou concernés par leurs mouvements, déjà filtrés).
+   */
+  private perimetreSuivi(user: User): PerimetreSuivi | null {
+    const role = (
+      typeof user.role === 'string' ? user.role : user.role?.name ?? ''
+    ).toUpperCase();
+    if (!user.organizationId) return null;
+    if (role === RoleName.RESPONSABLE_ENTREPRISE) {
+      return { type: 'ENTREPRISE', organisationId: user.organizationId };
+    }
+    if (role === RoleName.MINISTERE) {
+      return { type: 'INSTITUTION', organisationId: user.organizationId };
+    }
+    return null;
+  }
+
+  /**
+   * Source des suivis ($1 = organisation). Pour une entreprise, seuls les
+   * foyers de ses lots ; pour un ministère, $1 n'est pas filtrant (ménages
+   * déjà limités à son périmètre) mais reste référencé pour garder la même
+   * numérotation des paramètres.
+   */
+  private static sqlSuivis(perimetre: PerimetreSuivi): string {
+    const lot =
+      perimetre.type === 'ENTREPRISE'
+        ? 'JOIN lots_produit lp ON lp.id = p.lot_produit_id AND lp.id_entreprise_ref = $1'
+        : 'CROSS JOIN (SELECT $1::uuid AS organisation) org';
+    return `
+    FROM suivi_usage_sav s
+    JOIN produits p ON p.id = s.produit_id
+    ${lot}
+    LEFT JOIN users a ON a.id = s.agent_id`;
+  }
+
+  private async attacherSuivis(
+    items: Array<Beneficiaire & { suivis?: SuiviUsageMenage[] }>,
+    perimetre: PerimetreSuivi,
+  ): Promise<void> {
+    for (const item of items) item.suivis = [];
+    if (items.length === 0) return;
+    const lignes: Array<SuiviUsageMenage & { menage_id: string }> =
+      await this.menageRepository.query(
+        `SELECT s.id, s.menage_id, s.date_suivi,
+                s.categorie_suivi::text AS categorie_suivi,
+                s.detail_utilisation::text AS detail_utilisation,
+                s.detail_incident::text AS detail_incident,
+                s.satisfaction_etoiles, s.sensibilisation_realisee,
+                p.numero_serie,
+                NULLIF(TRIM(CONCAT_WS(' ', a."firstName", a."lastName")), '') AS agent_nom
+           ${MenagesService.sqlSuivis(perimetre)}
+          WHERE s.menage_id = ANY($2::uuid[])
+          ORDER BY s.date_suivi DESC`,
+        [perimetre.organisationId, items.map((item) => item.id)],
+      );
+    const parMenage = new Map(items.map((item) => [item.id, item]));
+    for (const { menage_id, ...suivi } of lignes) {
+      parMenage.get(menage_id)?.suivis?.push({
+        ...suivi,
+        satisfaction_etoiles: Number(suivi.satisfaction_etoiles),
+      });
+    }
+  }
+
+  private async calculerCompteursSuivi(
+    filtres: FilterMenagesDto,
+    user: User,
+    perimetre: PerimetreSuivi,
+  ): Promise<CompteursSuiviMenages> {
+    // Mêmes ménages que la liste (filtres + périmètre), sans pagination.
+    const idsQb = this.menageRepository.createQueryBuilder('m').select('m.id');
+    this.appliquerFiltres(idsQb, filtres);
+    this.appliquerDisponibilite(idsQb, filtres);
+    this.appliquerPerimetreEntreprise(idsQb, user);
+    const [sousRequete, parametres] = idsQb.getQueryAndParameters();
+    // Décale les paramètres de la sous-requête après $1 (organisation).
+    const sousRequeteDecalee = sousRequete.replace(
+      /\$(\d+)/g,
+      (_: string, n: string) => `$${Number(n) + 1}`,
+    );
+    const lignes: Array<{
+      total?: string;
+      suivis?: string;
+      incidents?: string;
+      satisfaction?: string | null;
+    }> = await this.menageRepository.query(
+      `WITH perimetre AS (${sousRequeteDecalee}),
+            suivis AS (
+              SELECT s.menage_id, s.categorie_suivi::text AS categorie, s.satisfaction_etoiles
+                ${MenagesService.sqlSuivis(perimetre)}
+               WHERE s.menage_id IN (SELECT * FROM perimetre)
+            )
+       SELECT (SELECT COUNT(*) FROM perimetre) AS total,
+              (SELECT COUNT(DISTINCT menage_id) FROM suivis) AS suivis,
+              (SELECT COUNT(*) FROM suivis WHERE categorie = 'incident') AS incidents,
+              (SELECT AVG(satisfaction_etoiles) FROM suivis) AS satisfaction`,
+      [perimetre.organisationId, ...parametres],
+    );
+    const ligne = lignes[0] ?? {};
+    const total = Number(ligne.total ?? 0);
+    const suivis = Number(ligne.suivis ?? 0);
+    return {
+      menages_suivis: suivis,
+      jamais_suivis: Math.max(0, total - suivis),
+      incidents: Number(ligne.incidents ?? 0),
+      satisfaction_moyenne:
+        ligne.satisfaction === null || ligne.satisfaction === undefined
+          ? null
+          : Math.round(Number(ligne.satisfaction) * 10) / 10,
+    };
   }
 
   private async calculerCompteurs(

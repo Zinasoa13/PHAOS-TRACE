@@ -346,13 +346,23 @@ export class SuiviUsageService {
     };
   }
 
-  async listerSuivis(): Promise<
+  async listerSuivis(entrepriseId?: string): Promise<
     Array<SuiviUsageSAV & { garantie: GarantieVue | null }>
   > {
-    const suivis = await this.suiviRepository.find({
-      relations: { produit: true, agent: true },
-      order: { date_suivi: 'DESC' },
-    });
+    const requete = this.suiviRepository
+      .createQueryBuilder('suivi')
+      .leftJoinAndSelect('suivi.produit', 'produit')
+      .leftJoinAndSelect('suivi.agent', 'agent')
+      .orderBy('suivi.date_suivi', 'DESC');
+    if (entrepriseId) {
+      requete.innerJoin(
+        'lots_produit',
+        'lot',
+        'lot.id = produit.lot_produit_id AND lot.id_entreprise_ref = :entrepriseId',
+        { entrepriseId },
+      );
+    }
+    const suivis = await requete.getMany();
     const garanties = await this.garantieRepository.find();
     const garParProduit = new Map<string, Garantie>();
     for (const g of garanties) {

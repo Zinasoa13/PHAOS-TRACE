@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { produitsApi } from '../../services/produits.api';
 import { extraireNumeroSerieDuQr } from '../../services/qr-payload';
+import { Bouton } from '../ui/Bouton';
+import { couleurs, espace, rayon } from '../../theme';
 
 /**
  * Déduit le numéro de série d'un QR scanné :
@@ -81,40 +83,96 @@ export function ScanProduitInline({
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
               onBarcodeScanned={({ data }) => lire(data)}
             />
+            {/* Viseur : quatre coins orange pour guider le cadrage. */}
+            <View style={styles.viseur} pointerEvents="none">
+              <View style={[styles.coin, styles.coinHautGauche]} />
+              <View style={[styles.coin, styles.coinHautDroit]} />
+              <View style={[styles.coin, styles.coinBasGauche]} />
+              <View style={[styles.coin, styles.coinBasDroit]} />
+            </View>
           </View>
           <Text style={styles.aide}>Cadrez le QR code collé sur le foyer.</Text>
-          <TouchableOpacity style={styles.boutonSecondaire} onPress={() => setOuvert(false)}>
-            <Text style={styles.boutonSecondaireTexte}>Fermer le scanner</Text>
-          </TouchableOpacity>
+          <Bouton
+            titre="Fermer le scanner"
+            variante="secondaire"
+            taille="compact"
+            pleineLargeur
+            onPress={() => setOuvert(false)}
+          />
         </>
       ) : (
-        <TouchableOpacity style={styles.bouton} onPress={() => void ouvrir()}>
-          <Text style={styles.boutonTexte}>{libelle}</Text>
-        </TouchableOpacity>
+        <Bouton
+          titre={libelle}
+          variante="sombre"
+          icone="▣"
+          pleineLargeur
+          accessibilityHint="Ouvre la caméra pour lire le QR code du foyer"
+          onPress={() => void ouvrir()}
+        />
       )}
-      {message ? <Text style={styles.aide}>{message}</Text> : null}
+      {message ? (
+        <Text accessibilityLiveRegion="polite" style={styles.aide}>
+          {message}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
+const TAILLE_COIN = 28;
+const EPAISSEUR_COIN = 3;
+
 const styles = StyleSheet.create({
-  conteneur: { gap: 8 },
-  cadreCamera: { height: 260, borderRadius: 12, overflow: 'hidden' },
-  camera: { flex: 1 },
-  aide: { fontSize: 12, color: '#475569', textAlign: 'center' },
-  bouton: {
-    backgroundColor: '#0F172A',
-    borderRadius: 8,
-    paddingVertical: 11,
-    alignItems: 'center',
-  },
-  boutonTexte: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  boutonSecondaire: {
+  conteneur: { gap: espace.sm },
+  cadreCamera: {
+    height: 260,
+    borderRadius: rayon.lg,
+    overflow: 'hidden',
+    backgroundColor: couleurs.encre,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 8,
-    paddingVertical: 9,
-    alignItems: 'center',
+    borderColor: couleurs.encreBordure,
   },
-  boutonSecondaireTexte: { color: '#0F172A', fontSize: 13, fontWeight: '600' },
+  camera: { flex: 1 },
+  viseur: {
+    position: 'absolute',
+    top: espace.xxxl,
+    bottom: espace.xxxl,
+    left: '18%',
+    right: '18%',
+  },
+  coin: {
+    position: 'absolute',
+    width: TAILLE_COIN,
+    height: TAILLE_COIN,
+    borderColor: couleurs.orangeVif,
+  },
+  coinHautGauche: {
+    top: 0,
+    left: 0,
+    borderTopWidth: EPAISSEUR_COIN,
+    borderLeftWidth: EPAISSEUR_COIN,
+    borderTopLeftRadius: rayon.sm,
+  },
+  coinHautDroit: {
+    top: 0,
+    right: 0,
+    borderTopWidth: EPAISSEUR_COIN,
+    borderRightWidth: EPAISSEUR_COIN,
+    borderTopRightRadius: rayon.sm,
+  },
+  coinBasGauche: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: EPAISSEUR_COIN,
+    borderLeftWidth: EPAISSEUR_COIN,
+    borderBottomLeftRadius: rayon.sm,
+  },
+  coinBasDroit: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: EPAISSEUR_COIN,
+    borderRightWidth: EPAISSEUR_COIN,
+    borderBottomRightRadius: rayon.sm,
+  },
+  aide: { fontSize: 12.5, lineHeight: 18, color: couleurs.texteSecondaire, textAlign: 'center' },
 });

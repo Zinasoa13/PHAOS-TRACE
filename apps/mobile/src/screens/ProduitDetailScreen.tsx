@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { produitsApi, COULEURS_MOUVEMENT, LIBELLES_INCIDENT, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/ProductHistoryTimeline';
 import { useAuthStore } from '../store/auth.store';
 import { SubscriptionBlockedBanner } from '../components/SubscriptionBlockedBanner';
 import { SkeletonChronologie, SkeletonFiche } from '../components/ui/Skeleton';
+import { Bouton } from '../components/ui/Bouton';
+import { Bandeau, Carte, LigneInfo, Pastille } from '../components/ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, typo } from '../theme';
 
 const ICONE_FOYER = require('../../assets/icones/icons8-foyer-48.png');
 
@@ -53,7 +56,7 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
   const preuves = useMemo(() => historique.flatMap((event) => event.preuves), [historique]);
   if (subscriptionBlocked) {
     return (
-      <View style={styles.container}>
+      <View style={styles.blocage}>
         <SubscriptionBlockedBanner
           blocked={subscriptionBlocked}
           message={subscriptionBlockedMessage ?? undefined}
@@ -63,84 +66,216 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
     );
   }
   if (erreur) return <View style={styles.center}>
-    <Text accessibilityRole="alert" style={styles.error}>{erreur}</Text>
-    <Button title="Retour au scan" onPress={() => router.replace('/products/scan')} />
+    <Bandeau ton="danger" titre="Fiche indisponible" message={erreur} style={styles.erreurBandeau} />
+    <Bouton titre="Retour au scan" variante="secondaire" icone="‹" pleineLargeur onPress={() => router.replace('/products/scan')} />
   </View>;
-  if (!produit) return <ScrollView><SkeletonFiche champs={7} libelle="Chargement de la fiche produit" /><View style={{ paddingHorizontal: 16 }}><SkeletonChronologie etapes={3} libelle="Chargement de l’historique" /></View></ScrollView>;
+  if (!produit) return <ScrollView style={styles.ecran} contentContainerStyle={styles.chargement}>
+    <SkeletonFiche champs={7} libelle="Chargement de la fiche produit" />
+    <View style={styles.chargementHistorique}><SkeletonChronologie etapes={3} libelle="Chargement de l’historique" /></View>
+  </ScrollView>;
 
   const statut = (produit.statut_stock || 'Non renseigné').toLowerCase();
   const actionLabel = statut === 'distribue'
     ? 'Scanner un autre produit'
     : 'Scanner pour vérifier le stock';
+  const situation = produit.situation;
+  const mouvement = situation?.dernier_mouvement;
 
-  return <ScrollView contentContainerStyle={styles.container}>
-    <Text style={styles.title}>Fiche équipement</Text>
+  return <ScrollView style={styles.ecran} contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
+    {/* En-tête « hero » : identité de l'équipement */}
     <View style={styles.hero}>
-      <Image source={ICONE_FOYER} style={styles.foyerIcon} accessibilityIgnoresInvertColors accessibilityElementsHidden importantForAccessibility="no" />
+      <View style={styles.heroLueur} pointerEvents="none" />
+      <View style={styles.heroHaut}>
+        <View style={styles.foyerCercle}>
+          <Image source={ICONE_FOYER} style={styles.foyerIcon} accessibilityIgnoresInvertColors accessibilityElementsHidden importantForAccessibility="no" />
+        </View>
+        <Text accessibilityRole="header" style={styles.title}>Fiche équipement</Text>
+      </View>
       <Text style={styles.serialLabel}>Numéro de série</Text>
-      <Text selectable style={styles.serial}>{produit.numero_serie}</Text>
-      <Text style={styles.model}>{produit.modele}</Text>
-      <View style={styles.status}><Text style={styles.statusText}>{produit.statut_stock || 'Statut inconnu'}</Text></View>
+      <Text selectable style={styles.serial} numberOfLines={2}>{produit.numero_serie}</Text>
+      <Text style={styles.model} numberOfLines={2}>{produit.modele}</Text>
+      <Pastille libelle={produit.statut_stock || 'Statut inconnu'} ton="info" style={styles.status} />
     </View>
-    <Pressable accessibilityRole="button" style={styles.action} onPress={() => router.push('/products/scan')}>
-      <Text style={styles.actionText}>{actionLabel}</Text>
-    </Pressable>
 
-    {produit.dolibarr_indisponible && <View accessibilityRole="alert" style={styles.notice}>
-      <Text style={styles.noticeText}>{produit.message_information || 'Dolibarr indisponible ou non synchronisé. Les informations locales sont affichées.'}</Text>
-    </View>}
+    <Bouton titre={actionLabel} icone="⌖" pleineLargeur onPress={() => router.push('/products/scan')} />
 
-    <Text style={styles.sectionTitle}>Informations clés</Text>
-    <View style={styles.row}><Text style={styles.label}>Localisation / lot</Text><Text style={styles.value}>{produit.lotProduit?.code_lot || produit.reference_lot || 'Non renseigné'}</Text></View>
-    <View style={styles.row}><Text style={styles.label}>Catégorie</Text><Text style={styles.value}>{produit.categorie || 'Non renseignée'}</Text></View>
-    <View style={styles.row}><Text style={styles.label}>Conformité</Text><Text style={styles.value}>{produit.statut_conformite || 'Non renseignée'}</Text></View>
-    <View style={styles.row}><Text style={styles.label}>Libellé commercial</Text><Text style={styles.value}>{produit.donnees_commerciales.libelle || 'Non synchronisé'}</Text></View>
-    <View style={styles.row}><Text style={styles.label}>Prix de référence</Text><Text style={styles.value}>{produit.donnees_commerciales.prix_reference ?? 'Non renseigné'}</Text></View>
-    {!!produit.donnees_commerciales.description && <View style={styles.row}><Text style={styles.label}>Description</Text><Text style={styles.value}>{produit.donnees_commerciales.description}</Text></View>}
-    {produit.situation && <>
-      <Text style={styles.sectionTitle}>Situation actuelle</Text>
-      <View style={styles.row}><Text style={styles.label}>Bénéficiaire actuel</Text><Text style={styles.value}>{produit.situation.possesseur ? `${produit.situation.possesseur.nom} (${produit.situation.possesseur.type})` : 'Aucun (stock PHAOS / retourné / rebut)'}</Text></View>
-      <View style={styles.row}><Text style={styles.label}>Dernier mouvement</Text>{produit.situation.dernier_mouvement ? (() => {
-        const m = produit.situation.dernier_mouvement;
-        const c = COULEURS_MOUVEMENT[m.type] ?? { bg: '#f1f5f9', border: '#cbd5e1', text: '#334155' };
-        return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
-          <View style={{ backgroundColor: c.bg, borderColor: c.border, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}><Text style={{ color: c.text, fontWeight: '700', fontSize: 13 }}>{m.type}</Text></View>
-          <Text style={{ color: '#64748b' }}>{new Date(m.date).toLocaleDateString('fr-FR')}</Text>
-        </View>;
-      })() : <Text style={styles.value}>Aucun mouvement</Text>}</View>
-      {!!produit.situation.dernier_mouvement && <View style={styles.row}><Text style={styles.label}>Responsable du mouvement</Text><Text style={styles.value}>{`${produit.situation.dernier_mouvement.responsable ?? 'Non renseigné'} — ${produit.situation.dernier_mouvement.fonction_responsable}`}</Text></View>}
-      <View style={styles.row}><Text style={styles.label}>Garantie</Text><Text style={styles.value}>{produit.situation.garantie ? `${produit.situation.garantie.statut === 'actif' ? 'Active' : 'Expirée'} · ${Math.round(produit.situation.garantie.pourcentage_restant)} % restant · expire le ${new Date(produit.situation.garantie.date_expiration).toLocaleDateString('fr-FR')}` : produit.situation.dernier_mouvement?.type === 'Rebut' ? 'Sans garantie — produit rebuté' : produit.situation.dernier_mouvement?.type === 'Retour' ? 'Sans garantie — produit retourné' : 'Aucune garantie activée'}</Text></View>
-      {!!produit.situation.incident && <View style={[styles.row, { borderColor: '#fca5a5', backgroundColor: '#fef2f2' }]}><Text style={styles.label}>Incident signalé</Text><Text style={[styles.value, { color: '#991b1b' }]}>{`${(produit.situation.incident.detail && LIBELLES_INCIDENT[produit.situation.incident.detail]) || produit.situation.incident.detail || 'Incident'} · ${new Date(produit.situation.incident.date).toLocaleDateString('fr-FR')}`}</Text></View>}
+    {produit.dolibarr_indisponible && <Bandeau
+      ton="alerte"
+      message={produit.message_information || 'Dolibarr indisponible ou non synchronisé. Les informations locales sont affichées.'}
+    />}
+
+    <Text accessibilityRole="header" style={styles.sectionTitle}>Informations clés</Text>
+    <Carte style={styles.carteInfos}>
+      <LigneInfo libelle="Localisation / lot" valeur={produit.lotProduit?.code_lot || produit.reference_lot || 'Non renseigné'} />
+      <LigneInfo libelle="Catégorie" valeur={produit.categorie || 'Non renseignée'} />
+      <LigneInfo libelle="Conformité" valeur={produit.statut_conformite || 'Non renseignée'} />
+      <LigneInfo libelle="Libellé commercial" valeur={produit.donnees_commerciales.libelle || 'Non synchronisé'} />
+      <LigneInfo
+        libelle="Prix de référence"
+        valeur={String(produit.donnees_commerciales.prix_reference ?? 'Non renseigné')}
+        derniere={!produit.donnees_commerciales.description && !produit.codeQr?.code}
+      />
+      {!!produit.codeQr?.code && <LigneInfo libelle="Code QR" valeur={produit.codeQr.code} derniere={!produit.donnees_commerciales.description} />}
+      {!!produit.donnees_commerciales.description && <View style={styles.blocTexte}>
+        <Text style={styles.label}>Description</Text>
+        <Text style={styles.texteLong}>{produit.donnees_commerciales.description}</Text>
+      </View>}
+    </Carte>
+
+    {situation && <>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Situation actuelle</Text>
+      <Carte style={styles.carteInfos}>
+        <LigneInfo libelle="Bénéficiaire actuel" valeur={situation.possesseur ? `${situation.possesseur.nom} (${situation.possesseur.type})` : 'Aucun (stock PHAOS / retourné / rebut)'} />
+        <LigneInfo libelle="Dernier mouvement" valeur={mouvement ? (() => {
+          const c = COULEURS_MOUVEMENT[mouvement.type] ?? { bg: couleurs.surfaceDouce, border: couleurs.bordureForte, text: couleurs.encreBordure };
+          return <View style={styles.mouvement}>
+            <View style={[styles.mouvementPuce, { backgroundColor: c.bg, borderColor: c.border }]}>
+              <Text style={[styles.mouvementTexte, { color: c.text }]} numberOfLines={1}>{mouvement.type}</Text>
+            </View>
+            <Text style={styles.mouvementDate}>{new Date(mouvement.date).toLocaleDateString('fr-FR')}</Text>
+          </View>;
+        })() : 'Aucun mouvement'} />
+        {!!mouvement && <LigneInfo libelle="Responsable du mouvement" valeur={`${mouvement.responsable ?? 'Non renseigné'} — ${mouvement.fonction_responsable}`} />}
+        <LigneInfo derniere libelle="Garantie" valeur={situation.garantie ? `${situation.garantie.statut === 'actif' ? 'Active' : 'Expirée'} · ${Math.round(situation.garantie.pourcentage_restant)} % restant · expire le ${new Date(situation.garantie.date_expiration).toLocaleDateString('fr-FR')}` : mouvement?.type === 'Rebut' ? 'Sans garantie — produit rebuté' : mouvement?.type === 'Retour' ? 'Sans garantie — produit retourné' : 'Aucune garantie activée'} />
+      </Carte>
+      {!!situation.incident && <Bandeau
+        ton="danger"
+        titre="Incident signalé"
+        message={`${(situation.incident.detail && LIBELLES_INCIDENT[situation.incident.detail]) || situation.incident.detail || 'Incident'} · ${new Date(situation.incident.date).toLocaleDateString('fr-FR')}`}
+      />}
     </>}
-    {!!produit.codeQr?.code && <View style={styles.row}><Text style={styles.label}>Code QR</Text><Text selectable style={styles.value}>{produit.codeQr.code}</Text></View>}
 
-    <Pressable style={styles.historyToggle} onPress={() => setHistoriqueOuvert((ouvert) => !ouvert)}>
-      <Text style={styles.sectionTitle}>Historique et preuves</Text><Text style={styles.link}>{historiqueOuvert ? 'Masquer' : `Afficher (${historique.length})`}</Text>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: historiqueOuvert }}
+      accessibilityLabel={historiqueOuvert ? 'Masquer l’historique et les preuves' : `Afficher l’historique et les preuves, ${historique.length} événement(s)`}
+      style={({ pressed }) => [styles.historyToggle, pressed && styles.presse]}
+      onPress={() => setHistoriqueOuvert((ouvert) => !ouvert)}
+    >
+      <View style={styles.historyTextes}>
+        <Text style={styles.surtitre}>Traçabilité</Text>
+        <Text style={styles.historyTitre}>Historique et preuves</Text>
+      </View>
+      <View style={styles.historyAction}>
+        <Text style={styles.link}>{historiqueOuvert ? 'Masquer' : `Afficher (${historique.length})`}</Text>
+        <Text style={styles.chevron}>{historiqueOuvert ? '▴' : '▾'}</Text>
+      </View>
     </Pressable>
     {historiqueOuvert && <>
-      {preuves.length > 0 && <View style={styles.proofs}>
+      {preuves.length > 0 && <Carte style={styles.proofs}>
         <Text style={styles.label}>Pièces justificatives</Text>
-        {preuves.map((preuve) => <Pressable key={preuve.id} onPress={() => void Linking.openURL(preuve.url_fichier)}>
-          <Text style={styles.link}>{preuve.type_source} · Ouvrir le document</Text>
+        {preuves.map((preuve) => <Pressable
+          key={preuve.id}
+          accessibilityRole="link"
+          accessibilityLabel={`${preuve.type_source}, ouvrir le document`}
+          style={({ pressed }) => [styles.preuve, pressed && styles.presse]}
+          onPress={() => void Linking.openURL(preuve.url_fichier)}
+        >
+          <View style={styles.preuveIcone}><Text style={styles.preuveIconeTexte}>⎙</Text></View>
+          <Text style={styles.preuveTexte} numberOfLines={1}>{preuve.type_source} · Ouvrir le document</Text>
+          <Text style={styles.chevron}>›</Text>
         </Pressable>)}
-      </View>}
+      </Carte>}
       <ProductHistoryTimeline evenements={historique} chargement={historiqueEnCours} erreur={erreurHistorique} />
     </>}
   </ScrollView>;
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20, gap: 10, backgroundColor: '#fff' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
-  title: { fontSize: 24, fontWeight: '700', marginBottom: 4 },
-  hero: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 14, padding: 18, gap: 5 },
-  foyerIcon: { width: 48, height: 48, marginBottom: 4 },
-  serialLabel: { color: '#64748b', fontSize: 13 }, serial: { fontSize: 23, fontWeight: '800', color: '#0f172a' },
-  model: { color: '#475569', fontSize: 16 }, status: { alignSelf: 'flex-start', backgroundColor: '#dbeafe', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, marginTop: 5 },
-  statusText: { color: '#1e40af', fontWeight: '700' }, action: { padding: 14, borderRadius: 10, backgroundColor: '#1d4ed8', alignItems: 'center' }, actionText: { color: '#fff', fontWeight: '700' },
-  error: { color: '#991b1b', textAlign: 'center', backgroundColor: '#fef2f2', padding: 14, borderRadius: 10 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', marginTop: 10 },
-  notice: { backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 10, padding: 14 }, noticeText: { color: '#78350f' },
-  row: { borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, padding: 14 }, label: { color: '#64748b', fontSize: 13 }, value: { fontSize: 16, fontWeight: '600', marginTop: 4 },
-  historyToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, link: { color: '#1d4ed8', marginTop: 8, fontWeight: '600' }, proofs: { gap: 5, borderRadius: 10, backgroundColor: '#f8fafc', padding: 14 },
+  ecran: { flex: 1, backgroundColor: couleurs.fond },
+  blocage: { flex: 1, padding: espace.lg, backgroundColor: couleurs.fond },
+  container: { padding: espace.lg, paddingBottom: espace.xxxl, gap: espace.md },
+  chargement: { paddingBottom: espace.xxxl },
+  chargementHistorique: { paddingHorizontal: espace.lg },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'stretch', padding: espace.xxl, gap: espace.lg, backgroundColor: couleurs.fond },
+  erreurBandeau: { alignSelf: 'stretch' },
+
+  hero: {
+    backgroundColor: couleurs.encre,
+    borderRadius: rayon.xl,
+    padding: espace.xl,
+    gap: espace.xs,
+    overflow: 'hidden',
+    ...ombres.elevee,
+  },
+  heroLueur: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    right: -80,
+    top: -90,
+    backgroundColor: 'rgba(234, 88, 12, 0.22)',
+  },
+  heroHaut: { flexDirection: 'row', alignItems: 'center', gap: espace.md, marginBottom: espace.md },
+  foyerCercle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: couleurs.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: couleurs.orangeClair,
+  },
+  foyerIcon: { width: 32, height: 32 },
+  title: { ...typo.surtitre, color: couleurs.orangeClair, flex: 1 },
+  serialLabel: { fontSize: 12, color: couleurs.texteInverseDoux, letterSpacing: 0.3 },
+  serial: { ...typo.affiche, fontSize: 26, color: couleurs.texteInverse },
+  model: { fontSize: 15, lineHeight: 21, color: couleurs.texteInverseDoux },
+  status: { marginTop: espace.sm },
+
+  sectionTitle: { ...typo.surtitre, color: couleurs.texteDiscret, marginTop: espace.md, marginLeft: espace.xs },
+  carteInfos: { paddingVertical: espace.xs, gap: 0 },
+  label: { ...typo.etiquette, fontSize: 12, color: couleurs.texteDiscret },
+  blocTexte: { paddingVertical: espace.md, gap: espace.xs },
+  texteLong: { ...typo.corps, fontSize: 14, lineHeight: 21, color: couleurs.texteSecondaire },
+
+  mouvement: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: espace.sm },
+  mouvementPuce: { borderWidth: 1, borderRadius: rayon.pilule, paddingHorizontal: 10, paddingVertical: 3 },
+  mouvementTexte: { fontWeight: '700', fontSize: 12.5 },
+  mouvementDate: { fontSize: 12.5, color: couleurs.texteDiscret },
+
+  historyToggle: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    minHeight: CIBLE_TACTILE + 16,
+    marginTop: espace.md,
+    paddingHorizontal: espace.lg,
+    paddingVertical: espace.md,
+    borderRadius: rayon.lg,
+    backgroundColor: couleurs.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: couleurs.bordure,
+    ...ombres.douce,
+  },
+  historyTextes: { flex: 1, gap: 2 },
+  surtitre: typo.surtitre,
+  historyTitre: typo.sousTitre,
+  historyAction: { flexDirection: 'row', alignItems: 'center', gap: espace.xs },
+  link: { color: couleurs.orange, fontWeight: '700', fontSize: 13 },
+  chevron: { color: couleurs.orange, fontSize: 16, fontWeight: '700' },
+  presse: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+
+  proofs: { gap: espace.xs },
+  preuve: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: CIBLE_TACTILE,
+    paddingVertical: espace.xs,
+  },
+  preuveIcone: {
+    width: 34,
+    height: 34,
+    borderRadius: rayon.sm,
+    backgroundColor: couleurs.orangeLueur,
+    borderWidth: 1,
+    borderColor: couleurs.orangePale,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  preuveIconeTexte: { color: couleurs.orange, fontSize: 15, fontWeight: '700' },
+  preuveTexte: { flex: 1, fontSize: 14, fontWeight: '600', color: couleurs.texte },
 });

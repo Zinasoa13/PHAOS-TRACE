@@ -10,6 +10,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { couleurs } from '../../theme';
+
 /**
  * Skeleton screens : silhouettes grises pulsées affichées à la place des
  * listes pendant leur chargement depuis la base de données. Tous les blocs
@@ -17,7 +19,7 @@ import {
  * « Réduire les animations » est activé sur l'appareil.
  */
 
-const COULEUR_BLOC = '#E2E8F0';
+const COULEUR_BLOC = couleurs.bordure;
 const DUREE_DEMI_CYCLE_MS = 750;
 
 const ContextePulsation = createContext<Animated.Value | null>(null);

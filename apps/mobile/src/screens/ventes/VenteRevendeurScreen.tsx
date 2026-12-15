@@ -3,12 +3,12 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import {
@@ -31,6 +31,24 @@ import {
   separerNumerosSerie,
 } from '../../components/produit/numerosSerie';
 import { SkeletonListe } from '../../components/ui/Skeleton';
+import { Bouton } from '../../components/ui/Bouton';
+import {
+  Bandeau,
+  Carte,
+  ChampTexte,
+  EnTeteSection,
+  EtatVide,
+  Segment,
+} from '../../components/ui/Elements';
+import {
+  CIBLE_TACTILE,
+  couleurs,
+  espace,
+  ombres,
+  rayon,
+  tons,
+  typo,
+} from '../../theme';
 
 const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
   { value: 'ESPECES', label: 'Espèces' },
@@ -39,6 +57,32 @@ const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
 ];
 
 type ModeRevendeur = 'existant' | 'nouveau';
+
+/** En-tête d'étape numérotée d'une carte du formulaire. */
+function TitreEtape({
+  numero,
+  titre,
+  obligatoire = false,
+  action,
+}: {
+  numero: number;
+  titre: string;
+  obligatoire?: boolean;
+  action?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.etape}>
+      <View style={styles.etapeNumero}>
+        <Text style={styles.etapeNumeroTexte}>{numero}</Text>
+      </View>
+      <Text accessibilityRole="header" style={styles.etapeTitre} numberOfLines={1}>
+        {titre}
+        {obligatoire ? <Text style={styles.obligatoire}> *</Text> : null}
+      </Text>
+      {action}
+    </View>
+  );
+}
 
 /** Compare deux numéros sur leurs 9 derniers chiffres (034…, +26134…, espaces). */
 function cleTelephone(valeur: string): string {
@@ -238,147 +282,169 @@ export const VenteRevendeurScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Vente à revendeur</Text>
-      <Text style={styles.subtitle}>
-        Sélectionnez un revendeur déjà enregistré ou créez-en un nouveau. Pour
-        un nouveau revendeur, un compte avec code PIN est créé à la validation.
-      </Text>
+    <ScrollView
+      style={styles.ecran}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
+      <EnTeteSection
+        surtitre="Vente terrain"
+        titre="Vente à revendeur"
+        description="Sélectionnez un revendeur déjà enregistré ou créez-en un nouveau. Pour un nouveau revendeur, un compte avec code PIN est créé à la validation."
+      />
 
-      {erreur ? (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{erreur}</Text>
-        </View>
-      ) : null}
+      {erreur ? <Bandeau ton="danger" message={erreur} /> : null}
 
       {confirmation ? (
-        <View style={styles.pinBox}>
-          <Text style={styles.pinTitle}>Vente revendeur validée</Text>
-          <Text style={styles.pinSubtitle}>
-            Identifiant : {confirmation.identifiant_telephone}
-          </Text>
+        <Carte accent={couleurs.succes} style={styles.pinCarte}>
+          <View style={styles.pinEntete}>
+            <View style={styles.pinIcone}>
+              <Text style={styles.pinIconeTexte}>✓</Text>
+            </View>
+            <View style={styles.flex}>
+              <Text accessibilityRole="header" style={styles.pinTitle}>
+                Vente revendeur validée
+              </Text>
+              <Text style={styles.pinSubtitle} selectable>
+                Identifiant : {confirmation.identifiant_telephone}
+              </Text>
+            </View>
+          </View>
           {confirmation.code_pin_genere ? (
             <>
-              <Text style={styles.pinCodeLabel}>Code PIN généré :</Text>
-              <Text style={styles.pinCode}>{confirmation.code_pin_genere}</Text>
-              <TouchableOpacity
-                style={styles.shareBtn}
-                onPress={() => void handlePartagerIdentifiants()}
-              >
-                <Text style={styles.shareBtnText}>
-                  Copier / Partager les identifiants
+              <View style={styles.pinTuile}>
+                <Text style={styles.pinCodeLabel}>Code PIN généré :</Text>
+                <Text
+                  style={styles.pinCode}
+                  selectable
+                  accessibilityLabel={`Code PIN généré : ${confirmation.code_pin_genere.split('').join(' ')}`}
+                >
+                  {confirmation.code_pin_genere}
                 </Text>
-              </TouchableOpacity>
+              </View>
+              <Bouton
+                titre="Copier / Partager les identifiants"
+                variante="sombre"
+                icone="↗"
+                pleineLargeur
+                onPress={() => void handlePartagerIdentifiants()}
+              />
             </>
           ) : (
             <Text style={styles.pinSubtitle}>
               Vente rattachée au compte revendeur existant.
             </Text>
           )}
-        </View>
+        </Carte>
       ) : null}
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>1. Revendeur</Text>
-        <View style={styles.chipRow}>
-          {(
-            [
-              { value: 'existant', label: `Revendeur existant (${revendeurs.length})` },
-              { value: 'nouveau', label: 'Nouveau revendeur' },
-            ] as Array<{ value: ModeRevendeur; label: string }>
-          ).map((option) => (
-            <TouchableOpacity
-              key={option.value}
-              onPress={() => changerMode(option.value)}
-              style={[
-                styles.chip,
-                modeRevendeur === option.value && styles.chipActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  modeRevendeur === option.value && styles.chipTextActive,
-                ]}
-              >
-                {option.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+      <Carte>
+        <TitreEtape numero={1} titre="Revendeur" />
+        <Segment<ModeRevendeur>
+          options={[
+            { valeur: 'existant', libelle: `Revendeur existant (${revendeurs.length})` },
+            { valeur: 'nouveau', libelle: 'Nouveau revendeur' },
+          ]}
+          valeur={modeRevendeur}
+          onChange={changerMode}
+        />
 
         {modeRevendeur === 'existant' ? (
           <>
-            <TextInput
-              style={styles.input}
-              value={recherche}
-              onChangeText={setRecherche}
-              placeholder="Rechercher : nom, téléphone, village, région"
-            />
+            <View style={styles.recherche}>
+              <Text style={styles.rechercheIcone}>⌕</Text>
+              <TextInput
+                style={styles.rechercheSaisie}
+                value={recherche}
+                onChangeText={setRecherche}
+                placeholder="Rechercher : nom, téléphone, village, région"
+                placeholderTextColor={couleurs.texteDesactive}
+                accessibilityLabel="Rechercher un revendeur"
+                returnKeyType="search"
+              />
+            </View>
             {chargementRevendeurs ? (
               <SkeletonListe lignes={4} sousLignes={1} avatar libelle="Chargement des revendeurs" />
             ) : erreurRevendeurs ? (
-              <View style={{ gap: 4 }}>
-                <Text style={styles.errorText}>{erreurRevendeurs}</Text>
-                <TouchableOpacity onPress={() => void chargerRevendeurs()}>
-                  <Text style={styles.link}>Réessayer</Text>
-                </TouchableOpacity>
+              <View style={styles.blocErreur}>
+                <Bandeau ton="danger" message={erreurRevendeurs} />
+                <Bouton
+                  titre="Réessayer"
+                  variante="secondaire"
+                  taille="compact"
+                  icone="↻"
+                  onPress={() => void chargerRevendeurs()}
+                  style={styles.alignDebut}
+                />
               </View>
             ) : revendeursFiltres.length === 0 ? (
-              <Text style={styles.muted}>
-                {revendeurs.length === 0
-                  ? 'Aucun revendeur enregistré pour le moment.'
-                  : 'Aucun revendeur ne correspond à la recherche.'}
-              </Text>
+              <EtatVide
+                icone="⌕"
+                titre={
+                  revendeurs.length === 0
+                    ? 'Aucun revendeur enregistré pour le moment.'
+                    : 'Aucun revendeur ne correspond à la recherche.'
+                }
+              />
             ) : (
-              revendeursFiltres.map((r) => {
-                const coche = revendeurSelectionne?.id === r.id;
-                return (
-                  <TouchableOpacity
-                    key={r.id}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: coche }}
-                    style={[styles.revendeurItem, coche && styles.revendeurItemActif]}
-                    onPress={() =>
-                      coche
-                        ? setRevendeurSelectionne(null)
-                        : selectionnerRevendeur(r)
-                    }
-                  >
-                    <View style={[styles.checkbox, coche && styles.checkboxActif]}>
-                      {coche ? <Text style={styles.checkboxCoche}>✓</Text> : null}
-                    </View>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={styles.selectionNom}>{r.nom}</Text>
-                      <Text style={styles.revendeurInfo}>
-                        {r.telephone || 'Téléphone non renseigné'}
-                        {r.region ? ` · ${r.region}` : ''}
-                      </Text>
-                      <Text style={styles.revendeurInfo}>
-                        {r.adresse_village_fokontany || 'Adresse non renseignée'} ·{' '}
-                        {r.nombre_ventes} vente(s)
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })
+              <View style={styles.liste}>
+                {revendeursFiltres.map((r) => {
+                  const coche = revendeurSelectionne?.id === r.id;
+                  return (
+                    <Pressable
+                      key={r.id}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: coche }}
+                      accessibilityLabel={`${r.nom}, ${r.telephone || 'Téléphone non renseigné'}`}
+                      style={({ pressed }) => [
+                        styles.revendeurItem,
+                        coche && styles.revendeurItemActif,
+                        pressed && styles.presse,
+                      ]}
+                      onPress={() =>
+                        coche
+                          ? setRevendeurSelectionne(null)
+                          : selectionnerRevendeur(r)
+                      }
+                    >
+                      <View style={[styles.checkbox, coche && styles.checkboxActif]}>
+                        {coche ? <Text style={styles.checkboxCoche}>✓</Text> : null}
+                      </View>
+                      <View style={styles.revendeurTextes}>
+                        <Text style={styles.selectionNom} numberOfLines={1}>
+                          {r.nom}
+                        </Text>
+                        <Text style={styles.revendeurInfo} numberOfLines={1}>
+                          {r.telephone || 'Téléphone non renseigné'}
+                          {r.region ? ` · ${r.region}` : ''}
+                        </Text>
+                        <Text style={styles.revendeurInfo} numberOfLines={1}>
+                          {r.adresse_village_fokontany || 'Adresse non renseignée'} ·{' '}
+                          {r.nombre_ventes} vente(s)
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
             )}
 
             {revendeurSelectionne ? (
               <View style={styles.selectionBox}>
-                <Text style={styles.selectionNom}>
-                  Revendeur sélectionné : {revendeurSelectionne.nom}
+                <Text style={styles.selectionSurtitre}>Revendeur sélectionné :</Text>
+                <Text style={styles.selectionNomFort} numberOfLines={2}>
+                  {revendeurSelectionne.nom}
                 </Text>
-                <Text style={styles.label}>Adresse / Village / Fokontany *</Text>
-                <TextInput
-                  style={styles.input}
+                <ChampTexte
+                  libelle="Adresse / Village / Fokontany"
+                  obligatoire
                   value={adresse}
                   onChangeText={setAdresse}
                   placeholder="Fokontany / Village"
                 />
-                <Text style={styles.label}>Région *</Text>
-                <TextInput
-                  style={styles.input}
+                <ChampTexte
+                  libelle="Région"
+                  obligatoire
                   value={region}
                   onChangeText={setRegion}
                   placeholder="ex: Analamanga"
@@ -387,74 +453,73 @@ export const VenteRevendeurScreen: React.FC = () => {
             ) : null}
           </>
         ) : (
-        <>
-        <Text style={styles.label}>Nom du revendeur *</Text>
-        <TextInput
-          style={styles.input}
-          value={nomAcheteur}
-          onChangeText={setNomAcheteur}
-          placeholder="ex: Rakoto Jean"
-        />
+          <>
+            <ChampTexte
+              libelle="Nom du revendeur"
+              obligatoire
+              value={nomAcheteur}
+              onChangeText={setNomAcheteur}
+              placeholder="ex: Rakoto Jean"
+            />
 
-        <Text style={styles.label}>Numéro de téléphone *</Text>
-        <TextInput
-          style={styles.input}
-          keyboardType="phone-pad"
-          value={telephone}
-          onChangeText={setTelephone}
-          placeholder="0341234567"
-        />
-        {revendeurMemeTelephone ? (
-          <View style={styles.warningBox}>
-            <Text style={styles.warningText}>
-              Ce numéro appartient déjà au revendeur «{' '}
-              {revendeurMemeTelephone.nom} » (
-              {revendeurMemeTelephone.nombre_ventes} vente(s)). La vente lui
-              sera rattachée, aucun nouveau compte ne sera créé.
-            </Text>
-            <TouchableOpacity
-              onPress={() => selectionnerRevendeur(revendeurMemeTelephone)}
-            >
-              <Text style={styles.link}>Sélectionner ce revendeur</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
+            <ChampTexte
+              libelle="Numéro de téléphone"
+              obligatoire
+              keyboardType="phone-pad"
+              value={telephone}
+              onChangeText={setTelephone}
+              placeholder="0341234567"
+            />
+            {revendeurMemeTelephone ? (
+              <View style={styles.blocErreur}>
+                <Bandeau
+                  ton="alerte"
+                  message={`Ce numéro appartient déjà au revendeur « ${revendeurMemeTelephone.nom} » (${revendeurMemeTelephone.nombre_ventes} vente(s)). La vente lui sera rattachée, aucun nouveau compte ne sera créé.`}
+                />
+                <Bouton
+                  titre="Sélectionner ce revendeur"
+                  variante="secondaire"
+                  taille="compact"
+                  onPress={() => selectionnerRevendeur(revendeurMemeTelephone)}
+                  style={styles.alignDebut}
+                />
+              </View>
+            ) : null}
 
-        <Text style={styles.label}>Adresse / Village / Fokontany *</Text>
-        <TextInput
-          style={styles.input}
-          value={adresse}
-          onChangeText={setAdresse}
-          placeholder="Fokontany / Village"
-        />
-        <Text style={styles.label}>Région *</Text>
-        <TextInput
-          style={styles.input}
-          value={region}
-          onChangeText={setRegion}
-          placeholder="ex: Analamanga"
-        />
-        </>
+            <ChampTexte
+              libelle="Adresse / Village / Fokontany"
+              obligatoire
+              value={adresse}
+              onChangeText={setAdresse}
+              placeholder="Fokontany / Village"
+            />
+            <ChampTexte
+              libelle="Région"
+              obligatoire
+              value={region}
+              onChangeText={setRegion}
+              placeholder="ex: Analamanga"
+            />
+          </>
         )}
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>2. Produits & Paiement</Text>
-        <Text style={styles.label}>
-          Numéros de série des foyers (séparés par virgule ou retour à la ligne)
-        </Text>
+      <Carte>
+        <TitreEtape numero={2} titre="Produits & Paiement" />
         <ScanProduitInline
           libelle="Scanner le QR code d’un foyer"
           onNumeroSerie={(numero) =>
             setNumerosSerieText((texte) => ajouterNumeroSerie(texte, numero))
           }
         />
-        <TextInput
-          style={[styles.input, styles.textArea]}
+        <ChampTexte
+          libelle="Numéros de série des foyers"
+          aide="Séparés par virgule ou retour à la ligne."
           multiline
           value={numerosSerieText}
           onChangeText={setNumerosSerieText}
           placeholder="ex: PT-002-000077, PT-002-000078"
+          autoCapitalize="characters"
         />
         {separerNumerosSerie(numerosSerieText).map((numero) => (
           <FicheProduitMini
@@ -464,94 +529,105 @@ export const VenteRevendeurScreen: React.FC = () => {
           />
         ))}
 
-        <Text style={styles.label}>Prix unitaire (Ar) *</Text>
-        <TextInput
-          style={styles.input}
+        <View style={styles.separateur} />
+
+        <ChampTexte
+          libelle="Prix unitaire (Ar)"
+          obligatoire
           keyboardType="numeric"
           value={prixUnitaire}
           onChangeText={setPrixUnitaire}
           placeholder="ex: 45000"
         />
 
-        <Text style={styles.label}>Moyen de paiement</Text>
-        <View style={styles.chipRow}>
-          {MOYENS_PAIEMENT.map((m) => (
-            <TouchableOpacity
-              key={m.value}
-              onPress={() => setMoyenPaiement(m.value)}
-              style={[
-                styles.chip,
-                moyenPaiement === m.value && styles.chipActive,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  moyenPaiement === m.value && styles.chipTextActive,
-                ]}
-              >
-                {m.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+        <View style={styles.champ}>
+          <Text style={typo.etiquette}>Moyen de paiement</Text>
+          <Segment<MoyenPaiementVente>
+            options={MOYENS_PAIEMENT.map((m) => ({ valeur: m.value, libelle: m.label }))}
+            valeur={moyenPaiement}
+            onChange={setMoyenPaiement}
+          />
         </View>
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>
-            3. Preuves photo ({photos.length}) *
-          </Text>
-          <TouchableOpacity onPress={() => setCameraVisible(true)}>
-            <Text style={styles.link}>Prendre une photo</Text>
-          </TouchableOpacity>
-        </View>
+      <Carte>
+        <TitreEtape
+          numero={3}
+          titre={`Preuves photo (${photos.length})`}
+          obligatoire
+          action={
+            <Bouton
+              titre="Prendre une photo"
+              variante="secondaire"
+              taille="compact"
+              icone="◉"
+              onPress={() => setCameraVisible(true)}
+            />
+          }
+        />
         {photos.length > 0 ? (
-          <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.galerie}
+          >
             {photos.map((p) => (
               <Image
                 key={p.id}
                 source={{ uri: p.uri }}
                 style={styles.thumbnail}
+                accessibilityIgnoresInvertColors
               />
             ))}
           </ScrollView>
         ) : (
-          <Text style={styles.muted}>Aucune photo capturée.</Text>
+          <View style={styles.zoneVide}>
+            <Text style={styles.muted}>Aucune photo capturée.</Text>
+          </View>
         )}
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>4. Position GPS</Text>
-          <TouchableOpacity onPress={() => void rafraichirPosition()}>
-            <Text style={styles.link}>Actualiser</Text>
-          </TouchableOpacity>
-        </View>
+      <Carte>
+        <TitreEtape
+          numero={4}
+          titre="Position GPS"
+          action={
+            <Bouton
+              titre="Actualiser"
+              variante="fantome"
+              taille="compact"
+              icone="↻"
+              onPress={() => void rafraichirPosition()}
+            />
+          }
+        />
         {gpsLoading ? (
-          <ActivityIndicator />
+          <View style={styles.gpsBloc}>
+            <ActivityIndicator color={couleurs.orange} />
+          </View>
         ) : coordonnees ? (
-          <Text style={styles.gpsText}>
-            {coordonnees.latitude.toFixed(6)}, {coordonnees.longitude.toFixed(6)}
-          </Text>
+          <View style={[styles.gpsBloc, styles.gpsOk]}>
+            <View style={[styles.gpsPoint, styles.gpsPointOk]} />
+            <Text style={styles.gpsText} selectable>
+              {coordonnees.latitude.toFixed(6)}, {coordonnees.longitude.toFixed(6)}
+            </Text>
+          </View>
         ) : (
-          <Text style={styles.errorText}>
-            {gpsError || 'Position GPS indisponible'}
-          </Text>
+          <View style={[styles.gpsBloc, styles.gpsKo]} accessibilityRole="alert">
+            <View style={[styles.gpsPoint, styles.gpsPointKo]} />
+            <Text style={styles.errorText}>
+              {gpsError || 'Position GPS indisponible'}
+            </Text>
+          </View>
         )}
-      </View>
+      </Carte>
 
-      <TouchableOpacity
-        style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
-        disabled={submitting}
+      <Bouton
+        titre="Valider la vente à revendeur"
+        chargement={submitting}
+        pleineLargeur
         onPress={() => void handleSoumettre()}
-      >
-        {submitting ? (
-          <ActivityIndicator color="#FFFFFF" />
-        ) : (
-          <Text style={styles.submitBtnText}>Valider la vente à revendeur</Text>
-        )}
-      </TouchableOpacity>
+      />
 
       <CameraPreuveModal
         visible={cameraVisible}
@@ -566,45 +642,182 @@ export const VenteRevendeurScreen: React.FC = () => {
 export default VenteRevendeurScreen;
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, backgroundColor: '#F8FAFC', paddingBottom: 40 },
-  title: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
-  subtitle: { fontSize: 13, color: '#475569' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  label: { fontSize: 12, fontWeight: '600', color: '#475569', marginTop: 4 },
-  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 14, backgroundColor: '#FFFFFF' },
-  textArea: { minHeight: 68, textAlignVertical: 'top' },
-  chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC' },
-  chipActive: { borderColor: '#EA580C', backgroundColor: '#FFF7ED' },
-  chipText: { fontSize: 12, fontWeight: '600', color: '#475569' },
-  chipTextActive: { color: '#EA580C' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  link: { color: '#EA580C', fontSize: 13, fontWeight: '600' },
-  muted: { fontSize: 13, color: '#64748B', fontStyle: 'italic' },
-  thumbnail: { width: 72, height: 72, borderRadius: 8 },
-  gpsText: { fontSize: 13, fontWeight: '600', color: '#166534' },
-  selectionBox: { backgroundColor: '#FFF7ED', borderColor: '#FDBA74', borderWidth: 1, borderRadius: 10, padding: 12, gap: 2 },
-  selectionNom: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  selectionInfo: { fontSize: 13, color: '#475569' },
-  revendeurItem: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, backgroundColor: '#F8FAFC' },
-  revendeurItemActif: { borderColor: '#EA580C', backgroundColor: '#FFF7ED' },
-  checkbox: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: '#94A3B8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
-  checkboxActif: { borderColor: '#EA580C', backgroundColor: '#EA580C' },
-  checkboxCoche: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', lineHeight: 16 },
-  revendeurInfo: { fontSize: 12, color: '#64748B' },
-  warningBox: { backgroundColor: '#FFFBEB', borderColor: '#FCD34D', borderWidth: 1, borderRadius: 8, padding: 10, gap: 4 },
-  warningText: { color: '#92400E', fontSize: 12 },
-  errorBox: { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 10, padding: 12 },
-  errorText: { color: '#991B1B', fontSize: 13 },
-  pinBox: { backgroundColor: '#ECFDF5', borderColor: '#6EE7B7', borderWidth: 1, borderRadius: 12, padding: 16, gap: 6 },
-  pinTitle: { fontSize: 16, fontWeight: '700', color: '#065F46' },
-  pinSubtitle: { fontSize: 13, color: '#047857' },
-  pinCodeLabel: { fontSize: 12, color: '#065F46', marginTop: 4 },
-  pinCode: { fontSize: 28, fontWeight: '800', letterSpacing: 4, color: '#064E3B' },
-  shareBtn: { marginTop: 8, backgroundColor: '#047857', borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
-  shareBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  submitBtn: { backgroundColor: '#EA580C', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  submitBtnDisabled: { opacity: 0.45 },
-  submitBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  ecran: { flex: 1, backgroundColor: couleurs.fond },
+  container: {
+    padding: espace.lg,
+    paddingTop: espace.xl,
+    gap: espace.lg,
+    paddingBottom: espace.xxxl + espace.lg,
+  },
+  flex: { flex: 1 },
+  alignDebut: { alignSelf: 'flex-start' },
+  presse: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+
+  // En-tête d'étape
+  etape: { flexDirection: 'row', alignItems: 'center', gap: espace.sm + 2 },
+  etapeNumero: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: couleurs.orangeLueur,
+    borderWidth: 1,
+    borderColor: couleurs.orangePale,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  etapeNumeroTexte: { fontSize: 13, fontWeight: '800', color: couleurs.orange },
+  etapeTitre: { ...typo.sousTitre, flex: 1 },
+  obligatoire: { color: couleurs.orange },
+
+  champ: { gap: 6 },
+  separateur: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: couleurs.bordure,
+    marginVertical: espace.xs,
+  },
+
+  // Recherche
+  recherche: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.sm,
+    minHeight: CIBLE_TACTILE,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    backgroundColor: couleurs.surfaceDouce,
+    paddingHorizontal: espace.md,
+  },
+  rechercheIcone: { fontSize: 18, color: couleurs.texteDiscret },
+  rechercheSaisie: {
+    flex: 1,
+    minHeight: CIBLE_TACTILE,
+    fontSize: 15,
+    color: couleurs.texte,
+  },
+
+  // Liste des revendeurs
+  liste: { gap: espace.sm },
+  blocErreur: { gap: espace.sm },
+  revendeurItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: 64,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    borderRadius: rayon.md,
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.sm + 2,
+    backgroundColor: couleurs.surface,
+  },
+  revendeurItemActif: {
+    borderColor: couleurs.orange,
+    backgroundColor: couleurs.orangeLueur,
+    ...ombres.douce,
+  },
+  revendeurTextes: { flex: 1, gap: 2 },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: couleurs.bordureForte,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: couleurs.surface,
+  },
+  checkboxActif: { borderColor: couleurs.orange, backgroundColor: couleurs.orange },
+  checkboxCoche: { color: couleurs.texteInverse, fontSize: 14, fontWeight: '800', lineHeight: 16 },
+  selectionNom: { ...typo.corpsFort },
+  revendeurInfo: { fontSize: 12.5, lineHeight: 17, color: couleurs.texteDiscret },
+
+  // Revendeur sélectionné
+  selectionBox: {
+    backgroundColor: couleurs.orangeLueur,
+    borderColor: couleurs.orangePale,
+    borderWidth: 1,
+    borderRadius: rayon.lg,
+    padding: espace.lg,
+    gap: espace.md,
+  },
+  selectionSurtitre: { ...typo.surtitre },
+  selectionNomFort: { ...typo.sousTitre, marginTop: -espace.sm },
+
+  // Photos
+  galerie: { gap: espace.sm },
+  thumbnail: {
+    width: 84,
+    height: 84,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    backgroundColor: couleurs.surfaceDouce,
+  },
+  zoneVide: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.fond,
+    paddingVertical: espace.xl,
+    alignItems: 'center',
+  },
+  muted: { ...typo.legende },
+
+  // GPS
+  gpsBloc: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.sm + 2,
+    minHeight: CIBLE_TACTILE,
+    borderRadius: rayon.md,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    backgroundColor: couleurs.surfaceDouce,
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.sm + 2,
+    justifyContent: 'center',
+  },
+  gpsOk: { justifyContent: 'flex-start', backgroundColor: tons.succes.fond, borderColor: tons.succes.bordure },
+  gpsKo: { justifyContent: 'flex-start', backgroundColor: tons.danger.fond, borderColor: tons.danger.bordure },
+  gpsPoint: { width: 8, height: 8, borderRadius: 4 },
+  gpsPointOk: { backgroundColor: couleurs.succes },
+  gpsPointKo: { backgroundColor: couleurs.dangerVif },
+  gpsText: { fontSize: 14, fontWeight: '700', letterSpacing: 0.3, color: couleurs.succes },
+  errorText: { flex: 1, fontSize: 13, lineHeight: 18, color: couleurs.danger },
+
+  // Confirmation / code PIN
+  pinCarte: { backgroundColor: couleurs.surface },
+  pinEntete: { flexDirection: 'row', alignItems: 'center', gap: espace.md },
+  pinIcone: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: tons.succes.fond,
+    borderWidth: 1,
+    borderColor: tons.succes.bordure,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinIconeTexte: { fontSize: 18, fontWeight: '800', color: couleurs.succes },
+  pinTitle: { ...typo.sousTitre, color: couleurs.succes },
+  pinSubtitle: { fontSize: 13, lineHeight: 19, color: couleurs.texteSecondaire },
+  pinTuile: {
+    backgroundColor: couleurs.encre,
+    borderRadius: rayon.lg,
+    paddingVertical: espace.lg,
+    paddingHorizontal: espace.lg,
+    alignItems: 'center',
+    gap: espace.xs,
+    ...ombres.carte,
+  },
+  pinCodeLabel: { ...typo.surtitre, color: couleurs.orangeClair },
+  pinCode: {
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: '800',
+    letterSpacing: 8,
+    color: couleurs.texteInverse,
+  },
 });

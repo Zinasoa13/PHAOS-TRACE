@@ -1,13 +1,10 @@
 import { useState } from 'react';
 import {
   Alert,
-  Button,
   Image,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -16,6 +13,9 @@ import { activerQrPhysique } from '../services/qr-codes.api';
 import { extraireNumeroSerieDuQr } from '../services/qr-payload';
 import { BoutonDeconnexion } from '../components/BoutonDeconnexion';
 import { useAuthStore } from '../store/auth.store';
+import { Bouton } from '../components/ui/Bouton';
+import { Carte, ChampTexte } from '../components/ui/Elements';
+import { couleurs, espace, rayon, typo } from '../theme';
 
 export default function ActivationQrCodeScreen() {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -77,125 +77,188 @@ export default function ActivationQrCodeScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      style={styles.ecran}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.entete}>
-        <Text style={styles.title}>Activation QR code</Text>
+        <View style={styles.enteteTextes}>
+          <Text style={styles.surtitre}>Traçabilité</Text>
+          <Text accessibilityRole="header" style={styles.title}>Activation QR code</Text>
+        </View>
         <BoutonDeconnexion compact />
       </View>
       <Text style={styles.subtitle}>
         Cadrez le QR collé sur le produit, vérifiez le numéro de série puis ajoutez une photo.
       </Text>
 
-      {scanOuvert ? (
-        <View style={styles.scanContainer}>
-          <CameraView
-            style={styles.camera}
-            facing="back"
-            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-            onBarcodeScanned={({ data }) => {
-              const code = data.trim();
-              setQrCode(code);
-              const numero = extraireNumeroSerieDuQr(code);
-              if (numero) setNumeroSerie(numero);
-              setScanOuvert(false);
+      {/* 1. Lecture du QR */}
+      <Carte>
+        <View style={styles.etape}>
+          <View style={styles.etapeNumero}><Text style={styles.etapeNumeroTexte}>1</Text></View>
+          <Text style={styles.etapeTitre}>QR code du produit</Text>
+        </View>
+        {scanOuvert ? (
+          <View style={styles.scanContainer}>
+            <View style={styles.cadreCamera}>
+              <CameraView
+                style={styles.camera}
+                facing="back"
+                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                onBarcodeScanned={({ data }) => {
+                  const code = data.trim();
+                  setQrCode(code);
+                  const numero = extraireNumeroSerieDuQr(code);
+                  if (numero) setNumeroSerie(numero);
+                  setScanOuvert(false);
+                }}
+              />
+              <View style={styles.viseurConteneur} pointerEvents="none">
+                <View style={styles.viseur} />
+              </View>
+            </View>
+            <Bouton
+              titre="Fermer le scanner"
+              variante="secondaire"
+              pleineLargeur
+              onPress={() => setScanOuvert(false)}
+            />
+          </View>
+        ) : (
+          <Bouton
+            titre="Scanner le QR code"
+            variante="sombre"
+            icone="▦"
+            pleineLargeur
+            onPress={async () => {
+              if (!cameraPermission?.granted) {
+                await requestCameraPermission();
+              } else {
+                setScanOuvert(true);
+              }
             }}
           />
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={() => setScanOuvert(false)}
-          >
-            <Text style={styles.secondaryButtonText}>Fermer le scanner</Text>
-          </TouchableOpacity>
+        )}
+      </Carte>
+
+      {/* 2. Identification */}
+      <Carte>
+        <View style={styles.etape}>
+          <View style={styles.etapeNumero}><Text style={styles.etapeNumeroTexte}>2</Text></View>
+          <Text style={styles.etapeTitre}>Identification</Text>
         </View>
-      ) : (
-        <Button
-          title="Scanner le QR code"
-          onPress={async () => {
-            if (!cameraPermission?.granted) {
-              await requestCameraPermission();
-            } else {
-              setScanOuvert(true);
-            }
-          }}
+        <ChampTexte
+          libelle="Code QR"
+          value={qrCode}
+          onChangeText={setQrCode}
+          placeholder="Code QR"
+          autoCorrect={false}
         />
-      )}
+        <ChampTexte
+          libelle="Identifiant produit (facultatif)"
+          value={produitId}
+          onChangeText={setProduitId}
+          placeholder="Identifiant produit (facultatif)"
+          autoCorrect={false}
+        />
+        <ChampTexte
+          libelle="Numéro de série"
+          obligatoire
+          value={numeroSerie}
+          onChangeText={setNumeroSerie}
+          placeholder="Numéro de série"
+          autoCapitalize="characters"
+          autoCorrect={false}
+        />
+      </Carte>
 
-      <TextInput
-        style={styles.input}
-        value={qrCode}
-        onChangeText={setQrCode}
-        placeholder="Code QR"
-      />
-      <TextInput
-        style={styles.input}
-        value={produitId}
-        onChangeText={setProduitId}
-        placeholder="Identifiant produit (facultatif)"
-      />
-      <TextInput
-        style={styles.input}
-        value={numeroSerie}
-        onChangeText={setNumeroSerie}
-        placeholder="Numéro de série"
-        autoCapitalize="characters"
-      />
+      {/* 3. Preuve photographique */}
+      <Carte>
+        <View style={styles.etape}>
+          <View style={[styles.etapeNumero, photo && styles.etapeNumeroFait]}>
+            <Text style={styles.etapeNumeroTexte}>{photo ? '✓' : '3'}</Text>
+          </View>
+          <Text style={styles.etapeTitre}>Preuve photographique</Text>
+        </View>
+        {photo && (
+          <Image
+            source={{ uri: photo.uri }}
+            style={styles.preview}
+            resizeMode="cover"
+            accessibilityLabel="Aperçu de la photo du produit"
+          />
+        )}
+        <Bouton
+          titre={photo ? 'Changer la photo' : 'Prendre la photo du produit'}
+          variante="secondaire"
+          icone="◉"
+          pleineLargeur
+          onPress={prendrePhoto}
+        />
+      </Carte>
 
-      <TouchableOpacity style={styles.secondaryButton} onPress={prendrePhoto}>
-        <Text style={styles.secondaryButtonText}>
-          {photo ? 'Changer la photo' : 'Prendre la photo du produit'}
-        </Text>
-      </TouchableOpacity>
-      {photo && (
-        <Image source={{ uri: photo.uri }} style={styles.preview} resizeMode="cover" />
-      )}
-
-      <TouchableOpacity
-        style={[styles.primaryButton, enCours && styles.disabledButton]}
-        disabled={enCours}
+      <Bouton
+        titre={enCours ? 'Activation en cours...' : 'Activer le QR code'}
+        chargement={enCours}
+        pleineLargeur
         onPress={() => void soumettre()}
-      >
-        <Text style={styles.primaryButtonText}>
-          {enCours ? 'Activation en cours...' : 'Activer le QR code'}
-        </Text>
-      </TouchableOpacity>
+        style={styles.soumettre}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 12, backgroundColor: '#fff', flexGrow: 1 },
+  ecran: { flex: 1, backgroundColor: couleurs.fond },
+  container: { padding: espace.lg, paddingBottom: espace.xxxl, gap: espace.lg, flexGrow: 1 },
   entete: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: espace.md,
   },
-  title: { fontSize: 24, fontWeight: '800', color: '#0f172a' },
-  subtitle: { color: '#475569', lineHeight: 20 },
-  scanContainer: { height: 280, gap: 8 },
-  camera: { flex: 1, borderRadius: 12, overflow: 'hidden' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  preview: { width: '100%', height: 220, borderRadius: 12 },
-  secondaryButton: {
-    borderWidth: 1,
-    borderColor: '#2563eb',
-    borderRadius: 10,
+  enteteTextes: { flex: 1, gap: espace.xs },
+  surtitre: typo.surtitre,
+  title: typo.affiche,
+  subtitle: { ...typo.corps, fontSize: 14, lineHeight: 21, color: couleurs.texteSecondaire, marginTop: -espace.xs },
+  etape: { flexDirection: 'row', alignItems: 'center', gap: espace.md },
+  etapeNumero: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: couleurs.encre,
     alignItems: 'center',
-    paddingVertical: 10,
+    justifyContent: 'center',
   },
-  secondaryButtonText: { color: '#1d4ed8', fontWeight: '700' },
-  primaryButton: {
-    backgroundColor: '#1d4ed8',
-    borderRadius: 10,
+  etapeNumeroFait: { backgroundColor: couleurs.succes },
+  etapeNumeroTexte: { color: couleurs.texteInverse, fontSize: 13, fontWeight: '800' },
+  etapeTitre: typo.sousTitre,
+  scanContainer: { gap: espace.md },
+  cadreCamera: {
+    height: 280,
+    borderRadius: rayon.lg,
+    overflow: 'hidden',
+    backgroundColor: couleurs.encre,
+  },
+  camera: { flex: 1 },
+  viseurConteneur: {
+    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     alignItems: 'center',
-    paddingVertical: 13,
+    justifyContent: 'center',
   },
-  disabledButton: { opacity: 0.6 },
-  primaryButtonText: { color: '#fff', fontWeight: '800' },
+  viseur: {
+    width: 180,
+    height: 180,
+    borderRadius: rayon.lg,
+    borderWidth: 3,
+    borderColor: couleurs.orangeVif,
+  },
+  preview: {
+    width: '100%',
+    height: 220,
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.surfaceDouce,
+  },
+  soumettre: { marginTop: espace.xs },
 });

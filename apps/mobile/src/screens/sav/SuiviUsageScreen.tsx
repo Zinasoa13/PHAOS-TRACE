@@ -1,12 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useGeolocation } from '../../hooks/useGeolocation';
@@ -31,6 +30,9 @@ import {
   type DecisionSav,
   type DonneesDecisionSav,
 } from '../../components/sav/FormulaireDecisionSav';
+import { Bouton } from '../../components/ui/Bouton';
+import { Bandeau, Carte, EtatVide, Segment } from '../../components/ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, tons, typo } from '../../theme';
 
 const OPTIONS_DECISION: Array<{ value: DecisionSav; label: string }> = [
   { value: 'RETOUR', label: 'Retour' },
@@ -62,6 +64,71 @@ const OPTIONS_INCIDENT: Array<{
   { value: 'poignee_desserree', label: 'Poignée desserrée' },
   { value: 'allumage_difficile', label: 'Allumage difficile' },
 ];
+
+const OPTIONS_CATEGORIE: Array<{ valeur: CategorieSuiviUsage; libelle: string }> = [
+  { valeur: 'utilisation', libelle: 'Utilisation' },
+  { valeur: 'incident', libelle: 'Incident' },
+];
+
+const ETOILES = [1, 2, 3, 4, 5] as const;
+
+/** En-tête numéroté d'une étape du formulaire. */
+function EnTeteEtape({
+  numero,
+  titre,
+  obligatoire = false,
+  action,
+}: {
+  numero: number;
+  titre: string;
+  obligatoire?: boolean;
+  action?: React.ReactNode;
+}) {
+  return (
+    <View style={styles.etape}>
+      <View style={styles.etapeNumero}>
+        <Text style={styles.etapeNumeroTexte}>{numero}</Text>
+      </View>
+      <Text style={styles.etapeTitre} accessibilityRole="header">
+        {titre}
+        {obligatoire ? <Text style={styles.obligatoire}> *</Text> : null}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
+/** Ligne d'option à choix unique (bouton radio). */
+function OptionRadio({
+  libelle,
+  selectionne,
+  onPress,
+}: {
+  libelle: string;
+  selectionne: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selectionne, selected: selectionne }}
+      accessibilityLabel={libelle}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.optionItem,
+        selectionne && styles.optionItemSelected,
+        pressed && styles.presse,
+      ]}
+    >
+      <View style={[styles.radio, selectionne && styles.radioActif]}>
+        {selectionne ? <View style={styles.radioPoint} /> : null}
+      </View>
+      <Text style={[styles.optionText, selectionne && styles.optionTextSelected]}>
+        {libelle}
+      </Text>
+    </Pressable>
+  );
+}
 
 export const SuiviUsageScreen: React.FC = () => {
   const user = useAuthStore((s) => s.user);
@@ -108,11 +175,13 @@ export const SuiviUsageScreen: React.FC = () => {
   if (!autorise) {
     return (
       <View style={styles.blockedContainer}>
-        <Text style={styles.blockedTitle}>Accès restreint — Profil PHAOS</Text>
-        <Text style={styles.blockedText}>
-          Seul un Agent terrain simple sous profil PHAOS peut enregistrer un
-          suivi d&apos;usage SAV.
-        </Text>
+        <Carte style={styles.blockedCarte}>
+          <EtatVide
+            icone="🔒"
+            titre="Accès restreint — Profil PHAOS"
+            message="Seul un Agent terrain simple sous profil PHAOS peut enregistrer un suivi d’usage SAV."
+          />
+        </Carte>
       </View>
     );
   }
@@ -241,34 +310,35 @@ export const SuiviUsageScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.badge}>
-        <Text style={styles.badgeText}>AGENT TERRAIN SIMPLE • SUIVI D&apos;USAGE</Text>
+    <ScrollView
+      style={styles.ecran}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.entete}>
+        <Text style={styles.surtitre}>AGENT TERRAIN SIMPLE • SUIVI D&apos;USAGE</Text>
+        <Text style={styles.title} accessibilityRole="header">
+          Suivi d&apos;usage SAV
+        </Text>
+        <Text style={styles.subtitle}>
+          Évaluez l&apos;utilisation du foyer chez le ménage bénéficiaire ou
+          l&apos;acheteur, la sensibilisation et la satisfaction client.
+        </Text>
       </View>
-      <Text style={styles.title}>Suivi d&apos;usage SAV</Text>
-      <Text style={styles.subtitle}>
-        Évaluez l&apos;utilisation du foyer chez le ménage bénéficiaire ou
-        l&apos;acheteur, la sensibilisation et la satisfaction client.
-      </Text>
 
-      {erreur ? (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{erreur}</Text>
-        </View>
-      ) : null}
+      {erreur ? <Bandeau ton="danger" message={erreur} /> : null}
 
-      {succes ? (
-        <View style={styles.successBox}>
-          <Text style={styles.successText}>{succes}</Text>
-        </View>
-      ) : null}
+      {succes ? <Bandeau ton="succes" message={succes} /> : null}
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>1. Ménage ou acheteur suivi *</Text>
+      <Carte style={styles.card}>
+        <EnTeteEtape numero={1} titre="Ménage ou acheteur suivi" obligatoire />
         <SelecteurBeneficiaireSuivi
           valeur={beneficiaire}
           onChange={handleSelectBeneficiaire}
         />
+
+        <View style={styles.separateur} />
 
         <Text style={styles.label}>Numéro de série du foyer</Text>
         <ScanProduitInline onNumeroSerie={setNumeroSerie} />
@@ -277,20 +347,33 @@ export const SuiviUsageScreen: React.FC = () => {
           value={numeroSerie}
           onChangeText={setNumeroSerie}
           placeholder="ex: PT-002-000077"
+          placeholderTextColor={couleurs.texteDesactive}
           autoCapitalize="characters"
+          accessibilityLabel="Numéro de série du foyer"
         />
         <InfosGarantie numeroSerie={numeroSerie} />
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>2. Sensibilisation</Text>
-        <TouchableOpacity
+      <Carte style={styles.card}>
+        <EnTeteEtape numero={2} titre="Sensibilisation" />
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityState={{ checked: sensibilisationRealisee }}
           onPress={() => setSensibilisationRealisee((prev) => !prev)}
-          style={[
+          style={({ pressed }) => [
             styles.toggleBtn,
             sensibilisationRealisee && styles.toggleBtnActive,
+            pressed && styles.presse,
           ]}
         >
+          <View style={[styles.interrupteur, sensibilisationRealisee && styles.interrupteurActif]}>
+            <View
+              style={[
+                styles.interrupteurBouton,
+                sensibilisationRealisee && styles.interrupteurBoutonActif,
+              ]}
+            />
+          </View>
           <Text
             style={[
               styles.toggleBtnText,
@@ -301,129 +384,76 @@ export const SuiviUsageScreen: React.FC = () => {
               ? '✓ Sensibilisation réalisée (Actif)'
               : 'Sensibilisation réalisée (Inactif — appuyer pour valider)'}
           </Text>
-        </TouchableOpacity>
-      </View>
+        </Pressable>
+      </Carte>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>3. Constat sur le terrain *</Text>
-        <View style={styles.segmentRow}>
-          <TouchableOpacity
-            onPress={() => setCategorieSuivi('utilisation')}
-            style={[
-              styles.segmentBtn,
-              categorieSuivi === 'utilisation' && styles.segmentBtnActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.segmentText,
-                categorieSuivi === 'utilisation' && styles.segmentTextActive,
-              ]}
-            >
-              Utilisation
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setCategorieSuivi('incident')}
-            style={[
-              styles.segmentBtn,
-              categorieSuivi === 'incident' && styles.segmentBtnActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.segmentText,
-                categorieSuivi === 'incident' && styles.segmentTextActive,
-              ]}
-            >
-              Incident
-            </Text>
-          </TouchableOpacity>
-        </View>
+      <Carte style={styles.card}>
+        <EnTeteEtape numero={3} titre="Constat sur le terrain" obligatoire />
+        <Segment
+          options={OPTIONS_CATEGORIE}
+          valeur={categorieSuivi}
+          onChange={setCategorieSuivi}
+        />
 
         {categorieSuivi === 'utilisation' ? (
-          <View style={{ gap: 8, marginTop: 8 }}>
-            {OPTIONS_UTILISATION.map((opt) => {
-              const selected = detailUtilisation === opt.value;
-              return (
-                <TouchableOpacity
-                  key={opt.value}
-                  onPress={() => setDetailUtilisation(opt.value)}
-                  style={[
-                    styles.optionItem,
-                    selected && styles.optionItemSelected,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.optionText,
-                      selected && styles.optionTextSelected,
-                    ]}
-                  >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          <View style={styles.options} accessibilityRole="radiogroup">
+            {OPTIONS_UTILISATION.map((opt) => (
+              <OptionRadio
+                key={opt.value}
+                libelle={opt.label}
+                selectionne={detailUtilisation === opt.value}
+                onPress={() => setDetailUtilisation(opt.value)}
+              />
+            ))}
           </View>
         ) : (
-          <View style={{ gap: 8, marginTop: 8 }}>
-            {OPTIONS_INCIDENT.map((opt) => {
-              const selected = detailIncident === opt.value;
-              return (
-                <TouchableOpacity
-                  key={opt.value}
-                  onPress={() => setDetailIncident(opt.value)}
-                  style={[
-                    styles.optionItem,
-                    selected && styles.optionItemSelected,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.optionText,
-                      selected && styles.optionTextSelected,
-                    ]}
-                  >
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          <View style={styles.options} accessibilityRole="radiogroup">
+            {OPTIONS_INCIDENT.map((opt) => (
+              <OptionRadio
+                key={opt.value}
+                libelle={opt.label}
+                selectionne={detailIncident === opt.value}
+                onPress={() => setDetailIncident(opt.value)}
+              />
+            ))}
           </View>
         )}
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>4. Décision prise</Text>
+      <Carte style={styles.card}>
+        <EnTeteEtape numero={4} titre="Décision prise" />
         <Text style={styles.muted}>
           Facultatif : choisissez Retour ou Rebut pour enregistrer le mouvement
           SAV avec ce suivi.
         </Text>
-        <View style={styles.segmentRow}>
+        <View style={styles.segmentRow} accessibilityRole="radiogroup">
           {OPTIONS_DECISION.map((opt) => {
             const actif = decision === opt.value;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={opt.value}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: actif, selected: actif }}
+                accessibilityHint={actif ? 'Toucher à nouveau pour annuler' : undefined}
                 onPress={() => {
                   // Toucher à nouveau la décision active l'annule.
                   setDecision(actif ? null : opt.value);
                   setDonneesDecision(DONNEES_DECISION_VIDES);
                   decisionEnregistree.current = null;
                 }}
-                style={[
+                style={({ pressed }) => [
                   styles.segmentBtn,
                   actif &&
                     (opt.value === 'RETOUR'
                       ? styles.decisionRetourActive
                       : styles.decisionRebutActive),
+                  pressed && styles.presse,
                 ]}
               >
                 <Text style={[styles.segmentText, actif && styles.segmentTextActive]}>
                   {opt.label}
                 </Text>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
         </View>
@@ -435,65 +465,76 @@ export const SuiviUsageScreen: React.FC = () => {
             onChange={setDonneesDecision}
           />
         ) : null}
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>
-          5. Rating satisfaction client ({satisfactionEtoiles}/5) *
-        </Text>
-        <View style={styles.starsRow}>
-          {[1, 2, 3, 4, 5].map((star) => (
-            <TouchableOpacity
-              key={star}
-              onPress={() => setSatisfactionEtoiles(star)}
-              style={styles.starBtn}
-            >
-              <Text
-                style={[
-                  styles.starText,
-                  star <= satisfactionEtoiles && styles.starTextActive,
-                ]}
-              >
-                ★
-              </Text>
-            </TouchableOpacity>
-          ))}
+      <Carte style={styles.card}>
+        <EnTeteEtape numero={5} titre="Rating satisfaction client" obligatoire />
+        <View style={styles.noteBloc}>
+          <Text style={styles.noteValeur}>
+            {satisfactionEtoiles}
+            <Text style={styles.noteSur}>/5</Text>
+          </Text>
+          <View style={styles.starsRow} accessibilityRole="radiogroup">
+            {ETOILES.map((star) => {
+              const allumee = star <= satisfactionEtoiles;
+              return (
+                <Pressable
+                  key={star}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${star} étoile${star > 1 ? 's' : ''} sur 5`}
+                  accessibilityState={{ checked: star === satisfactionEtoiles }}
+                  onPress={() => setSatisfactionEtoiles(star)}
+                  hitSlop={2}
+                  style={({ pressed }) => [styles.starBtn, pressed && styles.starBtnPresse]}
+                >
+                  <Text style={[styles.starText, allumee && styles.starTextActive]}>★</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      </Carte>
 
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>6. GPS certifié (auto)</Text>
-          <TouchableOpacity onPress={() => void rafraichirPosition()}>
-            <Text style={styles.link}>Actualiser</Text>
-          </TouchableOpacity>
-        </View>
+      <Carte style={styles.card}>
+        <EnTeteEtape
+          numero={6}
+          titre="GPS certifié (auto)"
+          action={
+            <Bouton
+              titre="Actualiser"
+              variante="fantome"
+              taille="compact"
+              onPress={() => void rafraichirPosition()}
+              accessibilityLabel="Actualiser la position GPS"
+            />
+          }
+        />
         {gpsLoading ? (
           <SkeletonGroupe libelle="Acquisition de la position GPS">
             <Skeleton largeur="60%" hauteur={14} />
           </SkeletonGroupe>
         ) : coordonnees ? (
-          <Text style={styles.gpsText}>
-            {coordonnees.latitude.toFixed(6)}, {coordonnees.longitude.toFixed(6)}
-          </Text>
+          <View style={styles.gpsBloc}>
+            <View style={styles.gpsPoint} />
+            <Text style={styles.gpsText} selectable>
+              {coordonnees.latitude.toFixed(6)}, {coordonnees.longitude.toFixed(6)}
+            </Text>
+          </View>
         ) : (
-          <Text style={styles.errorText}>
-            {gpsError || 'Signal GPS en cours d’acquisition…'}
-          </Text>
+          <Bandeau
+            ton={gpsError ? 'danger' : 'info'}
+            message={gpsError || 'Signal GPS en cours d’acquisition…'}
+          />
         )}
-      </View>
+      </Carte>
 
-      <TouchableOpacity
-        style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
-        disabled={submitting}
+      <Bouton
+        titre="Valider le suivi d'usage"
+        chargement={submitting}
         onPress={() => void handleSoumettre()}
-      >
-        {submitting ? (
-          <ActivityIndicator color="#FFFFFF" />
-        ) : (
-          <Text style={styles.submitBtnText}>Valider le suivi d&apos;usage</Text>
-        )}
-      </TouchableOpacity>
+        pleineLargeur
+        style={styles.submitBtn}
+      />
     </ScrollView>
   );
 };
@@ -501,46 +542,174 @@ export const SuiviUsageScreen: React.FC = () => {
 export default SuiviUsageScreen;
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 14, backgroundColor: '#F8FAFC', paddingBottom: 40 },
-  blockedContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 10 },
-  blockedTitle: { fontSize: 18, fontWeight: '700', color: '#991B1B' },
-  blockedText: { fontSize: 14, color: '#475569', textAlign: 'center' },
-  badge: { alignSelf: 'flex-start', backgroundColor: '#DBEAFE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-  badgeText: { color: '#1E40AF', fontSize: 11, fontWeight: '700' },
-  title: { fontSize: 22, fontWeight: '700', color: '#0F172A' },
-  subtitle: { fontSize: 13, color: '#475569' },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  label: { fontSize: 12, fontWeight: '600', color: '#475569', marginTop: 6 },
-  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 14, backgroundColor: '#FFFFFF' },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  link: { color: '#2563EB', fontSize: 13, fontWeight: '600' },
-  muted: { fontSize: 13, color: '#64748B', fontStyle: 'italic' },
-  toggleBtn: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 12, alignItems: 'center', backgroundColor: '#F8FAFC' },
-  toggleBtnActive: { borderColor: '#16A34A', backgroundColor: '#DCFCE7' },
-  toggleBtnText: { fontSize: 13, fontWeight: '600', color: '#475569' },
-  toggleBtnTextActive: { color: '#15803D' },
-  segmentRow: { flexDirection: 'row', gap: 8 },
-  segmentBtn: { flex: 1, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingVertical: 10, alignItems: 'center', backgroundColor: '#F8FAFC' },
-  segmentBtnActive: { borderColor: '#2563EB', backgroundColor: '#2563EB' },
-  segmentText: { fontSize: 13, fontWeight: '700', color: '#475569' },
-  segmentTextActive: { color: '#FFFFFF' },
-  decisionRetourActive: { borderColor: '#EA580C', backgroundColor: '#EA580C' },
-  decisionRebutActive: { borderColor: '#DC2626', backgroundColor: '#DC2626' },
-  optionItem: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10 },
-  optionItemSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
-  optionText: { fontSize: 13, color: '#0F172A' },
-  optionTextSelected: { fontWeight: '700', color: '#1D4ED8' },
-  starsRow: { flexDirection: 'row', gap: 10, justifyContent: 'center', paddingVertical: 4 },
-  starBtn: { padding: 4 },
-  starText: { fontSize: 32, color: '#CBD5E1' },
-  starTextActive: { color: '#F59E0B' },
-  gpsText: { fontSize: 13, fontWeight: '600', color: '#166534' },
-  errorBox: { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 10, padding: 12 },
-  errorText: { color: '#991B1B', fontSize: 13 },
-  successBox: { backgroundColor: '#ECFDF5', borderColor: '#6EE7B7', borderWidth: 1, borderRadius: 10, padding: 12 },
-  successText: { color: '#065F46', fontSize: 13, fontWeight: '600' },
-  submitBtn: { backgroundColor: '#2563EB', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  submitBtnDisabled: { opacity: 0.45 },
-  submitBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  ecran: { flex: 1, backgroundColor: couleurs.fond },
+  container: {
+    paddingHorizontal: espace.lg,
+    paddingTop: espace.xl,
+    paddingBottom: espace.xxxl + espace.sm,
+    gap: espace.lg,
+    backgroundColor: couleurs.fond,
+  },
+  blockedContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: espace.xxl,
+    backgroundColor: couleurs.fond,
+  },
+  blockedCarte: { borderTopWidth: 3, borderTopColor: couleurs.danger },
+
+  entete: { gap: espace.xs + 2, paddingHorizontal: espace.xs, marginBottom: espace.xs },
+  surtitre: { ...typo.surtitre },
+  title: { ...typo.affiche },
+  subtitle: { fontSize: 14, lineHeight: 21, color: couleurs.texteSecondaire },
+
+  card: { borderRadius: rayon.lg + 2, padding: espace.lg + 2, gap: espace.md + 2 },
+  separateur: { height: StyleSheet.hairlineWidth, backgroundColor: couleurs.bordure, marginVertical: espace.xs },
+
+  etape: { flexDirection: 'row', alignItems: 'center', gap: espace.md },
+  etapeNumero: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: couleurs.encre,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  etapeNumeroTexte: { color: couleurs.texteInverse, fontSize: 13, fontWeight: '800' },
+  etapeTitre: { ...typo.sousTitre, flex: 1 },
+  obligatoire: { color: couleurs.orange },
+
+  label: { ...typo.etiquette },
+  input: {
+    minHeight: CIBLE_TACTILE + 2,
+    borderWidth: 1,
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    color: couleurs.texte,
+    backgroundColor: couleurs.surface,
+  },
+  muted: { ...typo.legende, color: couleurs.texteSecondaire, lineHeight: 19 },
+  presse: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+
+  toggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: CIBLE_TACTILE + 8,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    borderRadius: rayon.md,
+    paddingHorizontal: espace.md + 2,
+    paddingVertical: espace.md,
+    backgroundColor: couleurs.fond,
+  },
+  toggleBtnActive: { borderColor: tons.succes.bordure, backgroundColor: tons.succes.fond },
+  toggleBtnText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600', color: couleurs.texteSecondaire },
+  toggleBtnTextActive: { color: couleurs.succes, fontWeight: '700' },
+  interrupteur: {
+    width: 44,
+    height: 26,
+    borderRadius: 13,
+    padding: 3,
+    backgroundColor: couleurs.bordureForte,
+    justifyContent: 'center',
+  },
+  interrupteurActif: { backgroundColor: couleurs.succes },
+  interrupteurBouton: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: couleurs.surface,
+    ...ombres.douce,
+  },
+  interrupteurBoutonActif: { alignSelf: 'flex-end' },
+
+  options: { gap: espace.sm },
+  optionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    minHeight: CIBLE_TACTILE + 4,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    borderRadius: rayon.md,
+    paddingHorizontal: espace.md + 2,
+    paddingVertical: espace.sm + 2,
+    backgroundColor: couleurs.surface,
+  },
+  optionItemSelected: { borderColor: couleurs.orange, backgroundColor: couleurs.orangeLueur },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: couleurs.texteDesactive,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: couleurs.surface,
+  },
+  radioActif: { borderColor: couleurs.orange },
+  radioPoint: { width: 10, height: 10, borderRadius: 5, backgroundColor: couleurs.orange },
+  optionText: { flex: 1, fontSize: 14, lineHeight: 20, color: couleurs.texte },
+  optionTextSelected: { fontWeight: '700', color: couleurs.texte },
+
+  segmentRow: { flexDirection: 'row', gap: espace.sm },
+  segmentBtn: {
+    flex: 1,
+    minHeight: CIBLE_TACTILE,
+    borderWidth: 1,
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: couleurs.surface,
+  },
+  segmentText: { fontSize: 14, fontWeight: '700', color: couleurs.texteSecondaire },
+  segmentTextActive: { color: couleurs.texteInverse },
+  decisionRetourActive: { borderColor: couleurs.orange, backgroundColor: couleurs.orange, ...ombres.orange },
+  decisionRebutActive: { borderColor: couleurs.dangerVif, backgroundColor: couleurs.dangerVif },
+
+  noteBloc: {
+    alignItems: 'center',
+    gap: espace.sm,
+    paddingVertical: espace.sm,
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.fond,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: couleurs.bordure,
+  },
+  noteValeur: { ...typo.chiffre },
+  noteSur: { fontSize: 15, fontWeight: '600', color: couleurs.texteDiscret },
+  starsRow: { flexDirection: 'row', gap: espace.xs, justifyContent: 'center' },
+  starBtn: {
+    width: CIBLE_TACTILE,
+    height: CIBLE_TACTILE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: CIBLE_TACTILE / 2,
+  },
+  starBtnPresse: { opacity: 0.7, transform: [{ scale: 0.92 }] },
+  starText: { fontSize: 34, lineHeight: 40, color: couleurs.bordureForte },
+  starTextActive: { color: couleurs.orange },
+
+  gpsBloc: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.sm,
+    alignSelf: 'flex-start',
+    paddingHorizontal: espace.md,
+    paddingVertical: espace.sm,
+    borderRadius: rayon.pilule,
+    backgroundColor: tons.succes.fond,
+    borderWidth: 1,
+    borderColor: tons.succes.bordure,
+  },
+  gpsPoint: { width: 8, height: 8, borderRadius: 4, backgroundColor: couleurs.succes },
+  gpsText: { fontSize: 13.5, fontWeight: '700', color: couleurs.succes, fontVariant: ['tabular-nums'] },
+
+  submitBtn: { marginTop: espace.sm },
 });

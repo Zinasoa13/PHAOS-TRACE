@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   savApi,
   type BeneficiaireSuiviOption,
   type TypeBeneficiaireSuivi,
 } from '../../services/sav.api';
 import { SkeletonListe } from '../ui/Skeleton';
+import { Bouton } from '../ui/Bouton';
+import { Bandeau, EtatVide, Pastille } from '../ui/Elements';
+import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, tons, typo } from '../../theme';
 
 /** Nombre d'éléments chargés par tranche (2 000 ménages = 100 tranches). */
 const TAILLE_TRANCHE = 20;
@@ -152,56 +155,82 @@ export function SelecteurBeneficiaireSuivi({
         {(['MENAGE', 'ACHETEUR'] as const).map((t) => {
           const actif = type === t;
           return (
-            <TouchableOpacity
+            <Pressable
               key={t}
               accessibilityRole="radio"
-              accessibilityState={{ selected: actif }}
+              accessibilityState={{ selected: actif, checked: actif }}
               onPress={() => choisirType(t)}
-              style={[styles.segmentBtn, actif && styles.segmentBtnActif]}
+              style={({ pressed }) => [
+                styles.segmentBtn,
+                actif && styles.segmentBtnActif,
+                pressed && styles.presse,
+              ]}
             >
               <Text style={[styles.segmentTexte, actif && styles.segmentTexteActif]}>
                 {t === 'MENAGE' ? 'Ménages' : 'Acheteurs'}
               </Text>
-              <Text style={[styles.segmentAide, actif && styles.segmentTexteActif]}>
+              <Text
+                numberOfLines={1}
+                style={[styles.segmentAide, actif && styles.segmentAideActif]}
+              >
                 {t === 'MENAGE' ? 'Distribution / vente agent' : 'Vente finale revendeur'}
               </Text>
-            </TouchableOpacity>
+            </Pressable>
           );
         })}
       </View>
 
       {valeur ? (
         <View style={styles.selection}>
-          <Text style={styles.selectionTitre}>
-            {valeur.type === 'ACHETEUR' ? 'Acheteur sélectionné' : 'Ménage sélectionné'}
-          </Text>
-          <Text style={styles.nom}>{valeur.nom}</Text>
-          <Text style={styles.meta}>
-            {[valeur.numero_serie && `Foyer ${valeur.numero_serie}`, valeur.telephone]
-              .filter(Boolean)
-              .join(' · ') || '—'}
-          </Text>
+          <View style={styles.selectionMarque}>
+            <Text style={styles.selectionMarqueTexte}>✓</Text>
+          </View>
+          <View style={styles.selectionTextes}>
+            <Text style={styles.selectionTitre}>
+              {valeur.type === 'ACHETEUR' ? 'Acheteur sélectionné' : 'Ménage sélectionné'}
+            </Text>
+            <Text style={styles.selectionNom} numberOfLines={1}>
+              {valeur.nom}
+            </Text>
+            <Text style={styles.meta} numberOfLines={1}>
+              {[valeur.numero_serie && `Foyer ${valeur.numero_serie}`, valeur.telephone]
+                .filter(Boolean)
+                .join(' · ') || '—'}
+            </Text>
+          </View>
         </View>
       ) : null}
 
       {!type || !libelles ? (
-        <Text style={styles.muet}>
-          Choisissez « Ménages » ou « Acheteurs » pour afficher la liste.
-        </Text>
+        <View style={styles.invite}>
+          <Text style={styles.muet}>
+            Choisissez « Ménages » ou « Acheteurs » pour afficher la liste.
+          </Text>
+        </View>
       ) : (
         <>
           <View style={styles.ligneRecherche}>
-            <TextInput
-              style={styles.input}
-              value={saisie}
-              onChangeText={setSaisie}
-              placeholder={libelles.recherche}
-              autoCorrect={false}
-              accessibilityLabel={`Rechercher des ${libelles.pluriel}`}
+            <View style={styles.champRecherche}>
+              <Text style={styles.loupe} accessibilityElementsHidden importantForAccessibility="no">
+                ⌕
+              </Text>
+              <TextInput
+                style={styles.input}
+                value={saisie}
+                onChangeText={setSaisie}
+                placeholder={libelles.recherche}
+                placeholderTextColor={couleurs.texteDesactive}
+                autoCorrect={false}
+                accessibilityLabel={`Rechercher des ${libelles.pluriel}`}
+              />
+            </View>
+            <Bouton
+              titre="Actualiser"
+              variante="secondaire"
+              taille="compact"
+              onPress={() => setActualisation((n) => n + 1)}
+              style={styles.actualiser}
             />
-            <TouchableOpacity onPress={() => setActualisation((n) => n + 1)} style={styles.actualiser}>
-              <Text style={styles.lien}>Actualiser</Text>
-            </TouchableOpacity>
           </View>
 
           {!premierChargement && !erreur ? (
@@ -213,40 +242,49 @@ export function SelecteurBeneficiaireSuivi({
           ) : null}
 
           {erreur ? (
-            <View style={styles.erreurBoite}>
-              <Text style={styles.erreurTexte}>{erreur}</Text>
-              <TouchableOpacity onPress={() => setActualisation((n) => n + 1)}>
-                <Text style={styles.lien}>Réessayer</Text>
-              </TouchableOpacity>
+            <View style={styles.erreurBloc}>
+              <Bandeau ton="danger" message={erreur} />
+              <Bouton
+                titre="Réessayer"
+                variante="secondaire"
+                taille="compact"
+                onPress={() => setActualisation((n) => n + 1)}
+                style={styles.boutonGauche}
+              />
             </View>
           ) : null}
 
           {premierChargement ? (
             <SkeletonListe lignes={5} libelle={`Chargement des ${libelles.pluriel}`} />
           ) : liste.items.length === 0 && !erreur ? (
-            <Text style={styles.muet}>
-              {recherche ? 'Aucun résultat pour cette recherche.' : libelles.vide}
-            </Text>
+            <EtatVide
+              icone="⌕"
+              titre={recherche ? 'Aucun résultat pour cette recherche.' : libelles.vide}
+            />
           ) : (
             <View style={styles.liste}>
               {liste.items.map((b) => {
                 const actif = valeur?.id === b.id && valeur.type === b.type;
                 const dernierSuivi = formaterDate(b.dernier_suivi);
                 return (
-                  <TouchableOpacity
+                  <Pressable
                     key={`${b.type}-${b.id}`}
                     onPress={() => onChange(b)}
                     accessibilityRole="button"
                     accessibilityState={{ selected: actif }}
-                    style={[styles.item, actif && styles.itemActif]}
+                    style={({ pressed }) => [
+                      styles.item,
+                      actif && styles.itemActif,
+                      pressed && styles.presse,
+                    ]}
                   >
                     <View style={styles.itemEntete}>
                       <Text style={styles.nom} numberOfLines={1}>
                         {b.nom}
                       </Text>
-                      <Text style={styles.badge}>{ORIGINES[b.origine]}</Text>
+                      <Pastille libelle={ORIGINES[b.origine]} ton="info" />
                     </View>
-                    <Text style={styles.meta} numberOfLines={1}>
+                    <Text style={styles.metaFort} numberOfLines={1}>
                       Foyer : {b.numero_serie ?? '—'}
                       {b.modele ? ` (${b.modele})` : ''}
                     </Text>
@@ -258,21 +296,27 @@ export function SelecteurBeneficiaireSuivi({
                         Vendu par : {b.revendeur}
                       </Text>
                     ) : null}
-                    <Text style={[styles.meta, dernierSuivi ? styles.dejaSuivi : null]}>
-                      {dernierSuivi ? `Dernier suivi : ${dernierSuivi}` : 'Jamais suivi'}
-                    </Text>
-                  </TouchableOpacity>
+                    <Pastille
+                      libelle={dernierSuivi ? `Dernier suivi : ${dernierSuivi}` : 'Jamais suivi'}
+                      ton={dernierSuivi ? 'succes' : 'neutre'}
+                      style={styles.pastilleSuivi}
+                    />
+                  </Pressable>
                 );
               })}
               {suiteEnCours ? (
                 <SkeletonListe lignes={2} libelle="Chargement de la tranche suivante" />
               ) : liste.aSuivre ? (
-                <TouchableOpacity onPress={() => void chargerTrancheSuivante()} style={styles.suite}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void chargerTrancheSuivante()}
+                  style={({ pressed }) => [styles.suite, pressed && styles.presse]}
+                >
                   <Text style={styles.suiteTexte}>
                     Afficher {Math.min(TAILLE_TRANCHE, restants)} de plus ({restants} restant
                     {restants > 1 ? 's' : ''})
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               ) : null}
             </View>
           )}
@@ -283,40 +327,129 @@ export function SelecteurBeneficiaireSuivi({
 }
 
 const styles = StyleSheet.create({
-  conteneur: { gap: 8 },
-  segment: { flexDirection: 'row', gap: 8 },
+  conteneur: { gap: espace.md },
+  segment: {
+    flexDirection: 'row',
+    gap: espace.xs,
+    padding: espace.xs,
+    borderRadius: rayon.md + 2,
+    backgroundColor: couleurs.surfaceDouce,
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+  },
   segmentBtn: {
     flex: 1,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
+    minHeight: CIBLE_TACTILE + 8,
+    borderRadius: rayon.md - 2,
+    paddingVertical: espace.sm,
+    paddingHorizontal: espace.sm,
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    justifyContent: 'center',
   },
-  segmentBtnActif: { borderColor: '#2563EB', backgroundColor: '#2563EB' },
-  segmentTexte: { fontSize: 14, fontWeight: '700', color: '#334155' },
-  segmentAide: { fontSize: 10, color: '#64748B', marginTop: 2 },
-  segmentTexteActif: { color: '#FFFFFF' },
-  selection: { borderWidth: 1, borderColor: '#93C5FD', backgroundColor: '#EFF6FF', borderRadius: 10, padding: 10, gap: 2 },
-  selectionTitre: { fontSize: 11, fontWeight: '700', color: '#1D4ED8', textTransform: 'uppercase' },
-  ligneRecherche: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  input: { flex: 1, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 10, fontSize: 14, backgroundColor: '#FFFFFF' },
-  actualiser: { paddingVertical: 8 },
-  lien: { color: '#2563EB', fontSize: 13, fontWeight: '600' },
-  compteur: { fontSize: 12, color: '#475569' },
-  muet: { fontSize: 13, color: '#64748B', fontStyle: 'italic' },
-  erreurBoite: { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5', borderWidth: 1, borderRadius: 8, padding: 10, gap: 4 },
-  erreurTexte: { color: '#991B1B', fontSize: 13 },
-  liste: { gap: 8 },
-  item: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 10, gap: 2, backgroundColor: '#FFFFFF' },
-  itemActif: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
-  itemEntete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  nom: { flexShrink: 1, fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  badge: { fontSize: 10, fontWeight: '700', color: '#1E40AF', backgroundColor: '#DBEAFE', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
-  meta: { fontSize: 12, color: '#475569' },
-  dejaSuivi: { color: '#15803D' },
-  suite: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#2563EB', borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
-  suiteTexte: { color: '#2563EB', fontSize: 13, fontWeight: '700' },
+  segmentBtnActif: { backgroundColor: couleurs.encre, ...ombres.douce },
+  segmentTexte: { fontSize: 14, fontWeight: '700', color: couleurs.texteSecondaire },
+  segmentAide: { fontSize: 11, color: couleurs.texteDiscret, marginTop: 2 },
+  segmentTexteActif: { color: couleurs.texteInverse },
+  segmentAideActif: { color: couleurs.texteInverseDoux },
+  presse: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+  selection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espace.md,
+    borderWidth: 1,
+    borderColor: couleurs.orangePale,
+    borderLeftWidth: 4,
+    borderLeftColor: couleurs.orange,
+    backgroundColor: couleurs.orangeLueur,
+    borderRadius: rayon.md,
+    padding: espace.md,
+  },
+  selectionMarque: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: couleurs.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectionMarqueTexte: { color: couleurs.texteInverse, fontSize: 15, fontWeight: '800' },
+  selectionTextes: { flex: 1, gap: 2 },
+  selectionTitre: { ...typo.surtitre, fontSize: 10, letterSpacing: 1.2, color: tons.marque.texte },
+  selectionNom: { ...typo.sousTitre, fontSize: 15 },
+  invite: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.fond,
+    paddingVertical: espace.lg,
+    paddingHorizontal: espace.md,
+  },
+  ligneRecherche: { flexDirection: 'row', alignItems: 'center', gap: espace.sm },
+  champRecherche: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: CIBLE_TACTILE,
+    borderWidth: 1,
+    borderColor: couleurs.bordureForte,
+    borderRadius: rayon.md,
+    backgroundColor: couleurs.surface,
+    paddingLeft: espace.md,
+  },
+  loupe: { fontSize: 18, color: couleurs.texteDiscret, marginRight: espace.xs },
+  input: {
+    flex: 1,
+    minHeight: CIBLE_TACTILE - 2,
+    paddingRight: espace.md,
+    paddingVertical: espace.sm,
+    fontSize: 14,
+    color: couleurs.texte,
+  },
+  actualiser: { minHeight: CIBLE_TACTILE },
+  compteur: { ...typo.legende, fontSize: 12, fontWeight: '600', marginLeft: espace.xxs },
+  muet: { ...typo.legende, textAlign: 'center', fontStyle: 'italic' },
+  erreurBloc: { gap: espace.sm },
+  boutonGauche: { alignSelf: 'flex-start' },
+  liste: { gap: espace.sm + 2 },
+  item: {
+    borderWidth: 1,
+    borderColor: couleurs.bordure,
+    borderRadius: rayon.md + 2,
+    paddingHorizontal: espace.md + 2,
+    paddingVertical: espace.md,
+    gap: 3,
+    minHeight: CIBLE_TACTILE,
+    backgroundColor: couleurs.surface,
+    ...ombres.douce,
+  },
+  itemActif: {
+    borderColor: couleurs.orange,
+    borderWidth: 1.5,
+    backgroundColor: couleurs.orangeLueur,
+  },
+  itemEntete: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: espace.sm,
+    marginBottom: 2,
+  },
+  nom: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: couleurs.texte },
+  metaFort: { fontSize: 12.5, fontWeight: '600', color: couleurs.texteSecondaire },
+  meta: { fontSize: 12.5, color: couleurs.texteDiscret },
+  pastilleSuivi: { marginTop: espace.xs },
+  suite: {
+    minHeight: CIBLE_TACTILE,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: couleurs.orangeClair,
+    backgroundColor: couleurs.orangeLueur,
+    borderRadius: rayon.md,
+    paddingVertical: espace.md,
+    paddingHorizontal: espace.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  suiteTexte: { color: tons.marque.texte, fontSize: 13.5, fontWeight: '700', textAlign: 'center' },
 });

@@ -9,6 +9,7 @@ import {
 import { useRouter, type Href } from 'expo-router';
 
 import { useAuthStore } from '../store/auth.store';
+import { couleurs, rayon } from '../theme';
 
 interface BoutonDeconnexionProps {
   /** Rendu compact pour les en-têtes de navigation. */
@@ -48,6 +49,7 @@ export function BoutonDeconnexion({
       accessibilityLabel="Se déconnecter"
       disabled={enCours}
       onPress={() => void handleLogout()}
+      hitSlop={6}
       style={({ pressed }) => [
         styles.bouton,
         compact && styles.boutonCompact,
@@ -66,19 +68,20 @@ export default BoutonDeconnexion;
 
 const styles = StyleSheet.create({
   bouton: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: rayon.pilule,
     borderWidth: 1,
-    borderColor: 'rgba(220, 38, 38, 0.35)',
-    backgroundColor: 'rgba(220, 38, 38, 0.10)',
+    borderColor: couleurs.dangerBordure,
+    backgroundColor: couleurs.dangerFond,
     alignSelf: 'flex-start',
   },
   boutonCompact: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    minHeight: 34,
+    paddingHorizontal: 12,
   },
   presse: { opacity: 0.65 },
-  texte: { color: '#dc2626', fontSize: 13, fontWeight: '700' },
+  texte: { color: couleurs.danger, fontSize: 13, fontWeight: '700', letterSpacing: 0.2 },
   texteCompact: { fontSize: 12 },
 });
