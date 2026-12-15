@@ -37,8 +37,11 @@ interface LigneGarantie {
 
 /**
  * Surveille deux signaux à seuil :
- *  - stock bas / rupture par entreprise (produits `en_stock`), vérifié après
- *    chaque mouvement de stock et toutes les heures ;
+ *  - stock bas / rupture par entreprise (produits `en_stock`). L'alerte part
+ *    uniquement quand le stock BAISSE sous le seuil après un mouvement de
+ *    sortie (vente, distribution, rebut, transfert) : une entrée (activation
+ *    d'un QR code, retour SAV) ne déclenche jamais « Stock bas ». Le passage
+ *    horaire ne fait que rappeler, une fois par jour, une rupture totale ;
  *  - garanties arrivant à échéance (J-5) ou expirées la veille, en résumé
  *    quotidien par entreprise, par institution et pour le Superadmin.
  *
@@ -49,6 +52,8 @@ interface LigneGarantie {
 export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
   private readonly logger = new Logger(NotificationsStockGarantiesWatcher.name);
   private readonly entreprisesAVerifier = new Set<string>();
+  /** Dernier niveau de stock connu par entreprise, pour détecter une baisse. */
+  private readonly derniersNiveaux = new Map<string, number>();
   private minuterie: ReturnType<typeof setTimeout> | null = null;
   private garantiesEnCours = false;
 
@@ -73,8 +78,10 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
   // ─── Stock bas ────────────────────────────────────────────────────────────
 
   @OnEvent('stock.mouvement')
-  async onMouvementStock(payload: { produit_ids?: string[] }): Promise<void> {
+  async onMouvementStock(payload: { produit_ids?: string[]; type?: string }): Promise<void> {
     try {
+      // Une entrée en stock (activation, retour SAV) ne peut pas faire baisser le stock.
+      if (payload?.type?.startsWith('entree_')) return;
       const ids = (payload?.produit_ids ?? []).filter(Boolean);
       if (ids.length === 0) return;
       // Entreprise propriétaire = organisation du lot du produit.
@@ -91,7 +98,7 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
           this.minuterie = null;
           const organisationIds = [...this.entreprisesAVerifier];
           this.entreprisesAVerifier.clear();
-          void this.verifierStock(organisationIds);
+          void this.verifierStock(organisationIds, new Date(), 'mouvement');
         }, DELAI_REGROUPEMENT_MS);
       }
     } catch (erreur) {
@@ -101,11 +108,22 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
 
   @Cron(CronExpression.EVERY_HOUR)
   async verifierStockGlobal(): Promise<void> {
-    await this.verifierStock();
+    await this.verifierStock(undefined, new Date(), 'rappel');
   }
 
-  /** Vérifie le stock des entreprises données (ids d'organisation ; toutes si omis). */
-  async verifierStock(organisationIds?: string[], maintenant: Date = new Date()): Promise<void> {
+  /**
+   * Vérifie le stock des entreprises données (ids d'organisation ; toutes si omis).
+   *
+   * - `mouvement` : après une sortie ; alerte si le stock a baissé (ou si le
+   *   niveau précédent est inconnu) et se trouve sous le seuil ;
+   * - `rappel` : passage horaire ; met à jour les niveaux connus et ne
+   *   rappelle que les ruptures totales (une fois par jour).
+   */
+  async verifierStock(
+    organisationIds?: string[],
+    maintenant: Date = new Date(),
+    motif: 'mouvement' | 'rappel' = 'mouvement',
+  ): Promise<void> {
     try {
       const requete = this.produitsRepository
         .createQueryBuilder('p')
@@ -121,7 +139,14 @@ export class NotificationsStockGarantiesWatcher implements OnModuleDestroy {
       if (lignes.length === 0) return;
 
       const seuil = this.seuilStockBas;
-      const enAlerte = lignes.filter((l) => Number(l.en_stock) < seuil);
+      const enAlerte = lignes.filter((l) => {
+        const niveau = Number(l.en_stock);
+        const precedent = this.derniersNiveaux.get(l.entreprise);
+        this.derniersNiveaux.set(l.entreprise, niveau);
+        if (niveau >= seuil) return false;
+        if (motif === 'rappel') return niveau === 0;
+        return precedent === undefined || niveau < precedent;
+      });
       if (enAlerte.length === 0) return;
 
       const organisations = await this.organizationsRepository.find({

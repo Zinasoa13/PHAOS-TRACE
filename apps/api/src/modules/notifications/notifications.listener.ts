@@ -399,6 +399,70 @@ export class NotificationsListener {
 
   // ─── Comptes & abonnements ────────────────────────────────────────────────
 
+  /**
+   * QR code activé (scan + photo du produit étiqueté, ou activation en masse) :
+   * le Superadmin est informé de chaque produit qui entre en stock.
+   */
+  @OnEvent('produit.active')
+  async onProduitActive(payload: {
+    produit_id?: string;
+    produit_ids?: string[];
+    code?: string;
+    acteur_id?: string;
+  }): Promise<void> {
+    try {
+      const ids = [payload?.produit_id, ...(payload?.produit_ids ?? [])].filter(
+        (id): id is string => Boolean(id),
+      );
+      if (ids.length === 0) return;
+      const produits: Array<{
+        id: string;
+        numero_serie: string | null;
+        modele: string | null;
+        entreprise: string | null;
+        acteur: string | null;
+      }> = await this.produitsRepository.query(
+        `SELECT p.id, p.numero_serie, p.modele, o.name AS entreprise,
+                (SELECT COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u."firstName", u."lastName")), ''), u.username)
+                   FROM users u WHERE u.id = $2::uuid) AS acteur
+           FROM produits p
+           LEFT JOIN lots_produit lp ON lp.id = p.lot_produit_id
+           LEFT JOIN organizations o ON o.id = lp.id_entreprise_ref
+          WHERE p.id = ANY($1::uuid[])`,
+        [ids, payload.acteur_id ?? null],
+      );
+      if (produits.length === 0) return;
+
+      const [premier] = produits;
+      const par = premier.acteur ? ` par ${premier.acteur}` : '';
+      const entreprises = [...new Set(produits.map((p) => p.entreprise).filter(Boolean))];
+      const chezEntreprise = entreprises.length ? ` (${entreprises.join(', ')})` : '';
+
+      const unSeul = produits.length === 1;
+      const message = unSeul
+        ? `Le QR code ${payload.code ? `${payload.code} ` : ''}du produit ${premier.numero_serie ?? premier.id}${premier.modele ? ` — ${premier.modele}` : ''}${chezEntreprise} a été activé${par}. Le produit est en stock.`
+        : `${produits.length} QR codes ont été activés${par}${chezEntreprise}. Les produits sont en stock.`;
+
+      await this.notifications.emettre(
+        { roles: [RoleName.SUPERADMIN], exclure: [payload.acteur_id] },
+        {
+          type: 'QR_ACTIVE',
+          niveau: 'succes',
+          titre: unSeul ? 'QR code activé' : 'QR codes activés',
+          message,
+          liens: { defaut: unSeul ? `/products/${premier.id}` : '/admin/qrcodes' },
+          metadata: {
+            produit_ids: produits.map((p) => p.id),
+            code: payload.code ?? null,
+            acteur_id: payload.acteur_id ?? null,
+          },
+        },
+      );
+    } catch (erreur) {
+      this.logger.error(`Notification d'activation QR impossible : ${String(erreur)}`);
+    }
+  }
+
   @OnEvent('user.client.created')
   onClientCree(payload: { utilisateurId: string; role: string; authorId?: string }) {
     return this.executer('user.client.created', () =>

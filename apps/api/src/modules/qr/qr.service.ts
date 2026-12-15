@@ -1221,7 +1221,9 @@ export class QrService {
         produit_id: resultat.produit.id,
         numero_serie: numeroSerie,
         qr_id: resultat.codeQr.id,
+        code: resultat.codeQr.code,
         date_activation: dateActivation,
+        acteur_id: userId,
       });
       this.eventEmitter?.emit('stock.mouvement', {
         mouvement_id: resultat.codeQr.id,
@@ -1466,6 +1468,7 @@ export class QrService {
       qr_ids: cleanIds,
       produit_ids: idsProduitsActives,
       date_activation: dateActivation,
+      acteur_id: userId,
     });
     this.eventEmitter?.emit('stock.mouvement', {
       mouvement_id: `activation:${dateActivation.toISOString()}`,
