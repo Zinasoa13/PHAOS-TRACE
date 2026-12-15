@@ -49,6 +49,7 @@ import AcheteursPage from "./pages/shared/AcheteursPage";
 import MenagesPage from "./pages/menages/MenagesPage";
 import HistoriquePage from "./pages/shared/HistoriquePage";
 import RevendeursHistoriquePage from "./pages/shared/RevendeursHistoriquePage";
+import { useRafraichissementStore } from "./store/rafraichissement.store";
 import WorkspaceLayout from "./components/layout/WorkspaceLayout";
 import SubscriptionExpiredLockScreen from "./components/subscription/SubscriptionExpiredLockScreen";
 import NotificationCenter from "./components/notifications/NotificationCenter";
@@ -133,6 +134,7 @@ export default function App() {
   const clearSubscriptionExpired = useAuthStore((state) => state.clearSubscriptionExpired);
   const logout = useAuthStore((state) => state.logout);
   const role = useAuthStore((state) => state.role);
+  const cleRafraichissement = useRafraichissementStore((state) => state.cle);
 
   useEffect(() => { void restoreSession(); }, [restoreSession]);
   return (
@@ -150,7 +152,8 @@ export default function App() {
         }}
         onLogout={() => void logout()}
       />
-      <Routes>
+      {/* La clé change quand une notification demande d'actualiser la page courante. */}
+      <Routes key={cleRafraichissement}>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/reinitialiser-mot-de-passe" element={<ResetPasswordPage />} />

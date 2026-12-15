@@ -568,7 +568,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
               <Bouton titre="Réessayer le chargement" variante="secondaire" taille="compact" onPress={recharger} />
             </>
           ) : projets.length === 0 ? (
-            <Bandeau ton="alerte" message="Aucun projet disponible. Créez un projet avant d’enregistrer une distribution." />
+            <Bandeau ton="alerte" message="Aucun projet ouvert à la distribution : les projets existants ont atteint leur quota de foyers, ou aucun projet n’a encore été créé." />
           ) : (
             <>
               <View accessibilityRole="radiogroup" style={styles.liste}>

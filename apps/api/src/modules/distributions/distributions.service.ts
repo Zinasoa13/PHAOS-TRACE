@@ -187,14 +187,62 @@ export class DistributionsService {
   }
 
   /**
+   * État des quotas par projet, à partir des quotas régionaux :
+   * `complet` quand tous les foyers prévus sont distribués, et la liste des
+   * régions (en minuscules) dont le quota est atteint.
+   */
+  private async chargerEtatQuotas(
+    manager: EntityManager = this.dataSource.manager,
+  ): Promise<
+    Map<string, { complet: boolean; regionsCompletes: Set<string> }>
+  > {
+    const lignes = await manager.getRepository(ProjetRegion).find();
+    const totaux = new Map<
+      string,
+      { quota: number; distribues: number; regionsCompletes: Set<string> }
+    >();
+    for (const ligne of lignes) {
+      const total = totaux.get(ligne.projet_id) ?? {
+        quota: 0,
+        distribues: 0,
+        regionsCompletes: new Set<string>(),
+      };
+      const quota = Number(ligne.quota_foyers) || 0;
+      const distribues = Number(ligne.foyers_distribues) || 0;
+      total.quota += quota;
+      total.distribues += distribues;
+      if (quota > 0 && distribues >= quota && ligne.region?.trim()) {
+        total.regionsCompletes.add(ligne.region.trim().toLowerCase());
+      }
+      totaux.set(ligne.projet_id, total);
+    }
+    return new Map(
+      Array.from(totaux.entries()).map(([projetId, total]) => [
+        projetId,
+        {
+          complet: total.quota > 0 && total.distribues >= total.quota,
+          regionsCompletes: total.regionsCompletes,
+        },
+      ]),
+    );
+  }
+
+  /**
    * Projets disponibles pour le formulaire de distribution.
    * Chaque entrée expose un identifiant et un libellé prêt à afficher.
    */
   async listerProjetsDisponibles(): Promise<ProjetDistributionOption[]> {
-    const projets = await this.dataSource.getRepository(Projet).find({
-      relations: { bailleur: true, ministere: true },
-      order: { titre: 'ASC' },
-    });
+    const [projetsTous, quotas] = await Promise.all([
+      this.dataSource.getRepository(Projet).find({
+        relations: { bailleur: true, ministere: true },
+        order: { titre: 'ASC' },
+      }),
+      this.chargerEtatQuotas(),
+    ]);
+    // Un projet dont le quota de foyers est atteint n'est plus proposé.
+    const projets = projetsTous.filter(
+      (projet) => !quotas.get(projet.id)?.complet,
+    );
 
     return projets.map((projet) => ({
       id: projet.id,
@@ -280,7 +328,22 @@ export class DistributionsService {
       });
     }
 
-    const menages = await qb.getMany();
+    const [menagesTous, quotas] = await Promise.all([
+      qb.getMany(),
+      this.chargerEtatQuotas(),
+    ]);
+    // Les ménages d'un projet (ou d'une région du projet) dont le quota est
+    // atteint ne sont plus proposés à la distribution.
+    const menages = menagesTous.filter((menage) => {
+      if (!menage.projet_id) return true;
+      const etat = quotas.get(menage.projet_id);
+      if (!etat) return true;
+      if (etat.complet) return false;
+      const region = (menage.faritra ?? menage.region ?? '')
+        .trim()
+        .toLowerCase();
+      return !region || !etat.regionsCompletes.has(region);
+    });
 
     return menages.map((menage) => {
       const nomComplet =
@@ -541,6 +604,20 @@ export class DistributionsService {
           );
         }
         const regionMenage = this.tronquer(regionMenageSource, 150);
+        const etatQuota = (await this.chargerEtatQuotas(manager)).get(
+          projetAssocie.id,
+        );
+        if (
+          etatQuota &&
+          (etatQuota.complet ||
+            etatQuota.regionsCompletes.has(regionMenage.trim().toLowerCase()))
+        ) {
+          throw new BadRequestException(
+            etatQuota.complet
+              ? `Le quota de foyers du projet « ${projetAssocie.titre} » est atteint : aucune nouvelle distribution n’est possible.`
+              : `Le quota de foyers du projet « ${projetAssocie.titre} » est atteint pour la région ${regionMenage}.`,
+          );
+        }
         const districtMenage = this.tronquer(
           menageCible.distrika || menageCible.district || 'Non renseigné',
           150,

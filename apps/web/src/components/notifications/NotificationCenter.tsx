@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   CheckCheck,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../../store/auth.store';
 import { useNotificationsStore } from '../../store/notifications.store';
+import { useRafraichissementStore } from '../../store/rafraichissement.store';
 import { useNotificationsRealtime } from '../../hooks/useNotificationsRealtime';
 import type {
   FiltreNotifications,
@@ -149,6 +150,7 @@ function NotificationLigne({
  */
 export default function NotificationCenter() {
   const navigate = useNavigate();
+  const location = useLocation();
   const utilisateurId = useAuthStore((s) => s.user?.id ?? null);
 
   const notifications = useNotificationsStore((s) => s.notifications);
@@ -215,6 +217,12 @@ export default function NotificationCenter() {
     useNotificationsStore.getState().retirerToast(notification.id);
     if (notification.lien) {
       fermer();
+      // Déjà sur la page visée : la navigation seule ne recharge rien, on
+      // force donc l'actualisation pour afficher le mouvement notifié.
+      const cible = new URL(notification.lien, window.location.origin);
+      if (cible.pathname === location.pathname) {
+        useRafraichissementStore.getState().rafraichirPage();
+      }
       navigate(notification.lien);
     }
   };
