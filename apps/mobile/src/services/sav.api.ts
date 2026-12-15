@@ -33,7 +33,16 @@ export interface InfosGarantieProduit {
     numero_serie: string;
     modele: string | null;
     statut_stock: string | null;
+    /** Prix indicatif du modèle (pré-remplissage du prix hors garantie). */
+    prix_indicatif?: number | null;
   };
+  /** true : garantie activée et non expirée (couverture en cours). */
+  sous_garantie?: boolean;
+  /** Dernière attribution du produit (distribution, vente ou remplacement). */
+  date_attribution?: string | null;
+  duree_garantie_jours?: number;
+  /** Éligibilité au remplacement SAV (seuls les produits au rebut). */
+  remplacement?: EligibiliteRemplacement;
   /** null : aucune garantie activée (produit pas encore vendu / distribué). */
   garantie: {
     id: string;
@@ -51,6 +60,58 @@ export interface InfosGarantieProduit {
   rebute?: boolean;
   /** true : produit retourné, garantie suspendue jusqu'à redistribution/vente. */
   retourne?: boolean;
+}
+
+/**
+ * Règle métier : seul un produit enregistré au rebut (et pas encore remplacé)
+ * peut être remplacé. La garantie est appréciée à la date du rebut.
+ */
+export interface EligibiliteRemplacement {
+  eligible: boolean;
+  raison: string | null;
+  rebut: { id: string; date_rebut: string; motif: string } | null;
+  deja_remplace: boolean;
+  remplacant: { id: string; numero_serie: string } | null;
+  sous_garantie: boolean;
+  garantie: { date_activation: string; date_expiration: string } | null;
+}
+
+/** Produit neuf en stock, proposé pour un remplacement. */
+export interface ProduitRemplacementOption {
+  id: string;
+  numero_serie: string;
+  modele: string;
+  combustible: string | null;
+  code_qr: string | null;
+  entrepot: { id: string; nom: string } | null;
+  prix_indicatif: number | null;
+}
+
+/** Produit mis au rebut en attente de remplacement, avec son foyer. */
+export interface RebutARemplacer {
+  produit_id: string;
+  numero_serie: string;
+  modele: string;
+  date_rebut: string;
+  motif_rebut: string;
+  sous_garantie: boolean;
+  prix_indicatif: number | null;
+  type_beneficiaire: TypeBeneficiaireSuivi | null;
+  beneficiaire_id: string | null;
+  beneficiaire_nom: string | null;
+}
+
+export interface CreateRemplacementPayload {
+  ancien_numero_serie: string;
+  nouveau_produit_id: string;
+  type_beneficiaire: TypeBeneficiaireSuivi;
+  menage_id?: string;
+  vente_id?: string;
+  motif: string;
+  /** Uniquement si le produit était hors garantie à la date du rebut. */
+  prix?: number;
+  latitude: number;
+  longitude: number;
 }
 
 export interface PhotoRetourUpload {
@@ -96,7 +157,7 @@ export interface BeneficiaireSuiviOption {
   produit_id: string | null;
   numero_serie: string | null;
   modele: string | null;
-  origine: 'DISTRIBUTION' | 'VENTE_AGENT' | 'VENTE_REVENDEUR' | 'AUTRE';
+  origine: 'DISTRIBUTION' | 'VENTE_AGENT' | 'VENTE_REVENDEUR' | 'REMPLACEMENT' | 'AUTRE';
   revendeur: string | null;
   date: string | null;
   dernier_suivi: string | null;
@@ -140,7 +201,74 @@ export interface CreateUsageFollowupPayload {
   date_suivi?: string;
 }
 
+/** Message d'erreur lisible depuis une réponse d'API. */
+function messageErreur(body: { message?: string | string[] }, defaut: string): string {
+  return Array.isArray(body.message) ? body.message.join(' | ') : body.message || defaut;
+}
+
 export const savApi = {
+  /** Produits au rebut pas encore remplacés : seuls remplacements possibles. */
+  async listerRebutsARemplacer(options: {
+    search?: string;
+    signal?: AbortSignal;
+  } = {}): Promise<RebutARemplacer[]> {
+    const params = new URLSearchParams({ limit: '20' });
+    if (options.search?.trim()) params.set('search', options.search.trim());
+    const response = await authenticatedFetch(
+      `${API_BASE}/api/v1/sav/remplacements/rebuts-a-remplacer?${params.toString()}`,
+      { headers: { 'x-channel': 'MOBILE' }, signal: options.signal },
+    );
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(messageErreur(body, `Erreur chargement des rebuts (${response.status}).`));
+    }
+    return (body.data ?? []) as RebutARemplacer[];
+  },
+
+  /** Produits neufs en stock (QR actif, jamais attribués) pour un remplacement. */
+  async listerProduitsRemplacement(options: {
+    search?: string;
+    signal?: AbortSignal;
+  } = {}): Promise<ProduitRemplacementOption[]> {
+    const params = new URLSearchParams({ limit: '20' });
+    if (options.search?.trim()) params.set('search', options.search.trim());
+    const response = await authenticatedFetch(
+      `${API_BASE}/api/v1/sav/remplacements/produits-disponibles?${params.toString()}`,
+      { headers: { 'x-channel': 'MOBILE' }, signal: options.signal },
+    );
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        messageErreur(body, `Erreur chargement des produits disponibles (${response.status}).`),
+      );
+    }
+    return (body.data ?? []) as ProduitRemplacementOption[];
+  },
+
+  /**
+   * Remplacement SAV. Pas d'enregistrement « hors ligne » simulé : l'opération
+   * modifie le stock, une erreur réseau est donc remontée telle quelle.
+   */
+  async creerRemplacement(
+    payload: CreateRemplacementPayload,
+  ): Promise<CreateRetourResponse> {
+    const response = await authenticatedFetch(`${API_BASE}/api/v1/sav/remplacements`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-channel': 'MOBILE' },
+      body: JSON.stringify(payload),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(messageErreur(body, `Erreur serveur (${response.status}).`));
+    }
+    return {
+      success: true,
+      message: body.message || 'Remplacement enregistré.',
+      data: body.data,
+    };
+  },
+
+
   /** Toutes les entreprises de la base avec leurs entrepôts (retour SAV). */
   /** Produit + garantie à partir du numéro de série (ou code QR) saisi. */
   async obtenirGarantieParNumeroSerie(

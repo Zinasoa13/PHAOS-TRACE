@@ -311,6 +311,55 @@ export class NotificationsListener {
     });
   }
 
+  @OnEvent('sav.remplacement.effectue')
+  onRemplacement(payload: {
+    remplacementId: string;
+    ancienProduitId: string;
+    ancienNumeroSerie: string;
+    nouveauProduitId: string;
+    nouveauNumeroSerie: string;
+    menageId?: string | null;
+    agentId?: string;
+    sousGarantie: boolean;
+    prix: number | null;
+  }) {
+    return this.executer('sav.remplacement.effectue', async () => {
+      // Entreprises propriétaires des deux produits (rebuté / sorti du stock).
+      const entreprises = await this.entreprisesDesProduits([
+        payload.ancienProduitId,
+        payload.nouveauProduitId,
+      ]);
+      const garantie = payload.sousGarantie
+        ? 'sous garantie'
+        : `hors garantie (${Number(payload.prix ?? 0).toLocaleString('fr-FR')} Ar)`;
+      await this.notifications.emettre(
+        {
+          roles: [RoleName.SUPERADMIN],
+          organisationIds: entreprises,
+          exclure: [payload.agentId],
+        },
+        {
+          type: 'REMPLACEMENT_SAV',
+          niveau: 'info',
+          titre: 'Foyer remplacé (SAV)',
+          message: `Produit ${payload.ancienNumeroSerie} remplacé par ${payload.nouveauNumeroSerie}, ${garantie}. Le produit remplacé avait été mis au rebut.`,
+          liens: {
+            [RoleName.SUPERADMIN]: `/products/${payload.nouveauProduitId}`,
+            [RoleName.RESPONSABLE_ENTREPRISE]: '/company/traceabilite',
+            defaut: `/products/${payload.nouveauProduitId}`,
+          },
+          metadata: {
+            remplacement_id: payload.remplacementId,
+            ancien_produit_id: payload.ancienProduitId,
+            nouveau_produit_id: payload.nouveauProduitId,
+            sous_garantie: payload.sousGarantie,
+          },
+          cleDedup: `remplacement:${payload.remplacementId}`,
+        },
+      );
+    });
+  }
+
   @OnEvent('sav.arbitrage.effectue')
   onArbitrage(payload: {
     suiviId: string;

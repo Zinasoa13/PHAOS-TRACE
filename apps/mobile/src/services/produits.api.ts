@@ -62,6 +62,8 @@ export const COULEURS_MOUVEMENT: Record<string, { bg: string; border: string; te
   'Vente finale par revendeur': { bg: '#ccfbf1', border: '#5eead4', text: '#115e59' },
   'Retour': { bg: '#fef3c7', border: '#fcd34d', text: '#92400e' },
   'Rebut': { bg: '#fee2e2', border: '#fca5a5', text: '#991b1b' },
+  'Remplacement': { bg: '#ccfbf1', border: '#5eead4', text: '#0f766e' },
+  'Remplacé': { bg: '#f1f5f9', border: '#cbd5e1', text: '#334155' },
 };
 
 export const LIBELLES_INCIDENT: Record<string, string> = {

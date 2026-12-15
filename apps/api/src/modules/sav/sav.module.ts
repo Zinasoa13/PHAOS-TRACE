@@ -6,6 +6,7 @@ import { memoryStorage } from 'multer';
 import { Retour } from './entities/retour.entity';
 import { Rebut } from './entities/rebut.entity';
 import { SuiviUsageSAV } from './entities/suivi-usage-sav.entity';
+import { Remplacement } from './entities/remplacement.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { Entrepot } from '../entrepots/entities/entrepot.entity';
 import { CodeQR } from '../qr/entities/code-qr.entity';
@@ -22,6 +23,8 @@ import { RebutsController } from './rebuts.controller';
 import { RebutsService } from './rebuts.service';
 import { SuiviUsageController } from './suivi-usage.controller';
 import { SuiviUsageService } from './suivi-usage.service';
+import { RemplacementsController } from './remplacements.controller';
+import { RemplacementsService } from './remplacements.service';
 
 @Module({
   imports: [
@@ -29,6 +32,7 @@ import { SuiviUsageService } from './suivi-usage.service';
       Retour,
       Rebut,
       SuiviUsageSAV,
+      Remplacement,
       Produit,
       Entrepot,
       CodeQR,
@@ -43,8 +47,24 @@ import { SuiviUsageService } from './suivi-usage.service';
     AuditModule,
     ProductsModule,
   ],
-  controllers: [RetoursController, RebutsController, SuiviUsageController],
-  providers: [RetoursService, RebutsService, SuiviUsageService],
-  exports: [TypeOrmModule, RetoursService, RebutsService, SuiviUsageService],
+  controllers: [
+    RetoursController,
+    RebutsController,
+    SuiviUsageController,
+    RemplacementsController,
+  ],
+  providers: [
+    RetoursService,
+    RebutsService,
+    SuiviUsageService,
+    RemplacementsService,
+  ],
+  exports: [
+    TypeOrmModule,
+    RetoursService,
+    RebutsService,
+    SuiviUsageService,
+    RemplacementsService,
+  ],
 })
 export class SavModule {}

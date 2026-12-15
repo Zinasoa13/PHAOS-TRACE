@@ -49,7 +49,7 @@ export interface BeneficiaireSuiviOption {
   numero_serie: string | null;
   modele: string | null;
   /** Origine du foyer : distribution, vente agent, vente revendeur. */
-  origine: 'DISTRIBUTION' | 'VENTE_AGENT' | 'VENTE_REVENDEUR' | 'AUTRE';
+  origine: 'DISTRIBUTION' | 'VENTE_AGENT' | 'VENTE_REVENDEUR' | 'REMPLACEMENT' | 'AUTRE';
   /** Acheteur : revendeur qui a vendu le foyer. */
   revendeur: string | null;
   date: Date | null;
@@ -215,6 +215,11 @@ export class SuiviUsageService {
                        AND NOT EXISTS (SELECT 1 FROM vente_produits vpx WHERE vpx.vente_id = v.id)
                        AND (p.numero_serie = TRIM(v.qr_code_foyer)
                             OR p.id IN (SELECT cq.produit_id FROM codes_qr cq WHERE cq.code = TRIM(v.qr_code_foyer))))
+                   -- Produit remis lors d'un remplacement SAV.
+                   OR p.id IN (SELECT rp.nouveau_produit_id FROM remplacements rp WHERE rp.vente_id = v.id)
+                -- Le dernier produit remplaçant prime sur le produit vendu.
+                ORDER BY (SELECT MAX(rp.date_remplacement) FROM remplacements rp
+                           WHERE rp.vente_id = v.id AND rp.nouveau_produit_id = p.id) DESC NULLS LAST
                 LIMIT 1
              ) prod ON TRUE
             WHERE v.type_vente = '${TypeVente.VENTE_MENAGE_REVENDEUR}'
@@ -241,6 +246,11 @@ export class SuiviUsageService {
                  SELECT vp.produit_id, 'VENTE_AGENT', v.date_vente
                    FROM ventes v JOIN vente_produits vp ON vp.vente_id = v.id
                   WHERE v.menage_id = b.id
+                 UNION ALL
+                 -- Produit remis lors d'un remplacement SAV (le plus récent prime).
+                 SELECT rp.nouveau_produit_id, 'REMPLACEMENT', rp.date_remplacement
+                   FROM remplacements rp
+                  WHERE rp.menage_id = b.id
                  UNION ALL
                  SELECT b.produit_id, 'AUTRE', b.date_mise_a_jour
                   WHERE b.produit_id IS NOT NULL

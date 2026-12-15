@@ -4,6 +4,7 @@ import { DataSource, Repository } from 'typeorm';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
   calculerPourcentageGarantie,
+  DUREE_GARANTIE_JOURS,
   DUREE_GARANTIE_MS,
   Garantie,
   StatutGarantie,
@@ -12,6 +13,10 @@ import { Produit, StatutStock } from '../products/entities/produit.entity';
 import { motifsSansGarantie, type MotifSansGarantie } from './garantie-etat';
 import { AuditService } from '../audit/audit.service';
 import { AuditAction } from '../../common/enums';
+import {
+  eligibiliteRemplacement,
+  type EligibiliteRemplacement,
+} from '../sav/remplacement-eligibilite';
 
 @Injectable()
 export class GarantiesService {
@@ -61,10 +66,22 @@ export class GarantiesService {
       numero_serie: string;
       modele: string | null;
       statut_stock: string | null;
+      /** Prix indicatif du modèle (pré-remplissage du prix hors garantie). */
+      prix_indicatif: number | null;
     };
     garantie: Garantie | null;
     rebute: boolean;
     retourne: boolean;
+    /**
+     * Remplacement SAV : seul un produit enregistré au rebut (et pas encore
+     * remplacé) est éligible ; la garantie est appréciée à la date du rebut.
+     */
+    remplacement: EligibiliteRemplacement;
+    /** true : garantie activée et non expirée (couverture en cours). */
+    sous_garantie: boolean;
+    /** Date de la dernière attribution (distribution ou vente) du produit. */
+    date_attribution: Date | null;
+    duree_garantie_jours: number;
   }> {
     const valeur = numero.trim();
     const produit = await this.dataSource
@@ -90,16 +107,39 @@ export class GarantiesService {
           where: { produit_id: produit.id },
           relations: { beneficiaire: true },
         });
+    const garantieAJour = garantie ? this.rafraichirEtatGarantie(garantie) : null;
+    const [attribution] = await this.dataSource.query<
+      Array<{ date: Date | null }>
+    >(
+      `SELECT GREATEST(
+         (SELECT MAX(d.date_distribution) FROM distributions d WHERE d.produit_id = $1),
+         (SELECT MAX(v.date_vente) FROM vente_produits vp
+            JOIN ventes v ON v.id = vp.vente_id WHERE vp.produit_id = $1),
+         (SELECT MAX(r.date_remplacement) FROM remplacements r WHERE r.nouveau_produit_id = $1)
+       ) AS date`,
+      [produit.id],
+    );
     return {
       rebute: motifSansGarantie === 'rebut',
       retourne: motifSansGarantie === 'retour',
+      remplacement: await eligibiliteRemplacement(this.dataSource, produit.id),
+      sous_garantie: garantieAJour?.statut === StatutGarantie.ACTIF,
+      date_attribution:
+        attribution?.date ?? garantieAJour?.date_activation ?? null,
+      duree_garantie_jours: DUREE_GARANTIE_JOURS,
       produit: {
         id: produit.id,
         numero_serie: produit.numero_serie,
         modele: produit.modele ?? null,
         statut_stock: produit.statut_stock ?? null,
+        prix_indicatif:
+          produit.prix_indicatif !== undefined &&
+          produit.prix_indicatif !== null &&
+          Number.isFinite(Number(produit.prix_indicatif))
+            ? Number(produit.prix_indicatif)
+            : null,
       },
-      garantie: garantie ? this.rafraichirEtatGarantie(garantie) : null,
+      garantie: garantieAJour,
     };
   }
 
@@ -245,6 +285,30 @@ export class GarantiesService {
           err instanceof Error ? err.stack : undefined,
         );
       }
+    }
+  }
+
+  /** Remplacement SAV : le produit neuf remis au foyer reçoit sa garantie. */
+  @OnEvent('sav.remplacement.effectue')
+  async handleRemplacementEffectue(payload: {
+    remplacementId: string;
+    nouveauProduitId: string;
+    menageId?: string | null;
+    agentId?: string | null;
+    dateRemplacement?: Date;
+  }): Promise<void> {
+    try {
+      await this.activerGarantiePourProduit({
+        produitId: payload.nouveauProduitId,
+        dateActivation: payload.dateRemplacement,
+        beneficiaireId: payload.menageId ?? null,
+        utilisateurId: payload.agentId ?? null,
+      });
+    } catch (err: unknown) {
+      this.logger.error(
+        `Échec activation garantie pour le remplacement ${payload.remplacementId} / produit ${payload.nouveauProduitId}`,
+        err instanceof Error ? err.stack : undefined,
+      );
     }
   }
 

@@ -31,6 +31,7 @@ const ORIGINES: Record<BeneficiaireSuiviOption['origine'], string> = {
   DISTRIBUTION: 'Distribution',
   VENTE_AGENT: 'Vente agent',
   VENTE_REVENDEUR: 'Vente revendeur',
+  REMPLACEMENT: 'Remplacement',
   AUTRE: 'Équipé',
 };
 

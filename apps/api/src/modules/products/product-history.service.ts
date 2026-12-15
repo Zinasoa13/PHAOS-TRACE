@@ -20,7 +20,8 @@ export type NatureEvenementProduit =
   | 'vente'
   | 'distribution'
   | 'sav_retour'
-  | 'sav_rebut';
+  | 'sav_rebut'
+  | 'sav_remplacement';
 
 export interface ProductHistoryProof {
   id: string;
@@ -172,6 +173,41 @@ export class ProductHistoryService {
       }
     }
 
+    const remplacementsPromesse = this.produitRepository.manager.query<
+      Array<{
+        id: string;
+        ancien_produit_id: string;
+        date_remplacement: Date;
+        motif: string;
+        region: string | null;
+        latitude: number;
+        longitude: number;
+        sous_garantie: boolean;
+        prix: string | null;
+        agent: string | null;
+        ancien_numero_serie: string;
+        nouveau_numero_serie: string;
+        beneficiaire: string | null;
+      }>
+    >(
+      `SELECT r.id, r.ancien_produit_id, r.date_remplacement, r.motif, r.region,
+              r.latitude, r.longitude, r.sous_garantie, r.prix,
+              NULLIF(TRIM(CONCAT_WS(' ', a."firstName", a."lastName")), '') AS agent,
+              pa.numero_serie AS ancien_numero_serie,
+              pn.numero_serie AS nouveau_numero_serie,
+              COALESCE(
+                NULLIF(TRIM(COALESCE(b.anarana_sy_fanampiny_loham_pianakaviana, b.nom_chef_menage, b.nom)), ''),
+                NULLIF(TRIM(v.nom_acheteur), '')
+              ) AS beneficiaire
+         FROM remplacements r
+         JOIN produits pa ON pa.id = r.ancien_produit_id
+         JOIN produits pn ON pn.id = r.nouveau_produit_id
+         LEFT JOIN users a ON a.id = r.agent_id
+         LEFT JOIN beneficiaires b ON b.id = r.menage_id
+         LEFT JOIN ventes v ON v.id = r.vente_id
+        WHERE r.ancien_produit_id = $1 OR r.nouveau_produit_id = $1`,
+      [produit.id],
+    );
     const [ventesProduits, distributions, retours, rebuts] = await Promise.all([
       this.venteProduitRepository.find({
         where: { produit_id: produit.id },
@@ -292,6 +328,40 @@ export class ProductHistoryService {
           date_capture: preuve.date_capture,
           type_source: preuve.type_source,
         })),
+      });
+    }
+
+    for (const remplacement of await remplacementsPromesse) {
+      const estAncien = remplacement.ancien_produit_id === produit.id;
+      const garantie = remplacement.sous_garantie
+        ? 'sous garantie'
+        : `hors garantie${remplacement.prix !== null ? ` — ${Number(remplacement.prix).toLocaleString('fr-FR')} Ar` : ''}`;
+      evenements.push({
+        id: `sav-remplacement:${remplacement.id}:${estAncien ? 'ancien' : 'nouveau'}`,
+        horodatage: new Date(remplacement.date_remplacement),
+        nature_evenement: 'sav_remplacement',
+        libelle: estAncien
+          ? `Remplacé par ${remplacement.nouveau_numero_serie} (SAV)`
+          : `Remis en remplacement de ${remplacement.ancien_numero_serie} (SAV)`,
+        acteur_responsable: remplacement.agent,
+        localisation: this.formaterLocalisation(
+          remplacement.region,
+          remplacement.latitude,
+          remplacement.longitude,
+        ),
+        statut_resultant: estAncien
+          ? 'réformé (rebut) — remplacé au foyer'
+          : 'remis au foyer',
+        description: [
+          remplacement.motif,
+          garantie,
+          remplacement.beneficiaire
+            ? `Bénéficiaire : ${remplacement.beneficiaire}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        preuves: [],
       });
     }
 

@@ -670,6 +670,43 @@ export class ProductsService {
           possesseur: null,
         });
       }
+      // Remplacements SAV : retrait (ancien produit) ou remise (produit neuf).
+      const remplacements = await manager.query<
+        Array<{
+          date: Date;
+          ancien: boolean;
+          agent: string | null;
+          beneficiaire: string | null;
+          type_beneficiaire: string;
+        }>
+      >(
+        `SELECT r.date_remplacement AS date,
+                (r.ancien_produit_id = $1) AS ancien,
+                NULLIF(TRIM(CONCAT_WS(' ', a."firstName", a."lastName")), '') AS agent,
+                COALESCE(
+                  NULLIF(TRIM(COALESCE(b.anarana_sy_fanampiny_loham_pianakaviana, b.nom_chef_menage, b.nom)), ''),
+                  NULLIF(TRIM(v.nom_acheteur), '')
+                ) AS beneficiaire,
+                CASE WHEN r.vente_id IS NOT NULL THEN 'Acheteur' ELSE 'Ménage' END AS type_beneficiaire
+           FROM remplacements r
+           LEFT JOIN users a ON a.id = r.agent_id
+           LEFT JOIN beneficiaires b ON b.id = r.menage_id
+           LEFT JOIN ventes v ON v.id = r.vente_id
+          WHERE r.ancien_produit_id = $1 OR r.nouveau_produit_id = $1`,
+        [produit.id],
+      );
+      for (const r of remplacements) {
+        mouvements.push({
+          date: r.date,
+          type: r.ancien ? 'Remplacé' : 'Remplacement',
+          responsable: r.agent,
+          fonction: 'Agent terrain',
+          possesseur:
+            !r.ancien && r.beneficiaire
+              ? { nom: r.beneficiaire, type: r.type_beneficiaire }
+              : null,
+        });
+      }
 
       mouvements.sort(
         (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
@@ -689,7 +726,10 @@ export class ProductsService {
         // Après un rebut ou un retour, plus de suivi de garantie (jusqu'à une
         // nouvelle distribution ou vente).
         garantie:
-          garantie && dernier?.type !== 'Rebut' && dernier?.type !== 'Retour'
+          garantie &&
+          dernier?.type !== 'Rebut' &&
+          dernier?.type !== 'Retour' &&
+          dernier?.type !== 'Remplacé'
           ? {
               statut: garantie.statut,
               pourcentage_restant: garantie.calculerPourcentage(),

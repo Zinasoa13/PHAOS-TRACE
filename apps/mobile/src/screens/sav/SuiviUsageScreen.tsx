@@ -30,13 +30,25 @@ import {
   type DecisionSav,
   type DonneesDecisionSav,
 } from '../../components/sav/FormulaireDecisionSav';
+import {
+  DONNEES_REMPLACEMENT_VIDES,
+  FormulaireRemplacementSav,
+  lirePrix,
+  validerRemplacementSav,
+  type DonneesRemplacementSav,
+} from '../../components/sav/FormulaireRemplacementSav';
+import type { RebutARemplacer } from '../../services/sav.api';
 import { Bouton } from '../../components/ui/Bouton';
 import { Bandeau, Carte, EtatVide, Segment } from '../../components/ui/Elements';
 import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, tons, typo } from '../../theme';
 
-const OPTIONS_DECISION: Array<{ value: DecisionSav; label: string }> = [
+/** Décision du suivi : retour, rebut ou remplacement d'un produit au rebut. */
+type DecisionSuivi = DecisionSav | 'REMPLACEMENT';
+
+const OPTIONS_DECISION: Array<{ value: DecisionSuivi; label: string }> = [
   { value: 'RETOUR', label: 'Retour' },
   { value: 'REBUT', label: 'Rebut' },
+  { value: 'REMPLACEMENT', label: 'Remplacement' },
 ];
 
 const OPTIONS_UTILISATION: Array<{
@@ -161,9 +173,11 @@ export const SuiviUsageScreen: React.FC = () => {
   const [detailIncident, setDetailIncident] =
     useState<DetailIncidentSAV>('casse');
   const [satisfactionEtoiles, setSatisfactionEtoiles] = useState<number>(5);
-  const [decision, setDecision] = useState<DecisionSav | null>(null);
+  const [decision, setDecision] = useState<DecisionSuivi | null>(null);
   const [donneesDecision, setDonneesDecision] =
     useState<DonneesDecisionSav>(DONNEES_DECISION_VIDES);
+  const [donneesRemplacement, setDonneesRemplacement] =
+    useState<DonneesRemplacementSav>(DONNEES_REMPLACEMENT_VIDES);
   // Retour / rebut déjà enregistré pour ce produit lors d'une tentative
   // précédente (si le suivi d'usage a échoué ensuite) : on ne le recrée pas.
   const decisionEnregistree = useRef<string | null>(null);
@@ -191,6 +205,32 @@ export const SuiviUsageScreen: React.FC = () => {
     setNumeroSerie(b?.numero_serie ?? '');
   };
 
+  /** Produit au rebut choisi dans le remplacement : il devient le foyer suivi. */
+  const handleChoisirRebut = (rebut: RebutARemplacer) => {
+    setErreur(null);
+    setNumeroSerie(rebut.numero_serie);
+    if (rebut.beneficiaire_id && rebut.type_beneficiaire) {
+      setBeneficiaire({
+        id: rebut.beneficiaire_id,
+        type: rebut.type_beneficiaire,
+        nom: rebut.beneficiaire_nom ?? '',
+        telephone: null,
+        localite: null,
+        produit_id: rebut.produit_id,
+        numero_serie: rebut.numero_serie,
+        modele: rebut.modele,
+        origine: 'AUTRE',
+        revendeur: null,
+        date: null,
+        dernier_suivi: null,
+      });
+    } else {
+      setErreur(
+        'Le foyer équipé de ce produit n’a pas été retrouvé : sélectionnez le ménage ou l’acheteur à l’étape 1.',
+      );
+    }
+  };
+
   const handleSoumettre = async () => {
     setErreur(null);
     setSucces(null);
@@ -206,11 +246,16 @@ export const SuiviUsageScreen: React.FC = () => {
     if (decision) {
       if (!numeroSerie.trim()) {
         setErreur(
-          'Le numéro de série du produit est requis pour un retour ou un rebut.',
+          decision === 'REMPLACEMENT'
+            ? 'Le numéro de série du produit à remplacer est requis.'
+            : 'Le numéro de série du produit est requis pour un retour ou un rebut.',
         );
         return;
       }
-      const erreurDecision = validerDecisionSav(decision, donneesDecision);
+      const erreurDecision =
+        decision === 'REMPLACEMENT'
+          ? validerRemplacementSav(donneesRemplacement)
+          : validerDecisionSav(decision, donneesDecision);
       if (erreurDecision) {
         setErreur(erreurDecision);
         return;
@@ -234,7 +279,30 @@ export const SuiviUsageScreen: React.FC = () => {
     try {
       // 1. Décision prise : enregistrement du mouvement Retour / Rebut.
       const cleDecision = decision ? `${decision}:${numeroSerie.trim()}` : null;
-      if (decision && donneesDecision.entrepotId && cleDecision !== decisionEnregistree.current) {
+      if (
+        decision === 'REMPLACEMENT' &&
+        donneesRemplacement.nouveau &&
+        cleDecision !== decisionEnregistree.current
+      ) {
+        const sousGarantie = !!donneesRemplacement.eligibilite?.sous_garantie;
+        const resRemplacement = await savApi.creerRemplacement({
+          ancien_numero_serie: numeroSerie.trim(),
+          nouveau_produit_id: donneesRemplacement.nouveau.id,
+          type_beneficiaire: beneficiaire.type,
+          menage_id: beneficiaire.type === 'MENAGE' ? beneficiaire.id : undefined,
+          vente_id: beneficiaire.type === 'ACHETEUR' ? beneficiaire.id : undefined,
+          motif: donneesRemplacement.motif.trim(),
+          prix: sousGarantie ? undefined : lirePrix(donneesRemplacement.prix) ?? undefined,
+          latitude: position.latitude,
+          longitude: position.longitude,
+        });
+        decisionEnregistree.current = cleDecision;
+        messageDecision = `${resRemplacement.message || 'Remplacement enregistré.'} Nouveau produit : ${donneesRemplacement.nouveau.numero_serie}.`;
+      } else if (
+        (decision === 'RETOUR' || decision === 'REBUT') &&
+        donneesDecision.entrepotId &&
+        cleDecision !== decisionEnregistree.current
+      ) {
         const compressees = await compresserImages(donneesDecision.photos);
         const payloadDecision = {
           numero_serie: numeroSerie.trim(),
@@ -293,6 +361,7 @@ export const SuiviUsageScreen: React.FC = () => {
       Alert.alert("Suivi d'usage enregistré", msg);
       setDecision(null);
       setDonneesDecision(DONNEES_DECISION_VIDES);
+      setDonneesRemplacement(DONNEES_REMPLACEMENT_VIDES);
       decisionEnregistree.current = null;
     } catch (err: unknown) {
       const message =
@@ -423,8 +492,9 @@ export const SuiviUsageScreen: React.FC = () => {
       <Carte style={styles.card}>
         <EnTeteEtape numero={4} titre="Décision prise" />
         <Text style={styles.muted}>
-          Facultatif : choisissez Retour ou Rebut pour enregistrer le mouvement
-          SAV avec ce suivi.
+          Facultatif : choisissez Retour, Rebut ou Remplacement pour enregistrer
+          le mouvement SAV avec ce suivi. Le remplacement est réservé aux
+          produits déjà enregistrés au rebut.
         </Text>
         <View style={styles.segmentRow} accessibilityRole="radiogroup">
           {OPTIONS_DECISION.map((opt) => {
@@ -439,6 +509,7 @@ export const SuiviUsageScreen: React.FC = () => {
                   // Toucher à nouveau la décision active l'annule.
                   setDecision(actif ? null : opt.value);
                   setDonneesDecision(DONNEES_DECISION_VIDES);
+                  setDonneesRemplacement(DONNEES_REMPLACEMENT_VIDES);
                   decisionEnregistree.current = null;
                 }}
                 style={({ pressed }) => [
@@ -446,7 +517,9 @@ export const SuiviUsageScreen: React.FC = () => {
                   actif &&
                     (opt.value === 'RETOUR'
                       ? styles.decisionRetourActive
-                      : styles.decisionRebutActive),
+                      : opt.value === 'REBUT'
+                        ? styles.decisionRebutActive
+                        : styles.decisionRemplacementActive),
                   pressed && styles.presse,
                 ]}
               >
@@ -457,7 +530,14 @@ export const SuiviUsageScreen: React.FC = () => {
             );
           })}
         </View>
-        {decision ? (
+        {decision === 'REMPLACEMENT' ? (
+          <FormulaireRemplacementSav
+            numeroSerie={numeroSerie}
+            valeur={donneesRemplacement}
+            onChange={setDonneesRemplacement}
+            onChoisirRebut={handleChoisirRebut}
+          />
+        ) : decision ? (
           <FormulaireDecisionSav
             key={decision}
             decision={decision}
@@ -672,6 +752,7 @@ const styles = StyleSheet.create({
   segmentTextActive: { color: couleurs.texteInverse },
   decisionRetourActive: { borderColor: couleurs.orange, backgroundColor: couleurs.orange, ...ombres.orange },
   decisionRebutActive: { borderColor: couleurs.dangerVif, backgroundColor: couleurs.dangerVif },
+  decisionRemplacementActive: { borderColor: couleurs.teal, backgroundColor: couleurs.teal },
 
   noteBloc: {
     alignItems: 'center',
