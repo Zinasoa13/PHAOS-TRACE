@@ -205,6 +205,13 @@ export function UserEditModal({
   const isAgent = roleName === 'AGENT_TERRAIN' || roleName === 'RESPONSABLE_PRODUIT';
   const isStock = roleName === 'RESPONSABLE_PRODUIT';
   const isEnterpriseManager = roleName === 'RESPONSABLE_ENTREPRISE';
+  // Comptes « terrain » connectés par téléphone + code PIN : le Superadmin
+  // en redéfinit le code ici (4 chiffres, 6 pour un revendeur).
+  const isRevendeur = mode === 'revendeur' || roleName === 'REVENDEUR' || user.sous_role === 'REVENDEUR';
+  const usesPin = isAgent || isRevendeur;
+  const pinLength = isRevendeur ? 6 : 4;
+  const [pinConfirmation, setPinConfirmation] = useState('');
+  const [localError, setLocalError] = useState('');
 
   useEffect(() => {
     setForm({
@@ -216,9 +223,11 @@ export function UserEditModal({
       ...((isMinistry || isEnterpriseManager || mode === 'revendeur') ? { adresse: user.adresse ?? '' } : {}),
       ...(isMinistry ? { dolibarr_tiers_id: user.dolibarr_tiers_id ?? '' } : {}),
       ...(isStock ? { id_entrepot: user.id_entrepot ?? '' } : {}),
-      ...((isAgent || mode === 'revendeur') ? { code_pin: '' } : {}),
+      ...(usesPin ? { code_pin: '' } : {}),
     });
-  }, [user, isAgent, isMinistry, isStock, isEnterpriseManager, mode]);
+    setPinConfirmation('');
+    setLocalError('');
+  }, [user, isAgent, isMinistry, isStock, isEnterpriseManager, mode, usesPin]);
 
   const setField = <K extends keyof UpdateUserPayload>(key: K, value: UpdateUserPayload[K]) => {
     setForm(current => ({ ...current, [key]: value }));
@@ -226,6 +235,21 @@ export function UserEditModal({
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setLocalError('');
+    const pin = form.code_pin ?? '';
+    if (usesPin && pin) {
+      if (!new RegExp(`^\\d{${pinLength}}$`).test(pin)) {
+        setLocalError(`Le nouveau code PIN doit contenir exactement ${pinLength} chiffres.`);
+        return;
+      }
+      if (pin !== pinConfirmation) {
+        setLocalError('La confirmation ne correspond pas au nouveau code PIN.');
+        return;
+      }
+    } else if (usesPin && pinConfirmation) {
+      setLocalError('Saisissez le nouveau code PIN, ou videz le champ de confirmation.');
+      return;
+    }
     onSubmit(form);
   };
 
@@ -235,7 +259,7 @@ export function UserEditModal({
       onClose={onClose}
       size="wide"
     >
-      {error && <div role="alert" className="section-error">{error}</div>}
+      {(localError || error) && <div role="alert" className="section-error">{localError || error}</div>}
       <form onSubmit={submit} className="form-grid">
         {isMinistry ? <>
           <label className="field">Nom<input style={inputStyle} required value={form.nom ?? ''} onChange={event => setField('nom', event.target.value)} /></label>
@@ -250,8 +274,17 @@ export function UserEditModal({
           {!isAgent && <label className="field">Email<input style={inputStyle} type="email" value={form.email ?? ''} onChange={event => setField('email', event.target.value)} /></label>}
           <label className="field">{mode === 'revendeur' ? 'Contact / téléphone' : 'Téléphone'}<input style={inputStyle} value={form.telephone ?? ''} onChange={event => setField('telephone', event.target.value)} /></label>
           {(isEnterpriseManager || mode === 'revendeur') && <label className="field">Adresse / point de vente<input style={inputStyle} value={form.adresse ?? ''} onChange={event => setField('adresse', event.target.value)} /></label>}
-          {isAgent && <label className="field">Nouveau code PIN (4 chiffres)<input style={inputStyle} type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} value={form.code_pin ?? ''} onChange={event => setField('code_pin', event.target.value.replace(/\D/g, '').slice(0, 4))} /></label>}
-          {mode === 'revendeur' && <label className="field">Nouveau code PIN (6 chiffres)<input style={inputStyle} type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={form.code_pin ?? ''} onChange={event => setField('code_pin', event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>}
+          {usesPin && <>
+            <label className="field">Nouveau code PIN ({pinLength} chiffres)
+              <input style={inputStyle} type="password" inputMode="numeric" autoComplete="new-password" maxLength={pinLength} placeholder="Laisser vide pour conserver" value={form.code_pin ?? ''} onChange={event => { setLocalError(''); setField('code_pin', event.target.value.replace(/\D/g, '').slice(0, pinLength)); }} />
+            </label>
+            <label className="field">Confirmer le code PIN
+              <input style={inputStyle} type="password" inputMode="numeric" autoComplete="new-password" maxLength={pinLength} value={pinConfirmation} disabled={!form.code_pin} onChange={event => { setLocalError(''); setPinConfirmation(event.target.value.replace(/\D/g, '').slice(0, pinLength)); }} />
+            </label>
+            {form.code_pin && <div className="callout amber form-grid-wide" role="note">
+              Après enregistrement, toutes les sessions de cet utilisateur (application mobile et web) seront fermées : il devra se reconnecter avec son numéro de téléphone et ce nouveau code PIN.
+            </div>}
+          </>}
           {isStock && <label className="field">Entrepôt affecté
             <select style={inputStyle} value={form.id_entrepot ?? ''} onChange={event => setField('id_entrepot', event.target.value || null)}>
               <option value="">Aucun entrepôt</option>

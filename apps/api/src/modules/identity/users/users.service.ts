@@ -1393,6 +1393,15 @@ export class UsersService {
 
     await this.userRepository.save(user);
 
+    // Nouveau code PIN : toutes les sessions (web et mobile) sont fermées, le
+    // compte doit se reconnecter avec ce code.
+    const codePinModifie = dto.code_pin !== undefined;
+    if (codePinModifie) {
+      await this.dataSource
+        .getRepository(UserSession)
+        .update({ userId: user.id, isRevoked: false }, { isRevoked: true });
+    }
+
     if (dto.id_role && ancienRoleId !== dto.id_role) {
       await this.auditService.log({
         userId: authorId,
@@ -1429,7 +1438,9 @@ export class UsersService {
       organizationId: user.organizationId,
       details: {
         ...dto,
-        ...(dto.code_pin !== undefined ? { code_pin: '[REDACTED]' } : {}),
+        ...(dto.code_pin !== undefined
+          ? { code_pin: '[REDACTED]', sessions_revoquees: true }
+          : {}),
       },
     });
 

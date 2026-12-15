@@ -72,6 +72,7 @@ export default function UsersPage() {
   const [userToDelete, setUserToDelete] = useState<UtilisateurDto | null>(null);
   const [deleteSaving, setDeleteSaving] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const currentUserId = useAuthStore((state) => state.user?.id);
 
   const refresh = useCallback(async () => {
@@ -229,11 +230,15 @@ export default function UsersPage() {
     setEditSaving(true);
     setEditError('');
     try {
-      if (editingUser.role?.nom === 'AGENT_TERRAIN' && payload.code_pin && !/^\d{4}$/.test(payload.code_pin)) {
-        throw new Error('Le nouveau code PIN doit contenir exactement 4 chiffres.');
-      }
+      // Le format du code PIN (4 ou 6 chiffres selon le rôle) est vérifié dans la modale.
       await updateUser(editingUser.id, payload);
+      const nom = editingUser.nom_utilisateur;
       setEditingUser(null);
+      setSuccessMessage(
+        payload.code_pin
+          ? `Code PIN de ${nom} modifié. Toutes ses sessions ont été fermées : il doit se reconnecter avec son numéro de téléphone et le nouveau code.`
+          : `Compte ${nom} mis à jour.`,
+      );
       await refresh();
     } catch (e) {
       setEditError(e instanceof Error ? e.message : 'Modification impossible.');
@@ -273,6 +278,12 @@ export default function UsersPage() {
         <button className="btn primary" onClick={() => setCreateOpen(true)}>Créer un utilisateur</button>
       </header>
       {error && <div role="alert" className="section-error">{error}</div>}
+      {successMessage && (
+        <div role="status" className="callout" style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          <span style={{ flex: 1 }}>{successMessage}</span>
+          <button type="button" className="btn" onClick={() => setSuccessMessage('')} aria-label="Masquer le message">OK</button>
+        </div>
+      )}
       <section className="card" aria-label="Filtres utilisateurs">
         <div className="filter-grid">
           <label className="field">Rôle
