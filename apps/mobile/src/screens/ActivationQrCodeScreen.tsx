@@ -16,6 +16,7 @@ import { useAuthStore } from '../store/auth.store';
 import { Bouton } from '../components/ui/Bouton';
 import { Carte, ChampTexte } from '../components/ui/Elements';
 import { couleurs, espace, rayon, typo } from '../theme';
+import { CadreVisee } from '../components/ui/CadreVisee';
 
 export default function ActivationQrCodeScreen() {
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -114,9 +115,7 @@ export default function ActivationQrCodeScreen() {
                   setScanOuvert(false);
                 }}
               />
-              <View style={styles.viseurConteneur} pointerEvents="none">
-                <View style={styles.viseur} />
-              </View>
+              <CadreVisee mode="qr" />
             </View>
             <Bouton
               titre="Fermer le scanner"
@@ -242,18 +241,6 @@ const styles = StyleSheet.create({
     backgroundColor: couleurs.encre,
   },
   camera: { flex: 1 },
-  viseurConteneur: {
-    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viseur: {
-    width: 180,
-    height: 180,
-    borderRadius: rayon.lg,
-    borderWidth: 3,
-    borderColor: couleurs.orangeVif,
-  },
   preview: {
     width: '100%',
     height: 220,

@@ -7,6 +7,7 @@ import { distributionsApi } from '../services/distributions.api';
 import { Bouton } from '../components/ui/Bouton';
 import { Carte } from '../components/ui/Elements';
 import { couleurs, espace, rayon, typo } from '../theme';
+import { CadreVisee } from '../components/ui/CadreVisee';
 
 /**
  * Écran de scan QR réservé aux AGENTS TERRAINS qui enregistrent les mouvements
@@ -145,15 +146,8 @@ export default function ScannerQrScreen({
             rechercheEnCours ? undefined : ({ data }) => void decoder(data)
           }
         />
-        {/* Viseur superposé : coins orange, sans intercepter les touches. */}
-        <View style={styles.viseurConteneur} pointerEvents="none">
-          <View style={styles.viseur}>
-            <View style={[styles.coin, styles.coinHautGauche]} />
-            <View style={[styles.coin, styles.coinHautDroit]} />
-            <View style={[styles.coin, styles.coinBasGauche]} />
-            <View style={[styles.coin, styles.coinBasDroit]} />
-          </View>
-        </View>
+        {/* Cadre de visée animé ; passe au vert pendant la vérification. */}
+        <CadreVisee mode="qr" etat={rechercheEnCours ? 'detecte' : 'recherche'} />
         {rechercheEnCours && (
           <View style={styles.voileRecherche} pointerEvents="none">
             <ActivityIndicator color={couleurs.texteInverse} size="large" />
@@ -170,8 +164,6 @@ export default function ScannerQrScreen({
   );
 }
 
-const TAILLE_COIN = 34;
-const EPAISSEUR_COIN = 4;
 
 const styles = StyleSheet.create({
   container: {
@@ -237,46 +229,6 @@ const styles = StyleSheet.create({
     borderColor: couleurs.encreBordure,
   },
   camera: { flex: 1 },
-  viseurConteneur: {
-    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viseur: { width: '68%', aspectRatio: 1, maxWidth: 280 },
-  coin: {
-    position: 'absolute',
-    width: TAILLE_COIN,
-    height: TAILLE_COIN,
-    borderColor: couleurs.orangeVif,
-  },
-  coinHautGauche: {
-    top: 0,
-    left: 0,
-    borderTopWidth: EPAISSEUR_COIN,
-    borderLeftWidth: EPAISSEUR_COIN,
-    borderTopLeftRadius: rayon.md,
-  },
-  coinHautDroit: {
-    top: 0,
-    right: 0,
-    borderTopWidth: EPAISSEUR_COIN,
-    borderRightWidth: EPAISSEUR_COIN,
-    borderTopRightRadius: rayon.md,
-  },
-  coinBasGauche: {
-    bottom: 0,
-    left: 0,
-    borderBottomWidth: EPAISSEUR_COIN,
-    borderLeftWidth: EPAISSEUR_COIN,
-    borderBottomLeftRadius: rayon.md,
-  },
-  coinBasDroit: {
-    bottom: 0,
-    right: 0,
-    borderBottomWidth: EPAISSEUR_COIN,
-    borderRightWidth: EPAISSEUR_COIN,
-    borderBottomRightRadius: rayon.md,
-  },
   voileRecherche: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
     backgroundColor: couleurs.voile,

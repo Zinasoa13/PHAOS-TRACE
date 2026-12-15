@@ -23,6 +23,7 @@ import { Carte, LigneInfo, Pastille } from '../components/ui/Elements';
 import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, typo } from '../theme';
 
 import { API_BASE_URL as API_BASE } from '../services/api-base';
+import { CadreVisee } from '../components/ui/CadreVisee';
 
 interface DolibarrProductLookupResult {
   produit: {
@@ -272,9 +273,7 @@ export default function ResponsableEntrepriseLookupScreen() {
                   loading ? undefined : ({ data }) => void rechercherFicheDolibarr(data)
                 }
               />
-              <View style={styles.viseurConteneur} pointerEvents="none">
-                <View style={styles.viseur} />
-              </View>
+              <CadreVisee mode="qr" etat={loading ? 'detecte' : 'recherche'} />
             </View>
           )}
 
@@ -414,18 +413,6 @@ const styles = StyleSheet.create({
     ...ombres.carte,
   },
   camera: { flex: 1 },
-  viseurConteneur: {
-    position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viseur: {
-    width: 170,
-    height: 170,
-    borderRadius: rayon.lg,
-    borderWidth: 3,
-    borderColor: couleurs.orangeVif,
-  },
   feedbackCarte: {
     flexDirection: 'row',
     alignItems: 'center',

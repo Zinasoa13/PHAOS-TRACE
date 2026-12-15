@@ -36,6 +36,7 @@ export const couleurs = {
 
   // Tons sémantiques (texte / fond / bordure)
   succes: '#15803D',
+  succesVif: '#22C55E',
   succesFond: '#F0FDF4',
   succesBordure: '#BBF7D0',
   alerte: '#92400E',

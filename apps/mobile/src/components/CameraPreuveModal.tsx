@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Modal,
   View,
@@ -14,6 +14,9 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bouton } from './ui/Bouton';
 import { CIBLE_TACTILE, couleurs, espace, ombres, rayon, typo } from '../theme';
+import { CadreVisee } from './ui/CadreVisee';
+import { recadrerSurVisee } from '../utils/imageCompression';
+import type { Rectangle, Taille } from '../utils/recadrageVisee';
 
 export interface PhotoPreuveItem {
   id: string;
@@ -42,6 +45,13 @@ export const CameraPreuveModal: React.FC<CameraPreuveModalProps> = ({
   const [permission, requestPermission] = useCameraPermissions();
   const [captureEnCours, setCaptureEnCours] = useState(false);
   const [photoEnApercu, setPhotoEnApercu] = useState<PhotoPreuveItem | null>(null);
+  // Géométrie de l'aperçu et du cadre de visée, pour recadrer la photo.
+  const tailleApercu = useRef<Taille | null>(null);
+  const decalageZoneVisee = useRef(0);
+  const fenetreVisee = useRef<Rectangle | null>(null);
+  const memoriserFenetre = useCallback((fenetre: Rectangle) => {
+    fenetreVisee.current = fenetre;
+  }, []);
 
   const prendrePhoto = async () => {
     if (!cameraRef.current || captureEnCours) return;
@@ -54,7 +64,7 @@ export const CameraPreuveModal: React.FC<CameraPreuveModalProps> = ({
       });
 
       if (cliché?.uri) {
-        const nouvellePhoto: PhotoPreuveItem = {
+        let nouvellePhoto: PhotoPreuveItem = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           uri: cliché.uri,
           type_mime: 'image/jpeg',
@@ -62,6 +72,19 @@ export const CameraPreuveModal: React.FC<CameraPreuveModalProps> = ({
           width: cliché.width,
           height: cliché.height,
         };
+        // Ne garder que ce qui était dans le cadre de visée.
+        const vue = tailleApercu.current;
+        const fenetre = fenetreVisee.current;
+        if (vue && fenetre) {
+          try {
+            nouvellePhoto = await recadrerSurVisee(nouvellePhoto, vue, {
+              ...fenetre,
+              y: fenetre.y + decalageZoneVisee.current,
+            });
+          } catch {
+            // Recadrage impossible : on conserve la photo entière plutôt que de perdre la preuve.
+          }
+        }
         onChangePhotos([...photos, nouvellePhoto]);
         setPhotoEnApercu(nouvellePhoto);
       }
@@ -158,12 +181,31 @@ export const CameraPreuveModal: React.FC<CameraPreuveModalProps> = ({
             <Bouton titre="Autoriser la caméra" onPress={requestPermission} />
           </View>
         ) : (
-          <View style={styles.cameraContainer}>
+          <View
+            style={styles.cameraContainer}
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout;
+              tailleApercu.current = { largeur: width, hauteur: height };
+            }}
+          >
             <CameraView
               ref={cameraRef}
               style={styles.camera}
               facing="back"
             />
+            {/* Cadre de composition : montre la zone photographiée avant la capture. */}
+            <View
+              style={styles.zoneVisee}
+              onLayout={(e) => {
+                decalageZoneVisee.current = e.nativeEvent.layout.y;
+              }}
+            >
+              <CadreVisee
+                mode="photo"
+                consigne="Seule la zone encadrée sera conservée"
+                onFenetre={memoriserFenetre}
+              />
+            </View>
             <View style={styles.shutterBar}>
               <Pressable
                 accessibilityRole="button"
@@ -313,6 +355,7 @@ const styles = StyleSheet.create({
   camera: {
     ...StyleSheet.absoluteFill,
   },
+  zoneVisee: { flex: 1 },
   shutterBar: {
     alignItems: 'center',
     paddingVertical: espace.xl,
