@@ -42,6 +42,15 @@ export class UpdateProjetDto {
   @Type(() => RegionQuotaDto)
   regions_quotas?: RegionQuotaDto[];
 
+  /** Ministère ou bailleur porteur (champ unifié du formulaire, comme à la création). */
+  @IsUUID('all')
+  @IsOptional()
+  bailleurMinistereId?: string;
+
+  @IsUUID('all')
+  @IsOptional()
+  bailleur_ministere_id?: string;
+
   @IsUUID('all')
   @IsOptional()
   ministere_id?: string;

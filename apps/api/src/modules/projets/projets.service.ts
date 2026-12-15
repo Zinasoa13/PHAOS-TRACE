@@ -345,11 +345,43 @@ export class ProjetsService {
 
   async modifier(id: string, dto: UpdateProjetDto): Promise<Projet> {
     const projet = await this.trouverParId(id);
+
+    // Un projet reste modifiable tant que son quota global n'est pas atteint.
+    const regionsActuelles = await this.dataSource
+      .getRepository(ProjetRegion)
+      .find({ where: { projet_id: id } });
+    const quotaTotal = regionsActuelles.reduce((s, r) => s + (r.quota_foyers ?? 0), 0);
+    const distribues = regionsActuelles.reduce((s, r) => s + (r.foyers_distribues ?? 0), 0);
+    if (quotaTotal > 0 && distribues >= quotaTotal) {
+      throw new BadRequestException(
+        `Le quota de ce projet est atteint (${distribues}/${quotaTotal} foyers distribués) : il ne peut plus être modifié.`,
+      );
+    }
+
     const references = await this.validerReferences(dto);
     const regionsQuotas =
       dto.regions_quotas !== undefined
         ? this.validerRegionsQuotas(dto.regions_quotas)
         : undefined;
+    if (regionsQuotas !== undefined) {
+      // Un quota ne peut pas descendre sous ce qui a déjà été distribué,
+      // et une région déjà servie ne peut pas être retirée.
+      const cibles = new Map(regionsQuotas.map((r) => [r.region, r.quota_foyers]));
+      for (const region of regionsActuelles) {
+        if (!region.foyers_distribues) continue;
+        const nouveauQuota = cibles.get(region.region);
+        if (nouveauQuota === undefined) {
+          throw new BadRequestException(
+            `La région "${region.region}" a déjà ${region.foyers_distribues} foyer(s) distribué(s) : elle ne peut pas être retirée du projet.`,
+          );
+        }
+        if (nouveauQuota < region.foyers_distribues) {
+          throw new BadRequestException(
+            `Le quota de la région "${region.region}" ne peut pas être inférieur aux ${region.foyers_distribues} foyer(s) déjà distribué(s).`,
+          );
+        }
+      }
+    }
     this.appliquerDto(projet, dto, references);
 
     await this.dataSource.transaction(async (manager) => {

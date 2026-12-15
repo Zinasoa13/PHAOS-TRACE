@@ -368,9 +368,26 @@ export default function ProjetsPage() {
                   </td>
                   <td>
                     <div className="row">
-                      <button type="button" className="btn" onClick={() => ouvrirEdition(projet)}>
-                        Modifier
-                      </button>
+                      {(() => {
+                        const quotaAtteint =
+                          (projet.quota_total_foyers ?? 0) > 0 &&
+                          (projet.total_foyers_distribues ?? 0) >= (projet.quota_total_foyers ?? 0);
+                        return (
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => ouvrirEdition(projet)}
+                            disabled={quotaAtteint}
+                            title={
+                              quotaAtteint
+                                ? 'Quota atteint : le projet ne peut plus être modifié.'
+                                : undefined
+                            }
+                          >
+                            Modifier
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         className="btn"
