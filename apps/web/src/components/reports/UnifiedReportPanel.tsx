@@ -70,6 +70,7 @@ export default function UnifiedReportPanel({
   const [entrepriseId, setEntrepriseId] = useState('');
   const [ministereId, setMinistereId] = useState('');
   const [ministeres, setMinisteres] = useState<OptionPerimetre[]>([]);
+  const [erreurListes, setErreurListes] = useState('');
   const [entreprises, setEntreprises] = useState<OptionPerimetre[]>([]);
   const [projets, setProjets] = useState<OptionPerimetre[]>([]);
   const [rapport, setRapport] = useState<UnifiedReportData | null>(null);
@@ -84,29 +85,37 @@ export default function UnifiedReportPanel({
   // Référentiels des listes « Entreprises » / « Projet ».
   useEffect(() => {
     let annule = false;
+    const signalerErreur = (cause: unknown, cible: string) => {
+      if (annule) return;
+      setErreurListes(
+        `Impossible de charger la liste des ${cible} : ${cause instanceof Error ? cause.message : 'erreur inconnue'}`,
+      );
+    };
     if (estSuperAdmin && typeRapport === 'ENTREPRISE') {
       listEnterprises()
         .then((reponse) => {
           if (annule) return;
+          setErreurListes('');
           setEntreprises(
             (reponse.data ?? [])
-              .map((org) => ({ id: org.id, libelle: org.name }))
+              .map((org) => ({ id: org.id, libelle: org.name ?? org.code ?? org.id }))
               .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr-FR')),
           );
         })
-        .catch(() => undefined);
+        .catch((cause: unknown) => signalerErreur(cause, 'entreprises'));
     }
     if (estSuperAdmin && typeRapport === 'MINISTERE') {
       listOrganizations('MINISTERE')
         .then((reponse) => {
           if (annule) return;
+          setErreurListes('');
           setMinisteres(
             (reponse.data ?? [])
-              .map((org) => ({ id: org.id, libelle: org.name }))
+              .map((org) => ({ id: org.id, libelle: org.name ?? org.code ?? org.id }))
               .sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr-FR')),
           );
         })
-        .catch(() => undefined);
+        .catch((cause: unknown) => signalerErreur(cause, 'ministères'));
     }
     if (typeRapport === 'MINISTERE' && (estSuperAdmin || roleNormalise === 'MINISTERE')) {
       listerProjets()
@@ -124,7 +133,7 @@ export default function UnifiedReportPanel({
     return () => {
       annule = true;
     };
-  }, [estSuperAdmin, roleNormalise, typeRapport, organisationId]);
+  }, [estSuperAdmin, roleNormalise, typeRapport, organisationId, refreshKey]);
 
   const filtreBase: UnifiedReportFilters = useMemo(
     () => ({
@@ -268,6 +277,7 @@ export default function UnifiedReportPanel({
             : {}),
         }}
       >
+        {modelesDisponibles.length > 1 && (
         <label className="field">
           Modèle de rapport
           <select
@@ -288,16 +298,17 @@ export default function UnifiedReportPanel({
             ))}
           </select>
         </label>
+        )}
 
         {typeRapport === 'ENTREPRISE' ? (
+          estSuperAdmin ? (
           <label className="field">
             Entreprises
             <select
               value={entrepriseId}
-              disabled={!estSuperAdmin}
               onChange={(event) => setEntrepriseId(event.target.value)}
             >
-              <option value="">{estSuperAdmin ? 'Toutes' : 'Votre entreprise'}</option>
+              <option value="">Toutes</option>
               {entreprises.map((entreprise) => (
                 <option key={entreprise.id} value={entreprise.id}>
                   {entreprise.libelle}
@@ -305,6 +316,7 @@ export default function UnifiedReportPanel({
               ))}
             </select>
           </label>
+          ) : null
         ) : (
           <>
             {estSuperAdmin && (
@@ -433,6 +445,11 @@ export default function UnifiedReportPanel({
         )}
       </div>
 
+      {erreurListes && (
+        <div role="alert" className="section-error" style={{ marginBottom: 12 }}>
+          {erreurListes}
+        </div>
+      )}
       {error && (
         <div role="alert" className="section-error" style={{ marginBottom: 12 }}>
           {error}

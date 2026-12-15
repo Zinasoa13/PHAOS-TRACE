@@ -34,6 +34,9 @@ import EntrepriseCartographiePage from "./pages/entreprise/EntrepriseCartographi
 import EntrepriseStockPage from "./pages/entreprise/EntrepriseStockPage";
 import EntrepriseQrCodesPage from "./pages/entreprise/EntrepriseQrCodesPage";
 import EntrepriseRapportsPage from "./pages/entreprise/EntrepriseRapportsPage";
+import EntrepriseFichesTechniquesPage from "./pages/entreprise/EntrepriseFichesTechniquesPage";
+import EntrepriseDemoLabPage from "./pages/entreprise/EntrepriseDemoLabPage";
+import InstitutionnelDemoLabPage from "./pages/institutionnel/InstitutionnelDemoLabPage";
 import ProductTraceabilityPage from "./pages/entreprise/ProductTraceabilityPage";
 import InstitutionnelDashboardPage from "./pages/institutionnel/InstitutionnelDashboardPage";
 import InstitutionnelCartographiePage from "./pages/institutionnel/InstitutionnelCartographiePage";
@@ -185,6 +188,8 @@ export default function App() {
         <Route path="/company/dashboard" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseDashboardPage /></ProtectedRoute>} />
         <Route path="/company/rapports" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseRapportsPage /></ProtectedRoute>} />
         <Route path="/company/carte" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseCartographiePage /></ProtectedRoute>} />
+        <Route path="/company/demo" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseDemoLabPage /></ProtectedRoute>} />
+        <Route path="/company/fiches-techniques" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseFichesTechniquesPage /></ProtectedRoute>} />
         <Route path="/company/traceabilite" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><ProductTraceabilityPage /></ProtectedRoute>} />
         <Route path="/company/qrcodes" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><EntrepriseQrCodesPage /></ProtectedRoute>} />
         <Route path="/company/abonnement" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><AbonnementPage /></ProtectedRoute>} />
@@ -258,6 +263,7 @@ export default function App() {
         <Route path="/institution/dashboard" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelDashboardPage /></ProtectedRoute>} />
         <Route path="/institution/carte" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelCartographiePage /></ProtectedRoute>} />
         <Route path="/institution/rapports" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelRapportsPage /></ProtectedRoute>} />
+        <Route path="/institution/demo" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelDemoLabPage /></ProtectedRoute>} />
         <Route path="/institution/suivi-usage" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelSuiviUsagePage /></ProtectedRoute>} />
         <Route path="/institution/abonnement" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><AbonnementPage /></ProtectedRoute>} />
         <Route path="/institution/profile" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><ProfilePage /></ProtectedRoute>} />

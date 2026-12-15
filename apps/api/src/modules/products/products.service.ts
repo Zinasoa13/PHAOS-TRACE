@@ -141,6 +141,14 @@ export interface LotProduitOption {
   caracteristiques: CaracteristiquesLotProduit;
 }
 
+/** Fiche technique d'un lot de foyers (une fiche par lot enregistré en base). */
+export interface FicheTechniqueFoyer extends LotProduitOption {
+  entreprise_nom: string | null;
+  /** Nombre d'unités par statut de stock (clé = valeur brute du statut). */
+  stock: Record<string, number>;
+  date_creation: Date;
+}
+
 @Injectable()
 export class ProductsService {
   private readonly logger = new Logger(ProductsService.name);
@@ -217,6 +225,68 @@ export class ProductsService {
       .filter((lot) => (lot.produits?.length ?? 0) > 0)
       .map((lot) => this.construireOptionLot(lot))
       .sort((a, b) => a.code_lot.localeCompare(b.code_lot));
+  }
+
+  /**
+   * Fiches techniques des foyers enregistrés en base : une fiche par lot, avec
+   * les caractéristiques du produit, l'entreprise rattachée et la répartition
+   * du stock. Le superadmin voit tous les lots, une entreprise uniquement les
+   * siens.
+   */
+  async listerFichesTechniques(user: User): Promise<FicheTechniqueFoyer[]> {
+    const role: string | undefined =
+      typeof user.role === 'string' ? user.role : user.role?.name;
+    const estSuperAdmin = role === RoleName.SUPERADMIN;
+    const organisationId =
+      user.organizationId ||
+      (user as User & { entrepriseId?: string }).entrepriseId;
+    if (!estSuperAdmin && !organisationId) {
+      throw new ForbiddenException(
+        'Accès refusé : aucun rattachement entreprise pour cet utilisateur.',
+      );
+    }
+
+    const lots = await this.lotsProduitRepository.find({
+      where: estSuperAdmin ? {} : { id_entreprise_ref: organisationId },
+      relations: { produits: true },
+      order: { date_creation: 'DESC' },
+    });
+    const lotsAvecProduits = lots.filter((lot) => (lot.produits?.length ?? 0) > 0);
+
+    const entrepriseIds = Array.from(
+      new Set(
+        lotsAvecProduits
+          .map((lot) => lot.id_entreprise_ref)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const noms = new Map<string, string>();
+    if (entrepriseIds.length > 0) {
+      const lignes: Array<{ id: string; name: string }> =
+        await this.produitsRepository.manager.query(
+          'SELECT id, name FROM organizations WHERE id = ANY($1::uuid[])',
+          [entrepriseIds],
+        );
+      for (const ligne of lignes) noms.set(ligne.id, ligne.name);
+    }
+
+    return lotsAvecProduits.map((lot) => {
+      const stock: Record<string, number> = {};
+      for (const produit of lot.produits ?? []) {
+        const cle = String(produit.statut_stock);
+        stock[cle] =
+          (stock[cle] ?? 0) +
+          (Number.isFinite(produit.unites) ? produit.unites : 1);
+      }
+      return {
+        ...this.construireOptionLot(lot),
+        entreprise_nom: lot.id_entreprise_ref
+          ? (noms.get(lot.id_entreprise_ref) ?? null)
+          : null,
+        stock,
+        date_creation: lot.date_creation,
+      };
+    });
   }
 
   /** Assemble l'option de lot (caractéristiques, unités et références). */

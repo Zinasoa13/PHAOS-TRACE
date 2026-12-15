@@ -138,6 +138,16 @@ export class ProductsController {
     return this.productsService.listerLotsProduit(entrepriseId, user);
   }
 
+  /**
+   * GET /api/v1/products/fiches-techniques
+   * Fiches techniques des foyers enregistrés (une par lot), dans le périmètre
+   * de l'utilisateur : tout pour le superadmin, ses lots pour une entreprise.
+   */
+  @Get('fiches-techniques')
+  listerFichesTechniques(@CurrentUser() user: User) {
+    return this.productsService.listerFichesTechniques(user);
+  }
+
   @Get('tracabilite/:numeroSerie')
   obtenirTracabiliteParNumeroSerie(
     @Param('numeroSerie') numeroSerie: string,

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Button, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Button, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { produitsApi, COULEURS_MOUVEMENT, LIBELLES_INCIDENT, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/ProductHistoryTimeline';
 import { useAuthStore } from '../store/auth.store';
 import { SubscriptionBlockedBanner } from '../components/SubscriptionBlockedBanner';
+
+const ICONE_FOYER = require('../../assets/icones/icons8-foyer-48.png');
 
 const MESSAGE_ACCES_REFUSE = 'Accès refusé : produit rattaché à une autre organisation';
 
@@ -73,6 +75,7 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
   return <ScrollView contentContainerStyle={styles.container}>
     <Text style={styles.title}>Fiche équipement</Text>
     <View style={styles.hero}>
+      <Image source={ICONE_FOYER} style={styles.foyerIcon} accessibilityIgnoresInvertColors accessibilityElementsHidden importantForAccessibility="no" />
       <Text style={styles.serialLabel}>Numéro de série</Text>
       <Text selectable style={styles.serial}>{produit.numero_serie}</Text>
       <Text style={styles.model}>{produit.modele}</Text>
@@ -130,6 +133,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
   title: { fontSize: 24, fontWeight: '700', marginBottom: 4 },
   hero: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 14, padding: 18, gap: 5 },
+  foyerIcon: { width: 48, height: 48, marginBottom: 4 },
   serialLabel: { color: '#64748b', fontSize: 13 }, serial: { fontSize: 23, fontWeight: '800', color: '#0f172a' },
   model: { color: '#475569', fontSize: 16 }, status: { alignSelf: 'flex-start', backgroundColor: '#dbeafe', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, marginTop: 5 },
   statusText: { color: '#1e40af', fontWeight: '700' }, action: { padding: 14, borderRadius: 10, backgroundColor: '#1d4ed8', alignItems: 'center' }, actionText: { color: '#fff', fontWeight: '700' },

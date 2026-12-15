@@ -162,6 +162,14 @@ export interface LotProduitOption {
   caracteristiques: CaracteristiquesLotProduit;
 }
 
+/** Fiche technique d'un lot de foyers enregistré en base. */
+export interface FicheTechniqueFoyer extends LotProduitOption {
+  entreprise_nom: string | null;
+  /** Unités par statut de stock (clé = valeur brute du statut). */
+  stock: Record<string, number>;
+  date_creation: string;
+}
+
 export interface CartographieFiltres {
   entrepriseId?: string;
   statut?: string;
@@ -280,6 +288,9 @@ export const produitsApi = {
   listerLots(entrepriseId?: string): Promise<LotProduitOption[]> {
     const qs = entrepriseId ? `?entrepriseId=${encodeURIComponent(entrepriseId)}` : '';
     return demander(`${API_BASE}/api/v1/products/lots${qs}`);
+  },
+  listerFichesTechniques(): Promise<FicheTechniqueFoyer[]> {
+    return demander(`${API_BASE}/api/v1/products/fiches-techniques`);
   },
   obtenir(id: string): Promise<ProduitDetails> {
     return demander(`${API_BASE}/api/v1/products/${encodeURIComponent(id)}/details`);

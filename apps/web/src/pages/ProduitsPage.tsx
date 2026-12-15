@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { FileSpreadsheet, Search, UploadCloud } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import WorkspaceLayout from "../components/layout/WorkspaceLayout";
 import TablePagination from "../components/ui/TablePagination";
@@ -85,84 +86,124 @@ function BadgeConformite({ value }: { value?: string | null }) {
   );
 }
 
+const TAILLES_PAGE = [10, 25, 50, 100];
+
 function TableauProduitsImportes({
   produits,
   afficherQr = false,
+  libelle = "produits",
 }: {
   produits: ProduitBrouillon[];
   afficherQr?: boolean;
+  libelle?: string;
 }) {
+  // Les imports peuvent contenir des milliers de lignes : on n'affiche
+  // qu'une page à la fois (les QR SVG sont coûteux, d'où une page plus courte).
+  const [taille, setTaille] = useState(afficherQr ? 10 : 25);
+  const [recherche, setRecherche] = useState("");
+
+  const filtres = useMemo(() => {
+    const terme = recherche.trim().toLowerCase();
+    if (!terme) return produits;
+    return produits.filter((produit) =>
+      [produit.numero_serie, produit.numero_lot, produit.categorie, produit.combustible, produit.materiau]
+        .some((valeur) => (valeur ?? "").toLowerCase().includes(terme)),
+    );
+  }, [produits, recherche]);
+
+  const pagination = usePagination(filtres, {
+    pageSize: taille,
+    resetKey: `${recherche}|${taille}|${produits.length}`,
+  });
+
   return (
-    <div style={{ overflowX: "auto" }}>
-      <table className="table" style={{ minWidth: 1500, width: "100%" }}>
-        <thead>
-          <tr>
-            <th>Numéro de série</th>
-            <th>Numéro de lot</th>
-            <th>Catégorie</th>
-            <th>Combustible</th>
-            <th>Matériau</th>
-            <th>Prix indicatif (Ar)</th>
-            <th>Masse (kg)</th>
-            <th>Rendement (%)</th>
-            <th>Économie combustible (%)</th>
-            <th>Chambre combustion (g)</th>
-            <th>Épaisseur insert (mm)</th>
-            <th>Épaisseur coque (mm)</th>
-            <th>Hauteur pose marmite (mm)</th>
-            <th>Dimensions</th>
-            <th>Durée de vie</th>
-            <th>Norme de référence</th>
-            <th>Conformité</th>
-            <th>Quantité</th>
-            {afficherQr && <th>QR code</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {produits.map((produit) => (
-            <tr key={produit.id ?? produit.numero_serie}>
-              <td><code>{produit.numero_serie}</code></td>
-              <td><code>{produit.numero_lot}</code></td>
-              <td>{produit.categorie || "—"}</td>
-              <td>{produit.combustible || "—"}</td>
-              <td>{produit.materiau || "—"}</td>
-              <td>{produit.prix_indicatif?.toLocaleString("fr-FR") ?? "—"}</td>
-              <td>{produit.masse ?? "—"}</td>
-              <td>{produit.rendement ?? "—"}</td>
-              <td>{produit.economie_combustible ?? "—"}</td>
-              <td>{produit.chambre_combustion ?? "—"}</td>
-              <td>{produit.epaisseur_insert ?? "—"}</td>
-              <td>{produit.epaisseur_coque ?? "—"}</td>
-              <td>{produit.hauteur_pose_marmite ?? "—"}</td>
-              <td>{produit.dimensions || "—"}</td>
-              <td>{produit.duree_vie || "—"}</td>
-              <td>{produit.norme_reference || "—"}</td>
-              <td>
-                <BadgeConformite value={produit.conformite} />
-              </td>
-              <td>{produit.quantite ?? produit.unites ?? 1}</td>
-              {afficherQr && (
-                <td>
-                  {produit.payload_qr && produit.code_qr ? (
-                    <>
-                      <QRCodeSVG
-                        value={produit.payload_qr}
-                        size={72}
-                        aria-label={`QR code ${produit.numero_serie}`}
-                      />
-                      <code style={{ display: "block" }}>
-                        {produit.code_qr}
-                      </code>
-                    </>
-                  ) : (
-                    "—"
+    <div style={{ display: "grid", gap: 12 }}>
+      <div className="pp-table-tools">
+        <label className="search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            value={recherche}
+            onChange={(e) => setRecherche(e.target.value)}
+            placeholder="Filtrer par série, lot, matériau…"
+            aria-label={`Filtrer les ${libelle}`}
+          />
+        </label>
+        <label className="pp-field" style={{ display: "flex", alignItems: "center", gap: 8, gridAutoFlow: "column" }}>
+          Lignes par page
+          <select className="pp-input" value={taille} onChange={(e) => setTaille(Number(e.target.value))}>
+            {TAILLES_PAGE.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+      </div>
+
+      {filtres.length === 0 ? (
+        <div className="pp-empty">Aucun résultat pour « {recherche} ».</div>
+      ) : (
+        <div className="pp-table-wrap">
+          <table className="table" style={{ minWidth: 1500, width: "100%" }}>
+            <thead>
+              <tr>
+                <th>Numéro de série</th>
+                <th>Numéro de lot</th>
+                <th>Catégorie</th>
+                <th>Combustible</th>
+                <th>Matériau</th>
+                <th>Prix indicatif (Ar)</th>
+                <th>Masse (kg)</th>
+                <th>Rendement (%)</th>
+                <th>Économie combustible (%)</th>
+                <th>Chambre combustion (g)</th>
+                <th>Épaisseur insert (mm)</th>
+                <th>Épaisseur coque (mm)</th>
+                <th>Hauteur pose marmite (mm)</th>
+                <th>Dimensions</th>
+                <th>Durée de vie</th>
+                <th>Norme de référence</th>
+                <th>Conformité</th>
+                <th>Quantité</th>
+                {afficherQr && <th>QR code</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {pagination.pageItems.map((produit) => (
+                <tr key={produit.id ?? produit.numero_serie}>
+                  <td><code>{produit.numero_serie}</code></td>
+                  <td><code>{produit.numero_lot}</code></td>
+                  <td>{produit.categorie || "—"}</td>
+                  <td>{produit.combustible || "—"}</td>
+                  <td>{produit.materiau || "—"}</td>
+                  <td>{produit.prix_indicatif?.toLocaleString("fr-FR") ?? "—"}</td>
+                  <td>{produit.masse ?? "—"}</td>
+                  <td>{produit.rendement ?? "—"}</td>
+                  <td>{produit.economie_combustible ?? "—"}</td>
+                  <td>{produit.chambre_combustion ?? "—"}</td>
+                  <td>{produit.epaisseur_insert ?? "—"}</td>
+                  <td>{produit.epaisseur_coque ?? "—"}</td>
+                  <td>{produit.hauteur_pose_marmite ?? "—"}</td>
+                  <td>{produit.dimensions || "—"}</td>
+                  <td>{produit.duree_vie || "—"}</td>
+                  <td>{produit.norme_reference || "—"}</td>
+                  <td><BadgeConformite value={produit.conformite} /></td>
+                  <td>{produit.quantite ?? produit.unites ?? 1}</td>
+                  {afficherQr && (
+                    <td>
+                      {produit.payload_qr && produit.code_qr ? (
+                        <>
+                          <QRCodeSVG value={produit.payload_qr} size={72} aria-label={`QR code ${produit.numero_serie}`} />
+                          <code style={{ display: "block" }}>{produit.code_qr}</code>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                   )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <TablePagination {...pagination} onPageChange={pagination.setPage} libelle={libelle} />
     </div>
   );
 }
@@ -175,6 +216,8 @@ export default function ProduitsPage() {
   const [nomFichier, setNomFichier] = useState("import_produits.xlsx");
   const [lotsSelectionnes, setLotsSelectionnes] = useState<string[]>([]);
   const [lotImportSuppression, setLotImportSuppression] = useState("");
+  const [dragActif, setDragActif] = useState(false);
+  const [lotRecherche, setLotRecherche] = useState("");
   const [brouillon, setBrouillon] = useState<ProduitBrouillon[]>(() => {
     try {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -217,6 +260,14 @@ export default function ProduitsPage() {
           produitsSansQr.map((produit) => produit.numero_lot).filter(Boolean),
         ),
       ),
+    [produitsSansQr],
+  );
+  const lotsFiltres = useMemo(() => {
+    const terme = lotRecherche.trim().toLowerCase();
+    return terme ? lotsBrouillon.filter((lot) => lot.toLowerCase().includes(terme)) : lotsBrouillon;
+  }, [lotsBrouillon, lotRecherche]);
+  const unitesApercu = useMemo(
+    () => produitsSansQr.reduce((total, produit) => total + (produit.quantite ?? produit.unites ?? 1), 0),
     [produitsSansQr],
   );
   const produitsDuLot = useMemo(
@@ -535,6 +586,17 @@ export default function ProduitsPage() {
     new Set(codesQrLot).size === produitsAvecQr.length &&
     new Set(payloadsQrLot).size === produitsAvecQr.length;
 
+  const choisirFichier = (fichier: File | null | undefined) => {
+    if (!fichier) return;
+    if (!/\.(xlsx|xls|csv)$/i.test(fichier.name)) {
+      setError("Format non pris en charge : utilisez un fichier .xlsx, .xls ou .csv.");
+      return;
+    }
+    setError("");
+    setFile(fichier);
+  };
+  const tailleFichier = file ? `${(file.size / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} Ko` : "";
+
   return (
     <WorkspaceLayout tag="· COOKTRACE — Produits">
       <header className="page-heading">
@@ -554,216 +616,174 @@ export default function ProduitsPage() {
         </div>
       )}
       {message && (
-        <div
-          role="status"
-          className="card"
-          style={{ padding: 12, color: "var(--success-text)", marginBottom: 16 }}
-        >
+        <div role="status" className="pp-note" style={{ marginBottom: 16, background: "var(--success-bg)", borderColor: "var(--success-border)", color: "var(--success-text)" }}>
           {message}
         </div>
       )}
 
-      <section className="card" style={{ padding: 20, marginBottom: 20 }}>
-        <h2>1. Importer un fichier produits (brouillon)</h2>
-        <div
-          style={{
-            display: "flex",
-            gap: 12,
-            flexWrap: "wrap",
-            alignItems: "flex-end",
-          }}
-        >
-          <label>
-            Fichier (.xlsx, .xls, .csv)
-            <input
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              style={{ display: "block", marginTop: 4 }}
-            />
-          </label>
-          <label>
-            Code entreprise
-            <input
-              value={codeEntreprise}
-              onChange={(e) => setCodeEntreprise(e.target.value)}
-              maxLength={10}
-              style={{ display: "block", marginTop: 4 }}
-            />
-          </label>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!file || busyPreview}
-            onClick={() => void handleImporterBrouillon()}
-          >
-            {busyPreview ? "Analyse en cours…" : "Charger les produits"}
-          </button>
+      <section className={`card pp-step${brouillon.length > 0 ? " is-done" : ""}`}>
+        <div className="pp-step__head">
+          <span className="pp-num">1</span>
+          <h2>
+            Importer un fichier produits
+            <small>Les lignes sont enregistrées en brouillon avant génération des QR codes.</small>
+          </h2>
           {brouillon.length > 0 && (
-            <button
-              type="button"
-              className="btn"
-              disabled={busyDelete}
-              onClick={() => void handleViderBrouillon()}
-            >
+            <button type="button" className="btn" disabled={busyDelete} onClick={() => void handleViderBrouillon()}>
               {busyDelete ? "Suppression…" : "Vider le brouillon"}
             </button>
           )}
         </div>
-        {erreursImport.length > 0 && (
-          <details style={{ marginTop: 16 }}>
-            <summary>
-              {erreursImport.length} ligne(s) rejetée(s) — afficher les erreurs
-            </summary>
-            <ul>
-              {erreursImport.map((ligne) => (
-                <li key={ligne.numero_ligne}>
-                  Ligne {ligne.numero_ligne} : {ligne.erreurs.join("; ")}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </section>
-
-      <section className="card" style={{ padding: 20, marginBottom: 20 }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 12,
-            flexWrap: "wrap",
-            gap: 10,
-          }}
-        >
-          <h2 style={{ margin: 0 }}>
-            2. Aperçu des produits importés à générer ({produitsSansQr.length})
-          </h2>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: "1 1 320px" }}>
-            <span style={{ fontSize: 13, fontWeight: 600 }}>
-              Lots ciblés ({lotsSelectionnes.length}/{lotsBrouillon.length})
-            </span>
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: 8,
-                maxHeight: 140,
-                overflowY: "auto",
-                padding: 8,
-                border: "1px solid var(--line)",
-                borderRadius: 6,
-              }}
+        <div className="pp-step__body">
+          <div className="pp-row">
+            <label
+              className={`dropzone${dragActif ? " is-drag" : ""}${file ? " has-file" : ""}`}
+              onDragOver={(e) => { e.preventDefault(); setDragActif(true); }}
+              onDragLeave={() => setDragActif(false)}
+              onDrop={(e) => { e.preventDefault(); setDragActif(false); choisirFichier(e.dataTransfer.files?.[0]); }}
             >
-              {lotsBrouillon.map((numeroLot) => {
-                const count = produitsSansQr.filter(
-                  (p) => p.numero_lot === numeroLot,
-                ).length;
-                return (
-                  <label
-                    key={numeroLot}
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: 6,
-                      fontSize: 13,
-                      padding: "4px 8px",
-                      borderRadius: 6,
-                      border: "1px solid var(--line)",
-                      cursor: busyQr || busyValidate ? "not-allowed" : "pointer",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={lotsSelectionnes.includes(numeroLot)}
-                      disabled={busyQr || busyValidate}
-                      onChange={() => basculerLotSelection(numeroLot)}
-                    />
-                    <span>
-                      {numeroLot} ({count})
-                    </span>
-                  </label>
-                );
-              })}
+              <input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                aria-label="Fichier produits (.xlsx, .xls, .csv)"
+                onChange={(e) => choisirFichier(e.target.files?.[0])}
+              />
+              <span className="dropzone__icon" aria-hidden="true">
+                {file ? <FileSpreadsheet size={22} /> : <UploadCloud size={22} />}
+              </span>
+              <span className="dropzone__text">
+                <strong>{file ? file.name : "Glissez votre fichier ici ou cliquez pour parcourir"}</strong>
+                <span>{file ? tailleFichier : "Formats acceptés : .xlsx, .xls, .csv"}</span>
+              </span>
+            </label>
+            <label className="pp-field pp-field--code">
+              Code entreprise
+              <input value={codeEntreprise} onChange={(e) => setCodeEntreprise(e.target.value.toUpperCase())} maxLength={10} placeholder="PHAOS" />
+            </label>
+            <div style={{ display: "flex", alignItems: "flex-end" }}>
+              <button type="button" className="btn primary" disabled={!file || busyPreview} onClick={() => void handleImporterBrouillon()}>
+                {busyPreview ? "Analyse en cours…" : "Charger les produits"}
+              </button>
             </div>
           </div>
+          {erreursImport.length > 0 && (
+            <details>
+              <summary>{erreursImport.length} ligne(s) rejetée(s) — afficher les erreurs</summary>
+              <ul>
+                {erreursImport.map((ligne) => (
+                  <li key={ligne.numero_ligne}>Ligne {ligne.numero_ligne} : {ligne.erreurs.join("; ")}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </section>
+
+      <section className={`card pp-step${brouillon.length > 0 && produitsSansQr.length === 0 ? " is-done" : ""}`}>
+        <div className="pp-step__head">
+          <span className="pp-num">2</span>
+          <h2>
+            Aperçu des produits importés à générer
+            <small>Sélectionnez les lots dont vous voulez générer les QR codes.</small>
+          </h2>
           <button
             type="button"
             className="btn primary"
             disabled={produitsDuLot.length === 0 || busyValidate || busyQr}
             onClick={() => void handleGenererQrEnMasse()}
           >
-            {busyQr ? "Génération en cours…" : "Générer QR code en masse"}
+            {busyQr ? "Génération en cours…" : `Générer QR code en masse${produitsDuLot.length ? ` (${produitsDuLot.length})` : ""}`}
           </button>
         </div>
+        <div className="pp-step__body">
+          {brouillon.length === 0 ? (
+            <div className="pp-empty">Aucun produit en brouillon. Chargez un fichier Excel/CSV à l’étape 1.</div>
+          ) : produitsSansQr.length === 0 ? (
+            <div className="pp-empty">Tous les produits ont un QR code. Ils sont prêts dans la file de validation (étape 3).</div>
+          ) : (
+            <>
+              <div className="pp-stats">
+                <div className="pp-stat"><span>À générer</span><strong>{produitsSansQr.length.toLocaleString("fr-FR")}</strong></div>
+                <div className="pp-stat"><span>Lots</span><strong>{lotsBrouillon.length.toLocaleString("fr-FR")}</strong></div>
+                <div className="pp-stat"><span>Unités</span><strong>{unitesApercu.toLocaleString("fr-FR")}</strong></div>
+                <div className="pp-stat"><span>Lots ciblés</span><strong>{lotsSelectionnes.length}/{lotsBrouillon.length}</strong></div>
+              </div>
 
-        {brouillon.length === 0 ? (
-          <p className="sub">
-            Aucun produit en brouillon. Chargez un fichier Excel/CSV ci-dessus.
-          </p>
-        ) : produitsSansQr.length === 0 ? (
-          <p className="sub">
-            Tous les produits ont un QR code. Ils sont prêts dans la file de
-            validation ci-dessous.
-          </p>
-        ) : produitsDuLot.length === 0 ? (
-          <p className="sub">Sélectionnez un lot pour afficher ses produits.</p>
-        ) : (
-          <TableauProduitsImportes produits={produitsDuLot} />
-        )}
+              <div className="lots-panel">
+                <div className="lots-panel__bar">
+                  <span className="lots-panel__count">Lots ciblés ({lotsSelectionnes.length}/{lotsBrouillon.length})</span>
+                  {lotsBrouillon.length > 8 && (
+                    <input
+                      className="pp-input"
+                      value={lotRecherche}
+                      onChange={(e) => setLotRecherche(e.target.value)}
+                      placeholder="Rechercher un lot…"
+                      aria-label="Rechercher un lot"
+                    />
+                  )}
+                  <button type="button" className="btn sm" disabled={busyQr || busyValidate || lotsFiltres.length === 0} onClick={() => setLotsSelectionnes((prev) => Array.from(new Set([...prev, ...lotsFiltres])))}>
+                    Tout sélectionner
+                  </button>
+                  <button type="button" className="btn sm" disabled={busyQr || busyValidate || lotsSelectionnes.length === 0} onClick={() => setLotsSelectionnes([])}>
+                    Aucun
+                  </button>
+                </div>
+                <div className="lot-chips">
+                  {lotsFiltres.map((numeroLot) => {
+                    const count = produitsSansQr.filter((p) => p.numero_lot === numeroLot).length;
+                    return (
+                      <button
+                        key={numeroLot}
+                        type="button"
+                        className="lot-chip"
+                        aria-pressed={lotsSelectionnes.includes(numeroLot)}
+                        disabled={busyQr || busyValidate}
+                        onClick={() => basculerLotSelection(numeroLot)}
+                      >
+                        {numeroLot} <em>({count})</em>
+                      </button>
+                    );
+                  })}
+                  {lotsFiltres.length === 0 && <span className="sub">Aucun lot ne correspond à la recherche.</span>}
+                </div>
+              </div>
+
+              {produitsDuLot.length === 0 ? (
+                <div className="pp-empty">Sélectionnez un lot pour afficher ses produits.</div>
+              ) : (
+                <TableauProduitsImportes produits={produitsDuLot} libelle="produits importés" />
+              )}
+            </>
+          )}
+        </div>
       </section>
 
-      <section className="card" style={{ padding: 20, marginBottom: 20 }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 12,
-            flexWrap: "wrap",
-            gap: 10,
-          }}
-        >
-          <h2 style={{ margin: 0 }}>
-            3. QR codes générés, prêts à valider ({produitsAvecQr.length})
+      <section className={`card pp-step${qrTousGeneres ? " is-done" : ""}`}>
+        <div className="pp-step__head">
+          <span className="pp-num">3</span>
+          <h2>
+            QR codes générés, prêts à valider ({produitsAvecQr.length.toLocaleString("fr-FR")})
+            <small>La validation enregistre les produits et synchronise les fiches Dolibarr.</small>
           </h2>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={busyValidate || busyQr || !qrTousGeneres}
-            onClick={() => void handleValider()}
-          >
-            {busyValidate
-              ? "Validation & synchro Dolibarr…"
-              : `Valider en masse (${produitsAvecQr.length})`}
+          <button type="button" className="btn primary" disabled={busyValidate || busyQr || !qrTousGeneres} onClick={() => void handleValider()}>
+            {busyValidate ? "Validation & synchro Dolibarr…" : `Valider en masse (${produitsAvecQr.length})`}
           </button>
         </div>
-        {produitsAvecQr.length === 0 ? (
-          <p className="sub">
-            Les produits disparaissent de l’aperçu dès qu’un QR est généré et
-            apparaissent ici avant validation.
-          </p>
-        ) : (
-          <TableauProduitsImportes
-            produits={produitsAvecQr}
-            afficherQr
-          />
-        )}
+        <div className="pp-step__body">
+          {produitsAvecQr.length === 0 ? (
+            <div className="pp-empty">Les produits quittent l’aperçu dès qu’un QR est généré et apparaissent ici avant validation.</div>
+          ) : (
+            <TableauProduitsImportes produits={produitsAvecQr} afficherQr libelle="QR codes" />
+          )}
+        </div>
       </section>
 
-      <section className="card" style={{ padding: 20 }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-end",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <h2 style={{ margin: 0 }}>
-            4. Produits enregistrés en base ({produitsEnBase.length})
+      <section className="card pp-step">
+        <div className="pp-step__head">
+          <span className="pp-num">4</span>
+          <h2>
+            Produits enregistrés en base ({produitsEnBase.length.toLocaleString("fr-FR")})
+            <small>Produits validés, avec leur QR code, leur fiche Dolibarr et leur statut.</small>
           </h2>
           {lotsImportesEnBase.length > 0 && (
             <div
@@ -774,7 +794,7 @@ export default function ProduitsPage() {
                 flexWrap: "wrap",
               }}
             >
-              <label>
+              <label className="pp-field">
                 Lot d’import à supprimer
                 <select
                   value={lotImportSuppression}
@@ -782,7 +802,7 @@ export default function ProduitsPage() {
                     setLotImportSuppression(event.target.value)
                   }
                   disabled={busyDelete || loadingDb}
-                  style={{ display: "block", marginTop: 4, minWidth: 240 }}
+                  style={{ minWidth: 240 }}
                 >
                   {lotsImportesEnBase.map((lot) => (
                     <option key={lot.id} value={lot.id}>
@@ -808,12 +828,14 @@ export default function ProduitsPage() {
             </div>
           )}
         </div>
+        <div className="pp-step__body">
         {loadingDb ? (
           <p className="sub">Chargement…</p>
         ) : produitsEnBase.length === 0 ? (
-          <p className="sub">Aucun produit validé en base.</p>
+          <div className="pp-empty">Aucun produit validé en base.</div>
         ) : (
-          <div style={{ overflowX: "auto" }}>
+          <div style={{ display: "grid", gap: 12 }}>
+            <div className="pp-table-wrap">
             <table className="table" style={{ width: "100%" }}>
               <thead>
                 <tr>
@@ -869,9 +891,11 @@ export default function ProduitsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
             <TablePagination {...paginationProduits} onPageChange={paginationProduits.setPage} libelle="produits" />
           </div>
         )}
+        </div>
       </section>
     </WorkspaceLayout>
   );

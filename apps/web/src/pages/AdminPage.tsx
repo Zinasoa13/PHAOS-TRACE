@@ -49,10 +49,6 @@ export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }
     ? (sectionId as SectionId)
     : "dashboard";
 
-  const handleLaunchDemo = (target: SectionId) => {
-    navigate(`${basePath}/${target}`);
-  };
-
   const isCompanySpace = basePath === "/company";
   const cartographieScope = role === "SUPERADMIN"
     ? "superadmin"
@@ -76,7 +72,7 @@ export default function AdminPage({ onChangeView, sectionId: sectionIdOverride }
     alertes: <AlertesSection />,
     carte: <CartographieContenu scope={cartographieScope} />,
     rapports: <RapportsSection />,
-    demo: <DemoLabSection onLaunch={handleLaunchDemo} />,
+    demo: <DemoLabSection />,
   };
 
   return (
