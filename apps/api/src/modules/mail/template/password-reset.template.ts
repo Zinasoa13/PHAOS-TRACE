@@ -103,8 +103,9 @@ export function getPasswordResetTemplate(
       </div>
 
       <p>
-        Cliquez sur le bouton ci-dessous pour choisir
-        un nouveau mot de passe.
+        Cliquez sur le bouton ci-dessous pour créer
+        directement votre nouveau mot de passe.
+        Vous serez ensuite invité à vous reconnecter.
       </p>
 
       <div style="text-align: center; margin: 30px 0;">
@@ -118,7 +119,7 @@ export function getPasswordResetTemplate(
             font-weight: bold;
             border-radius: 7px;
           ">
-          Réinitialiser mon mot de passe
+          Créer mon nouveau mot de passe
         </a>
       </div>
 
@@ -171,7 +172,7 @@ de votre compte PHAOS TRACE.
 
 Identifiant : ${data.email}
 
-Pour définir un nouveau mot de passe, ouvrez ce lien :
+Pour créer votre nouveau mot de passe, ouvrez ce lien :
 
 ${data.resetUrl}
 

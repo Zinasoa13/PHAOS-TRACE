@@ -5,6 +5,7 @@ import { ThemeProvider } from "./context/ThemeContext";
 import HomePage from "./pages/HomePage";
 import AdminPage from "./pages/AdminPage";
 import LoginPage from "./pages/LoginPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import ImportReviewPage from "./pages/ImportReviewPage";
 import ActivationQrPage from "./pages/ActivationQrPage";
 import QrCodesPage from "./pages/QrCodesPage";
@@ -108,7 +109,7 @@ function SessionExpirationRedirect() {
 }
 
 /** Pages publiques sans cloche de notifications. */
-const PAGES_SANS_NOTIFICATIONS = new Set(["/", "/login"]);
+const PAGES_SANS_NOTIFICATIONS = new Set(["/", "/login", "/reinitialiser-mot-de-passe"]);
 
 /** Cloche de notifications commune aux espaces Superadmin, Entreprise et Ministère. */
 function NotificationsGlobales() {
@@ -150,6 +151,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/reinitialiser-mot-de-passe" element={<ResetPasswordPage />} />
         <Route path="/entreprise" element={<ProtectedRoute allowedRoles={["RESPONSABLE_ENTREPRISE"]} strictRoles><Navigate to="/company" replace /></ProtectedRoute>} />
         <Route path="/ministere" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><Navigate to="/institution" replace /></ProtectedRoute>} />
 

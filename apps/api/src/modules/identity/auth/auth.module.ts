@@ -10,6 +10,11 @@ import { UsersModule } from '../users/users.module';
 import { RolesModule } from '../roles/roles.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { SecurityModule } from '../../../infrastructure/security/security.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { MailModule } from '../../mail/mail.module';
+import { User } from '../users/entities/user.entity';
+import { PasswordResetToken } from './entities/password-reset-token.entity';
+import { PasswordResetService } from './password-reset.service';
 
 @Module({
   imports: [
@@ -33,9 +38,11 @@ import { SecurityModule } from '../../../infrastructure/security/security.module
     RolesModule,
     SessionsModule,
     SecurityModule,
+    MailModule,
+    TypeOrmModule.forFeature([PasswordResetToken, User]),
   ],
   controllers: [AuthController],
-  providers: [AuthService, TokenService, JwtStrategy],
+  providers: [AuthService, TokenService, JwtStrategy, PasswordResetService],
   exports: [AuthService, TokenService, JwtModule],
 })
 export class AuthModule {}

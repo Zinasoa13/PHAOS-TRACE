@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Req, Res, UseGuards, HttpCode, HttpStatus, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { Controller, Post, Get, Body, Query, Req, Res, UseGuards, HttpCode, HttpStatus, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response, CookieOptions } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
@@ -6,6 +6,8 @@ import { LoginDto } from './dto/login.dto';
 import { LoginPinDto } from './dto/login-pin.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
+import { PasswordResetService } from './password-reset.service';
 import { CreateUserByAdminDto } from '../users/dto/create-user-by-admin.dto';
 import { CreateEnterpriseWithManagerDto } from './dto/create-enterprise-with-manager.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
@@ -40,6 +42,7 @@ export class AuthController {
     private readonly channelService: ChannelService,
     private readonly usersService: UsersService,
     private readonly configService: ConfigService,
+    private readonly passwordResetService: PasswordResetService,
   ) {}
 
   private refreshCookieOptions(): CookieOptions {
@@ -229,6 +232,57 @@ export class AuthController {
       success: true,
       ...result,
     };
+  }
+
+  /**
+   * POST /api/v1/auth/password/forgot
+   * « Mot de passe oublié » (Responsable entreprise, Ministère) : envoie un lien
+   * de création d'un nouveau mot de passe. Réponse identique que le compte
+   * existe ou non.
+   */
+  @Public()
+  @Post('password/forgot')
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
+    const ipAddress = req.ip || req.socket.remoteAddress;
+    const result = await this.passwordResetService.demanderReinitialisation(dto.email, ipAddress);
+    return { success: true, ...result };
+  }
+
+  /**
+   * GET /api/v1/auth/password/reset/verify?token=...
+   * Vérifie qu'un lien de réinitialisation est encore utilisable.
+   */
+  @Public()
+  @Get('password/reset/verify')
+  async verifyResetToken(@Query('token') token: string) {
+    const data = await this.passwordResetService.verifierJeton(token ?? '');
+    return { success: true, data };
+  }
+
+  /**
+   * POST /api/v1/auth/password/reset
+   * Enregistre le nouveau mot de passe et ferme toutes les sessions du compte.
+   */
+  @Public()
+  @Post('password/reset')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const ipAddress = req.ip || req.socket.remoteAddress;
+    const userAgent = req.headers['user-agent'];
+    const result = await this.passwordResetService.reinitialiser(
+      dto.token,
+      dto.nouveau_mot_de_passe,
+      ipAddress,
+      userAgent,
+    );
+    // Une éventuelle session ouverte dans ce navigateur ne doit pas survivre.
+    response.clearCookie(REFRESH_COOKIE_NAME, this.refreshCookieOptions());
+    return { success: true, ...result };
   }
 
   /**

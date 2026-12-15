@@ -1,6 +1,7 @@
 jest.mock('../users/entities/user.entity', () => ({ User: class User {} }));
 jest.mock('../users/users.service', () => ({ UsersService: class UsersService {} }));
 jest.mock('./auth.service', () => ({ AuthService: class AuthService {} }));
+jest.mock('./password-reset.service', () => ({ PasswordResetService: class PasswordResetService {} }));
 jest.mock('../../../common/services/channel.service', () => ({ ChannelService: class ChannelService {} }));
 jest.mock('../../../common/guards/jwt-auth.guard', () => ({ JwtAuthGuard: class JwtAuthGuard {} }));
 jest.mock('../../../common/guards/roles.guard', () => ({ RolesGuard: class RolesGuard {} }));
@@ -34,7 +35,7 @@ describe('AuthController refresh token transport', () => {
     authService.login.mockResolvedValue({
       accessToken: 'access', refreshToken: 'refresh-secret', refreshExpiresAt: new Date(Date.now() + 60_000), user: { id: 'u1' },
     });
-    const controller = new AuthController(authService as any, channelService as any, usersService as any, configService as any);
+    const controller = new AuthController(authService as any, channelService as any, usersService as any, configService as any, {} as any);
 
     const result = await controller.login({} as any, request('WEB'), response as any);
 
@@ -50,7 +51,7 @@ describe('AuthController refresh token transport', () => {
     authService.refresh.mockResolvedValue({
       accessToken: 'next-access', refreshToken: 'next-refresh-secret', refreshExpiresAt: new Date(Date.now() + 60_000), user: { id: 'u1' },
     });
-    const controller = new AuthController(authService as any, channelService as any, usersService as any, configService as any);
+    const controller = new AuthController(authService as any, channelService as any, usersService as any, configService as any, {} as any);
 
     await controller.refresh({} as any, request('WEB', 'other=x; phaos_refresh_token=old-refresh-secret'), response as any);
 
@@ -62,7 +63,7 @@ describe('AuthController refresh token transport', () => {
     authService.refresh.mockResolvedValue({
       accessToken: 'next-access', refreshToken: 'next-refresh-secret', refreshExpiresAt: new Date(Date.now() + 60_000), user: { id: 'u1' },
     });
-    const controller = new AuthController(authService as any, channelService as any, usersService as any, configService as any);
+    const controller = new AuthController(authService as any, channelService as any, usersService as any, configService as any, {} as any);
 
     const result = await controller.refresh({ refreshToken: 'mobile-refresh' } as any, request('MOBILE'), response as any);
 
@@ -72,7 +73,7 @@ describe('AuthController refresh token transport', () => {
   });
 
   it('reports which channel credential source is absent without logging a token', async () => {
-    const controller = new AuthController(authService as any, channelService as any, usersService as any, configService as any);
+    const controller = new AuthController(authService as any, channelService as any, usersService as any, configService as any, {} as any);
 
     await expect(controller.refresh({} as any, request('WEB'), response as any))
       .rejects.toThrow('Cookie de renouvellement Web absent.');

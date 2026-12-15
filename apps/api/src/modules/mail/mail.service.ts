@@ -116,6 +116,38 @@ export class MailService {
   }
 
   /**
+   * Confirme au titulaire du compte que son mot de passe vient d'être modifié
+   * (alerte de sécurité si la demande ne vient pas de lui).
+   */
+  async sendPasswordChanged(data: { name: string; email: string; date: Date }): Promise<void> {
+    const escapeHtml = (val: string) =>
+      val.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));
+    const quand = data.date.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+    const lien = this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
+
+    const subject = 'PHAOS TRACE - Votre mot de passe a été modifié';
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #1e293b;">
+        <h2 style="color: #174c70;">Mot de passe modifié</h2>
+        <p>Bonjour <strong>${escapeHtml(data.name)}</strong>,</p>
+        <p>Le mot de passe de votre compte PHAOS TRACE (<strong>${escapeHtml(data.email)}</strong>) a été modifié le ${escapeHtml(quand)}.</p>
+        <p>Toutes vos sessions ouvertes ont été fermées : reconnectez-vous avec votre nouveau mot de passe.</p>
+        <p><a href="${escapeHtml(lien)}/login" style="display: inline-block; background: #174c70; color: #ffffff; padding: 10px 18px; border-radius: 6px; text-decoration: none;">Se connecter</a></p>
+        <p style="color: #b91c1c;"><strong>Vous n'êtes pas à l'origine de ce changement ?</strong> Utilisez immédiatement « Mot de passe oublié ? » sur la page de connexion et prévenez l'administrateur PHAOS.</p>
+      </div>
+    `;
+    const text = [
+      `Bonjour ${data.name},`,
+      `Le mot de passe de votre compte PHAOS TRACE (${data.email}) a été modifié le ${quand}.`,
+      'Toutes vos sessions ont été fermées : reconnectez-vous avec votre nouveau mot de passe.',
+      `Connexion : ${lien}/login`,
+      "Vous n'êtes pas à l'origine de ce changement ? Utilisez « Mot de passe oublié ? » et prévenez l'administrateur PHAOS.",
+    ].join('\n');
+
+    await this.sendMail({ to: data.email, subject, html, text });
+  }
+
+  /**
    * Envoie les accès générés (identifiant + mot de passe) à un compte
    * institutionnel (Ministère / Responsable d'entreprise).
    */

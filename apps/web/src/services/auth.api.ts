@@ -181,3 +181,64 @@ export async function logoutApi(accessToken: string | null): Promise<void> {
     setWebSessionHint(false);
   }
 }
+
+// ─── Mot de passe oublié (Responsable entreprise, Ministère) ────────────────
+
+async function lireMessageErreur(response: Response, defaut: string): Promise<string> {
+  try {
+    const body = (await response.json()) as { message?: unknown };
+    if (typeof body.message === 'string' && body.message.trim()) return body.message;
+    if (Array.isArray(body.message)) {
+      const lignes = body.message.filter((l): l is string => typeof l === 'string' && l.trim().length > 0);
+      if (lignes.length) return lignes.join(' ');
+    }
+  } catch { /* corps non JSON */ }
+  if (response.status === 429) return 'Trop de demandes. Réessayez dans quelques minutes.';
+  return defaut;
+}
+
+async function appelPublic<T>(chemin: string, init: RequestInit, erreurParDefaut: string): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${chemin}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', 'x-channel': 'WEB', ...(init.headers ?? {}) },
+      credentials: 'include',
+    });
+  } catch {
+    throw new Error('Serveur injoignable. Vérifiez votre connexion et réessayez.');
+  }
+  if (!response.ok) throw new Error(await lireMessageErreur(response, erreurParDefaut));
+  return (await response.json()) as T;
+}
+
+/** Envoie l'e-mail de modification du mot de passe (réponse identique que le compte existe ou non). */
+export async function demanderReinitialisationMotDePasse(email: string): Promise<string> {
+  const body = await appelPublic<{ message: string }>(
+    '/api/v1/auth/password/forgot',
+    { method: 'POST', body: JSON.stringify({ email }) },
+    "La demande n'a pas pu être envoyée.",
+  );
+  return body.message;
+}
+
+/** Vérifie qu'un lien reçu par e-mail est encore valide. */
+export async function verifierLienReinitialisation(token: string): Promise<{ email: string; expire_le: string }> {
+  const body = await appelPublic<{ data: { email: string; expire_le: string } }>(
+    `/api/v1/auth/password/reset/verify?token=${encodeURIComponent(token)}`,
+    { method: 'GET' },
+    'Ce lien de modification est invalide ou a expiré.',
+  );
+  return body.data;
+}
+
+/** Enregistre le nouveau mot de passe ; toutes les sessions du compte sont fermées. */
+export async function reinitialiserMotDePasse(token: string, nouveauMotDePasse: string): Promise<string> {
+  const body = await appelPublic<{ message: string }>(
+    '/api/v1/auth/password/reset',
+    { method: 'POST', body: JSON.stringify({ token, nouveau_mot_de_passe: nouveauMotDePasse }) },
+    "Le mot de passe n'a pas pu être modifié.",
+  );
+  setWebSessionHint(false);
+  return body.message;
+}
