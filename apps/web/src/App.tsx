@@ -289,6 +289,7 @@ export default function App() {
         <Route path="/institution/demo" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelDemoLabPage /></ProtectedRoute>} />
         <Route path="/institution/suivi-usage" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><InstitutionnelSuiviUsagePage /></ProtectedRoute>} />
         <Route path="/institution/historique" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><HistoriquePage /></ProtectedRoute>} />
+        <Route path="/institution/projets" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><ProjetsPage /></ProtectedRoute>} />
         <Route path="/institution/menages" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><WorkspaceLayout basePath="/institution"><MenagesPage /></WorkspaceLayout></ProtectedRoute>} />
         <Route path="/institution/abonnement" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><AbonnementPage /></ProtectedRoute>} />
         <Route path="/institution/profile" element={<ProtectedRoute allowedRoles={["MINISTERE"]} strictRoles><ProfilePage /></ProtectedRoute>} />

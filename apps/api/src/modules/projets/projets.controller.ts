@@ -9,7 +9,9 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RequireActiveSubscription } from '../../common/decorators/require-active-subscription.decorator';
+import { User } from '../identity/users/entities/user.entity';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
 import { CreateProjetDto } from './dto/create-projet.dto';
@@ -40,26 +42,26 @@ export class ProjetsController {
   }
 
   @Get()
-  async lister() {
+  async lister(@CurrentUser() user: User) {
     return {
       success: true,
-      data: await this.projetsService.lister(),
+      data: await this.projetsService.lister(user),
     };
   }
 
   @Get('alertes-distribution')
-  async obtenirAlertesDistribution() {
+  async obtenirAlertesDistribution(@CurrentUser() user: User) {
     return {
       success: true,
-      data: await this.projetsService.obtenirAlertesDistribution(),
+      data: await this.projetsService.obtenirAlertesDistribution(user),
     };
   }
 
   @Get(':id')
-  async trouver(@Param('id') id: string) {
+  async trouver(@Param('id') id: string, @CurrentUser() user: User) {
     return {
       success: true,
-      data: await this.projetsService.trouverParId(id),
+      data: await this.projetsService.trouverPourUtilisateur(id, user),
     };
   }
 

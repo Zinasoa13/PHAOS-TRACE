@@ -44,6 +44,7 @@ export default function Sidebar({
           { path: base, label: "Tableau de bord", icon: <LayoutGrid size={14} />, end: true },
           { path: `${base}/carte`, label: "Cartographie", icon: <Map size={14} /> },
           { path: `${base}/historique`, label: "Historique", icon: <History size={14} /> },
+          { path: `${base}/projets`, label: "Projets", icon: <FolderOpen size={14} /> },
           { path: `${base}/menages`, label: "Ménages", icon: <Home size={14} /> },
           { path: `${base}/suivi-usage`, label: "Suivi d'usage", icon: <ShieldCheck size={14} /> },
           { path: `${base}/rapports`, label: "Rapports Ministère", icon: <FileText size={14} /> },

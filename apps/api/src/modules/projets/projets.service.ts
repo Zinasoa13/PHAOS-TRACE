@@ -10,7 +10,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 import { Distribution } from '../distributions/entities/distribution.entity/distribution.entity';
 import { Organization } from '../organizations/entities/organization.entity';
-import { OrganizationType } from '../../common/enums';
+import { OrganizationType, RoleName } from '../../common/enums';
+import type { User } from '../identity/users/entities/user.entity';
 import { TiersDolibarrService } from '../dolibarr/application/tiers-dolibarr.service';
 import { CreateProjetDto, RegionQuotaDto } from './dto/create-projet.dto';
 import { UpdateProjetDto } from './dto/update-projet.dto';
@@ -226,16 +227,46 @@ export class ProjetsService {
     return projet;
   }
 
-  async lister(): Promise<Projet[]> {
+  /**
+   * Périmètre de lecture : un compte Ministère ne voit que les projets dont
+   * son organisation est le ministère ou le bailleur. `undefined` = aucun
+   * filtre (autres rôles) ; `null` = aucun projet visible.
+   */
+  private perimetreProjets(user?: User): FindOptionsWhere<Projet>[] | null | undefined {
+    const role = typeof user?.role === 'string' ? user.role : user?.role?.name;
+    if (String(role) !== RoleName.MINISTERE) return undefined;
+    if (!user?.organizationId) return null;
+    return [{ ministere_id: user.organizationId }, { bailleur_id: user.organizationId }];
+  }
+
+  async lister(user?: User): Promise<Projet[]> {
+    const perimetre = this.perimetreProjets(user);
+    if (perimetre === null) return [];
     const projets = await this.projetsRepository.find({
+      where: perimetre,
       relations: RELATIONS,
       order: { date_creation: 'DESC' },
     });
     return projets.map((p) => this.enrichirCompteARebours(p));
   }
 
-  async obtenirAlertesDistribution() {
+  /** Lecture d'un projet en respectant le périmètre de l'utilisateur (404 hors périmètre). */
+  async trouverPourUtilisateur(id: string, user?: User): Promise<Projet> {
+    const projet = await this.trouverParId(id);
+    const perimetre = this.perimetreProjets(user);
+    if (perimetre === undefined) return projet;
+    const org = user?.organizationId;
+    if (!org || (projet.ministere_id !== org && projet.bailleur_id !== org)) {
+      throw new NotFoundException(`Projet ${id} introuvable.`);
+    }
+    return projet;
+  }
+
+  async obtenirAlertesDistribution(user?: User) {
+    const perimetre = this.perimetreProjets(user);
+    if (perimetre === null) return [];
     const projets = await this.projetsRepository.find({
+      where: perimetre,
       relations: RELATIONS,
       order: { date_creation: 'DESC' },
     });

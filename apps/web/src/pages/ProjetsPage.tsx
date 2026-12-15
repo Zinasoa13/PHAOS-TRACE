@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
+import { useAuthStore } from '../store/auth.store';
 import Modal from '../components/ui/Modal';
 import DistributionCountdownBadge from '../components/common/DistributionCountdownBadge';
 import { REGIONS_MADAGASCAR, type RegionMadagascar } from '../constants/regions-madagascar';
@@ -35,6 +36,9 @@ const formaterDate = (valeur: string | null): string =>
   valeur ? new Date(valeur).toLocaleDateString('fr-FR') : '—';
 
 export default function ProjetsPage() {
+  // Vue Ministère : mêmes informations que le Superadmin, limitées à ses
+  // projets (filtrage côté API) et sans création / modification / suppression.
+  const lectureSeule = useAuthStore((state) => state.role)?.toUpperCase() === 'MINISTERE';
   const [projets, setProjets] = useState<Projet[]>([]);
   const [institutions, setInstitutions] = useState<InstitutionOption[]>([]);
   const [regions, setRegions] = useState<RegionMadagascar[]>([...REGIONS_MADAGASCAR]);
@@ -55,7 +59,9 @@ export default function ProjetsPage() {
       const [projetsChargees, regionsChargees, institutionsChargees] = await Promise.all([
         listerProjets(),
         listerRegions().catch(() => [] as RegionMadagascar[]),
-        listerInstitutions().catch(() => [] as InstitutionOption[]),
+        lectureSeule
+          ? Promise.resolve([] as InstitutionOption[])
+          : listerInstitutions().catch(() => [] as InstitutionOption[]),
       ]);
       setProjets(projetsChargees);
       setInstitutions(institutionsChargees);
@@ -67,7 +73,7 @@ export default function ProjetsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [lectureSeule]);
 
   useEffect(() => {
     void refresh();
@@ -255,21 +261,28 @@ export default function ProjetsPage() {
   };
 
   return (
-    <WorkspaceLayout tag="· COOKTRACE — Projets">
+    <WorkspaceLayout
+      tag="· COOKTRACE — Projets"
+      basePath={lectureSeule ? '/institution' : undefined}
+    >
       <header className="page-heading">
         <div>
           <h1>Projets</h1>
           <p className="sub">
-            Créez un projet, sélectionnez ses régions parmi les 24 de Madagascar et rattachez-le à une distribution.
+            {lectureSeule
+              ? 'Projets portés par votre institution : régions couvertes, avancement des quotas de foyers et échéances de distribution.'
+              : 'Créez un projet, sélectionnez ses régions parmi les 24 de Madagascar et rattachez-le à une distribution.'}
           </p>
         </div>
         <div className="row">
           <button type="button" className="btn" onClick={() => void refresh()} disabled={loading}>
             Actualiser
           </button>
-          <button type="button" className="btn primary" onClick={ouvrirCreation}>
-            Créer un projet
-          </button>
+          {!lectureSeule && (
+            <button type="button" className="btn primary" onClick={ouvrirCreation}>
+              Créer un projet
+            </button>
+          )}
         </div>
       </header>
 
@@ -286,11 +299,11 @@ export default function ProjetsPage() {
                 <th>Titre</th>
                 <th>Régions</th>
                 <th>Ministère</th>
-                <th>Ministère</th>
+                <th>Bailleur</th>
                 <th>Distribution</th>
                 <th>Fenêtre / Échéance</th>
                 <th>Compte à rebours</th>
-                <th>Actions</th>
+                {!lectureSeule && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -366,6 +379,7 @@ export default function ProjetsPage() {
                   <td>
                     <DistributionCountdownBadge projet={projet} />
                   </td>
+                  {!lectureSeule && (
                   <td>
                     <div className="row">
                       {(() => {
@@ -398,18 +412,21 @@ export default function ProjetsPage() {
                       </button>
                     </div>
                   </td>
+                  )}
                 </tr>
               ))}
               {!loading && projets.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="empty-cell">
-                    Aucun projet enregistré pour le moment.
+                  <td colSpan={lectureSeule ? 7 : 8} className="empty-cell">
+                    {lectureSeule
+                      ? 'Aucun projet n’est rattaché à votre institution pour le moment.'
+                      : 'Aucun projet enregistré pour le moment.'}
                   </td>
                 </tr>
               )}
               {loading && (
                 <tr>
-                  <td colSpan={8} className="empty-cell">
+                  <td colSpan={lectureSeule ? 7 : 8} className="empty-cell">
                     Chargement des projets…
                   </td>
                 </tr>
@@ -419,7 +436,7 @@ export default function ProjetsPage() {
         </div>
       </section>
 
-      {modalOuvert && (
+      {modalOuvert && !lectureSeule && (
         <Modal
           title={editionId ? 'Modifier le projet' : 'Créer un projet'}
           onClose={fermerModal}
