@@ -17,6 +17,7 @@ import {
   CategorieSuiviUsage,
   DetailIncidentSAV,
   DetailUtilisationSAV,
+  TypeBeneficiaireSuivi,
 } from '../entities/suivi-usage-sav.entity';
 
 export class CreateUsageFollowupDto {
@@ -34,13 +35,40 @@ export class CreateUsageFollowupDto {
   })
   numero_serie?: string;
 
-  @IsString()
-  @IsNotEmpty({ message: "L'identifiant du ménage est obligatoire." })
-  id_menage!: string;
+  /** Ménage (bénéficiaire) ou acheteur simple (vente finale par revendeur). */
+  @IsOptional()
+  @IsEnum(TypeBeneficiaireSuivi, {
+    message: 'type_beneficiaire doit être "MENAGE" ou "ACHETEUR".',
+  })
+  type_beneficiaire?: TypeBeneficiaireSuivi = TypeBeneficiaireSuivi.MENAGE;
 
+  /** Ménage suivi : identifiant du bénéficiaire (recommandé). */
+  @ValidateIf(
+    (o: CreateUsageFollowupDto) =>
+      (o.type_beneficiaire ?? TypeBeneficiaireSuivi.MENAGE) ===
+        TypeBeneficiaireSuivi.MENAGE && !o.id_menage,
+  )
+  @IsUUID('4', { message: 'menage_id doit être un UUID valide.' })
+  @IsNotEmpty({ message: 'Sélectionnez le ménage suivi.' })
+  menage_id?: string;
+
+  /** Acheteur suivi : identifiant de sa vente finale par revendeur. */
+  @ValidateIf(
+    (o: CreateUsageFollowupDto) =>
+      o.type_beneficiaire === TypeBeneficiaireSuivi.ACHETEUR,
+  )
+  @IsUUID('4', { message: 'vente_id doit être un UUID valide.' })
+  @IsNotEmpty({ message: "Sélectionnez l'acheteur suivi." })
+  vente_id?: string;
+
+  /** Ancien format (applications non mises à jour) : code ménage libre. */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty({ message: 'Le nom du ménage est obligatoire.' })
-  nom_menage!: string;
+  id_menage?: string;
+
+  @IsOptional()
+  @IsString()
+  nom_menage?: string;
 
   @Type(() => Boolean)
   @IsBoolean()

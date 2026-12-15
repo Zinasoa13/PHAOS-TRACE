@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Download, Search } from 'lucide-react';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
 import PageHeader from '../../components/ui/PageHeader';
 import Badge, { type Tone } from '../../components/ui/Badge';
@@ -7,6 +8,7 @@ import TablePagination from '../../components/ui/TablePagination';
 import { useAuthStore } from '../../store/auth.store';
 import {
   fetchHistorique,
+  telechargerHistoriqueCsv,
   type HistoriqueReponse,
   type MouvementHistorique,
   type TypeMouvement,
@@ -132,6 +134,8 @@ export default function HistoriquePage() {
   const [dateFin, setDateFin] = useState('');
   const [page, setPage] = useState(1);
   const [actualisation, setActualisation] = useState(0);
+  const [exportEnCours, setExportEnCours] = useState(false);
+  const [erreurExport, setErreurExport] = useState('');
   const [resultat, setResultat] = useState<{ cle: string; data: HistoriqueReponse | null; erreur: string }>({
     cle: '',
     data: null,
@@ -187,6 +191,23 @@ export default function HistoriquePage() {
         : 0,
     [data, typesVisibles],
   );
+
+  const exporter = async () => {
+    setExportEnCours(true);
+    setErreurExport('');
+    try {
+      await telechargerHistoriqueCsv({
+        type,
+        search: recherche,
+        date_debut: dateDebut || undefined,
+        date_fin: dateFin || undefined,
+      });
+    } catch (err: unknown) {
+      setErreurExport(err instanceof Error ? err.message : "Export de l'historique impossible.");
+    } finally {
+      setExportEnCours(false);
+    }
+  };
 
   const changerFiltre = (action: () => void) => {
     action();
@@ -307,7 +328,23 @@ export default function HistoriquePage() {
         >
           {chargement ? 'Actualisation…' : 'Actualiser'}
         </button>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={exportEnCours || total === 0}
+          onClick={() => void exporter()}
+          title="Exporter les mouvements filtrés (CSV, ouvrable dans Excel)"
+        >
+          <Download size={14} aria-hidden="true" style={{ marginRight: 6, verticalAlign: '-2px' }} />
+          {exportEnCours ? 'Export…' : 'Exporter CSV'}
+        </button>
       </section>
+
+      {erreurExport && (
+        <p role="alert" className="section-error">
+          {erreurExport}
+        </p>
+      )}
 
       {resultat.erreur && (
         <p role="alert" className="section-error">
@@ -342,7 +379,19 @@ export default function HistoriquePage() {
                   )}
                 </td>
                 <td>
-                  {m.numero_serie ? <span className="mono">{m.numero_serie}</span> : '—'}
+                  {m.numero_serie && m.produit_id ? (
+                    <Link
+                      to={`/products/${m.produit_id}`}
+                      className="mono"
+                      title="Ouvrir la fiche et la chronologie du produit"
+                    >
+                      {m.numero_serie}
+                    </Link>
+                  ) : m.numero_serie ? (
+                    <span className="mono">{m.numero_serie}</span>
+                  ) : (
+                    '—'
+                  )}
                   {(m.modele || m.code_lot) && (
                     <div style={{ fontSize: 11, color: 'var(--muted)' }}>
                       {[m.modele, m.code_lot].filter(Boolean).join(' · ')}

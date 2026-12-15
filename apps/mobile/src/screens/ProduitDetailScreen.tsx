@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Button, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Button, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { produitsApi, COULEURS_MOUVEMENT, LIBELLES_INCIDENT, type ProduitDetails, type ProductHistoryEvent } from '../services/produits.api';
 import ProductHistoryTimeline from '../components/ProductHistoryTimeline';
 import { useAuthStore } from '../store/auth.store';
 import { SubscriptionBlockedBanner } from '../components/SubscriptionBlockedBanner';
+import { SkeletonChronologie, SkeletonFiche } from '../components/ui/Skeleton';
 
 const ICONE_FOYER = require('../../assets/icones/icons8-foyer-48.png');
 
@@ -65,7 +66,7 @@ export default function ProduitDetailScreen({ route }: ProduitDetailScreenProps 
     <Text accessibilityRole="alert" style={styles.error}>{erreur}</Text>
     <Button title="Retour au scan" onPress={() => router.replace('/products/scan')} />
   </View>;
-  if (!produit) return <View style={styles.center}><ActivityIndicator /><Text>Chargement de la fiche produit…</Text></View>;
+  if (!produit) return <ScrollView><SkeletonFiche champs={7} libelle="Chargement de la fiche produit" /><View style={{ paddingHorizontal: 16 }}><SkeletonChronologie etapes={3} libelle="Chargement de l’historique" /></View></ScrollView>;
 
   const statut = (produit.statut_stock || 'Non renseigné').toLowerCase();
   const actionLabel = statut === 'distribue'

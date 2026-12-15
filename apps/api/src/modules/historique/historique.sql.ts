@@ -128,11 +128,16 @@ FROM (
     FROM rebuts rb
 
   UNION ALL
-  -- Suivis d'usage SAV (le ménage est référencé en texte : id ou code).
+  -- Suivis d'usage SAV : ménage (menage_id) ou acheteur simple (vente_id) ;
+  -- les anciens suivis ne portent qu'un code ménage texte.
   SELECT 'SUIVI_USAGE', s.categorie_suivi::text, s.id::text, s.date_suivi, s.produit_id, NULL,
-         NULL, s.nom_menage::text, NULL, NULL, NULL, NULL, s.agent_id, NULL, NULL, NULL,
-         NULL, NULL, COALESCE(s.detail_incident::text, s.detail_utilisation::text), NULL, s.id_menage::text
+         s.menage_id, CASE WHEN s.vente_id IS NULL THEN s.nom_menage::text END, va.vendeur_agent_id,
+         va.nom_acheteur::text, va.telephone_acheteur::text, va.adresse_village_fokontany::text,
+         s.agent_id, NULL, NULL, NULL,
+         va.region::text, NULL, COALESCE(s.detail_incident::text, s.detail_utilisation::text), NULL,
+         CASE WHEN s.menage_id IS NULL AND s.vente_id IS NULL THEN s.id_menage::text END
     FROM suivi_usage_sav s
+    LEFT JOIN ventes va ON va.id = s.vente_id
 
   UNION ALL
   -- Activation de garantie.

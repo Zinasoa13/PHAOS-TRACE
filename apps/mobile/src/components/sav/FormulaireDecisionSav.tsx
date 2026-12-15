@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -17,6 +16,7 @@ import {
   savApi,
   type EntrepriseEntrepotsItem,
 } from '../../services/sav.api';
+import { SkeletonPuces } from '../ui/Skeleton';
 
 export type DecisionSav = 'RETOUR' | 'REBUT';
 
@@ -131,7 +131,7 @@ export function FormulaireDecisionSav({
 
       <Text style={styles.label}>Entreprise *</Text>
       {chargement ? (
-        <ActivityIndicator />
+        <SkeletonPuces nombre={4} libelle="Chargement des entreprises et entrepôts" />
       ) : erreur ? (
         <View style={{ gap: 4 }}>
           <Text style={styles.errorText}>{erreur}</Text>

@@ -21,6 +21,7 @@ import { FicheProduitMini } from '../components/produit/FicheProduitMini';
 import { distributionsApi, type CanalDistribution, type CreationDistribution, type MenageMobileOption, type ProjetMobileOption, type ProduitDistributionMobileOption } from '../services/distributions.api';
 import { compresserImages } from '../utils/imageCompression';
 import { API_BASE_URL as API_BASE } from '../services/api-base';
+import { SkeletonListe } from '../components/ui/Skeleton';
 
 interface DistributionScreenProps {
   route?: { params?: { productId?: string; numeroSerie?: string; modele?: string } };
@@ -29,6 +30,8 @@ interface DistributionScreenProps {
     goBack?: () => void;
   };
 }
+
+const TRANCHE_MENAGES = 20;
 
 function messageErreurChargement(erreur: unknown, ressource: string): string {
   const detail = erreur instanceof Error ? erreur.message : '';
@@ -64,6 +67,8 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
   const [menagesEnCours, setMenagesEnCours] = useState(false);
   const [erreurMenages, setErreurMenages] = useState('');
   const [rechercheMenage, setRechercheMenage] = useState('');
+  // Affichage par tranches : la liste peut compter des milliers de ménages.
+  const [menagesAffiches, setMenagesAffiches] = useState(TRANCHE_MENAGES);
   const [listeMenagesOuverte, setListeMenagesOuverte] = useState(false);
   const [prix, setPrix] = useState('');
   const [paiementAcquitte, setPaiementAcquitte] = useState(false);
@@ -479,7 +484,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Projet &amp; Bailleur / Ministère</Text>
           {projetsEnCours ? (
-            <ActivityIndicator />
+            <SkeletonListe lignes={3} sousLignes={1} libelle="Chargement des projets" />
           ) : !!erreurProjets ? (
             <>
               <Text style={styles.errorText}>{erreurProjets}</Text>
@@ -563,7 +568,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
             </View>
           )}
           {produitsEnCours ? (
-            <ActivityIndicator />
+            <SkeletonListe lignes={4} sousLignes={1} libelle="Chargement des foyers disponibles" />
           ) : !!erreurProduits ? (
             <>
               <Text style={styles.errorText}>{erreurProduits}</Text>
@@ -629,7 +634,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
             Recherchez puis sélectionnez un ménage enregistré. Ses informations seront reprises automatiquement dans la distribution.
           </Text>
           {menagesEnCours ? (
-            <ActivityIndicator />
+            <SkeletonListe lignes={4} libelle="Chargement des ménages" />
           ) : !!erreurMenages ? (
             <Text style={styles.errorText}>{erreurMenages}</Text>
           ) : menages.length === 0 ? (
@@ -642,6 +647,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
                 value={rechercheMenage}
                 onChangeText={(valeur) => {
                   setRechercheMenage(valeur);
+                  setMenagesAffiches(TRANCHE_MENAGES);
                   setListeMenagesOuverte(true);
                 }}
                 onFocus={() => setListeMenagesOuverte(true)}
@@ -676,7 +682,7 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
                   {menagesFiltres.length === 0 ? (
                     <Text style={styles.helper}>Aucun ménage ne correspond à cette recherche.</Text>
                   ) : (
-                    menagesFiltres.map((menage) => {
+                    menagesFiltres.slice(0, menagesAffiches).map((menage) => {
                       const actif = menage.id === menageIdSelectionne;
                       return (
                         <Pressable
@@ -704,6 +710,18 @@ export default function DistributionScreen({ route, navigation }: DistributionSc
                         </Pressable>
                       );
                     })
+                  )}
+                  {menagesFiltres.length > menagesAffiches && (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setMenagesAffiches((n) => n + TRANCHE_MENAGES)}
+                      style={[styles.secondaryButton, { marginTop: 6 }]}
+                    >
+                      <Text style={styles.secondaryButtonText}>
+                        Afficher {Math.min(TRANCHE_MENAGES, menagesFiltres.length - menagesAffiches)} de plus
+                        ({menagesFiltres.length - menagesAffiches} restants sur {menagesFiltres.length})
+                      </Text>
+                    </Pressable>
                   )}
                 </ScrollView>
               )}

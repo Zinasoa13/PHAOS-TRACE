@@ -30,6 +30,7 @@ import {
   avertissementVenteEnStock,
   separerNumerosSerie,
 } from '../../components/produit/numerosSerie';
+import { SkeletonListe } from '../../components/ui/Skeleton';
 
 const MOYENS_PAIEMENT: Array<{ value: MoyenPaiementVente; label: string }> = [
   { value: 'ESPECES', label: 'Espèces' },
@@ -315,7 +316,7 @@ export const VenteRevendeurScreen: React.FC = () => {
               placeholder="Rechercher : nom, téléphone, village, région"
             />
             {chargementRevendeurs ? (
-              <ActivityIndicator />
+              <SkeletonListe lignes={4} sousLignes={1} avatar libelle="Chargement des revendeurs" />
             ) : erreurRevendeurs ? (
               <View style={{ gap: 4 }}>
                 <Text style={styles.errorText}>{erreurRevendeurs}</Text>

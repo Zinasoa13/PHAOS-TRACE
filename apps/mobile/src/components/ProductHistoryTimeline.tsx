@@ -1,5 +1,6 @@
 import { Linking, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ProductHistoryEvent } from '../services/produits.api';
+import { SkeletonChronologie } from './ui/Skeleton';
 
 interface ProductHistoryTimelineProps {
   evenements: ProductHistoryEvent[];
@@ -20,7 +21,7 @@ export default function ProductHistoryTimeline({
   chargement = false,
   erreur = '',
 }: ProductHistoryTimelineProps) {
-  if (chargement) return <Text style={styles.information}>Chargement de l’historique…</Text>;
+  if (chargement) return <SkeletonChronologie etapes={4} libelle="Chargement de l’historique des mouvements" />;
   if (erreur) return <Text accessibilityRole="alert" style={styles.erreur}>{erreur}</Text>;
   if (!evenements.length) return <Text style={styles.information}>Aucun événement de traçabilité enregistré.</Text>;
 

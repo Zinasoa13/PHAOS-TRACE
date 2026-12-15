@@ -77,14 +77,42 @@ export interface RevendeurHistorique {
 
 const ENTETES = { 'Content-Type': 'application/json', 'x-channel': 'WEB' };
 
-export async function fetchHistorique(
-  filtres: FiltresHistorique = {},
-): Promise<HistoriqueReponse> {
+function parametres(filtres: FiltresHistorique): URLSearchParams {
   const params = new URLSearchParams();
   if (filtres.type) params.set('type', filtres.type);
   if (filtres.search?.trim()) params.set('search', filtres.search.trim());
   if (filtres.date_debut) params.set('date_debut', filtres.date_debut);
   if (filtres.date_fin) params.set('date_fin', filtres.date_fin);
+  return params;
+}
+
+/** Télécharge l'historique filtré au format CSV (périmètre du compte). */
+export async function telechargerHistoriqueCsv(
+  filtres: FiltresHistorique = {},
+): Promise<void> {
+  const qs = parametres(filtres).toString();
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/historique/export${qs ? `?${qs}` : ''}`,
+    { headers: { 'x-channel': 'WEB' } },
+  );
+  if (!res.ok) throw await readApiError(res);
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const nom =
+    /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'historique-mouvements.csv';
+  const url = URL.createObjectURL(await res.blob());
+  const lien = document.createElement('a');
+  lien.href = url;
+  lien.download = nom;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function fetchHistorique(
+  filtres: FiltresHistorique = {},
+): Promise<HistoriqueReponse> {
+  const params = parametres(filtres);
   if (filtres.page) params.set('page', String(filtres.page));
   if (filtres.limit) params.set('limit', String(filtres.limit));
   const qs = params.toString();

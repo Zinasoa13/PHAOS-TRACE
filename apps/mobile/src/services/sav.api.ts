@@ -83,6 +83,33 @@ export interface MenageBeneficiaireOption {
   numero_serie?: string | null;
 }
 
+export type TypeBeneficiaireSuivi = 'MENAGE' | 'ACHETEUR';
+
+/** Ménage (distribution / vente agent) ou acheteur simple (vente finale revendeur). */
+export interface BeneficiaireSuiviOption {
+  /** Ménage : id du bénéficiaire. Acheteur : id de sa vente finale. */
+  id: string;
+  type: TypeBeneficiaireSuivi;
+  nom: string;
+  telephone: string | null;
+  localite: string | null;
+  produit_id: string | null;
+  numero_serie: string | null;
+  modele: string | null;
+  origine: 'DISTRIBUTION' | 'VENTE_AGENT' | 'VENTE_REVENDEUR' | 'AUTRE';
+  revendeur: string | null;
+  date: string | null;
+  dernier_suivi: string | null;
+}
+
+export interface PageBeneficiairesSuivi {
+  items: BeneficiaireSuiviOption[];
+  total: number;
+  page: number;
+  limit: number;
+  a_suivre: boolean;
+}
+
 export type CategorieSuiviUsage = 'utilisation' | 'incident';
 export type DetailUtilisationSAV =
   | 'mauvaises_pratiques'
@@ -98,8 +125,11 @@ export type DetailIncidentSAV =
 export interface CreateUsageFollowupPayload {
   produit_id?: string;
   numero_serie?: string;
-  id_menage: string;
-  nom_menage: string;
+  type_beneficiaire: TypeBeneficiaireSuivi;
+  /** Ménage suivi (type MENAGE). */
+  menage_id?: string;
+  /** Vente finale de l'acheteur suivi (type ACHETEUR). */
+  vente_id?: string;
   sensibilisation_realisee: boolean;
   categorie_suivi: CategorieSuiviUsage;
   detail_utilisation?: DetailUtilisationSAV;
@@ -285,6 +315,37 @@ export const savApi = {
       }
       throw err;
     }
+  },
+
+  /**
+   * Ménages ou acheteurs dont le foyer peut être suivi, par tranches
+   * (`limit` éléments par page) avec recherche côté serveur.
+   */
+  async listerBeneficiairesSuivi(options: {
+    type: TypeBeneficiaireSuivi;
+    search?: string;
+    page?: number;
+    limit?: number;
+    signal?: AbortSignal;
+  }): Promise<PageBeneficiairesSuivi> {
+    const params = new URLSearchParams({
+      type: options.type,
+      page: String(options.page ?? 1),
+      limit: String(options.limit ?? 20),
+    });
+    if (options.search?.trim()) params.set('search', options.search.trim());
+    const response = await authenticatedFetch(
+      `${API_BASE}/api/v1/sav/beneficiaires-suivi?${params.toString()}`,
+      { headers: { 'x-channel': 'MOBILE' }, signal: options.signal },
+    );
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(
+        body.message ||
+          `Erreur chargement des ${options.type === 'ACHETEUR' ? 'acheteurs' : 'ménages'} (${response.status}).`,
+      );
+    }
+    return (body.data ?? body) as PageBeneficiairesSuivi;
   },
 
   async listerMenagesBeneficiaires(): Promise<MenageBeneficiaireOption[]> {

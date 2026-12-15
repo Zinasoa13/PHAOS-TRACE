@@ -247,6 +247,8 @@ export class NotificationsListener {
     suiviId: string;
     produitId: string;
     nomMenage: string;
+    typeBeneficiaire?: 'MENAGE' | 'ACHETEUR';
+    menageId?: string | null;
     categorieSuivi: string;
     detailIncident?: string | null;
     detailUtilisation?: string | null;
@@ -261,7 +263,7 @@ export class NotificationsListener {
         this.entreprisesDesProduits([payload.produitId]),
         this.beneficiairesRepository.findOne({
           select: { id: true, projet_id: true },
-          where: { produit_id: payload.produitId },
+          where: payload.menageId ? { id: payload.menageId } : { produit_id: payload.produitId },
         }),
       ]);
       const projet = await this.projet(beneficiaire?.projet_id);
@@ -278,8 +280,8 @@ export class NotificationsListener {
           {
             type: 'INCIDENT_SUIVI_USAGE',
             niveau: 'importante',
-            titre: 'Incident signalé chez un ménage',
-            message: `Ménage ${payload.nomMenage} : ${detail}. Un arbitrage SAV (retour ou rebut) est attendu.`,
+            titre: `Incident signalé chez ${payload.typeBeneficiaire === 'ACHETEUR' ? 'un acheteur' : 'un ménage'}`,
+            message: `${payload.typeBeneficiaire === 'ACHETEUR' ? 'Acheteur' : 'Ménage'} ${payload.nomMenage} : ${detail}. Un arbitrage SAV (retour ou rebut) est attendu.`,
             liens: {
               [RoleName.SUPERADMIN]: '/admin/sav/arbitrage',
               [RoleName.RESPONSABLE_ENTREPRISE]: '/company/traceabilite',

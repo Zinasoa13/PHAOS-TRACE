@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -16,8 +16,10 @@ import {
   type CategorieSuiviUsage,
   type DetailIncidentSAV,
   type DetailUtilisationSAV,
-  type MenageBeneficiaireOption,
+  type BeneficiaireSuiviOption,
 } from '../../services/sav.api';
+import { SelecteurBeneficiaireSuivi } from '../../components/sav/SelecteurBeneficiaireSuivi';
+import { SkeletonGroupe, Skeleton } from '../../components/ui/Skeleton';
 import { useAuthStore } from '../../store/auth.store';
 import { compresserImages } from '../../utils/imageCompression';
 import { InfosGarantie } from '../../components/sav/InfosGarantie';
@@ -80,10 +82,8 @@ export const SuiviUsageScreen: React.FC = () => {
     rafraichirPosition,
   } = useGeolocation();
 
-  const [menages, setMenages] = useState<MenageBeneficiaireOption[]>([]);
-  const [loadingMenages, setLoadingMenages] = useState(true);
-  const [selectedMenage, setSelectedMenage] =
-    useState<MenageBeneficiaireOption | null>(null);
+  const [beneficiaire, setBeneficiaire] =
+    useState<BeneficiaireSuiviOption | null>(null);
   const [numeroSerie, setNumeroSerie] = useState('');
 
   const [sensibilisationRealisee, setSensibilisationRealisee] = useState(false);
@@ -105,28 +105,6 @@ export const SuiviUsageScreen: React.FC = () => {
   const [erreur, setErreur] = useState<string | null>(null);
   const [succes, setSucces] = useState<string | null>(null);
 
-  const chargerMenages = useCallback(async () => {
-    setLoadingMenages(true);
-    try {
-      const list = await savApi.listerMenagesBeneficiaires();
-      setMenages(list);
-      if (list.length > 0 && !selectedMenage) {
-        setSelectedMenage(list[0]);
-        if (list[0].numero_serie) {
-          setNumeroSerie(list[0].numero_serie);
-        }
-      }
-    } finally {
-      setLoadingMenages(false);
-    }
-  }, [selectedMenage]);
-
-  useEffect(() => {
-    if (autorise) {
-      void chargerMenages();
-    }
-  }, [autorise, chargerMenages]);
-
   if (!autorise) {
     return (
       <View style={styles.blockedContainer}>
@@ -139,22 +117,20 @@ export const SuiviUsageScreen: React.FC = () => {
     );
   }
 
-  const handleSelectMenage = (m: MenageBeneficiaireOption) => {
-    setSelectedMenage(m);
-    if (m.numero_serie) {
-      setNumeroSerie(m.numero_serie);
-    }
+  const handleSelectBeneficiaire = (b: BeneficiaireSuiviOption | null) => {
+    setBeneficiaire(b);
+    setNumeroSerie(b?.numero_serie ?? '');
   };
 
   const handleSoumettre = async () => {
     setErreur(null);
     setSucces(null);
 
-    if (!selectedMenage) {
-      setErreur('Veuillez sélectionner un ménage bénéficiaire.');
+    if (!beneficiaire) {
+      setErreur('Veuillez sélectionner le ménage ou l’acheteur suivi.');
       return;
     }
-    if (!selectedMenage.produit_id && !numeroSerie.trim()) {
+    if (!beneficiaire.produit_id && !numeroSerie.trim()) {
       setErreur('Veuillez renseigner le numéro de série du foyer.');
       return;
     }
@@ -217,10 +193,15 @@ export const SuiviUsageScreen: React.FC = () => {
 
       // 2. Suivi d'usage.
       const res = await savApi.creerSuiviUsage({
-        produit_id: selectedMenage.produit_id ?? undefined,
+        // Le n° de série saisi / scanné prime sur le foyer proposé.
+        produit_id:
+          numeroSerie.trim() && numeroSerie.trim() !== beneficiaire.numero_serie
+            ? undefined
+            : beneficiaire.produit_id ?? undefined,
         numero_serie: numeroSerie.trim() || undefined,
-        id_menage: selectedMenage.id_menage,
-        nom_menage: selectedMenage.nom_menage,
+        type_beneficiaire: beneficiaire.type,
+        menage_id: beneficiaire.type === 'MENAGE' ? beneficiaire.id : undefined,
+        vente_id: beneficiaire.type === 'ACHETEUR' ? beneficiaire.id : undefined,
         sensibilisation_realisee: sensibilisationRealisee,
         categorie_suivi: categorieSuivi,
         detail_utilisation:
@@ -266,8 +247,8 @@ export const SuiviUsageScreen: React.FC = () => {
       </View>
       <Text style={styles.title}>Suivi d&apos;usage SAV</Text>
       <Text style={styles.subtitle}>
-        Évaluez l&apos;utilisation du foyer chez le ménage bénéficiaire, la
-        sensibilisation et la satisfaction client.
+        Évaluez l&apos;utilisation du foyer chez le ménage bénéficiaire ou
+        l&apos;acheteur, la sensibilisation et la satisfaction client.
       </Text>
 
       {erreur ? (
@@ -283,47 +264,11 @@ export const SuiviUsageScreen: React.FC = () => {
       ) : null}
 
       <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.sectionTitle}>
-            1. Ménage bénéficiaire ({menages.length}) *
-          </Text>
-          <TouchableOpacity onPress={() => void chargerMenages()}>
-            <Text style={styles.link}>Actualiser</Text>
-          </TouchableOpacity>
-        </View>
-
-        {loadingMenages ? (
-          <ActivityIndicator style={{ marginVertical: 12 }} />
-        ) : menages.length === 0 ? (
-          <Text style={styles.muted}>
-            Aucun ménage bénéficiaire avec équipement enregistré.
-          </Text>
-        ) : (
-          <View style={{ gap: 8 }}>
-            {menages.map((m) => {
-              const active = selectedMenage?.id_menage === m.id_menage;
-              return (
-                <TouchableOpacity
-                  key={m.id_menage}
-                  onPress={() => handleSelectMenage(m)}
-                  style={[
-                    styles.menageItem,
-                    active && styles.menageItemSelected,
-                  ]}
-                >
-                  <Text style={styles.menageTitle}>
-                    {m.id_menage} - {m.nom_menage}
-                  </Text>
-                  {m.numero_serie ? (
-                    <Text style={styles.menageMeta}>
-                      Foyer : {m.numero_serie}
-                    </Text>
-                  ) : null}
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
+        <Text style={styles.sectionTitle}>1. Ménage ou acheteur suivi *</Text>
+        <SelecteurBeneficiaireSuivi
+          valeur={beneficiaire}
+          onChange={handleSelectBeneficiaire}
+        />
 
         <Text style={styles.label}>Numéro de série du foyer</Text>
         <ScanProduitInline onNumeroSerie={setNumeroSerie} />
@@ -524,7 +469,9 @@ export const SuiviUsageScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
         {gpsLoading ? (
-          <ActivityIndicator />
+          <SkeletonGroupe libelle="Acquisition de la position GPS">
+            <Skeleton largeur="60%" hauteur={14} />
+          </SkeletonGroupe>
         ) : coordonnees ? (
           <Text style={styles.gpsText}>
             {coordonnees.latitude.toFixed(6)}, {coordonnees.longitude.toFixed(6)}
@@ -569,10 +516,6 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   link: { color: '#2563EB', fontSize: 13, fontWeight: '600' },
   muted: { fontSize: 13, color: '#64748B', fontStyle: 'italic' },
-  menageItem: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 10, gap: 2 },
-  menageItemSelected: { borderColor: '#2563EB', backgroundColor: '#EFF6FF' },
-  menageTitle: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
-  menageMeta: { fontSize: 12, color: '#475569' },
   toggleBtn: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 12, alignItems: 'center', backgroundColor: '#F8FAFC' },
   toggleBtnActive: { borderColor: '#16A34A', backgroundColor: '#DCFCE7' },
   toggleBtnText: { fontSize: 13, fontWeight: '600', color: '#475569' },

@@ -8,6 +8,10 @@ export interface SuiviUsageItem {
   agent_id: string;
   id_menage: string;
   nom_menage: string;
+  /** MENAGE : bénéficiaire (vente agent / distribution) ; ACHETEUR : vente finale par revendeur. */
+  type_beneficiaire?: 'MENAGE' | 'ACHETEUR';
+  menage_id?: string | null;
+  vente_id?: string | null;
   sensibilisation_realisee: boolean;
   categorie_suivi: 'utilisation' | 'incident';
   detail_utilisation?: string | null;

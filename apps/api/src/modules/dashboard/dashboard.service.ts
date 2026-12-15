@@ -1,3 +1,4 @@
+import { SQL_JOURNAL_MOUVEMENTS } from '../historique/historique.sql';
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -11,7 +12,6 @@ import { Projet } from '../projets/entities/projet.entity';
 import { Produit, StatutStock } from '../products/entities/produit.entity';
 import {
   StatutPaiementVente,
-  TypeVente,
   Vente,
 } from '../ventes/entities/vente.entity';
 
@@ -300,13 +300,11 @@ export class DashboardService {
   private ventesEntrepriseQuery(organizationId?: string) {
     const qb = this.venteRepository.createQueryBuilder('vente');
     if (organizationId) {
+      // Même règle que l'historique : la vente porte un produit d'un lot de
+      // l'entreprise (l'organisation du vendeur ne suffit pas).
       qb.where(
-        '(EXISTS (SELECT 1 FROM users vendeur_direct WHERE vendeur_direct.id = vente.vendeur_agent_id AND vendeur_direct."organizationId" = :organizationId) OR EXISTS (SELECT 1 FROM vente_produits vp_ent INNER JOIN produits p_ent ON p_ent.id = vp_ent.produit_id INNER JOIN lots_produit lp_ent ON lp_ent.id = p_ent.lot_produit_id WHERE vp_ent.vente_id = vente.id AND lp_ent.id_entreprise_ref = :organizationId) OR (vente.type_vente = :typeVenteRevendeurClient AND EXISTS (SELECT 1 FROM ventes vente_initiale INNER JOIN users agent_initial ON agent_initial.id = vente_initiale.vendeur_agent_id WHERE vente_initiale.revendeur_cree_id = vente.vendeur_agent_id AND vente_initiale.type_vente = :typeVenteRevendeur AND (agent_initial."organizationId" = :organizationId OR EXISTS (SELECT 1 FROM vente_produits vp_init INNER JOIN produits p_init ON p_init.id = vp_init.produit_id INNER JOIN lots_produit lp_init ON lp_init.id = p_init.lot_produit_id WHERE vp_init.vente_id = vente_initiale.id AND lp_init.id_entreprise_ref = :organizationId)))))',
-        {
-          organizationId,
-          typeVenteRevendeurClient: TypeVente.VENTE_MENAGE_REVENDEUR,
-          typeVenteRevendeur: TypeVente.VENTE_REVENDEUR,
-        },
+        `vente.id::text IN (SELECT j.source_id FROM (${SQL_JOURNAL_MOUVEMENTS}) j WHERE j.type = 'VENTE' AND j.entreprise_id = :organizationId)`,
+        { organizationId },
       );
     }
     return qb;

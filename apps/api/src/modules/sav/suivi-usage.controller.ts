@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -18,6 +19,7 @@ import { AgentType, RoleName } from '../../common/enums';
 import { User } from '../identity/users/entities/user.entity';
 import { CreateUsageFollowupDto } from './dto/create-usage-followup.dto';
 import { SuiviUsageService } from './suivi-usage.service';
+import { TypeBeneficiaireSuivi } from './entities/suivi-usage-sav.entity';
 
 @Controller('api/v1/sav')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -47,6 +49,39 @@ export class SuiviUsageController {
     return {
       success: true,
       data: await this.suiviUsageService.listerMenagesBeneficiaires(),
+    };
+  }
+
+  /**
+   * Ménages ou acheteurs simples dont le foyer peut être suivi, par tranches
+   * (`page`, `limit` ≤ 100) avec recherche.
+   */
+  @Get('beneficiaires-suivi')
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN)
+  async listerBeneficiairesSuivi(
+    @CurrentUser() user: User,
+    @Query('type') type?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    this.verifierAgentTerrainSimplePhaos(user);
+    const typeNormalise =
+      (type ?? '').trim().toUpperCase() === TypeBeneficiaireSuivi.ACHETEUR
+        ? TypeBeneficiaireSuivi.ACHETEUR
+        : TypeBeneficiaireSuivi.MENAGE;
+    const entier = (valeur?: string) => {
+      const n = Number.parseInt(valeur ?? '', 10);
+      return Number.isFinite(n) ? n : undefined;
+    };
+    return {
+      success: true,
+      data: await this.suiviUsageService.listerBeneficiairesSuivi({
+        type: typeNormalise,
+        search: search?.slice(0, 120),
+        page: entier(page),
+        limit: entier(limit),
+      }),
     };
   }
 

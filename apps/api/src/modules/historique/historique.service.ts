@@ -124,10 +124,14 @@ export class HistoriqueService {
     return conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   }
 
-  async journal(user: User, filtres: FiltreHistoriqueDto) {
+  async journal(
+    user: User,
+    filtres: FiltreHistoriqueDto,
+    limiteMax?: number,
+  ) {
     const perimetre = this.perimetre(user);
-    const page = filtres.page ?? 1;
-    const limit = filtres.limit ?? 50;
+    const page = limiteMax ? 1 : filtres.page ?? 1;
+    const limit = limiteMax ?? filtres.limit ?? 50;
 
     const params: unknown[] = [];
     const where = this.construireWhere(perimetre, filtres, params);
@@ -175,6 +179,55 @@ export class HistoriqueService {
       compteurs,
       perimetre: perimetre.type,
     };
+  }
+
+  /** Nombre maximal de lignes d'un export CSV. */
+  static readonly LIMITE_EXPORT = 20000;
+
+  /**
+   * Export CSV (séparateur « ; », BOM UTF-8 pour Excel) du journal filtré,
+   * dans le périmètre du compte.
+   */
+  async exporterCsv(user: User, filtres: FiltreHistoriqueDto): Promise<string> {
+    const { items } = await this.journal(
+      user,
+      filtres,
+      HistoriqueService.LIMITE_EXPORT,
+    );
+    const colonnes: Array<[string, (m: MouvementHistorique) => unknown]> = [
+      ['Date', (m) => (m.date_mouvement ? new Date(m.date_mouvement).toISOString() : '')],
+      ['Type', (m) => m.type],
+      ['Sous-type', (m) => m.sous_type],
+      ['N° de série', (m) => m.numero_serie],
+      ['Modèle', (m) => m.modele],
+      ['Lot', (m) => m.code_lot],
+      ['Entreprise', (m) => m.entreprise_nom],
+      ['Ménage', (m) => m.menage_nom],
+      ['Revendeur', (m) => m.revendeur_nom],
+      ['Téléphone revendeur', (m) => m.revendeur_telephone],
+      ['Acheteur', (m) => m.acheteur_nom],
+      ['Téléphone acheteur', (m) => m.acheteur_telephone],
+      ['Adresse acheteur', (m) => m.acheteur_adresse],
+      ['Agent', (m) => m.agent_nom],
+      ['Entrepôt', (m) => m.entrepot_nom],
+      ['Projet', (m) => m.projet_titre],
+      ['Région', (m) => m.region],
+      ['Motif', (m) => m.motif],
+      ['Détails', (m) => m.details],
+      ['Montant', (m) => m.montant],
+    ];
+    const cellule = (valeur: unknown) => {
+      if (valeur === null || valeur === undefined) return '';
+      let texte = String(valeur);
+      // Neutralise les formules (injection CSV dans un tableur).
+      if (/^[=+\-@\t\r]/.test(texte)) texte = `'${texte}`;
+      return /[";\n\r]/.test(texte) ? `"${texte.replace(/"/g, '""')}"` : texte;
+    };
+    const lignes = [
+      colonnes.map(([titre]) => cellule(titre)).join(';'),
+      ...items.map((m) => colonnes.map(([, valeur]) => cellule(valeur(m))).join(';')),
+    ];
+    return `\uFEFF${lignes.join('\r\n')}\r\n`;
   }
 
   /**

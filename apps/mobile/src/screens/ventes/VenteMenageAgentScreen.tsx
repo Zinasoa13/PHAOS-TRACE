@@ -30,6 +30,7 @@ import {
   avertissementVenteEnStock,
   separerNumerosSerie,
 } from '../../components/produit/numerosSerie';
+import { SkeletonListe } from '../../components/ui/Skeleton';
 
 export const VenteMenageAgentScreen: React.FC = () => {
   const {
@@ -207,7 +208,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
         </View>
 
         {loadingMenages ? (
-          <ActivityIndicator style={{ marginVertical: 12 }} />
+          <SkeletonListe lignes={4} sousLignes={1} libelle="Chargement des ménages en attente" />
         ) : menages.length === 0 ? (
           <Text style={styles.muted}>
             Aucun ménage au statut « Non validée ».

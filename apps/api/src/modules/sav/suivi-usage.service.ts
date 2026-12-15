@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -10,7 +11,9 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   CategorieSuiviUsage,
   SuiviUsageSAV,
+  TypeBeneficiaireSuivi,
 } from './entities/suivi-usage-sav.entity';
+import { TypeVente, Vente } from '../ventes/entities/vente.entity';
 import { Produit } from '../products/entities/produit.entity';
 import { Beneficiaire } from '../beneficiaires/entities/beneficiaire.entity';
 import {
@@ -32,6 +35,33 @@ export interface MenageBeneficiaireOption {
   nom_menage: string;
   produit_id?: string | null;
   numero_serie?: string | null;
+}
+
+/** Ménage ou acheteur proposé dans le formulaire de suivi d'usage. */
+export interface BeneficiaireSuiviOption {
+  /** Ménage : id du bénéficiaire. Acheteur : id de la vente finale. */
+  id: string;
+  type: TypeBeneficiaireSuivi;
+  nom: string;
+  telephone: string | null;
+  localite: string | null;
+  produit_id: string | null;
+  numero_serie: string | null;
+  modele: string | null;
+  /** Origine du foyer : distribution, vente agent, vente revendeur. */
+  origine: 'DISTRIBUTION' | 'VENTE_AGENT' | 'VENTE_REVENDEUR' | 'AUTRE';
+  /** Acheteur : revendeur qui a vendu le foyer. */
+  revendeur: string | null;
+  date: Date | null;
+  dernier_suivi: Date | null;
+}
+
+export interface PageBeneficiairesSuivi {
+  items: BeneficiaireSuiviOption[];
+  total: number;
+  page: number;
+  limit: number;
+  a_suivre: boolean;
 }
 
 export interface FicheSuiviUsageMinistere {
@@ -147,6 +177,175 @@ export class SuiviUsageService {
       }));
   }
 
+  /**
+   * Ménages (foyer reçu par distribution ou vente agent) ou acheteurs simples
+   * (vente finale par revendeur) dont le foyer peut être suivi, par tranches,
+   * avec recherche (nom, téléphone, n° de série, localité).
+   */
+  async listerBeneficiairesSuivi(options: {
+    type: TypeBeneficiaireSuivi;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<PageBeneficiairesSuivi> {
+    const page = Math.max(1, Math.floor(options.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(options.limit ?? 20)));
+    const recherche = options.search?.trim() ? `%${options.search.trim()}%` : null;
+    const params: unknown[] = [recherche, limit, (page - 1) * limit];
+
+    const sql =
+      options.type === TypeBeneficiaireSuivi.ACHETEUR
+        ? `SELECT v.id::text AS id,
+                  COALESCE(NULLIF(TRIM(v.nom_acheteur), ''), 'Acheteur') AS nom,
+                  NULLIF(TRIM(v.telephone_acheteur), '') AS telephone,
+                  COALESCE(NULLIF(TRIM(v.adresse_village_fokontany), ''), v.region) AS localite,
+                  prod.id AS produit_id, prod.numero_serie, prod.modele,
+                  'VENTE_REVENDEUR' AS origine,
+                  NULLIF(TRIM(CONCAT_WS(' ', r."firstName", r."lastName")), '') AS revendeur,
+                  v.date_vente AS date,
+                  (SELECT MAX(s.date_suivi) FROM suivi_usage_sav s WHERE s.vente_id = v.id) AS dernier_suivi,
+                  COUNT(*) OVER () AS total
+             FROM ventes v
+             LEFT JOIN users r ON r.id = v.vendeur_agent_id
+             JOIN LATERAL (
+               SELECT p.id, p.numero_serie, p.modele
+                 FROM produits p
+                WHERE p.id IN (SELECT vp.produit_id FROM vente_produits vp WHERE vp.vente_id = v.id)
+                   OR (v.qr_code_foyer IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM vente_produits vpx WHERE vpx.vente_id = v.id)
+                       AND (p.numero_serie = TRIM(v.qr_code_foyer)
+                            OR p.id IN (SELECT cq.produit_id FROM codes_qr cq WHERE cq.code = TRIM(v.qr_code_foyer))))
+                LIMIT 1
+             ) prod ON TRUE
+            WHERE v.type_vente = '${TypeVente.VENTE_MENAGE_REVENDEUR}'
+              AND ($1::text IS NULL OR CONCAT_WS(' ', v.nom_acheteur, v.telephone_acheteur, v.adresse_village_fokontany, v.region, prod.numero_serie, r."firstName", r."lastName") ILIKE $1)
+            ORDER BY v.date_vente DESC NULLS LAST, v.id
+            LIMIT $2 OFFSET $3`
+        : `SELECT b.id::text AS id,
+                  COALESCE(NULLIF(TRIM(COALESCE(b.anarana_sy_fanampiny_loham_pianakaviana, b.nom_chef_menage, b.nom)), ''), 'Ménage') AS nom,
+                  COALESCE(b.laharana_telefaonina, b.telephone) AS telephone,
+                  NULLIF(CONCAT_WS(', ', COALESCE(b.fokontany, b.village), COALESCE(b.kaominina, b.commune), COALESCE(b.faritra, b.region)), '') AS localite,
+                  prod.produit_id, p.numero_serie, p.modele,
+                  prod.origine,
+                  NULL::text AS revendeur,
+                  prod.date,
+                  (SELECT MAX(s.date_suivi) FROM suivi_usage_sav s WHERE s.menage_id = b.id) AS dernier_suivi,
+                  COUNT(*) OVER () AS total
+             FROM beneficiaires b
+             JOIN LATERAL (
+               SELECT x.produit_id, x.origine, x.date FROM (
+                 SELECT d.produit_id, 'DISTRIBUTION' AS origine, d.date_distribution AS date
+                   FROM distributions d
+                  WHERE (d.menage_id = b.id OR d.id = b.distribution_id) AND d.produit_id IS NOT NULL
+                 UNION ALL
+                 SELECT vp.produit_id, 'VENTE_AGENT', v.date_vente
+                   FROM ventes v JOIN vente_produits vp ON vp.vente_id = v.id
+                  WHERE v.menage_id = b.id
+                 UNION ALL
+                 SELECT b.produit_id, 'AUTRE', b.date_mise_a_jour
+                  WHERE b.produit_id IS NOT NULL
+               ) x
+               -- Une distribution / vente réelle prime sur le simple lien produit.
+               ORDER BY (x.origine = 'AUTRE'), x.date DESC NULLS LAST
+               LIMIT 1
+             ) prod ON TRUE
+             LEFT JOIN produits p ON p.id = prod.produit_id
+            WHERE ($1::text IS NULL OR CONCAT_WS(' ', b.anarana_sy_fanampiny_loham_pianakaviana, b.nom_chef_menage, b.nom, b.telephone, b.laharana_telefaonina, b.fokontany, b.village, b.kaominina, b.commune, b.faritra, b.region, b.numero_serie, p.numero_serie) ILIKE $1)
+            ORDER BY prod.date DESC NULLS LAST, b.id
+            LIMIT $2 OFFSET $3`;
+
+    const lignes: Array<Record<string, any>> = await this.dataSource.query(sql, params);
+    const total = Number(lignes[0]?.total ?? 0);
+    return {
+      items: lignes.map((l) => ({
+        id: l.id,
+        type: options.type,
+        nom: l.nom,
+        telephone: l.telephone ?? null,
+        localite: l.localite ?? null,
+        produit_id: l.produit_id ?? null,
+        numero_serie: l.numero_serie ?? null,
+        modele: l.modele ?? null,
+        origine: l.origine,
+        revendeur: l.revendeur ?? null,
+        date: l.date ?? null,
+        dernier_suivi: l.dernier_suivi ?? null,
+      })),
+      total,
+      page,
+      limit,
+      a_suivre: page * limit < total,
+    };
+  }
+
+  /**
+   * Résout le ménage ou l'acheteur suivi : identifiant et nom enregistrés
+   * sur le suivi, à partir de la base (et non d'une saisie libre).
+   */
+  private async resoudreBeneficiaireSuivi(dto: CreateUsageFollowupDto): Promise<{
+    type_beneficiaire: TypeBeneficiaireSuivi;
+    menage_id: string | null;
+    vente_id: string | null;
+    id_menage: string;
+    nom_menage: string;
+  }> {
+    if (dto.type_beneficiaire === TypeBeneficiaireSuivi.ACHETEUR) {
+      const vente = await this.dataSource.getRepository(Vente).findOne({
+        where: { id: dto.vente_id },
+      });
+      if (!vente || vente.type_vente !== TypeVente.VENTE_MENAGE_REVENDEUR) {
+        throw new NotFoundException(
+          'Acheteur introuvable : sélectionnez un acheteur issu d’une vente finale par revendeur.',
+        );
+      }
+      return {
+        type_beneficiaire: TypeBeneficiaireSuivi.ACHETEUR,
+        menage_id: null,
+        vente_id: vente.id,
+        id_menage: vente.id,
+        nom_menage: vente.nom_acheteur?.trim() || 'Acheteur',
+      };
+    }
+
+    if (dto.menage_id) {
+      const menage = await this.beneficiaireRepository.findOne({
+        where: { id: dto.menage_id },
+      });
+      if (!menage) {
+        throw new NotFoundException('Ménage introuvable.');
+      }
+      return {
+        type_beneficiaire: TypeBeneficiaireSuivi.MENAGE,
+        menage_id: menage.id,
+        vente_id: null,
+        id_menage: menage.numero_serie || menage.id,
+        nom_menage:
+          menage.anarana_sy_fanampiny_loham_pianakaviana ||
+          menage.nom_chef_menage ||
+          menage.nom ||
+          dto.nom_menage?.trim() ||
+          'Ménage',
+      };
+    }
+
+    // Ancien format : code ménage libre, rattaché au ménage s'il existe.
+    const code = dto.id_menage?.trim();
+    if (!code || !dto.nom_menage?.trim()) {
+      throw new BadRequestException('Sélectionnez le ménage ou l’acheteur suivi.');
+    }
+    const menage = await this.beneficiaireRepository
+      .createQueryBuilder('b')
+      .where('b.id::text = :code OR b.numero_serie = :code OR b.menage = :code', { code })
+      .getOne();
+    return {
+      type_beneficiaire: TypeBeneficiaireSuivi.MENAGE,
+      menage_id: menage?.id ?? null,
+      vente_id: null,
+      id_menage: code,
+      nom_menage: dto.nom_menage.trim(),
+    };
+  }
+
   async listerSuivis(): Promise<
     Array<SuiviUsageSAV & { garantie: GarantieVue | null }>
   > {
@@ -219,7 +418,8 @@ export class SuiviUsageService {
          LEFT JOIN LATERAL (
            SELECT b.* FROM beneficiaires b
             WHERE b.projet_id = ANY($1::uuid[])
-              AND (b.id::text = s.id_menage
+              AND (b.id = s.menage_id
+                   OR b.id::text = s.id_menage
                    OR b.numero_serie = s.id_menage
                    OR EXISTS (SELECT 1 FROM distributions d
                                WHERE d.produit_id = s.produit_id
@@ -350,6 +550,7 @@ export class SuiviUsageService {
       );
     }
 
+    const beneficiaire = await this.resoudreBeneficiaireSuivi(dto);
     const garantie = await this.garantieRepository.findOne({
       where: { produit_id: produit.id },
     });
@@ -363,8 +564,11 @@ export class SuiviUsageService {
         suiviRepo.create({
           produit_id: produit.id,
           agent_id: agentId,
-          id_menage: dto.id_menage.trim(),
-          nom_menage: dto.nom_menage.trim(),
+          type_beneficiaire: beneficiaire.type_beneficiaire,
+          menage_id: beneficiaire.menage_id,
+          vente_id: beneficiaire.vente_id,
+          id_menage: beneficiaire.id_menage,
+          nom_menage: beneficiaire.nom_menage,
           sensibilisation_realisee: dto.sensibilisation_realisee,
           categorie_suivi: dto.categorie_suivi,
           detail_utilisation:
@@ -390,7 +594,7 @@ export class SuiviUsageService {
             gravite: 'moyenne',
             couleur: 'orange',
             statut: 'ouverte',
-            description: `Incident SAV signalé lors du suivi d'usage (${dto.detail_incident ?? 'incident'}) pour le produit ${produit.numero_serie} (ménage ${saved.id_menage} - ${saved.nom_menage}).`,
+            description: `Incident SAV signalé lors du suivi d'usage (${dto.detail_incident ?? 'incident'}) pour le produit ${produit.numero_serie} (${saved.type_beneficiaire === TypeBeneficiaireSuivi.ACHETEUR ? 'acheteur' : 'ménage'} ${saved.nom_menage}).`,
             notification_superadmin_envoyee: true,
             date_notification_superadmin: horodatageServeur,
             date_detection: horodatageServeur,
@@ -420,6 +624,9 @@ export class SuiviUsageService {
         produit_id: produit.id,
         numero_serie: produit.numero_serie,
         garantie_id: garantie?.id ?? null,
+        type_beneficiaire: suivi.type_beneficiaire,
+        menage_id: suivi.menage_id,
+        vente_id: suivi.vente_id,
         id_menage: suivi.id_menage,
         nom_menage: suivi.nom_menage,
         sensibilisation_realisee: suivi.sensibilisation_realisee,
@@ -437,6 +644,9 @@ export class SuiviUsageService {
       suiviId: suivi.id,
       produitId: produit.id,
       garantieId: garantie?.id ?? null,
+      typeBeneficiaire: suivi.type_beneficiaire,
+      menageId: suivi.menage_id,
+      venteId: suivi.vente_id,
       idMenage: suivi.id_menage,
       nomMenage: suivi.nom_menage,
       sensibilisationRealisee: suivi.sensibilisation_realisee,
@@ -451,7 +661,7 @@ export class SuiviUsageService {
     });
 
     this.logger.log(
-      `[SAV SUIVI USAGE] Ménage ${suivi.id_menage} (${suivi.nom_menage}) — ${suivi.categorie_suivi} — ${suivi.satisfaction_etoiles}/5`,
+      `[SAV SUIVI USAGE] ${suivi.type_beneficiaire} ${suivi.id_menage} (${suivi.nom_menage}) — ${suivi.categorie_suivi} — ${suivi.satisfaction_etoiles}/5`,
     );
 
     return Object.assign(suivi, { garantie: garantie ?? null });

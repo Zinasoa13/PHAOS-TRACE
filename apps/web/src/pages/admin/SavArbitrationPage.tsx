@@ -25,6 +25,13 @@ const libelleConstat = (valeur?: string | null) =>
 
 const etoiles = (note: number) => '★'.repeat(Math.max(0, Math.min(5, note)));
 
+/** Ménage : « code - nom » ; acheteur simple : « Acheteur · nom ». */
+function libelleBeneficiaire(item: SuiviUsageItem): string {
+  return item.type_beneficiaire === 'ACHETEUR'
+    ? `Acheteur · ${item.nom_menage}`
+    : `${item.id_menage} - ${item.nom_menage}`;
+}
+
 export default function SavArbitrationPage() {
   const [suivis, setSuivis] = useState<SuiviUsageItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -123,7 +130,7 @@ export default function SavArbitrationPage() {
                       </Badge>
                     </span>
                     <span className="sav-item__who">
-                      {item.id_menage} - {item.nom_menage}
+                      {libelleBeneficiaire(item)}
                     </span>
                     <span className="sav-item__meta">
                       {new Date(item.date_suivi).toLocaleString('fr-FR')} ·{' '}
@@ -165,8 +172,8 @@ export default function SavArbitrationPage() {
                   <div><Badge tone="grey">{selected.produit?.statut_stock ?? '—'}</Badge></div>
                 </div>
                 <div className="kv">
-                  <span>Ménage bénéficiaire</span>
-                  <strong>{selected.id_menage} - {selected.nom_menage}</strong>
+                  <span>{selected.type_beneficiaire === 'ACHETEUR' ? 'Acheteur (vente revendeur)' : 'Ménage bénéficiaire'}</span>
+                  <strong>{libelleBeneficiaire(selected)}</strong>
                 </div>
                 <div className="kv">
                   <span>Sensibilisation réalisée</span>
