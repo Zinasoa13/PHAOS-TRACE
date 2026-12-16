@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
 import { anomaliesApi, type AnomalieItem } from '../../services/anomalies.api';
 
 const PRIORITE: Record<string, number> = {
@@ -13,7 +14,18 @@ const TYPE_LABEL: Record<string, string> = {
   LOT_INSUFFISANT: 'Lot insuffisant',
   STOCK_NEGATIF: 'Stock négatif',
   MANQUE_PREUVE_FACTURE: 'Manque de preuves — Facture de paiement',
+  DONNEES_MENAGE_MANQUANTES: 'Ménage — données manquantes',
+  TELEPHONE_MENAGE_INVALIDE: 'Ménage — téléphone invalide',
 };
+
+/** Anomalies de données ménage : corrigées depuis le tableau des ménages. */
+function lienCorrection(anomalie: AnomalieItem): string | null {
+  if (anomalie.mouvement_type !== 'MENAGE') return null;
+  const reference = anomalie.metadata?.menage_numero_serie ?? anomalie.metadata?.menage_nom;
+  return typeof reference === 'string'
+    ? `/admin/menages?q=${encodeURIComponent(reference)}`
+    : '/admin/menages';
+}
 
 function badgeStyle(anomalie: AnomalieItem): CSSProperties {
   const couleurs: Record<string, { background: string; color: string }> = {
@@ -49,6 +61,12 @@ function contexte(anomalie: AnomalieItem): string {
       typeof entrepot === 'string' ? `Entrepôt ${entrepot}` : null,
       typeof solde === 'number' ? `Solde calculé : ${solde}` : null,
     ].filter(Boolean).join(' · ') || anomalie.description;
+  }
+  if (anomalie.type_anomalie === 'DONNEES_MENAGE_MANQUANTES' && Array.isArray(metadata.champs_manquants)) {
+    return `Ménage ${String(metadata.menage_numero_serie ?? '')} · ${String(metadata.menage_nom ?? '')} · Manquant : ${metadata.champs_manquants.join(', ')}`;
+  }
+  if (anomalie.type_anomalie === 'TELEPHONE_MENAGE_INVALIDE') {
+    return `Ménage ${String(metadata.menage_numero_serie ?? '')} · ${String(metadata.menage_nom ?? '')} · Téléphone saisi : ${String(metadata.telephone_saisi ?? '')}`;
   }
   if (anomalie.numero_serie) return `Série ${anomalie.numero_serie}`;
   return anomalie.description;
@@ -150,7 +168,17 @@ export default function AnomaliesTable() {
                   <td style={{ padding: 10, borderBottom: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
                     {new Date(anomalie.date_detection).toLocaleString('fr-FR')}
                   </td>
-                  <td style={{ padding: 10, borderBottom: '1px solid var(--line)' }}>
+                  <td style={{ padding: 10, borderBottom: '1px solid var(--line)', whiteSpace: 'nowrap' }}>
+                    {lienCorrection(anomalie) && (
+                      <Link
+                        to={lienCorrection(anomalie) ?? '/admin/menages'}
+                        className="btn"
+                        style={{ marginRight: 6 }}
+                        title="Ouvrir le ménage dans le tableau des ménages pour compléter ses données"
+                      >
+                        CORRIGER
+                      </Link>
+                    )}
                     <button
                       type="button"
                       className="btn"

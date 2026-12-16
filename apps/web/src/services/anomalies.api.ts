@@ -20,6 +20,9 @@ export interface AnomalieItem {
   numero_serie?: string;
   produit_id?: string;
   code_qr_id?: string;
+  /** Objet concerné (VENTE, DISTRIBUTION…, ou MENAGE pour les données ménage). */
+  mouvement_id?: string | null;
+  mouvement_type?: string | null;
   metadata?: Record<string, unknown>;
 }
 

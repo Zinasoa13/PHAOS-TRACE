@@ -1,10 +1,21 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { FilterMenagesDto } from './dto/filter-menages.dto';
+import { UpdateMenageDto } from './dto/update-menage.dto';
 import { MenagesService } from './menages.service';
 import { User } from '../identity/users/entities/user.entity';
 
@@ -28,6 +39,35 @@ export class MenagesController {
     return {
       success: true,
       data,
+    };
+  }
+
+  /** Modification d'un ménage (superadmin uniquement). */
+  @Patch(':id')
+  @Roles(RoleName.SUPERADMIN)
+  async modifier(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateMenageDto,
+    @CurrentUser() user: User,
+  ) {
+    return {
+      success: true,
+      message: 'Ménage mis à jour.',
+      data: await this.menagesService.modifier(id, dto, user.id),
+    };
+  }
+
+  /** Suppression d'un ménage sans historique (superadmin uniquement). */
+  @Delete(':id')
+  @Roles(RoleName.SUPERADMIN)
+  async supprimer(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+  ) {
+    return {
+      success: true,
+      message: 'Ménage supprimé.',
+      data: await this.menagesService.supprimer(id, user.id),
     };
   }
 }

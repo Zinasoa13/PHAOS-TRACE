@@ -1,7 +1,18 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
 import { normaliserSymboleSexe } from '../../common/utils/normaliser-sexe';
+import { normaliserTelephoneMadagascar } from '../../common/utils/telephone-madagascar';
+import { AuditAction } from '../../common/enums';
+import { AuditService } from '../audit/audit.service';
+import { UpdateMenageDto } from './dto/update-menage.dto';
+import { MenagesAnomaliesService } from './menages-anomalies.service';
 import { FilterMenagesDto } from './dto/filter-menages.dto';
 import {
   CanalMenage,
@@ -60,7 +71,164 @@ export class MenagesService {
   constructor(
     @InjectRepository(Beneficiaire)
     private readonly menageRepository: Repository<Beneficiaire>,
+    private readonly anomaliesService: MenagesAnomaliesService,
+    private readonly auditService: AuditService,
   ) {}
+
+  private async trouver(id: string): Promise<Beneficiaire> {
+    const menage = await this.menageRepository.findOne({ where: { id } });
+    if (!menage) throw new NotFoundException('Ménage introuvable.');
+    return menage;
+  }
+
+  /**
+   * Modification d'un ménage par le superadmin. Chaque colonne du tableau est
+   * écrite à la fois dans sa colonne malagasy (fichier Excel) et dans sa
+   * colonne française de compatibilité, pour que toutes les vues (web,
+   * mobile, rapports) lisent la même valeur. Le téléphone est mis au format
+   * malgache ; les anomalies du ménage sont recalculées aussitôt.
+   */
+  async modifier(id: string, dto: UpdateMenageDto, utilisateurId: string) {
+    const menage = await this.trouver(id);
+    const avant = { ...menage };
+    const a = (champ: keyof UpdateMenageDto) => dto[champ] !== undefined;
+
+    if (a('numero_ordre')) menage.numero_ordre = dto.numero_ordre ?? null;
+    if (a('anarana_sy_fanampiny_loham_pianakaviana')) {
+      const nom = dto.anarana_sy_fanampiny_loham_pianakaviana ?? null;
+      menage.anarana_sy_fanampiny_loham_pianakaviana = nom;
+      menage.nom_chef_menage = nom ?? '';
+      menage.nom = nom;
+    }
+    if (a('lahy_vavy')) {
+      if (dto.lahy_vavy) {
+        const symbole = normaliserSymboleSexe(dto.lahy_vavy);
+        if (symbole !== '♀' && symbole !== '♂') {
+          throw new BadRequestException(
+            'Sexe non reconnu : saisissez L (Lahy / homme) ou V (Vavy / femme).',
+          );
+        }
+        menage.lahy_vavy = symbole;
+        menage.sexe = symbole;
+      } else {
+        menage.lahy_vavy = null;
+        menage.sexe = null;
+      }
+    }
+    if (a('faritra')) {
+      menage.faritra = dto.faritra ?? null;
+      menage.region = dto.faritra ?? null;
+    }
+    if (a('distrika')) {
+      menage.distrika = dto.distrika ?? null;
+      menage.district = dto.distrika ?? null;
+    }
+    if (a('kaominina')) {
+      menage.kaominina = dto.kaominina ?? null;
+      menage.commune = dto.kaominina ?? null;
+    }
+    if (a('fokontany')) {
+      menage.fokontany = dto.fokontany ?? null;
+      menage.village = dto.fokontany ?? null;
+    }
+    if (a('asa_fanao')) {
+      menage.asa_fanao = dto.asa_fanao ?? null;
+      menage.situation_professionnelle = dto.asa_fanao ?? null;
+    }
+    if (a('laharan_ny_karapanondro')) {
+      menage.laharan_ny_karapanondro = dto.laharan_ny_karapanondro ?? null;
+      menage.cin = dto.laharan_ny_karapanondro ?? null;
+    }
+    if (a('laharana_telefaonina')) {
+      const telephone = normaliserTelephoneMadagascar(dto.laharana_telefaonina);
+      if (!telephone.vide && !telephone.valide) {
+        throw new BadRequestException(
+          `Numéro de téléphone « ${telephone.valeur} » invalide : format attendu 03X XX XXX XX (ou fixe 020 XX XXX XX).`,
+        );
+      }
+      menage.laharana_telefaonina = telephone.valeur;
+      menage.telephone = telephone.valeur;
+    }
+    if (a('adiresy_mazava')) {
+      menage.adiresy_mazava = dto.adiresy_mazava ?? null;
+      menage.adresse = dto.adiresy_mazava ?? null;
+    }
+    if (a('isan_ny_ao_an_trano')) {
+      menage.isan_ny_ao_an_trano = dto.isan_ny_ao_an_trano ?? null;
+      menage.nombre_personnes = dto.isan_ny_ao_an_trano ?? null;
+    }
+    if (a('lehibe')) {
+      menage.lehibe = dto.lehibe ?? null;
+      menage.nombre_adultes = dto.lehibe ?? null;
+    }
+    if (a('ankizy')) {
+      menage.ankizy = dto.ankizy ?? null;
+      menage.nombre_enfants = dto.ankizy ?? null;
+    }
+    if (a('sonia')) menage.sonia = dto.sonia ?? null;
+
+    const enregistre = await this.menageRepository.save(menage);
+    await this.anomaliesService.synchroniser([id]);
+
+    const modifications: Record<string, { avant: unknown; apres: unknown }> = {};
+    for (const champ of Object.keys(dto) as Array<keyof UpdateMenageDto>) {
+      const ancien = avant[champ as keyof Beneficiaire];
+      const nouveau = enregistre[champ as keyof Beneficiaire];
+      if (ancien !== nouveau) modifications[champ] = { avant: ancien, apres: nouveau };
+    }
+    await this.auditService.log({
+      userId: utilisateurId,
+      action: AuditAction.USER_UPDATE,
+      entity: 'Menage',
+      entityId: id,
+      details: { section: 'MENAGES', operation: 'MODIFICATION', modifications },
+    });
+    return enregistre;
+  }
+
+  /**
+   * Suppression d'un ménage par le superadmin. Refusée si le ménage a déjà
+   * un historique (distribution, vente, suivi d'usage, garantie, remplacement)
+   * pour ne pas casser la traçabilité.
+   */
+  async supprimer(id: string, utilisateurId: string) {
+    const menage = await this.trouver(id);
+    const liens: Array<{ libelle: string; n: string }> =
+      await this.menageRepository.query(
+        `SELECT 'distribution(s)' AS libelle, COUNT(*) AS n FROM distributions WHERE menage_id = $1
+         UNION ALL SELECT 'vente(s)', COUNT(*) FROM ventes WHERE menage_id = $1
+         UNION ALL SELECT 'suivi(s) d''usage', COUNT(*) FROM suivi_usage_sav WHERE menage_id = $1
+         UNION ALL SELECT 'garantie(s)', COUNT(*) FROM garanties WHERE beneficiaire_id = $1
+         UNION ALL SELECT 'remplacement(s)', COUNT(*) FROM remplacements WHERE menage_id = $1`,
+        [id],
+      );
+    const utilises = liens.filter((l) => Number(l.n) > 0);
+    if (utilises.length > 0 || menage.produit_id || menage.distribution_id) {
+      const detail = utilises.map((l) => `${l.n} ${l.libelle}`);
+      if (menage.produit_id) detail.push('un produit attribué');
+      throw new ConflictException(
+        `Suppression impossible : ce ménage a déjà un historique (${detail.join(', ') || 'distribution rattachée'}). Corrigez plutôt ses données avec « Modifier ».`,
+      );
+    }
+
+    await this.menageRepository.delete({ id });
+    await this.anomaliesService.synchroniser([id]);
+    await this.auditService.log({
+      userId: utilisateurId,
+      action: AuditAction.USER_UPDATE,
+      entity: 'Menage',
+      entityId: id,
+      details: {
+        section: 'MENAGES',
+        operation: 'SUPPRESSION',
+        numero_serie: menage.numero_serie,
+        nom:
+          menage.anarana_sy_fanampiny_loham_pianakaviana ??
+          menage.nom_chef_menage,
+      },
+    });
+    return { id };
+  }
 
   async lister(
     user: User,

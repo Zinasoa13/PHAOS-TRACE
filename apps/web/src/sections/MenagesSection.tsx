@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import PageHeader from "../components/ui/PageHeader";
 import KpiCard from "../components/ui/KpiCard";
@@ -10,6 +11,8 @@ import { usePagination } from "../hooks/usePagination";
 import { REGIONS_MADAGASCAR } from "../constants/regions-madagascar";
 import { normaliserSexe } from "../utils/normaliserSexe";
 import { deleteImportedMenages } from "../services/imports.api";
+import MenageEditModal from "../components/menages/MenageEditModal";
+import { formaterTelephoneMadagascar } from "../utils/telephoneMadagascar";
 import { useAuthStore } from "../store/auth.store";
 import { ListeSuivis, ResumeSuivi } from "../components/suivi/SuiviUsage";
 import {
@@ -18,7 +21,8 @@ import {
   type FiltreSuivi,
 } from "../components/suivi/suiviUsage.utils";
 import {
-  fetchMenages,
+  deleteMenage,
+  fetchTousMenages,
   type CanalMenage,
   type CompteursSuiviMenages,
   type MenageItem,
@@ -31,6 +35,8 @@ export default function MenagesSection() {
   // Entreprise et ministère : liste en lecture seule, limitée à leur périmètre
   // (ménages rattachés à leurs produits / projets d'après l'historique).
   const isLectureSeule = isEntreprise || isMinistere;
+  // Modification / suppression ligne par ligne : superadmin uniquement.
+  const isSuperAdmin = role === "SUPERADMIN";
   const [searchParams, setSearchParams] = useSearchParams();
   const lotFilter = searchParams.get("lot");
   const [menages, setMenages] = useState<MenageItem[]>([]);
@@ -45,7 +51,11 @@ export default function MenagesSection() {
   const [statusMessage, setStatusMessage] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [purging, setPurging] = useState(false);
-  const [search, setSearch] = useState("");
+  // `?q=` : recherche pré-remplie (lien « Corriger » depuis les anomalies).
+  const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
+  const [menageEdite, setMenageEdite] = useState<MenageItem | null>(null);
+  const [menageASupprimer, setMenageASupprimer] = useState<MenageItem | null>(null);
+  const [suppressionEnCours, setSuppressionEnCours] = useState(false);
   const [regionFilter, setRegionFilter] = useState("");
   const [canalFilter, setCanalFilter] = useState<Exclude<CanalMenage, "non-définis"> | "">("");
   const [sexeFilter, setSexeFilter] = useState<"" | "FEMME" | "HOMME" | "INCONNU">("");
@@ -58,7 +68,7 @@ export default function MenagesSection() {
     setLoading(true);
     setError("");
     try {
-      const data = await fetchMenages({
+      const data = await fetchTousMenages({
         region: regionFilter || undefined,
         canal: canalFilter || undefined,
         lot: lotFilter || undefined,
@@ -111,6 +121,37 @@ export default function MenagesSection() {
     } finally {
       setPurging(false);
     }
+  };
+
+  const confirmerSuppressionMenage = async () => {
+    if (!menageASupprimer) return;
+    setSuppressionEnCours(true);
+    setError("");
+    setStatusMessage("");
+    try {
+      await deleteMenage(menageASupprimer.id);
+      setStatusMessage(`Ménage ${menageASupprimer.numero_serie ?? ""} supprimé.`);
+      setMenageASupprimer(null);
+      await chargerMenages();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Suppression du ménage impossible.");
+      setMenageASupprimer(null);
+    } finally {
+      setSuppressionEnCours(false);
+    }
+  };
+
+  /** Superadmin : une cellule vide est signalée « Manquant » (anomalie de données). */
+  const cellule = (valeur: ReactNode): ReactNode => {
+    const vide = valeur === null || valeur === undefined || (typeof valeur === "string" && valeur.trim() === "");
+    if (!vide) return valeur;
+    return isSuperAdmin ? (
+      <span style={{ color: "#dc2626", fontSize: 11, fontWeight: 700 }} title="Donnée manquante (signalée dans les anomalies)">
+        Manquant
+      </span>
+    ) : (
+      "-"
+    );
   };
 
   const aDesFiltresActifs = Boolean(
@@ -364,6 +405,7 @@ export default function MenagesSection() {
               {isLectureSeule && <th>Projet</th>}
               <th>Canal</th>
               {isLectureSeule && <th>Suivi d'usage</th>}
+              {isSuperAdmin && <th>Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -374,35 +416,36 @@ export default function MenagesSection() {
                 <td>{m.numero_ordre ?? "-"}</td>
                 <td className="mono">{m.numero_serie ?? "-"}</td>
                 <td>
-                  {m.anarana_sy_fanampiny_loham_pianakaviana ||
-                    m.nom_chef_menage ||
-                    m.nom ||
-                    "-"}
+                  {cellule(
+                    m.anarana_sy_fanampiny_loham_pianakaviana ||
+                      m.nom_chef_menage ||
+                      m.nom,
+                  )}
                 </td>
                 <td><SexeBadge valeur={m.lahy_vavy || m.sexe} /></td>
                 <td>
                   {m.faritra ?? m.region ? (
                     <Badge tone="grey">{m.faritra ?? m.region}</Badge>
                   ) : (
-                    "-"
+                    cellule(null)
                   )}
                 </td>
-                <td>{m.distrika ?? m.district ?? "-"}</td>
-                <td>{m.kaominina ?? m.commune ?? "-"}</td>
-                <td>{m.fokontany ?? m.village ?? "-"}</td>
-                <td>{m.asa_fanao ?? m.situation_professionnelle ?? "-"}</td>
+                <td>{cellule(m.distrika ?? m.district)}</td>
+                <td>{cellule(m.kaominina ?? m.commune)}</td>
+                <td>{cellule(m.fokontany ?? m.village)}</td>
+                <td>{cellule(m.asa_fanao ?? m.situation_professionnelle)}</td>
                 <td className="mono">
-                  {m.laharan_ny_karapanondro ?? m.cin ?? "-"}
+                  {cellule(m.laharan_ny_karapanondro ?? m.cin)}
                 </td>
-                <td className="mono">
-                  {m.laharana_telefaonina ?? m.telephone ?? "-"}
+                <td className="mono" style={{ whiteSpace: "nowrap" }}>
+                  {cellule(formaterTelephoneMadagascar(m.laharana_telefaonina ?? m.telephone))}
                 </td>
-                <td>{m.adiresy_mazava ?? m.adresse ?? "-"}</td>
+                <td>{cellule(m.adiresy_mazava ?? m.adresse)}</td>
                 <td>
-                  {m.isan_ny_ao_an_trano ?? m.nombre_personnes ?? "-"}
+                  {cellule(m.isan_ny_ao_an_trano ?? m.nombre_personnes)}
                 </td>
-                <td>{m.lehibe ?? m.nombre_adultes ?? "-"}</td>
-                <td>{m.ankizy ?? m.nombre_enfants ?? "-"}</td>
+                <td>{cellule(m.lehibe ?? m.nombre_adultes)}</td>
+                <td>{cellule(m.ankizy ?? m.nombre_enfants)}</td>
                 <td>{m.sonia ?? "-"}</td>
                 {isLectureSeule && (
                   <td>{m.projet?.titre ?? m.distribution?.nom_projet ?? "-"}</td>
@@ -430,12 +473,37 @@ export default function MenagesSection() {
                     </button>
                   </td>
                 )}
+                {isSuperAdmin && (
+                  <td>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn"
+                        title="Modifier"
+                        aria-label={`Modifier le ménage ${m.numero_serie ?? ""}`}
+                        onClick={() => setMenageEdite(m)}
+                      >
+                        <Pencil size={14} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        title="Supprimer"
+                        aria-label={`Supprimer le ménage ${m.numero_serie ?? ""}`}
+                        style={{ color: "var(--danger-text)", borderColor: "var(--danger-border)" }}
+                        onClick={() => setMenageASupprimer(m)}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                )}
               </tr>
               );
             })}
             {!menagesAffiches.length && (
               <tr>
-                <td colSpan={isLectureSeule ? 19 : 17} className="empty-cell">
+                <td colSpan={isLectureSeule ? 19 : isSuperAdmin ? 18 : 17} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
                     : sexeFilter || suiviFilter !== "tous"
@@ -450,6 +518,45 @@ export default function MenagesSection() {
         </table>
         <TablePagination {...pagination} onPageChange={pagination.setPage} libelle="ménages" />
       </div>
+      {menageEdite && (
+        <MenageEditModal
+          menage={menageEdite}
+          onClose={() => setMenageEdite(null)}
+          onSaved={(enregistre) => {
+            setMenageEdite(null);
+            setStatusMessage(`Ménage ${enregistre.numero_serie ?? ""} mis à jour en base.`);
+            void chargerMenages();
+          }}
+        />
+      )}
+      {menageASupprimer && (
+        <Modal title="Supprimer le ménage" onClose={() => !suppressionEnCours && setMenageASupprimer(null)}>
+          <p style={{ marginTop: 0 }}>
+            Supprimer définitivement le ménage{" "}
+            <strong>
+              {menageASupprimer.numero_serie ?? ""} —{" "}
+              {menageASupprimer.anarana_sy_fanampiny_loham_pianakaviana ||
+                menageASupprimer.nom_chef_menage ||
+                menageASupprimer.nom}
+            </strong>{" "}
+            ? Un ménage qui a déjà reçu ou acheté un foyer ne peut pas être supprimé.
+          </p>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+            <button type="button" className="btn" disabled={suppressionEnCours} onClick={() => setMenageASupprimer(null)}>
+              Annuler
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              style={{ background: "#dc2626", borderColor: "#dc2626" }}
+              disabled={suppressionEnCours}
+              onClick={() => void confirmerSuppressionMenage()}
+            >
+              {suppressionEnCours ? "Suppression…" : "Supprimer"}
+            </button>
+          </div>
+        </Modal>
+      )}
       {menageSuivis && (
         <Modal
           title={`Suivis d'usage — ${

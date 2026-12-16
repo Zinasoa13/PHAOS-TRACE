@@ -6,6 +6,7 @@ import {
   BadRequestException,
   Optional,
 } from '@nestjs/common';
+import { normaliserTelephoneMadagascar } from '../../common/utils/telephone-madagascar';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
@@ -68,6 +69,13 @@ import { OrganizationType, RoleName } from '../../common/enums';
  * Tronque une valeur texte à la longueur maximale d'une colonne PostgreSQL
  * afin qu'une cellule Excel anormalement longue ne fasse pas échouer l'import.
  */
+/** Téléphone au format malgache « 03X XX XXX XX » quand il est reconnu. */
+function telephoneFormate(
+  valeur: string | null | undefined,
+): string | null {
+  return tronquer(normaliserTelephoneMadagascar(valeur).valeur, 50);
+}
+
 function tronquer(
   valeur: string | null | undefined,
   longueur: number,
@@ -1097,7 +1105,9 @@ export class ImportsService {
     const sexeNormalise = normaliserSymboleSexe(ligne.sexe ?? ligne.lahy_vavy);
     cible.lahy_vavy = tronquer(sexeNormalise, 30);
     cible.asa_fanao = tronquer(ligne.asa_fanao, 150);
-    cible.laharana_telefaonina = tronquer(ligne.laharana_telefaonina, 50);
+    cible.laharana_telefaonina = telephoneFormate(
+      ligne.laharana_telefaonina ?? ligne.telephone,
+    );
     cible.laharan_ny_karapanondro = tronquer(
       ligne.laharan_ny_karapanondro,
       50,
@@ -1115,9 +1125,8 @@ export class ImportsService {
     ) as string;
     cible.nom = tronquer(ligne.nom, 150);
     cible.entreprise = tronquer(ligne.entreprise, 120);
-    cible.telephone = tronquer(
+    cible.telephone = telephoneFormate(
       ligne.telephone ?? ligne.laharana_telefaonina,
-      50,
     );
     cible.village = tronquer(ligne.village ?? ligne.fokontany, 150);
     cible.region = tronquer(ligne.region ?? ligne.faritra, 150);

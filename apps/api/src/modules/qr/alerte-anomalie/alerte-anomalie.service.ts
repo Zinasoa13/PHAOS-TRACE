@@ -151,7 +151,9 @@ export class AlerteAnomalieService {
       )
       .orderBy('priorite_gravite', 'DESC')
       .addOrderBy('alerte.date_detection', 'DESC')
-      .take(filtres?.limite || 100);
+      // 500 : les anomalies « données ménage » (une par ménage) ne doivent
+      // pas masquer les autres anomalies actives.
+      .take(filtres?.limite || 500);
 
     if (filtres?.statut) {
       qb.andWhere('alerte.statut = :statut', { statut: filtres.statut });
