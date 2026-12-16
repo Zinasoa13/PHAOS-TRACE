@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { anomaliesApi, type AnomalieItem } from '../../services/anomalies.api';
+import { usePagination } from '../../hooks/usePagination';
+import TablePagination from '../ui/TablePagination';
 
 const PRIORITE: Record<string, number> = {
   CRITIQUE: 3,
@@ -101,6 +103,7 @@ export default function AnomaliesTable() {
   const [chargement, setChargement] = useState(true);
   const [traitementId, setTraitementId] = useState<string | null>(null);
   const [erreur, setErreur] = useState('');
+  const pagination = usePagination(anomalies);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -170,7 +173,7 @@ export default function AnomaliesTable() {
             </tr>
           </thead>
           <tbody>
-            {anomalies.map((anomalie) => {
+            {pagination.pageItems.map((anomalie) => {
               const score = anomalie.metadata?.score_risque;
               return (
                 <tr key={anomalie.id}>
@@ -219,6 +222,7 @@ export default function AnomaliesTable() {
           </tbody>
         </table>
       )}
+      <TablePagination {...pagination} onPageChange={pagination.setPage} libelle="anomalies" />
     </section>
   );
 }
