@@ -391,6 +391,7 @@ export interface MenageImportItem {
   anarana_sy_fanampiny_loham_pianakaviana?: string;
   lahy_vavy?: string;
   asa_fanao?: string;
+  type_foyer?: string;
   laharan_ny_karapanondro?: string;
   laharana_telefaonina?: string;
   adiresy_mazava?: string;
@@ -448,6 +449,8 @@ export interface ImportMenagesResult {
   menages_lies_ou_mis_a_jour: number;
   achats_valides: number;
   achats_non_valides: number;
+  /** Lignes sans type de foyer (signalées dans les anomalies). */
+  types_foyer_manquants?: number;
   distribution_id: string;
   distribution_nom: string;
   distribution_region: string;
@@ -517,6 +520,9 @@ export interface PersistedMenageItem {
   anarana_sy_fanampiny_loham_pianakaviana?: string | null;
   lahy_vavy?: string | null;
   asa_fanao?: string | null;
+  type_foyer?: string | null;
+  /** Vrai pour les ménages importés depuis l'ajout du type de foyer (contrôlé). */
+  type_foyer_requis?: boolean;
   laharan_ny_karapanondro?: string | null;
   laharana_telefaonina?: string | null;
   adiresy_mazava?: string | null;

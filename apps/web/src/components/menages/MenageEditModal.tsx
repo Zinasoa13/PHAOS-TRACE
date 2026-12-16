@@ -34,6 +34,7 @@ function formulaireInitial(m: MenageItem): Formulaire {
     kaominina: texte(m.kaominina, m.commune),
     fokontany: texte(m.fokontany, m.village),
     asa_fanao: texte(m.asa_fanao, m.situation_professionnelle),
+    type_foyer: texte(m.type_foyer),
     laharan_ny_karapanondro: texte(m.laharan_ny_karapanondro, m.cin),
     laharana_telefaonina: formaterTelephoneMadagascar(texte(m.laharana_telefaonina, m.telephone)) ?? '',
     adiresy_mazava: texte(m.adiresy_mazava, m.adresse),
@@ -50,6 +51,7 @@ const CHAMPS_TEXTE: Array<{ cle: ChampTexte; libelle: string; large?: boolean }>
   { cle: 'kaominina', libelle: 'Commune (Kaominina)' },
   { cle: 'fokontany', libelle: 'Fokontany' },
   { cle: 'asa_fanao', libelle: 'Profession (Asa fanao)' },
+  { cle: 'type_foyer', libelle: 'Type de foyer' },
   { cle: 'laharan_ny_karapanondro', libelle: 'CIN' },
 ];
 
@@ -87,7 +89,12 @@ export default function MenageEditModal({
   const telephone = form.laharana_telefaonina.trim();
   const telephoneInvalide = telephone !== '' && !telephoneMadagascarValide(telephone);
   const vides = (Object.entries(form) as Array<[keyof Formulaire, string]>).filter(
-    ([cle, valeur]) => cle !== 'sonia' && cle !== 'numero_ordre' && valeur.trim() === '',
+    ([cle, valeur]) =>
+      cle !== 'sonia' &&
+      cle !== 'numero_ordre' &&
+      // Type de foyer contrôlé seulement pour les ménages importés depuis son ajout.
+      (cle !== 'type_foyer' || menage.type_foyer_requis === true) &&
+      valeur.trim() === '',
   ).length;
 
   const soumettre = (event: FormEvent) => {

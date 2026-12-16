@@ -31,10 +31,13 @@ type Valeur = string | number | null | undefined;
  * malagasy (colonnes du fichier Excel) prime, sinon la colonne française.
  * Exclus : N° d'ordre et N° de série (générés), Sonia (observations libres,
  * facultatives par nature).
+ * `applicable` restreint le contrôle à certains ménages (ex. type de foyer :
+ * seulement pour les imports faits depuis l'ajout de la colonne).
  */
 const CHAMPS_CONTROLES: Array<{
   libelle: string;
   valeur: (m: Beneficiaire) => Valeur;
+  applicable?: (m: Beneficiaire) => boolean;
 }> = [
   {
     libelle: 'Nom et prénoms du chef de ménage',
@@ -49,6 +52,11 @@ const CHAMPS_CONTROLES: Array<{
   {
     libelle: 'Profession',
     valeur: (m) => m.asa_fanao ?? m.situation_professionnelle,
+  },
+  {
+    libelle: 'Type de foyer',
+    valeur: (m) => m.type_foyer,
+    applicable: (m) => m.type_foyer_requis === true,
   },
   { libelle: 'CIN', valeur: (m) => m.laharan_ny_karapanondro ?? m.cin },
   {
@@ -68,9 +76,10 @@ const CHAMPS_CONTROLES: Array<{
 ];
 
 export function champsManquantsMenage(menage: Beneficiaire): string[] {
-  return CHAMPS_CONTROLES.filter((champ) => estVide(champ.valeur(menage))).map(
-    (champ) => champ.libelle,
-  );
+  return CHAMPS_CONTROLES.filter(
+    (champ) =>
+      (champ.applicable?.(menage) ?? true) && estVide(champ.valeur(menage)),
+  ).map((champ) => champ.libelle);
 }
 
 function nomMenage(menage: Beneficiaire): string {

@@ -127,6 +127,7 @@ export interface MiseAJourMenage {
   kaominina?: string | null;
   fokontany?: string | null;
   asa_fanao?: string | null;
+  type_foyer?: string | null;
   laharan_ny_karapanondro?: string | null;
   laharana_telefaonina?: string | null;
   adiresy_mazava?: string | null;

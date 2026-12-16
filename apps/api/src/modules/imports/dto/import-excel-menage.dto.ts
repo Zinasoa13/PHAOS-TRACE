@@ -26,6 +26,8 @@ export class MenageParseDto {
   anarana_sy_fanampiny_loham_pianakaviana?: string;
   lahy_vavy?: string;
   asa_fanao?: string;
+  /** Type de foyer (fatana) : colonne « Type de foyer(s) » du fichier. */
+  type_foyer?: string;
   laharan_ny_karapanondro?: string;
   laharana_telefaonina?: string;
   adiresy_mazava?: string;
@@ -90,6 +92,11 @@ export interface ResultatImportMenageDto {
   menages_lies_ou_mis_a_jour: number;
   achats_valides: number;
   achats_non_valides: number;
+  /**
+   * Lignes importées sans type de foyer : chacune est signalée dans les
+   * anomalies (« Type de foyer » manquant).
+   */
+  types_foyer_manquants: number;
   /** Distribution ciblée par l'import. */
   distribution_id?: string;
   distribution_nom?: string;

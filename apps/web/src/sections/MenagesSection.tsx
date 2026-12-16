@@ -395,6 +395,7 @@ export default function MenagesSection() {
               <th>Commune (Kaominina)</th>
               <th>Fokontany</th>
               <th>Profession (Asa fanao)</th>
+              <th>Type de foyer</th>
               <th>CIN</th>
               <th>Téléphone</th>
               <th>Adresse détaillée</th>
@@ -434,6 +435,10 @@ export default function MenagesSection() {
                 <td>{cellule(m.kaominina ?? m.commune)}</td>
                 <td>{cellule(m.fokontany ?? m.village)}</td>
                 <td>{cellule(m.asa_fanao ?? m.situation_professionnelle)}</td>
+                <td>
+                  {/* Ménages importés avant l'ajout de la colonne : vide sans alerte. */}
+                  {m.type_foyer_requis ? cellule(m.type_foyer) : m.type_foyer || "-"}
+                </td>
                 <td className="mono">
                   {cellule(m.laharan_ny_karapanondro ?? m.cin)}
                 </td>
@@ -503,7 +508,7 @@ export default function MenagesSection() {
             })}
             {!menagesAffiches.length && (
               <tr>
-                <td colSpan={isLectureSeule ? 19 : isSuperAdmin ? 18 : 17} className="empty-cell">
+                <td colSpan={isLectureSeule ? 20 : isSuperAdmin ? 19 : 18} className="empty-cell">
                   {loading
                     ? "Chargement des ménages…"
                     : sexeFilter || suiviFilter !== "tous"

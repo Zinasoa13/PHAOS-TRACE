@@ -1077,6 +1077,7 @@ export class ImportsService {
       menages_lies_ou_mis_a_jour: stats.menagesLiesOuMisAJour,
       achats_valides: stats.achatsValides,
       achats_non_valides: stats.achatsNonValides,
+      types_foyer_manquants: parse.menages.filter((m) => !m.type_foyer).length,
       feuilles_detectees: (parse.feuilles ?? []).map((feuille) => feuille.nom),
       colonnes_detectees: parse.colonnes_detectees ?? [],
       menages: parse.menages,
@@ -1106,6 +1107,9 @@ export class ImportsService {
     const sexeNormalise = normaliserSymboleSexe(ligne.sexe ?? ligne.lahy_vavy);
     cible.lahy_vavy = tronquer(sexeNormalise, 30);
     cible.asa_fanao = tronquer(ligne.asa_fanao, 150);
+    cible.type_foyer = tronquer(ligne.type_foyer, 150);
+    // Import (ou réimport) à partir d'aujourd'hui : type de foyer contrôlé.
+    cible.type_foyer_requis = true;
     cible.laharana_telefaonina = telephoneFormate(
       ligne.laharana_telefaonina ?? ligne.telephone,
     );

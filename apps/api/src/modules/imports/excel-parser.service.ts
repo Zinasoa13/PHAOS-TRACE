@@ -25,6 +25,11 @@ import {
  */
 const COLUMN_ALIASES: Record<string, string> = {
   categorie: 'categorie',
+  categories: 'categorie',
+  categorie_de_produit: 'categorie',
+  categorie_produit: 'categorie',
+  categorie_de_foyer: 'categorie',
+  categorie_foyer: 'categorie',
   combustible: 'combustible',
   materiau: 'materiau',
   prix_indicatif_ar: 'prix_indicatif',
@@ -41,7 +46,15 @@ const COLUMN_ALIASES: Record<string, string> = {
   quantite: 'quantite',
   modele: 'modele',
   model: 'modele',
+  // « Type de foyer » tient lieu de catégorie quand la colonne Catégorie
+  // est absente (voir validerEtNormaliser) ; les deux sont acceptées.
   type_de_foyer: 'type_foyer',
+  type_de_foyers: 'type_foyer',
+  types_de_foyer: 'type_foyer',
+  types_de_foyers: 'type_foyer',
+  type_foyer: 'type_foyer',
+  type_foyers: 'type_foyer',
+  type_du_foyer: 'type_foyer',
   materiaux_utilises: 'materiaux_utilises',
   modeles_disponibles: 'modeles_disponibles',
   masse_du_foyer: 'masse_foyer',
@@ -134,6 +147,17 @@ const MENAGE_COLUMN_ALIASES: Record<string, string> = {
   lv: 'lahy_vavy',
   sexe: 'lahy_vavy',
   genre: 'lahy_vavy',
+
+  // Type de foyer (fatana) attribué / acheté
+  typedefoyer: 'type_foyer',
+  typedefoyers: 'type_foyer',
+  typesdefoyer: 'type_foyer',
+  typesdefoyers: 'type_foyer',
+  typefoyer: 'type_foyer',
+  typefoyers: 'type_foyer',
+  typedufoyer: 'type_foyer',
+  karazanafatana: 'type_foyer',
+  karazamfatana: 'type_foyer',
 
   // Activité professionnelle
   asafanao: 'asa_fanao',
@@ -501,6 +525,11 @@ export class ExcelParserService {
 
     const direct = MENAGE_COLUMN_ALIASES[cle];
     if (direct) return direct;
+
+    // « Type de foyer(s) » : à tester avant les règles du N° de série (le mot
+    // « foyer » seul désigne le ménage).
+    if (cle.includes('type') && cle.includes('foyer')) return 'type_foyer';
+    if (cle.includes('karazan') && cle.includes('fatana')) return 'type_foyer';
 
     // Tolérance sur les libellés composés, les variantes d'apostrophes et les
     // fautes de frappe fréquentes (« Nméro de série », « Lahy Vavy », etc.).
@@ -997,6 +1026,7 @@ export class ExcelParserService {
     const lahyVavyBrut = texte('lahy_vavy');
     const lahyVavy = normaliserSymboleSexe(lahyVavyBrut) ?? '';
     const asaFanao = texte('asa_fanao');
+    const typeFoyer = texte('type_foyer');
     const cin = texte('laharan_ny_karapanondro');
     const telephone = texte('laharana_telefaonina');
     const adiresy = texte('adiresy_mazava');
@@ -1031,6 +1061,7 @@ export class ExcelParserService {
       anarana_sy_fanampiny_loham_pianakaviana: nomMalagasy || undefined,
       lahy_vavy: lahyVavy || undefined,
       asa_fanao: asaFanao || undefined,
+      type_foyer: typeFoyer || undefined,
       laharan_ny_karapanondro: cin || undefined,
       laharana_telefaonina: telephone || undefined,
       adiresy_mazava: adiresy || undefined,

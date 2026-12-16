@@ -344,6 +344,12 @@ export default function ImportExportPage() {
           <article className="card"><span>Achats non validés</span><strong className="metric-amber">{menagesSummary.achats_non_valides}</strong></article>
           <article className="card"><span>Lignes en erreur</span><strong className="metric-red">{menagesSummary.lignes_invalides}</strong></article>
         </div>
+        {(menagesSummary.types_foyer_manquants ?? 0) > 0 && (
+          <p role="alert" style={{ color: 'var(--warn-text)', marginTop: 0 }}>
+            {menagesSummary.types_foyer_manquants} ménage(s) importé(s) sans type de foyer : chacun est signalé dans les
+            anomalies et peut être complété depuis la section Ménages.
+          </p>
+        )}
         {menagesSummary.menages.length > 0 && (
           <div style={{ overflowX: 'auto', marginBottom: 12 }}>
             <table>
@@ -352,7 +358,7 @@ export default function ImportExportPage() {
                   <th>Ligne</th><th>Feuille</th><th>N°</th><th>N° de série</th>
                   <th>Nom et prénoms du chef de ménage</th><th>Sexe</th>
                   <th>Région (Faritra)</th><th>District (Distrika)</th><th>Commune (Kaominina)</th>
-                  <th>Fokontany</th><th>Profession (Asa fanao)</th><th>CIN</th>
+                  <th>Fokontany</th><th>Profession (Asa fanao)</th><th>Type de foyer</th><th>CIN</th>
                   <th>Téléphone</th><th>Adresse détaillée</th>
                   <th>Personnes</th><th>Adultes (Lehibe)</th><th>Enfants (Ankizy)</th>
                   <th>Sonia</th><th>Achat</th>
@@ -372,6 +378,7 @@ export default function ImportExportPage() {
                     <td>{m.commune ?? m.kaominina ?? '-'}</td>
                     <td>{m.village ?? m.fokontany ?? '-'}</td>
                     <td>{m.situation_professionnelle ?? m.asa_fanao ?? '-'}</td>
+                    <td>{m.type_foyer || <span style={{ color: '#dc2626', fontWeight: 700 }}>Manquant</span>}</td>
                     <td className="mono">{m.cin ?? m.laharan_ny_karapanondro ?? '-'}</td>
                     <td className="mono">{m.telephone ?? m.laharana_telefaonina ?? '-'}</td>
                     <td>{m.adresse ?? m.adiresy_mazava ?? '-'}</td>

@@ -135,6 +135,7 @@ export class MenagesService {
       menage.asa_fanao = dto.asa_fanao ?? null;
       menage.situation_professionnelle = dto.asa_fanao ?? null;
     }
+    if (a('type_foyer')) menage.type_foyer = dto.type_foyer ?? null;
     if (a('laharan_ny_karapanondro')) {
       menage.laharan_ny_karapanondro = dto.laharan_ny_karapanondro ?? null;
       menage.cin = dto.laharan_ny_karapanondro ?? null;

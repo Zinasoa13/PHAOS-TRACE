@@ -13,14 +13,17 @@ import {
 const texteOuNull = () =>
   Transform(({ value }: { value: unknown }) => {
     if (value === null || value === undefined) return value;
-    const texte = String(value).trim();
+    const texte = (
+      typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+    ).trim();
     return texte === '' ? null : texte;
   });
 
 /** '' → null, sinon nombre (la validation refuse ce qui n'est pas entier). */
 const entierOuNull = () =>
   Transform(({ value }: { value: unknown }) => {
-    if (value === null || value === undefined || value === '') return value === '' ? null : value;
+    if (value === null || value === undefined || value === '')
+      return value === '' ? null : value;
     return typeof value === 'number' ? value : Number(value);
   });
 
@@ -85,6 +88,13 @@ export class UpdateMenageDto {
   @IsString()
   @MaxLength(150)
   asa_fanao?: string | null;
+
+  @IsOptional()
+  @texteOuNull()
+  @ValidateIf((_o, v) => v !== null)
+  @IsString()
+  @MaxLength(150)
+  type_foyer?: string | null;
 
   @IsOptional()
   @texteOuNull()

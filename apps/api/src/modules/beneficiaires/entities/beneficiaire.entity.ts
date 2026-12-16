@@ -193,6 +193,18 @@ export class Beneficiaire {
   @Column({ type: 'varchar', length: 150, nullable: true })
   asa_fanao?: string | null;
 
+  /** Type de foyer (fatana) : colonne « Type de foyer(s) » du fichier importé. */
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  type_foyer?: string | null;
+
+  /**
+   * Vrai pour les ménages importés depuis l'ajout de la colonne « Type de
+   * foyer » : leur type de foyer est alors contrôlé (anomalie s'il est vide).
+   * Faux pour les ménages importés avant, dont le champ reste vide.
+   */
+  @Column({ type: 'boolean', default: false })
+  type_foyer_requis!: boolean;
+
   /** Laharan'ny karapanondro (CIN). */
   @Index('IDX_beneficiaires_cin_malagasy')
   @Column({ type: 'varchar', length: 50, nullable: true })
