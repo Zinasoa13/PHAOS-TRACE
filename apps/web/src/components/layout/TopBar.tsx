@@ -2,12 +2,14 @@ import { LogOut, User } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import ThemeToggle from "../ui/ThemeToggle";
 import { useAuthStore } from "../../store/auth.store";
+import { nomAffiche } from "../../utils/nomUtilisateur";
 
 // `onChangeView` est conservé dans le type pour les appelants existants, mais le bouton « Changer de vue » a été retiré.
 export default function TopBar({ admin, tag }: { admin?: boolean; tag?: string; onChangeView?: () => void }) {
   const navigate = useNavigate();
   const { isAuthenticated, user, logout } = useAuthStore();
 
+  const nomConnecte = nomAffiche(user) || "Connecté";
   const displayTag = tag ?? (admin ? "· PHAOS — Administration" : undefined);
 
   const handleLogout = () => {
@@ -33,11 +35,11 @@ export default function TopBar({ admin, tag }: { admin?: boolean; tag?: string; 
               className="btn"
               onClick={() => navigate("/profile")}
               title="Voir mon profil"
-              aria-label={`Mon profil (${user?.nom_utilisateur || "Connecté"})`}
+              aria-label={`Mon profil (${nomConnecte})`}
               style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}
             >
               <User size={13} />
-              {user?.nom_utilisateur || "Connecté"}
+              {nomConnecte}
             </button>
             <button
               className="btn"

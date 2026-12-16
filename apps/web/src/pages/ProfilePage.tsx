@@ -4,15 +4,7 @@ import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import { useAuthStore } from '../store/auth.store';
 import { changerMotDePasseProfil, modifierMonProfil } from '../services/users.service';
 import { formaterTelephoneMadagascar, telephoneMadagascarValide } from '../utils/telephoneMadagascar';
-
-/** Nom enregistré du compte (prénom + nom, sans doublon « Pipou Pipou »). */
-function nomComplet(prenom?: string, nom?: string): string {
-  const p = prenom?.trim() ?? '';
-  const n = nom?.trim() ?? '';
-  if (!p) return n;
-  if (!n || n.toLowerCase() === p.toLowerCase()) return p;
-  return `${p} ${n}`;
-}
+import { nomAffiche } from '../utils/nomUtilisateur';
 
 export default function ProfilePage() {
   const user = useAuthStore((state) => state.user);
@@ -136,7 +128,7 @@ export default function ProfilePage() {
 
         {!edition ? (
           <>
-            <p><strong>Nom :</strong> {nomComplet(user?.prenom, user?.nom) || user?.email || '—'}</p>
+            <p><strong>Nom :</strong> {nomAffiche(user) || '—'}</p>
             <p><strong>Email :</strong> {user?.email || '—'}</p>
             <p><strong>Téléphone :</strong> {formaterTelephoneMadagascar(user?.telephone) || '—'}</p>
             {user?.organisation?.nom && <p><strong>Organisation :</strong> {user.organisation.nom}</p>}
