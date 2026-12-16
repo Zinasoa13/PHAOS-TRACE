@@ -5,6 +5,7 @@ import SexeBadge from '../components/ui/SexeBadge';
 import QrCodesTab from '../components/importexport/QrCodesTab';
 import DistributionTab from '../components/importexport/DistributionTab';
 import ClientsMinistereTable from '../components/clients/ClientsMinistereTable';
+import DonneesManquantesPanel from '../components/imports/DonneesManquantesPanel';
 import {
   deleteImportFile,
   fetchImportHistory,
@@ -272,6 +273,11 @@ export default function ImportExportPage() {
         <p style={{ marginTop: 0 }}>
           <strong>{clientsSummary.comptes_crees}</strong> compte(s) créé(s) sur {clientsSummary.total_lignes} ligne(s)
         </p>
+        <DonneesManquantesPanel
+          elements={clientsSummary.donnees_manquantes}
+          nature="client(s) incomplet(s)"
+          total={clientsSummary.comptes_crees}
+        />
         {clientsSummary.clients.length > 0 && (
           <table className="table" style={{ width: '100%', marginBottom: 12 }}>
             <thead>
@@ -344,12 +350,11 @@ export default function ImportExportPage() {
           <article className="card"><span>Achats non validés</span><strong className="metric-amber">{menagesSummary.achats_non_valides}</strong></article>
           <article className="card"><span>Lignes en erreur</span><strong className="metric-red">{menagesSummary.lignes_invalides}</strong></article>
         </div>
-        {(menagesSummary.types_foyer_manquants ?? 0) > 0 && (
-          <p role="alert" style={{ color: 'var(--warn-text)', marginTop: 0 }}>
-            {menagesSummary.types_foyer_manquants} ménage(s) importé(s) sans type de foyer : chacun est signalé dans les
-            anomalies et peut être complété depuis la section Ménages.
-          </p>
-        )}
+        <DonneesManquantesPanel
+          elements={menagesSummary.donnees_manquantes}
+          nature="ménage(s) incomplet(s)"
+          total={menagesSummary.menages_crees + menagesSummary.menages_lies_ou_mis_a_jour}
+        />
         {menagesSummary.menages.length > 0 && (
           <div style={{ overflowX: 'auto', marginBottom: 12 }}>
             <table>

@@ -20,6 +20,7 @@ import { User } from '../identity/users/entities/user.entity';
 import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { ClientsAnomaliesService } from './clients-anomalies.service';
 import { ClientsInstitutionnelsService } from './clients-institutionnels.service';
+import { ProduitsAnomaliesService } from './produits-anomalies.service';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { ClientsInstitutionnelsService } from './clients-institutionnels.service
     ControleConformiteService,
     ClientsAnomaliesService,
     ClientsInstitutionnelsService,
+    ProduitsAnomaliesService,
   ],
   exports: [
     TypeOrmModule,

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
+import * as ExcelJS from 'exceljs';
 import { normaliserSymboleSexe } from '../../common/utils/normaliser-sexe';
 import { normaliserTelephoneMadagascar } from '../../common/utils/telephone-madagascar';
 import { AuditAction } from '../../common/enums';
@@ -229,6 +230,100 @@ export class MenagesService {
       },
     });
     return { id };
+  }
+
+  /**
+   * Export Excel des ménages visibles par l'utilisateur (mêmes filtres et
+   * même périmètre que la liste), toutes pages confondues.
+   */
+  async exporterExcel(
+    user: User,
+    filtres: FilterMenagesDto = {},
+  ): Promise<Buffer> {
+    const TAILLE_PAGE = 2000;
+    const menages: Beneficiaire[] = [];
+    for (let page = 1; ; page += 1) {
+      const resultat = await this.lister(user, {
+        ...filtres,
+        page,
+        limit: TAILLE_PAGE,
+      });
+      menages.push(...resultat.items);
+      if (
+        resultat.items.length < TAILLE_PAGE ||
+        menages.length >= resultat.total
+      ) {
+        break;
+      }
+    }
+
+    const texte = (...valeurs: Array<string | null | undefined>) =>
+      valeurs.map((v) => v?.trim()).find(Boolean) ?? '';
+    const nombre = (...valeurs: Array<number | null | undefined>) =>
+      valeurs.find((v) => v !== null && v !== undefined) ?? '';
+    const sexe = (symbole?: string | null) =>
+      symbole === '♀' ? 'Femme (V)' : symbole === '♂' ? 'Homme (L)' : '';
+    const canal: Record<string, string> = {
+      [CanalMenage.VENTE]: 'Vente',
+      [CanalMenage.DISTRIBUTION]: 'Distribution',
+      [CanalMenage.NON_DEFINI]: 'Non défini',
+    };
+
+    const classeur = new ExcelJS.Workbook();
+    const feuille = classeur.addWorksheet('Ménages');
+    feuille.columns = [
+      { header: 'N°', key: 'numero_ordre', width: 8 },
+      { header: 'N° de série', key: 'numero_serie', width: 14 },
+      { header: 'Nom et prénoms du chef de ménage', key: 'nom', width: 32 },
+      { header: 'Sexe', key: 'sexe', width: 12 },
+      { header: 'Région (Faritra)', key: 'faritra', width: 18 },
+      { header: 'District (Distrika)', key: 'distrika', width: 18 },
+      { header: 'Commune (Kaominina)', key: 'kaominina', width: 18 },
+      { header: 'Fokontany', key: 'fokontany', width: 18 },
+      { header: 'Profession (Asa fanao)', key: 'asa_fanao', width: 20 },
+      { header: 'Type de foyer', key: 'type_foyer', width: 20 },
+      { header: 'CIN', key: 'cin', width: 16 },
+      { header: 'Téléphone', key: 'telephone', width: 16 },
+      { header: 'Adresse détaillée', key: 'adresse', width: 28 },
+      { header: 'Personnes', key: 'personnes', width: 11 },
+      { header: 'Adultes (Lehibe)', key: 'adultes', width: 11 },
+      { header: 'Enfants (Ankizy)', key: 'enfants', width: 11 },
+      { header: 'Sonia', key: 'sonia', width: 24 },
+      { header: 'Canal', key: 'canal', width: 14 },
+      { header: 'Projet', key: 'projet', width: 26 },
+    ];
+    feuille.getRow(1).font = { bold: true };
+    feuille.views = [{ state: 'frozen', ySplit: 1 }];
+
+    for (const m of menages) {
+      feuille.addRow({
+        numero_ordre: texte(m.numero_ordre),
+        numero_serie: texte(m.numero_serie),
+        nom: texte(
+          m.anarana_sy_fanampiny_loham_pianakaviana,
+          m.nom_chef_menage,
+          m.nom,
+        ),
+        sexe: sexe(normaliserSymboleSexe(m.lahy_vavy ?? m.sexe)),
+        faritra: texte(m.faritra, m.region),
+        distrika: texte(m.distrika, m.district),
+        kaominina: texte(m.kaominina, m.commune),
+        fokontany: texte(m.fokontany, m.village),
+        asa_fanao: texte(m.asa_fanao, m.situation_professionnelle),
+        type_foyer: texte(m.type_foyer),
+        cin: texte(m.laharan_ny_karapanondro, m.cin),
+        telephone: texte(m.laharana_telefaonina, m.telephone),
+        adresse: texte(m.adiresy_mazava, m.adresse),
+        personnes: nombre(m.isan_ny_ao_an_trano, m.nombre_personnes),
+        adultes: nombre(m.lehibe, m.nombre_adultes),
+        enfants: nombre(m.ankizy, m.nombre_enfants),
+        sonia: texte(m.sonia),
+        canal: canal[m.canal] ?? texte(m.canal),
+        projet: texte(m.projet?.titre),
+      });
+    }
+
+    return Buffer.from(await classeur.xlsx.writeBuffer());
   }
 
   async lister(

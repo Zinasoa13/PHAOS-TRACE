@@ -142,6 +142,22 @@ export class MenagesAnomaliesService implements OnApplicationBootstrap {
     }
   }
 
+  /** Import supprimé ou ménages purgés : leurs anomalies sont résolues. */
+  @OnEvent('imports.supprimes')
+  async surSuppression(payload: {
+    menage_ids?: string[];
+    categorie?: string;
+  }): Promise<void> {
+    try {
+      if (payload.menage_ids) await this.synchroniser(payload.menage_ids);
+      else if (payload.categorie === 'MENAGES') await this.synchroniser();
+    } catch (erreur) {
+      this.logger.error(
+        `Mise à jour des anomalies après suppression impossible : ${String(erreur)}`,
+      );
+    }
+  }
+
   private problemes(menage: Beneficiaire): Map<string, ProblemeDonnees | null> {
     const resultat = new Map<string, ProblemeDonnees | null>();
     const base = {

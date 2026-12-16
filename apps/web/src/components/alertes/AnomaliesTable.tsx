@@ -18,6 +18,7 @@ const TYPE_LABEL: Record<string, string> = {
   TELEPHONE_MENAGE_INVALIDE: 'Ménage — téléphone invalide',
   DONNEES_CLIENT_MANQUANTES: 'Client ministère — données manquantes',
   TELEPHONE_CLIENT_INVALIDE: 'Client ministère — contact invalide',
+  DONNEES_PRODUIT_MANQUANTES: 'Produit importé — données manquantes',
 };
 
 /**
@@ -25,6 +26,11 @@ const TYPE_LABEL: Record<string, string> = {
  * ou celui des clients ministère (page Import / Export).
  */
 function lienCorrection(anomalie: AnomalieItem): string | null {
+  if (anomalie.mouvement_type === 'LOT_PRODUIT') {
+    // Corrigé dans la relecture de l'import (lignes du brouillon).
+    const lotImport = anomalie.metadata?.lot_import_id;
+    return typeof lotImport === 'string' ? `/admin/imports/${lotImport}/review` : '/admin/produits';
+  }
   if (anomalie.mouvement_type === 'CLIENT') {
     const nom = anomalie.metadata?.client_nom;
     return `/admin/imports?mode=clients${typeof nom === 'string' ? `&q=${encodeURIComponent(nom)}` : ''}`;
@@ -76,6 +82,9 @@ function contexte(anomalie: AnomalieItem): string {
   }
   if (anomalie.type_anomalie === 'TELEPHONE_MENAGE_INVALIDE') {
     return `Ménage ${String(metadata.menage_numero_serie ?? '')} · ${String(metadata.menage_nom ?? '')} · Téléphone saisi : ${String(metadata.telephone_saisi ?? '')}`;
+  }
+  if (anomalie.type_anomalie === 'DONNEES_PRODUIT_MANQUANTES' && Array.isArray(metadata.champs_manquants)) {
+    return `${String(metadata.produit_designation ?? metadata.modele ?? '')} · Manquant : ${metadata.champs_manquants.join(', ')}`;
   }
   if (anomalie.type_anomalie === 'DONNEES_CLIENT_MANQUANTES' && Array.isArray(metadata.champs_manquants)) {
     return `Client ${String(metadata.client_nom ?? '')} · Manquant : ${metadata.champs_manquants.join(', ')}`;

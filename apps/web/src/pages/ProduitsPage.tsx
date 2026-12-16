@@ -8,7 +8,9 @@ import { useQrActivationRealtime } from "../hooks/useQrActivationRealtime";
 import {
   previewImportProductsFile,
   type ImportParseError,
+  type ElementDonneesManquantes,
 } from "../services/imports.api";
+import DonneesManquantesPanel from "../components/imports/DonneesManquantesPanel";
 import {
   produitsApi,
   type AspectsTechniquesProduit,
@@ -236,6 +238,8 @@ export default function ProduitsPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [erreursImport, setErreursImport] = useState<ImportParseError[]>([]);
+  const [donneesManquantes, setDonneesManquantes] = useState<ElementDonneesManquantes[]>([]);
+  const [nbLotsImportes, setNbLotsImportes] = useState(0);
   const produitsSansQr = useMemo(
     () =>
       brouillon.filter((produit) => !produit.code_qr || !produit.payload_qr),
@@ -360,8 +364,11 @@ export default function ProduitsPage() {
     setError("");
     setMessage("");
     setErreursImport([]);
+    setDonneesManquantes([]);
     try {
       const res = await previewImportProductsFile(file, codeEntreprise);
+      setDonneesManquantes(res.donnees_manquantes ?? []);
+      setNbLotsImportes(new Set(res.produits.map((p) => p.numero_lot)).size);
       setNomFichier(res.nom_fichier);
       setBrouillon(
         res.produits.map((produit) => ({
@@ -666,6 +673,11 @@ export default function ProduitsPage() {
               </button>
             </div>
           </div>
+          <DonneesManquantesPanel
+            elements={donneesManquantes}
+            nature="ligne(s) produit incomplète(s)"
+            total={nbLotsImportes}
+          />
           {erreursImport.length > 0 && (
             <details>
               <summary>{erreursImport.length} ligne(s) rejetée(s) — afficher les erreurs</summary>

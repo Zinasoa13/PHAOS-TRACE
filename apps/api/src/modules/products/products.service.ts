@@ -1,3 +1,4 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   BadRequestException,
   BadGatewayException,
@@ -164,6 +165,8 @@ export class ProductsService {
     private readonly dataSource?: DataSource,
     @Optional()
     private readonly dolibarrService?: DolibarrService,
+    @Optional()
+    private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   private readonly cacheDolibarr = new Map<string, EntreeCacheDolibarr>();
@@ -1228,6 +1231,8 @@ export class ProductsService {
       }
     }
 
+    // Produits supprimés : leurs anomalies « données manquantes » sont résolues.
+    this.eventEmitter?.emit('imports.supprimes', { categorie: 'PRODUITS' });
     return produitsDolibarr.resultat;
   }
 

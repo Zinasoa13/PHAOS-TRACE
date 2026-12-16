@@ -7,8 +7,10 @@ import {
   ParseUUIDPipe,
   Patch,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
@@ -40,6 +42,42 @@ export class MenagesController {
       success: true,
       data,
     };
+  }
+
+  /**
+   * GET /api/v1/menages/export — fichier Excel des ménages visibles (mêmes
+   * filtres et même périmètre que la liste), avec le type de foyer.
+   */
+  @Get('export')
+  @Roles(
+    RoleName.SUPERADMIN,
+    RoleName.RESPONSABLE_ENTREPRISE,
+    RoleName.RESPONSABLE_PRODUIT,
+    RoleName.MINISTERE,
+  )
+  async exporter(
+    @CurrentUser() user: User,
+    @Query() filtres: FilterMenagesDto,
+    @Res() res: Response,
+  ) {
+    const fichier = await this.menagesService.exporterExcel(user, filtres);
+    const date = new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'Indian/Antananarivo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+      .format(new Date())
+      .replace(/\//g, '');
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="menages_${date}.xlsx"`,
+    );
+    res.send(fichier);
   }
 
   /** Modification d'un ménage (superadmin uniquement). */

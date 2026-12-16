@@ -75,6 +75,12 @@ export interface ImportParseError {
   erreurs: string[];
 }
 
+/** Élément importé incomplet, nommé (produit, ménage ou client) avec ses champs vides. */
+export interface ElementDonneesManquantes {
+  reference: string;
+  champs: string[];
+}
+
 export async function previewImportProductsFile(file: File, codeEntreprise = 'PHAOS') {
   const body = new FormData();
   body.append('file', file);
@@ -88,6 +94,8 @@ export async function previewImportProductsFile(file: File, codeEntreprise = 'PH
   if (!res.ok) throw new Error(Array.isArray(json.message) ? json.message.join(', ') : json.message || `Erreur HTTP ${res.status}`);
   return json.data as {
     nom_fichier: string;
+    /** Produits incomplets (une entrée par ligne du fichier / lot). */
+    donnees_manquantes?: ElementDonneesManquantes[];
     total_lignes: number;
     lignes_valides: number;
     lignes_invalides: number;
@@ -440,6 +448,8 @@ export interface ImportMenagesResult {
   type_import: 'menages';
   import_id: string;
   nom_fichier: string;
+  /** Ménages enregistrés avec des champs manquants, nommés un par un. */
+  donnees_manquantes?: ElementDonneesManquantes[];
   empreinte_sha256: string;
   est_doublon: boolean;
   total_lignes: number;
@@ -627,6 +637,8 @@ export interface ClientInstitutionnelItem {
 export interface ImportClientsInstitutionnelsResult {
   import_id: string;
   nom_fichier: string;
+  /** Clients créés avec des champs manquants, nommés un par un. */
+  donnees_manquantes?: ElementDonneesManquantes[];
   empreinte_sha256: string;
   total_lignes: number;
   comptes_crees: number;

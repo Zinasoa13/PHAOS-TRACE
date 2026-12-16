@@ -117,6 +117,37 @@ export async function fetchTousMenages(
   return { ...premiere, items: uniques, page: 1, limit: uniques.length };
 }
 
+/**
+ * Télécharge l'export Excel des ménages (mêmes filtres serveur que la liste :
+ * région, canal, lot, recherche), type de foyer compris.
+ */
+export async function exportMenagesExcel(
+  filtres: Omit<FiltresMenages, 'page' | 'limit'> = {},
+): Promise<void> {
+  const params = new URLSearchParams();
+  if (filtres.region?.trim()) params.set('region', filtres.region.trim());
+  if (filtres.canal) params.set('canal', filtres.canal);
+  if (filtres.lot?.trim()) params.set('lot', filtres.lot.trim());
+  if (filtres.search?.trim()) params.set('search', filtres.search.trim());
+  const qs = params.toString();
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/menages/export${qs ? `?${qs}` : ''}`,
+    { headers: { 'x-channel': 'WEB' } },
+  );
+  if (!res.ok) throw await readApiError(res);
+  const nom =
+    /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ??
+    'menages.xlsx';
+  const url = URL.createObjectURL(await res.blob());
+  const lien = document.createElement('a');
+  lien.href = url;
+  lien.download = nom;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  URL.revokeObjectURL(url);
+}
+
 /** Champs modifiables d'un ménage (colonnes du tableau). '' ou null efface. */
 export interface MiseAJourMenage {
   numero_ordre?: string | null;

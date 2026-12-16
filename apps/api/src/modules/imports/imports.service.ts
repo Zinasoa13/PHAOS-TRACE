@@ -64,7 +64,22 @@ import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 import { OrganizationType, RoleName } from '../../common/enums';
-import { valeursClient } from './clients-anomalies.service';
+import {
+  champsManquantsClient,
+  valeursClient,
+} from './clients-anomalies.service';
+import {
+  champsManquantsProduit,
+  designationLotProduits,
+  ProduitsAnomaliesService,
+} from './produits-anomalies.service';
+import { champsManquantsMenage } from '../beneficiaires/menages-anomalies.service';
+import {
+  EVENEMENT_DONNEES_MANQUANTES,
+  rapportDonneesManquantes,
+  type ElementDonneesManquantes,
+  type RapportDonneesManquantes,
+} from '../alertes/donnees-manquantes-import';
 
 /**
  * Tronque une valeur texte à la longueur maximale d'une colonne PostgreSQL
@@ -86,24 +101,18 @@ function tronquer(
   return texte.length > longueur ? texte.slice(0, longueur) : texte;
 }
 
+/**
+ * Aspects techniques d'un produit importé. Un champ absent du fichier reste
+ * vide (il n'interrompt plus l'import) : il est signalé dans les anomalies
+ * « données manquantes » avec le produit concerné.
+ */
 function creerAspectsTechniques(
   produit: ProduitParseDto,
 ): AspectsTechniquesProduit {
-  if (
-    !produit.type_foyer ||
-    !produit.materiaux_utilises ||
-    !produit.modeles_disponibles ||
-    !produit.conformite
-  ) {
-    throw new BadRequestException(
-      'Les champs techniques obligatoires sont incomplets pour cet aperçu.',
-    );
-  }
-
   return {
-    type_foyer: produit.type_foyer,
-    materiaux_utilises: produit.materiaux_utilises,
-    modeles_disponibles: produit.modeles_disponibles,
+    type_foyer: produit.type_foyer ?? '',
+    materiaux_utilises: produit.materiaux_utilises ?? '',
+    modeles_disponibles: produit.modeles_disponibles ?? produit.modele ?? '',
     masse_foyer: produit.masse_foyer ?? null,
     dimensions_principales: produit.dimensions_principales ?? null,
     performance_bois_de_feu: produit.performance_bois_de_feu ?? null,
@@ -164,7 +173,18 @@ export class ImportsService {
     private readonly passwordGenerator?: PasswordGeneratorService,
     @Optional()
     private readonly eventEmitter?: EventEmitter2,
+    @Optional()
+    private readonly produitsAnomaliesService?: ProduitsAnomaliesService,
   ) {}
+
+  /** Diffuse le rapport des données manquantes (alerte superadmin) s'il y en a. */
+  private signalerDonneesManquantes(rapport: RapportDonneesManquantes): void {
+    if (rapport.elements.length === 0) return;
+    this.logger.warn(
+      `[IMPORT ${rapport.categorie}] ${rapport.elements.length} élément(s) avec données manquantes (lot ${rapport.import_id}).`,
+    );
+    this.eventEmitter?.emit(EVENEMENT_DONNEES_MANQUANTES, rapport);
+  }
 
   // ---------------------------------------------------------------------------
   // Méthodes utilitaires
@@ -616,12 +636,41 @@ export class ImportsService {
           produitsParSerie.set(enregistrement.numero_serie, enregistrement);
         }
 
-        return { lotImportId: lotImport.id, produitsParSerie };
+        return {
+          lotImportId: lotImport.id,
+          produitsParSerie,
+          lotProduitIds: [...lotsParCode.values()].map((l) => l.id),
+        };
       },
     );
 
+    // Données manquantes : une anomalie par ligne du fichier (lot), et une
+    // alerte qui nomme chaque produit concerné.
+    await this.produitsAnomaliesService?.synchroniserLots(
+      produitsPersistees.lotProduitIds,
+    );
+    const produitsParLot = new Map<string, Produit[]>();
+    for (const p of produitsPersistees.produitsParSerie.values()) {
+      const cle = p.lot_produit_id ?? p.reference_lot ?? p.id;
+      produitsParLot.set(cle, [...(produitsParLot.get(cle) ?? []), p]);
+    }
+    const rapportManquants = rapportDonneesManquantes(
+      {
+        categorie: 'PRODUITS',
+        import_id: produitsPersistees.lotImportId,
+        nom_fichier: nomFichier,
+        total_elements: produitsParLot.size,
+      },
+      [...produitsParLot.values()].map((lot) => ({
+        reference: designationLotProduits(lot),
+        champs: [...new Set(lot.flatMap((p) => champsManquantsProduit(p)))],
+      })),
+    );
+    this.signalerDonneesManquantes(rapportManquants);
+
     return {
       nom_fichier: nomFichier,
+      donnees_manquantes: rapportManquants.elements,
       total_lignes: parse.total_lignes,
       lignes_valides: parse.lignes_valides,
       lignes_invalides: parse.lignes_invalides,
@@ -728,7 +777,16 @@ export class ImportsService {
 
     // Mise à jour unilatérale des cellules éditables (le numéro de série reste strictement inchangé)
     if (updateDto.modele !== undefined) produit.modele = updateDto.modele;
-    if (updateDto.categorie !== undefined) produit.categorie = updateDto.categorie;
+    if (updateDto.categorie !== undefined) {
+      produit.categorie = updateDto.categorie;
+      // La catégorie corrigée vaut type de foyer (contrôle des données manquantes).
+      if (produit.aspects_techniques) {
+        produit.aspects_techniques = {
+          ...produit.aspects_techniques,
+          type_foyer: updateDto.categorie,
+        };
+      }
+    }
     if (updateDto.combustible !== undefined) produit.combustible = updateDto.combustible;
     if (updateDto.materiau !== undefined) produit.materiau = updateDto.materiau;
     if (updateDto.prix_indicatif !== undefined) produit.prix_indicatif = updateDto.prix_indicatif;
@@ -776,6 +834,11 @@ export class ImportsService {
     produit.motifs_non_conformite = evaluation.motifs;
 
     const saved = await this.produitRepository.save(produit);
+    if (saved.lot_produit_id) {
+      await this.produitsAnomaliesService?.synchroniserLots([
+        saved.lot_produit_id,
+      ]);
+    }
     this.logger.log(
       `Ligne mise à jour : ID=${saved.id}, Numéro de série inchangé="${saved.numero_serie}", Statut=${saved.statut_conformite}`,
     );
@@ -974,6 +1037,10 @@ export class ImportsService {
 
       let menagesCrees = 0;
       let menagesLiesOuMisAJour = 0;
+      const enregistres: Array<{
+        menage: Beneficiaire;
+        ligne: MenageParseDto;
+      }> = [];
       let achatsValides = 0;
       let achatsNonValides = 0;
       await manager.query(`SELECT pg_advisory_xact_lock(hashtext('menage_numero_serie'))`);
@@ -1009,7 +1076,10 @@ export class ImportsService {
 
         if (existant) {
           this.appliquerChampsMenage(existant, ligne, lotImport.id);
-          await beneficiaireRepo.save(existant);
+          enregistres.push({
+            menage: await beneficiaireRepo.save(existant),
+            ligne,
+          });
           menagesLiesOuMisAJour += 1;
         } else {
           sequence += 1;
@@ -1022,7 +1092,10 @@ export class ImportsService {
           nouveau.canal = CanalMenage.NON_DEFINI;
           nouveau.distribution_id = null;
           nouveau.projet_id = null;
-          await beneficiaireRepo.save(nouveau);
+          enregistres.push({
+            menage: await beneficiaireRepo.save(nouveau),
+            ligne,
+          });
           menagesCrees += 1;
         }
 
@@ -1049,6 +1122,7 @@ export class ImportsService {
         menagesLiesOuMisAJour,
         achatsValides,
         achatsNonValides,
+        enregistres,
       };
     });
 
@@ -1057,12 +1131,39 @@ export class ImportsService {
         `Valides=${parse.lignes_valides} | Erreurs=${parse.lignes_invalides} | ` +
         `Créés=${stats.menagesCrees} | Liés/MAJ=${stats.menagesLiesOuMisAJour}`,
     );
+    const rapportManquants = rapportDonneesManquantes(
+      {
+        categorie: 'MENAGES',
+        import_id: lotImport.id,
+        nom_fichier: lotImport.nom_fichier,
+        total_elements: stats.enregistres.length,
+      },
+      stats.enregistres.map(({ menage, ligne }) => {
+        const telephone = normaliserTelephoneMadagascar(
+          menage.laharana_telefaonina ?? menage.telephone,
+        );
+        const nom =
+          menage.anarana_sy_fanampiny_loham_pianakaviana ??
+          menage.nom_chef_menage;
+        return {
+          reference: `${menage.numero_serie ?? 'Ménage'} · ${nom} (ligne ${ligne.ligne}${ligne.feuille ? `, feuille ${ligne.feuille}` : ''})`,
+          champs: [
+            ...champsManquantsMenage(menage),
+            ...(!telephone.vide && !telephone.valide
+              ? [`Téléphone invalide (${telephone.valeur})`]
+              : []),
+          ],
+        };
+      }),
+    );
+
     this.eventEmitter?.emit('menages.importes', {
       import_id: lotImport.id,
       menages_crees: stats.menagesCrees,
       menages_mis_a_jour: stats.menagesLiesOuMisAJour,
       date: new Date(),
     });
+    this.signalerDonneesManquantes(rapportManquants);
 
     return {
       type_import: 'menages',
@@ -1078,6 +1179,7 @@ export class ImportsService {
       achats_valides: stats.achatsValides,
       achats_non_valides: stats.achatsNonValides,
       types_foyer_manquants: parse.menages.filter((m) => !m.type_foyer).length,
+      donnees_manquantes: rapportManquants.elements,
       feuilles_detectees: (parse.feuilles ?? []).map((feuille) => feuille.nom),
       colonnes_detectees: parse.colonnes_detectees ?? [],
       menages: parse.menages,
@@ -1197,6 +1299,26 @@ export class ImportsService {
       throw new NotFoundException(`Import "${importId}" introuvable.`);
     }
 
+    // Éléments supprimés : leurs anomalies « données manquantes » sont résolues.
+    const menageIds = (
+      await this.beneficiaireRepository.find({
+        where: { lot_import_id: importId },
+        select: { id: true },
+      })
+    ).map((m) => m.id);
+    const lotProduitIds = [
+      ...new Set(
+        (
+          await this.produitRepository.find({
+            where: { lot_import_id: importId },
+            select: { id: true, lot_produit_id: true },
+          })
+        )
+          .map((p) => p.lot_produit_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+
     const resultat = await this.dataSource.transaction(async (manager) => {
       const beneficiaireRepo = manager.getRepository(Beneficiaire);
       const produitRepo = manager.getRepository(Produit);
@@ -1220,6 +1342,9 @@ export class ImportsService {
           menagesSupprimes > 0 ? ('menages' as const) : ('produits' as const),
       };
     });
+
+    await this.produitsAnomaliesService?.synchroniserLots(lotProduitIds);
+    this.eventEmitter?.emit('imports.supprimes', { menage_ids: menageIds });
 
     this.logger.log(
       `[SUPPRESSION IMPORT] Lot=${importId} (${lotImport.nom_fichier}) | Ménages supprimés=${resultat.menagesSupprimes} | Produits supprimés=${resultat.produitsSupprimes}`,
@@ -1415,6 +1540,7 @@ export class ImportsService {
           contact: string;
           adresse: string;
           statutAbonnement: string;
+          ligne: number;
         }[] = [];
 
         for (let i = 0; i < lignes.length; i++) {
@@ -1585,6 +1711,7 @@ export class ImportsService {
             contact,
             adresse,
             statutAbonnement,
+            ligne: numeroLigne,
           });
         }
 
@@ -1645,11 +1772,37 @@ export class ImportsService {
       organisation_ids: [...new Set(comptesCrees.map((e) => e.org.id))],
     });
 
+    const rapportManquants = rapportDonneesManquantes(
+      {
+        categorie: 'CLIENTS',
+        import_id: lotImport.id,
+        nom_fichier: lotImport.nom_fichier,
+        total_elements: comptesCrees.length,
+      },
+      comptesCrees.map((entry): ElementDonneesManquantes => {
+        const org = Object.assign(new Organization(), entry.org, {
+          users: [entry.user],
+        });
+        const contact = normaliserTelephoneMadagascar(entry.contact);
+        return {
+          reference: `${entry.org.name} (ligne ${entry.ligne}, ${entry.user.email})`,
+          champs: [
+            ...champsManquantsClient(org),
+            ...(!contact.vide && !contact.valide
+              ? [`Contact invalide (${contact.valeur})`]
+              : []),
+          ],
+        };
+      }),
+    );
+    this.signalerDonneesManquantes(rapportManquants);
+
     return {
       import_id: lotImport.id,
       nom_fichier: lotImport.nom_fichier,
       empreinte_sha256: empreinte,
       total_lignes: lignes.length,
+      donnees_manquantes: rapportManquants.elements,
       comptes_crees: crees.length,
       lignes_en_erreur: erreurs.length,
       clients: crees,
@@ -1798,6 +1951,20 @@ export class ImportsService {
   // ---------------------------------------------------------------------------
 
   async purgerDonneesImportees(
+    categorie: 'INSTITUTIONS' | 'MENAGES' | 'PRODUITS',
+    lotImportId?: string,
+  ): Promise<{
+    categorie: string;
+    elements_supprimes: number;
+    lots_supprimes: number;
+  }> {
+    const resultat = await this.purgerDansTransaction(categorie, lotImportId);
+    // Données purgées : leurs anomalies « données manquantes » sont résolues.
+    this.eventEmitter?.emit('imports.supprimes', { categorie });
+    return resultat;
+  }
+
+  private async purgerDansTransaction(
     categorie: 'INSTITUTIONS' | 'MENAGES' | 'PRODUITS',
     lotImportId?: string,
   ): Promise<{

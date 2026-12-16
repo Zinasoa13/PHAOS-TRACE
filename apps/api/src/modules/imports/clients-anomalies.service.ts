@@ -102,6 +102,19 @@ export class ClientsAnomaliesService implements OnApplicationBootstrap {
     }
   }
 
+  /** Clients purgés : leurs anomalies sont résolues. */
+  @OnEvent('imports.supprimes')
+  async surSuppression(payload: { categorie?: string }): Promise<void> {
+    if (payload.categorie !== 'INSTITUTIONS') return;
+    try {
+      await this.synchroniser();
+    } catch (erreur) {
+      this.logger.error(
+        `Mise à jour des anomalies après purge impossible : ${String(erreur)}`,
+      );
+    }
+  }
+
   private problemes(org: Organization): Map<string, ProblemeDonnees | null> {
     const resultat = new Map<string, ProblemeDonnees | null>();
     const valeurs = valeursClient(org);

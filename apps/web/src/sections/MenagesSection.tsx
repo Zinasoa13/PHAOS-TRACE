@@ -23,6 +23,7 @@ import {
 import {
   deleteMenage,
   fetchTousMenages,
+  exportMenagesExcel,
   type CanalMenage,
   type CompteursSuiviMenages,
   type MenageItem,
@@ -56,6 +57,7 @@ export default function MenagesSection() {
   const [menageEdite, setMenageEdite] = useState<MenageItem | null>(null);
   const [menageASupprimer, setMenageASupprimer] = useState<MenageItem | null>(null);
   const [suppressionEnCours, setSuppressionEnCours] = useState(false);
+  const [exportEnCours, setExportEnCours] = useState(false);
   const [regionFilter, setRegionFilter] = useState("");
   const [canalFilter, setCanalFilter] = useState<Exclude<CanalMenage, "non-définis"> | "">("");
   const [sexeFilter, setSexeFilter] = useState<"" | "FEMME" | "HOMME" | "INCONNU">("");
@@ -297,6 +299,26 @@ export default function MenagesSection() {
             disabled={loading}
           >
             {loading ? "Actualisation…" : "Actualiser"}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={exportEnCours || compteurs.total === 0}
+            title="Ménages filtrés par région, canal, lot et recherche (type de foyer inclus)"
+            onClick={() => {
+              setExportEnCours(true);
+              setError("");
+              exportMenagesExcel({
+                region: regionFilter || undefined,
+                canal: canalFilter || undefined,
+                lot: lotFilter || undefined,
+                search: search.trim() || undefined,
+              })
+                .catch((e: unknown) => setError(e instanceof Error ? e.message : "Export Excel impossible."))
+                .finally(() => setExportEnCours(false));
+            }}
+          >
+            {exportEnCours ? "Export…" : "Exporter Excel"}
           </button>
           {!isLectureSeule && (
             <>

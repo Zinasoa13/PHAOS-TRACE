@@ -11,6 +11,20 @@ import type { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import type { NiveauNotification } from './entities/notification.entity';
 import { NotificationsService } from './notifications.service';
 import { libelleLot } from '../products/libelle-lot';
+import {
+  EVENEMENT_DONNEES_MANQUANTES,
+  type RapportDonneesManquantes,
+} from '../alertes/donnees-manquantes-import';
+
+/** Libellés des imports pour l'alerte « données manquantes ». */
+const LIBELLES_IMPORT: Record<
+  RapportDonneesManquantes['categorie'],
+  { import: string; element: string }
+> = {
+  PRODUITS: { import: 'produits', element: 'produit(s)' },
+  MENAGES: { import: 'ménages', element: 'ménage(s)' },
+  CLIENTS: { import: 'clients Ministère', element: 'client(s)' },
+};
 
 const LIBELLES_ANOMALIE: Record<string, string> = {
   STOCK_NEGATIF: 'Stock négatif',
@@ -445,6 +459,43 @@ export class NotificationsListener {
         },
       ),
     );
+  }
+
+  /**
+   * Juste après l'analyse d'un import : une alerte au superadmin qui nomme les
+   * produits / ménages / clients incomplets et leurs champs manquants (le
+   * détail de chacun figure dans la table des anomalies).
+   */
+  @OnEvent(EVENEMENT_DONNEES_MANQUANTES)
+  onDonneesManquantes(rapport: RapportDonneesManquantes) {
+    return this.executer(EVENEMENT_DONNEES_MANQUANTES, async () => {
+      if (!rapport?.elements?.length) return;
+      const libelle = LIBELLES_IMPORT[rapport.categorie];
+      const MAX = 5;
+      const extraits = rapport.elements
+        .slice(0, MAX)
+        .map((e) => `${e.reference} : ${e.champs.join(', ')}`);
+      const reste = rapport.elements.length - extraits.length;
+      await this.notifications.emettre(
+        { roles: [RoleName.SUPERADMIN] },
+        {
+          type: 'IMPORT_DONNEES_MANQUANTES',
+          niveau: 'importante',
+          titre: `Import ${libelle.import} : ${rapport.elements.length} ${libelle.element} avec données manquantes`,
+          message:
+            `${rapport.nom_fichier} — ${extraits.join(' ; ')}` +
+            (reste > 0 ? ` ; … et ${reste} autre(s).` : '.') +
+            ' Détail par élément dans Alertes.',
+          liens: { defaut: '/admin/alertes' },
+          metadata: {
+            import_id: rapport.import_id,
+            categorie: rapport.categorie,
+            elements: rapport.elements.slice(0, 50),
+          },
+          cleDedup: `import-manquants:${rapport.categorie}:${rapport.import_id}`,
+        },
+      );
+    });
   }
 
   // ─── Comptes & abonnements ────────────────────────────────────────────────

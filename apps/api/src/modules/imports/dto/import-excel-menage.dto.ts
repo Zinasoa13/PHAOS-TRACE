@@ -1,3 +1,4 @@
+import type { ElementDonneesManquantes } from '../../alertes/donnees-manquantes-import';
 import { StatutAchatMenage } from '../../beneficiaires/entities/beneficiaire.entity';
 import { ErreurParseDto } from './erreur-parse.dto';
 
@@ -97,6 +98,11 @@ export interface ResultatImportMenageDto {
    * anomalies (« Type de foyer » manquant).
    */
   types_foyer_manquants: number;
+  /**
+   * Ménages enregistrés avec des champs manquants (ou un téléphone invalide),
+   * nommés un par un : affichés dès la fin de l'import.
+   */
+  donnees_manquantes: ElementDonneesManquantes[];
   /** Distribution ciblée par l'import. */
   distribution_id?: string;
   distribution_nom?: string;
