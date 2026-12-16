@@ -1075,9 +1075,13 @@ export class UsersService {
    *   saisi = numéro de série / code QR du produit), ou si le produit porte le
    *   statut « vente finale par revendeur ».
    * Le stock diminue donc automatiquement, sans compteur à maintenir.
+   *
+   * `entrepriseId` restreint le détail aux produits des lots de cette
+   * entreprise (vue responsable entreprise).
    */
   async stockParRevendeur(
     revendeurIds: string[],
+    entrepriseId?: string,
   ): Promise<Map<string, ProduitStockRevendeur[]>> {
     const resultat = new Map<string, ProduitStockRevendeur[]>();
     if (revendeurIds.length === 0) return resultat;
@@ -1100,8 +1104,10 @@ export class UsersService {
          FROM vente_produits vp
          INNER JOIN ventes v ON v.id = vp.vente_id
          INNER JOIN produits p ON p.id = vp.produit_id
+         LEFT JOIN lots_produit lp ON lp.id = p.lot_produit_id
          WHERE v.type_vente = 'VENTE_REVENDEUR'
            AND v.revendeur_cree_id = ANY($1::uuid[])
+           AND ($2::uuid IS NULL OR lp.id_entreprise_ref = $2::uuid)
          ORDER BY vp.produit_id, v.date_vente DESC
        )
        SELECT c.*,
@@ -1121,7 +1127,7 @@ export class UsersService {
          ) AS date_vente_finale
        FROM cedes c
        ORDER BY c.date_cession DESC, c.numero_serie`,
-      [revendeurIds],
+      [revendeurIds, entrepriseId ?? null],
     );
 
     for (const ligne of lignes) {

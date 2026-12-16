@@ -2,6 +2,10 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { RoleName } from '../../common/enums';
 import { User } from '../identity/users/entities/user.entity';
+import {
+  ProduitStockRevendeur,
+  UsersService,
+} from '../identity/users/users.service';
 import { FiltreHistoriqueDto } from './dto/filtre-historique.dto';
 import {
   SQL_JOURNAL_MOUVEMENTS,
@@ -57,6 +61,10 @@ export interface RevendeurHistorique {
   regions: string[];
   premier_mouvement: Date | null;
   dernier_mouvement: Date | null;
+  /** Nombre de produits du périmètre encore en stock chez le revendeur. */
+  stock: number;
+  /** Détail par produit : cession au revendeur puis vente finale éventuelle. */
+  produits_stock: ProduitStockRevendeur[];
 }
 
 function nomRole(user: User): string {
@@ -66,7 +74,10 @@ function nomRole(user: User): string {
 
 @Injectable()
 export class HistoriqueService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly usersService: UsersService,
+  ) {}
 
   /** Périmètre de lecture de l'historique selon le rôle du compte. */
   perimetre(user: User): PerimetreHistorique {
@@ -262,17 +273,31 @@ export class HistoriqueService {
       params,
     );
 
-    return lignes.map((l) => ({
-      id: l.id,
-      nom: l.nom,
-      telephone: l.telephone,
-      approvisionnements: Number(l.approvisionnements),
-      ventes_finales: Number(l.ventes_finales),
-      produits: Number(l.produits),
-      acheteurs: Number(l.acheteurs),
-      regions: l.regions ?? [],
-      premier_mouvement: l.premier_mouvement,
-      dernier_mouvement: l.dernier_mouvement,
-    }));
+    // Détail du stock par revendeur, restreint aux produits des lots de
+    // l'entreprise connectée (le superadmin voit tout).
+    const stocks = await this.usersService.stockParRevendeur(
+      lignes.map((l) => l.id as string),
+      perimetre.type === 'ENTREPRISE' ? perimetre.organisationId : undefined,
+    );
+
+    return lignes.map((l) => {
+      const produitsStock = stocks.get(String(l.id)) ?? [];
+      return {
+        id: l.id,
+        nom: l.nom,
+        telephone: l.telephone,
+        approvisionnements: Number(l.approvisionnements),
+        ventes_finales: Number(l.ventes_finales),
+        produits: Number(l.produits),
+        acheteurs: Number(l.acheteurs),
+        regions: l.regions ?? [],
+        premier_mouvement: l.premier_mouvement,
+        dernier_mouvement: l.dernier_mouvement,
+        stock: produitsStock.filter(
+          (p) => p.statut === 'EN_STOCK_CHEZ_REVENDEUR',
+        ).length,
+        produits_stock: produitsStock,
+      };
+    });
   }
 }

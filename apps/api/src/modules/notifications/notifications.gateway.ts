@@ -11,6 +11,7 @@ import { JWT_AUDIENCE, JWT_ISSUER, type JwtPayload } from '../identity/auth/toke
 import type { Notification } from './entities/notification.entity';
 
 const salleUtilisateur = (utilisateurId: string) => `utilisateur:${utilisateurId}`;
+const salleRole = (role: string) => `role:${role.toUpperCase()}`;
 
 /**
  * Canal temps réel `/notifications`.
@@ -55,6 +56,7 @@ export class NotificationsGateway implements OnGatewayConnection {
         return;
       }
       await client.join(salleUtilisateur(payload.sub));
+      if (payload.role) await client.join(salleRole(payload.role));
     } catch {
       client.disconnect(true);
     }
@@ -78,6 +80,16 @@ export class NotificationsGateway implements OnGatewayConnection {
         .emit('notification', notification);
     } catch (erreur) {
       this.logger.error(`Émission WebSocket de la notification impossible : ${String(erreur)}`);
+    }
+  }
+
+  /** Diffuse un évènement à tous les comptes connectés d'un rôle. */
+  diffuserAuRole(role: string, evenement: string, donnees?: unknown): void {
+    if (!this.server) return;
+    try {
+      this.server.to(salleRole(role)).emit(evenement, donnees ?? {});
+    } catch (erreur) {
+      this.logger.error(`Diffusion WebSocket « ${evenement} » impossible : ${String(erreur)}`);
     }
   }
 

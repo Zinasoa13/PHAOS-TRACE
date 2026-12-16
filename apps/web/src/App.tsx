@@ -13,6 +13,7 @@ import { useAuthStore, getRoleDefaultPath } from "./store/auth.store";
 import ProduitDetailPage from "./pages/ProduitDetailPage";
 import UsersPage from "./pages/UsersPage";
 import RevendeursPage from "./pages/admin/RevendeursPage";
+import HistoriqueMouvementsPhotosPage from "./pages/admin/HistoriqueMouvementsPhotosPage";
 import ImportExportPage from "./pages/ImportExportPage";
 import ProduitsPage from "./pages/ProduitsPage";
 import StockPage from "./pages/StockPage";
@@ -168,6 +169,7 @@ export default function App() {
         <Route path="/admin/users" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><UsersPage /></ProtectedRoute>} />
         <Route path="/admin/acheteurs" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]} strictRoles><AcheteursPage /></ProtectedRoute>} />
         <Route path="/admin/revendeurs" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><RevendeursPage /></ProtectedRoute>} />
+        <Route path="/admin/historique-mouvements" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]} strictRoles><HistoriqueMouvementsPhotosPage /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="/admin/dashboard" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><SuperadminDashboardPage /></ProtectedRoute>} />
         <Route path="/admin/produits" element={<ProtectedRoute allowedRoles={["SUPERADMIN"]}><ProduitsPage /></ProtectedRoute>} />

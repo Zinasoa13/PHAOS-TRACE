@@ -37,3 +37,8 @@ quand on va relier l'entreprise les produits à partir du lot, automatiquement l
 concernant le stock vraiment apres toutes ces étapes, il y a calcul auto du stock faites par dolibarr car dans les données il y a unités, donc dolibarr doit fournit auto ces nombres et le SYSTEME récupère ces infos affiche dans une section STOCK encore à créer le nombre total de stock de cette entreprise
 séparer ces point par étapes et en suivant toujours lé structure des tâches précédentes
 
+
+---------------------------
+* analyser le projet et dockériser le projet, mettre dans un docker-compose.yml chacun le frontend web et le back
+* éviter les urls en dur
+* optimiser un peu le code

@@ -73,6 +73,15 @@ export interface RevendeurHistorique {
   regions: string[];
   premier_mouvement: string | null;
   dernier_mouvement: string | null;
+  /** Produits (du périmètre) encore en stock chez le revendeur. */
+  stock: number;
+  produits_stock: Array<{
+    produit_id: string;
+    numero_serie: string;
+    statut: 'EN_STOCK_CHEZ_REVENDEUR' | 'VENDU';
+    date_cession: string;
+    date_vente_finale: string | null;
+  }>;
 }
 
 const ENTETES = { 'Content-Type': 'application/json', 'x-channel': 'WEB' };
@@ -132,5 +141,9 @@ export async function fetchRevendeursHistorique(): Promise<RevendeurHistorique[]
   });
   if (!res.ok) throw await readApiError(res);
   const body = (await res.json()) as { data?: RevendeurHistorique[] };
-  return body.data ?? [];
+  return (body.data ?? []).map((revendeur) => ({
+    ...revendeur,
+    stock: revendeur.stock ?? 0,
+    produits_stock: revendeur.produits_stock ?? [],
+  }));
 }

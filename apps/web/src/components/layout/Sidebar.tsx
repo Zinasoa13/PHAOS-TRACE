@@ -111,6 +111,7 @@ export default function Sidebar({
         <NavLink to="/admin/sav/arbitrage" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><ShieldCheck size={14} />Suivi d'usage SAV</NavLink>
         <NavLink to="/admin/users" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Users size={14} />Utilisateurs</NavLink>
         <NavLink to="/admin/revendeurs" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Store size={14} />Revendeurs</NavLink>
+        <NavLink to="/admin/historique-mouvements" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><History size={14} />Historique des mouvements</NavLink>
         <NavLink to="/admin/produits" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Package size={14} />Produits</NavLink>
         <NavLink to="/admin/entrepots" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Boxes size={14} />Entrepôts</NavLink>
         <NavLink to="/admin/imports" onClick={onNavigate} className={({ isActive }) => `nav ${isActive ? "on" : ""}`}><Upload size={14} />Import / Export</NavLink>

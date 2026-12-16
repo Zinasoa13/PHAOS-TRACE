@@ -8,10 +8,11 @@ import {
   Post,
   Query,
   UploadedFile,
+  UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -24,6 +25,13 @@ import { TypeVente } from './entities/vente.entity';
 import { CreateVenteRevendeurDto } from './dto/create-vente-revendeur.dto';
 import { CreateVenteMenageAgentDto } from './dto/create-vente-menage-agent.dto';
 import { CreateVenteMenageRevendeurDto } from './dto/create-vente-menage-revendeur.dto';
+
+const TYPES_PHOTO_AUTORISES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
 
 const TYPES_FACTURE_AUTORISES = new Set([
   'application/pdf',
@@ -62,6 +70,36 @@ export class VentesController {
     return {
       success: true,
       data: await this.ventesService.listerRevendeursExistants(),
+    };
+  }
+
+  /**
+   * Téléverse les photos d'une vente (5 max, 10 Mo chacune). Les URL
+   * renvoyées sont ensuite passées dans `photos_urls` à la création de la vente.
+   */
+  @Post('photos')
+  @Roles(RoleName.SUPERADMIN, RoleName.AGENT_TERRAIN, RoleName.REVENDEUR)
+  @HttpCode(HttpStatus.CREATED)
+  @UseInterceptors(FilesInterceptor('photos', 5, {
+    storage: memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 5 },
+    fileFilter: (_request, file, callback) => {
+      if (!TYPES_PHOTO_AUTORISES.has(file.mimetype.toLowerCase())) {
+        callback(new BadRequestException(
+          'Type de photo non autorisé. Formats acceptés : JPEG, PNG et WEBP.',
+        ), false);
+        return;
+      }
+      callback(null, true);
+    },
+  }))
+  async televerserPhotos(@UploadedFiles() photos: Express.Multer.File[] | undefined) {
+    if (!photos?.length) {
+      throw new BadRequestException('Aucune photo reçue (champ « photos »).');
+    }
+    return {
+      success: true,
+      data: { urls: await this.ventesService.persisterPhotosVente(photos) },
     };
   }
 

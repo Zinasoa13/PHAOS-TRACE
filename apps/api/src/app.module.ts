@@ -39,6 +39,7 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { VerificationModule } from './modules/verification/verification.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { HistoriqueModule } from './modules/historique/historique.module';
+import { MouvementsPhotosModule } from './modules/mouvements-photos/mouvements-photos.module';
 
 @Module({
   imports: [
@@ -101,6 +102,7 @@ import { HistoriqueModule } from './modules/historique/historique.module';
     // Centre de notifications (cloche des trois espaces)
     NotificationsModule,
     HistoriqueModule,
+    MouvementsPhotosModule,
 
 	// Sender mail
 	MailModule,

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import WorkspaceLayout from '../../components/layout/WorkspaceLayout';
 import PageHeader from '../../components/ui/PageHeader';
 import KpiCard from '../../components/ui/KpiCard';
 import Badge from '../../components/ui/Badge';
+import DetailStockRevendeur from '../../components/revendeurs/DetailStockRevendeur';
 import { useAuthStore } from '../../store/auth.store';
 import {
   fetchRevendeursHistorique,
@@ -32,6 +33,15 @@ export default function RevendeursHistoriquePage() {
     erreur: string;
   }>({ cle: -1, items: [], erreur: '' });
   const [recherche, setRecherche] = useState('');
+  const [ouverts, setOuverts] = useState<Set<string>>(new Set());
+  const basculerDetail = (id: string) => {
+    setOuverts((actuels) => {
+      const suivants = new Set(actuels);
+      if (suivants.has(id)) suivants.delete(id);
+      else suivants.add(id);
+      return suivants;
+    });
+  };
   const chargement = resultat.cle !== actualisation;
 
   useEffect(() => {
@@ -143,11 +153,17 @@ export default function RevendeursHistoriquePage() {
               <th>Régions</th>
               <th>Premier mouvement</th>
               <th>Dernier mouvement</th>
+              <th>Stock</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {affiches.map((r) => (
-              <tr key={r.id}>
+            {affiches.map((r) => {
+              const ouvert = ouverts.has(r.id);
+              const vendus = r.produits_stock.length - r.stock;
+              return (
+              <Fragment key={r.id}>
+              <tr>
                 <td>{r.nom ?? '—'}</td>
                 <td className="mono">{r.telephone ?? '—'}</td>
                 <td>{r.approvisionnements}</td>
@@ -165,11 +181,39 @@ export default function RevendeursHistoriquePage() {
                 </td>
                 <td>{formaterDate(r.premier_mouvement)}</td>
                 <td>{formaterDate(r.dernier_mouvement)}</td>
+                <td>
+                  <strong>{r.stock}</strong> en stock
+                  {r.produits_stock.length > 0 && (
+                    <span className="cell-secondary" style={{ display: 'block', fontSize: 12 }}>
+                      {r.produits_stock.length} reçu(s) · {vendus} vendu(s)
+                    </span>
+                  )}
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => basculerDetail(r.id)}
+                    disabled={r.produits_stock.length === 0}
+                    aria-expanded={ouvert}
+                  >
+                    {ouvert ? 'Masquer le détail' : 'Détail stock'}
+                  </button>
+                </td>
               </tr>
-            ))}
+              {ouvert && (
+                <tr>
+                  <td colSpan={11} style={{ background: 'var(--surface-2, rgba(127,127,127,0.06))' }}>
+                    <DetailStockRevendeur produits={r.produits_stock} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
+              );
+            })}
             {!affiches.length && (
               <tr>
-                <td colSpan={9} className="empty-cell">
+                <td colSpan={11} className="empty-cell">
                   {chargement
                     ? 'Chargement des revendeurs…'
                     : recherche

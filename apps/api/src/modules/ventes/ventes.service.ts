@@ -248,6 +248,30 @@ export class VentesService {
     }));
   }
 
+  /**
+   * Stocke les photos d'une vente prises sur le terrain et renvoie leurs URL
+   * serveur (`/uploads/preuves/...`), à transmettre ensuite dans
+   * `photos_urls` lors de l'enregistrement de la vente.
+   */
+  async persisterPhotosVente(
+    fichiers: Express.Multer.File[],
+  ): Promise<string[]> {
+    await fs.mkdir(this.repertoireFactures, { recursive: true });
+    const urls: string[] = [];
+    for (const fichier of fichiers) {
+      const type = fichier.mimetype.toLowerCase();
+      const extension = type === 'image/png'
+        ? '.png'
+        : type === 'image/webp'
+          ? '.webp'
+          : '.jpg';
+      const nom = `vente_photo_${Date.now()}_${randomUUID()}${extension}`;
+      await fs.writeFile(path.join(this.repertoireFactures, nom), fichier.buffer);
+      urls.push(`/uploads/preuves/${nom}`);
+    }
+    return urls;
+  }
+
   private async persisterFacture(
     fichier: Express.Multer.File,
   ): Promise<{ url: string; chemin: string }> {

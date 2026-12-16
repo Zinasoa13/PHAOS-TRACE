@@ -46,6 +46,6 @@ import { ProjetsModule } from '../projets/projets.module';
     NotificationsScheduler,
     NotificationsStockGarantiesWatcher,
   ],
-  exports: [NotificationsService],
+  exports: [NotificationsService, NotificationsGateway],
 })
 export class NotificationsModule {}

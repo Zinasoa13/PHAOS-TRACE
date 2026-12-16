@@ -134,6 +134,42 @@ async function marquerProduitsVendus(donnees: {
   ]);
 }
 
+/** URI déjà stockée sur le serveur (et non un fichier local du téléphone). */
+function estUrlServeur(uri: string): boolean {
+  return uri.startsWith('/uploads/') || /^https?:\/\//i.test(uri);
+}
+
+/**
+ * Téléverse les photos locales de la vente et renvoie leurs URL serveur, pour
+ * qu'elles soient consultables dans l'historique des mouvements (web).
+ */
+async function televerserPhotosVente(photos: string[] | undefined): Promise<string[] | undefined> {
+  if (!photos?.length) return photos;
+  const locales = photos.filter((uri) => !estUrlServeur(uri));
+  if (locales.length === 0) return photos;
+
+  const formulaire = new FormData();
+  for (const [index, uri] of locales.entries()) {
+    await ajouterFichierAuFormulaire(formulaire, 'photos', {
+      uri,
+      name: `vente-photo-${Date.now()}-${index + 1}.jpg`,
+      type: 'image/jpeg',
+    });
+  }
+  const response = await authenticatedFetch(`${API_BASE}/api/v1/ventes/photos`, {
+    method: 'POST',
+    headers: { 'x-channel': 'MOBILE' },
+    body: formulaire,
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const msg = Array.isArray(payload.message) ? payload.message.join(' | ') : payload.message;
+    throw new Error(msg || `Envoi des photos impossible (${response.status}).`);
+  }
+  const urls: string[] = (payload.data ?? payload)?.urls ?? [];
+  return [...photos.filter(estUrlServeur), ...urls];
+}
+
 async function postVente<T>(path: string, body: unknown): Promise<T> {
   const response = await authenticatedFetch(`${API_BASE}${path}`, {
     method: 'POST',
@@ -254,7 +290,7 @@ export const ventesApi = {
   ): Promise<CreateVenteRevendeurResponse> {
     const resultat = await postVente<CreateVenteRevendeurResponse>(
       '/api/v1/ventes/revendeur',
-      payload,
+      { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
     );
     await marquerProduitsVendus(payload);
     return resultat;
@@ -265,7 +301,7 @@ export const ventesApi = {
   ): Promise<unknown> {
     const resultat = await postVenteAvecFacture(
       '/api/v1/ventes/menage-agent',
-      payload,
+      { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
     );
     await Promise.all([
       marquerElementsTraites('menage', [payload.menage_id], 'synced'),
@@ -279,7 +315,7 @@ export const ventesApi = {
   ): Promise<unknown> {
     const resultat = await postVente(
       '/api/v1/ventes/menage-revendeur',
-      payload,
+      { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
     );
     await marquerProduitsVendus(payload);
     return resultat;

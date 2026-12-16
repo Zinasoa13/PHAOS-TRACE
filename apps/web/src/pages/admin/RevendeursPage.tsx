@@ -7,14 +7,7 @@ import {
   type RevendeurDto,
 } from '../../services/revendeurs.service';
 import type { UpdateUserPayload } from '../../services/users.service';
-
-function formaterDate(date: string | null): string {
-  if (!date) return '—';
-  const parsed = new Date(date);
-  return Number.isNaN(parsed.getTime())
-    ? date
-    : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
-}
+import DetailStockRevendeur from '../../components/revendeurs/DetailStockRevendeur';
 
 export default function RevendeursPage() {
   const [revendeurs, setRevendeurs] = useState<RevendeurDto[]>([]);
@@ -115,43 +108,7 @@ export default function RevendeursPage() {
                     {ouvert && (
                       <tr>
                         <td colSpan={5} style={{ background: 'var(--surface-2, rgba(127,127,127,0.06))' }}>
-                          <table style={{ width: '100%' }}>
-                            <thead>
-                              <tr>
-                                <th>N° de série</th>
-                                <th>Statut</th>
-                                <th>Reçu le (vente à revendeur)</th>
-                                <th>Vendu le (vente finale par revendeur)</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {revendeur.produits_stock.map(produit => {
-                                const vendu = produit.statut === 'VENDU';
-                                return (
-                                  <tr key={produit.produit_id}>
-                                    <td className="strong-cell">{produit.numero_serie}</td>
-                                    <td>
-                                      <span
-                                        style={{
-                                          display: 'inline-block',
-                                          padding: '2px 10px',
-                                          borderRadius: 999,
-                                          fontSize: 12,
-                                          fontWeight: 700,
-                                          color: vendu ? '#15803d' : '#c2410c',
-                                          background: vendu ? 'rgba(22,163,74,0.14)' : 'rgba(234,88,12,0.14)',
-                                        }}
-                                      >
-                                        {vendu ? 'Vendu' : 'En stock chez revendeur'}
-                                      </span>
-                                    </td>
-                                    <td>{formaterDate(produit.date_cession)}</td>
-                                    <td>{formaterDate(produit.date_vente_finale)}</td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
+                          <DetailStockRevendeur produits={revendeur.produits_stock} />
                         </td>
                       </tr>
                     )}
