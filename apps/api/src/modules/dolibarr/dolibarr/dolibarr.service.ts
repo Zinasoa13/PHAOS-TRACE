@@ -25,6 +25,7 @@ import {
   MouvementStockDolibarrPayload,
 } from '../infrastructure/dolibarr-api.client';
 import { decrireCorpsErreurDolibarr } from '../infrastructure/dolibarr-error-response';
+import { executerAvecConcurrence } from '../infrastructure/concurrence-dolibarr';
 import {
   FicheProduitDolibarrDto,
   DolibarrCreateProduitPayload,
@@ -344,16 +345,25 @@ export class DolibarrService {
     const succes: ResultatEnvoiDolibarr[] = [];
     const echecs: { numero_serie: string; erreur: string }[] = [];
 
-    for (const produit of produits) {
+    // Envois parallèles bornés (au lieu d'une fiche après l'autre).
+    const envoyer = async (produit: Produit) => {
       try {
         const resultat = await this.envoyerFicheProduit(produit);
-        succes.push(resultat);
+        return { ok: true as const, resultat };
       } catch (err) {
-        echecs.push({
-          numero_serie: produit.numero_serie,
-          erreur: err instanceof Error ? err.message : String(err),
-        });
+        return {
+          ok: false as const,
+          echec: {
+            numero_serie: produit.numero_serie,
+            erreur: err instanceof Error ? err.message : String(err),
+          },
+        };
       }
+    };
+    const resultats = await executerAvecConcurrence(produits, envoyer);
+    for (const entree of resultats) {
+      if (entree.ok) succes.push(entree.resultat);
+      else echecs.push(entree.echec);
     }
 
     this.logger.log(
@@ -542,7 +552,8 @@ export class DolibarrService {
     let misAJour = 0;
     let echecs = 0;
 
-    for (const produit of produits) {
+    // Mises à jour parallèles bornées (une requête PUT par produit du lot).
+    await executerAvecConcurrence(produits, async (produit) => {
       const targetUrl = produit.id_produit_dolibarr
         ? `${baseUrl}/api/index.php/products/${encodeURIComponent(produit.id_produit_dolibarr)}`
         : `${baseUrl}/api/index.php/products/ref/${encodeURIComponent(produit.numero_serie)}`;
@@ -575,7 +586,7 @@ export class DolibarrService {
           `[Dolibarr] Mise à jour entreprise/responsable échouée pour ${produit.numero_serie} : ${err instanceof Error ? err.message : String(err)}`,
         );
       }
-    }
+    });
 
     if (echecs > 0) {
       throw new BadGatewayException(
@@ -804,9 +815,12 @@ export class DolibarrService {
     let stockDecremente = false;
     let fichesMisesAJour = 0;
 
-    for (const produit of params.produits) {
+    // Produits traités en parallèle (mouvement de stock puis fiche, dans
+    // l'ordre pour un même produit). Comme avant, une erreur interrompt la
+    // synchronisation et remonte à l'appelant.
+    await executerAvecConcurrence(params.produits, async (produit) => {
       const productId = Number(produit.id_produit_dolibarr);
-      if (!Number.isInteger(productId) || productId <= 0) continue;
+      if (!Number.isInteger(productId) || productId <= 0) return;
 
       const qty = Math.max(1, produit.unites ?? 1);
       const movementCode = `PHAOS-VENTE-${params.venteId.slice(0, 8)}-${produit.id.slice(0, 8)}`;
@@ -841,7 +855,7 @@ export class DolibarrService {
         ),
       );
       fichesMisesAJour += 1;
-    }
+    });
 
     let facturePayeeCree = false;
     let factureId: string | undefined;

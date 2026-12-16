@@ -50,6 +50,11 @@ export interface EntrepotDolibarrResultat {
  * - Authentification via en-tête DOLAPIKEY
  * - Timeout configurable
  * - Mécanisme de retry avec back-off exponentiel pour les erreurs transitoires
+ * - Coupe-circuit : si Dolibarr est injoignable, les appels suivants échouent
+ *   immédiatement pendant quelques secondes au lieu d'attendre chacun leur
+ *   délai d'expiration et leurs tentatives (boucles sur des centaines de
+ *   produits). S'applique à tous les appels Dolibarr de l'application, car
+ *   l'instance HTTP est partagée avec DolibarrService.
  * - Journalisation complète des échanges
  */
 @Injectable()
@@ -61,6 +66,20 @@ export class DolibarrApiClient {
   private readonly timeout: number;
   private readonly maxRetries: number;
   private readonly retryDelayMs: number;
+
+  /** Erreurs de connexion qui signalent un serveur Dolibarr injoignable. */
+  private static readonly ERREURS_INJOIGNABLE: ReadonlySet<string> = new Set([
+    'ECONNREFUSED',
+    'ENOTFOUND',
+    'EAI_AGAIN',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'ETIMEDOUT',
+  ]);
+  /** Code de l'erreur levée sans appel réseau quand le coupe-circuit est ouvert. */
+  static readonly CODE_INDISPONIBLE = 'EDOLIBARR_INDISPONIBLE';
+  private static readonly DUREE_COUPURE_MS = 15_000;
+  private indisponibleJusqua = 0;
 
   constructor(
     private readonly httpService: HttpService,
@@ -107,6 +126,64 @@ export class DolibarrApiClient {
     this.logger.log(
       `Timeout : ${this.timeout}ms | Max retries : ${this.maxRetries} | Délai retry : ${this.retryDelayMs}ms`,
     );
+
+    this.installerCoupeCircuit();
+  }
+
+  // ─── Coupe-circuit ────────────────────────────────────────────
+
+  private estUrlDolibarr(url?: string): boolean {
+    if (!url || !this.baseUrl) return false;
+    const racine = this.baseUrl.replace(/\/api\/index\.php$/i, '');
+    return url.startsWith(racine);
+  }
+
+  private installerCoupeCircuit(): void {
+    const axios = this.httpService?.axiosRef;
+    if (!axios?.interceptors) return; // instance simulée (tests unitaires)
+    axios.interceptors.request.use((config) => {
+      if (
+        this.indisponibleJusqua > Date.now() &&
+        this.estUrlDolibarr(config.url)
+      ) {
+        const erreur = new Error(
+          'Dolibarr momentanément injoignable (nouvel essai dans quelques secondes).',
+        ) as Error & { code?: string; config?: unknown };
+        erreur.code = DolibarrApiClient.CODE_INDISPONIBLE;
+        erreur.config = config;
+        return Promise.reject(erreur);
+      }
+      return config;
+    });
+    axios.interceptors.response.use(
+      (reponse) => {
+        if (this.estUrlDolibarr(reponse.config?.url)) {
+          this.indisponibleJusqua = 0;
+        }
+        return reponse;
+      },
+      (error: AxiosError) => {
+        const code = error?.code ?? '';
+        if (
+          !error?.response &&
+          DolibarrApiClient.ERREURS_INJOIGNABLE.has(code) &&
+          this.estUrlDolibarr(error.config?.url)
+        ) {
+          if (this.indisponibleJusqua <= Date.now()) {
+            this.logger.warn(
+              `Dolibarr injoignable (${code}) : appels suspendus ${DolibarrApiClient.DUREE_COUPURE_MS / 1000} s.`,
+            );
+          }
+          this.indisponibleJusqua =
+            Date.now() + DolibarrApiClient.DUREE_COUPURE_MS;
+        }
+        return Promise.reject(error);
+      },
+    );
+  }
+
+  private circuitOuvert(): boolean {
+    return this.indisponibleJusqua > Date.now();
   }
 
   // ─── Helpers privés ───────────────────────────────────────────
@@ -137,7 +214,13 @@ export class DolibarrApiClient {
   /**
    * Détermine si une erreur est transitoire et peut être retentée
    */
-  private isTransientError(error: AxiosError): boolean {
+  private isTransientError(
+    error: AxiosError,
+    methode: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET',
+  ): boolean {
+    // Dolibarr déclaré injoignable : inutile d'attendre pour réessayer.
+    if (this.circuitOuvert()) return false;
+
     // Pas de réponse du serveur (réseau, timeout, DNS)
     if (!error.response) {
       const code = error.code || '';
@@ -150,7 +233,9 @@ export class DolibarrApiClient {
       ].includes(code);
     }
 
-    // Erreurs serveur 5xx
+    // Erreurs serveur 5xx. Pas de nouvel essai pour un POST : la création a
+    // pu aboutir côté Dolibarr malgré l'erreur (risque de doublon).
+    if (methode === 'POST') return false;
     const status = error.response.status;
     return status >= 500 && status < 600;
   }
@@ -170,6 +255,12 @@ export class DolibarrApiClient {
     const axiosError = error as AxiosError<unknown> & { message?: string };
     const status = axiosError.response?.status;
     const responseData = axiosError.response?.data;
+
+    // Coupe-circuit ouvert : l'indisponibilité est déjà signalée une fois.
+    if (axiosError.code === DolibarrApiClient.CODE_INDISPONIBLE) {
+      this.logger.debug(`${context} : Dolibarr momentanément injoignable.`);
+      throw error;
+    }
 
     this.logger.error(
       `${context} : ${axiosError.message ?? 'erreur inconnue'}`,
@@ -274,7 +365,7 @@ export class DolibarrApiClient {
       } catch (error) {
         if (
           attempt < this.maxRetries &&
-          this.isTransientError(error as AxiosError)
+          this.isTransientError(error as AxiosError, 'POST')
         ) {
           this.logger.warn(
             `Erreur transitoire POST ${path} (tentative ${attempt + 1}/${this.maxRetries}) : ${(error as Error).message}`,
@@ -320,7 +411,7 @@ export class DolibarrApiClient {
       } catch (error) {
         if (
           attempt < this.maxRetries &&
-          this.isTransientError(error as AxiosError)
+          this.isTransientError(error as AxiosError, 'PUT')
         ) {
           this.logger.warn(
             `Erreur transitoire PUT ${path} (tentative ${attempt + 1}/${this.maxRetries}) : ${(error as Error).message}`,
@@ -361,7 +452,7 @@ export class DolibarrApiClient {
       } catch (error) {
         if (
           attempt < this.maxRetries &&
-          this.isTransientError(error as AxiosError)
+          this.isTransientError(error as AxiosError, 'DELETE')
         ) {
           this.logger.warn(
             `Erreur transitoire DELETE ${path} (tentative ${attempt + 1}/${this.maxRetries}) : ${(error as Error).message}`,

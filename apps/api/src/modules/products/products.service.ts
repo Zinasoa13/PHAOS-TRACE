@@ -51,6 +51,7 @@ import { calculerSignatureCaracteristiques } from './lot-signature';
 import { CartographieQueryDto } from './dto/cartographie-query.dto';
 import { User } from '../identity/users/entities/user.entity';
 import { verifierAccesProduit } from './product-access';
+import { executerAvecConcurrence } from '../dolibarr/infrastructure/concurrence-dolibarr';
 
 const DOLIBARR_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -1218,9 +1219,10 @@ export class ProductsService {
         `Suppression locale effectuée, mais ${produitsDolibarr.idsDolibarr.length} fiche(s) Dolibarr n’ont pas été supprimées : service indisponible.`,
       );
     } else if (this.dolibarrService) {
-      for (const id of produitsDolibarr.idsDolibarr) {
+      const dolibarr = this.dolibarrService;
+      const supprimerFiche = async (id: string) => {
         try {
-          await this.dolibarrService.supprimerFicheProduit(id);
+          await dolibarr.supprimerFicheProduit(id);
         } catch (error) {
           this.logger.warn(
             `Suppression locale effectuée; suppression Dolibarr ignorée pour le produit ${id}: ${
@@ -1228,7 +1230,11 @@ export class ProductsService {
             }`,
           );
         }
-      }
+      };
+      await executerAvecConcurrence(
+        produitsDolibarr.idsDolibarr,
+        supprimerFiche,
+      );
     }
 
     // Produits supprimés : leurs anomalies « données manquantes » sont résolues.
@@ -1677,7 +1683,12 @@ export class ProductsService {
         modele: string;
       }
     >();
-    for (const produit of savedProducts) {
+    // Synchronisation Dolibarr en parallèle borné : chaque produit demande
+    // 2 appels (création + relecture de la fiche) ; en série, un lot de
+    // plusieurs centaines de produits prenait plusieurs minutes.
+    const consoliderProduit = async (
+      produit: (typeof savedProducts)[number],
+    ) => {
       let dolibarrSync = false;
       let dolibarrErreur: string | undefined = this.dolibarrService
         ? undefined
@@ -1735,7 +1746,7 @@ export class ProductsService {
       });
       const ficheDolibarr = fichesDolibarr.get(produit.id);
 
-      produitsConsolides.push({
+      return {
         id: recharge?.id ?? produit.id,
         numero_serie: recharge?.numero_serie ?? produit.numero_serie,
         numero_lot:
@@ -1770,8 +1781,11 @@ export class ProductsService {
           dolibarr_synchronise: dolibarrSync,
           ...(dolibarrErreur ? { dolibarr_erreur: dolibarrErreur } : {}),
         },
-      });
-    }
+      };
+    };
+    produitsConsolides.push(
+      ...(await executerAvecConcurrence(savedProducts, consoliderProduit)),
+    );
 
     return {
       total: produitsConsolides.length,
