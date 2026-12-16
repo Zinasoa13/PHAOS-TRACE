@@ -257,6 +257,31 @@ export class MenagesService {
       }
     }
 
+    // N° de série du (des) foyer(s) attribué(s) : produit actuel du ménage,
+    // sinon produits des distributions qui lui sont rattachées.
+    const seriesFoyers = new Map<string, string>();
+    const ids = menages.map((m) => m.id);
+    if (ids.length > 0) {
+      const lignes: Array<{ menage_id: string; series: string }> =
+        await this.menageRepository.query(
+          `SELECT b.id AS menage_id,
+                  COALESCE(
+                    pa.numero_serie,
+                    (SELECT string_agg(DISTINCT p.numero_serie, ', ')
+                       FROM distributions d
+                       JOIN produits p ON p.id = d.produit_id
+                      WHERE d.menage_id = b.id)
+                  ) AS series
+             FROM beneficiaires b
+             LEFT JOIN produits pa ON pa.id = b.produit_id
+            WHERE b.id = ANY($1::uuid[])`,
+          [ids],
+        );
+      for (const ligne of lignes) {
+        if (ligne.series) seriesFoyers.set(ligne.menage_id, ligne.series);
+      }
+    }
+
     const texte = (...valeurs: Array<string | null | undefined>) =>
       valeurs.map((v) => v?.trim()).find(Boolean) ?? '';
     const nombre = (...valeurs: Array<number | null | undefined>) =>
@@ -273,7 +298,8 @@ export class MenagesService {
     const feuille = classeur.addWorksheet('Ménages');
     feuille.columns = [
       { header: 'N°', key: 'numero_ordre', width: 8 },
-      { header: 'N° de série', key: 'numero_serie', width: 14 },
+      { header: 'N° de série du ménage', key: 'numero_serie', width: 16 },
+      { header: 'N° de série du foyer', key: 'serie_foyer', width: 18 },
       { header: 'Nom et prénoms du chef de ménage', key: 'nom', width: 32 },
       { header: 'Sexe', key: 'sexe', width: 12 },
       { header: 'Région (Faritra)', key: 'faritra', width: 18 },
@@ -299,6 +325,7 @@ export class MenagesService {
       feuille.addRow({
         numero_ordre: texte(m.numero_ordre),
         numero_serie: texte(m.numero_serie),
+        serie_foyer: seriesFoyers.get(m.id) ?? '',
         nom: texte(
           m.anarana_sy_fanampiny_loham_pianakaviana,
           m.nom_chef_menage,
