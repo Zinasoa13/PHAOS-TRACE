@@ -495,6 +495,152 @@ html.dark .toast {
   transition: all 0.25s ease;
 }
 
+/* ── Bandeau d'accueil avec photo ─────────────────────────────────────────
+   Couches : photo (::before, zoom lent au survol) → voile dégradé (::after,
+   garantit la lisibilité du texte à gauche) → halo qui suit la souris
+   (.hero-spot) → contenu. */
+.hero-photo {
+  --hero-ease: cubic-bezier(.22, .61, .36, 1);
+  --hero-voile: linear-gradient(90deg,
+    rgba(255, 255, 255, .96) 0%,
+    rgba(255, 255, 255, .9) 46%,
+    rgba(255, 255, 255, .45) 70%,
+    rgba(255, 255, 255, .05) 100%);
+  --hero-voile-survol: linear-gradient(90deg,
+    rgba(255, 255, 255, .94) 0%,
+    rgba(255, 255, 255, .86) 46%,
+    rgba(255, 255, 255, .3) 68%,
+    rgba(255, 255, 255, 0) 100%);
+  --hero-pill-bg: rgba(255, 255, 255, .75);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: #1a1a1a;
+  padding: 84px 0 72px;
+}
+html.dark .hero-photo {
+  --hero-voile: linear-gradient(90deg,
+    rgba(17, 19, 23, .95) 0%,
+    rgba(17, 19, 23, .88) 46%,
+    rgba(42, 26, 18, .5) 70%,
+    rgba(42, 26, 18, .15) 100%);
+  --hero-voile-survol: linear-gradient(90deg,
+    rgba(17, 19, 23, .93) 0%,
+    rgba(17, 19, 23, .84) 46%,
+    rgba(42, 26, 18, .3) 68%,
+    rgba(42, 26, 18, 0) 100%);
+  --hero-pill-bg: rgba(17, 19, 23, .55);
+}
+.hero-photo::before,
+.hero-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+}
+.hero-photo::before {
+  background: url("/images/bakground.jpeg") center 30% / cover no-repeat;
+  transform: scale(1.02);
+  transform-origin: 70% 40%;
+  transition: transform 1.6s var(--hero-ease), filter 1.2s var(--hero-ease);
+  filter: saturate(.92);
+  will-change: transform;
+}
+.hero-photo::after {
+  z-index: -1;
+  background: var(--hero-voile);
+  transition: opacity .9s var(--hero-ease);
+}
+/* Le second voile, plus léger, apparaît en fondu (un dégradé ne s'anime pas). */
+.hero-photo .hero-voile-survol {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--hero-voile-survol);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .9s var(--hero-ease);
+}
+.hero-photo .hero-spot {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(420px circle at var(--mx, 70%) var(--my, 50%),
+    rgba(249, 115, 22, .22), transparent 65%);
+  transition: opacity .6s var(--hero-ease);
+}
+.hero-photo .container { position: relative; }
+.hero-photo .hero-content > * {
+  transition: transform .7s var(--hero-ease), opacity .7s var(--hero-ease);
+}
+.hero-photo h1 b {
+  position: relative;
+  display: inline-block;
+}
+.hero-photo h1 b::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 2px;
+  width: 100%;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--orange);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .8s var(--hero-ease) .1s;
+}
+.hero-photo .pill {
+  background: var(--hero-pill-bg);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: transform .45s var(--hero-ease), background .45s var(--hero-ease),
+    border-color .45s var(--hero-ease), box-shadow .45s var(--hero-ease);
+}
+.hero-photo .pill:hover {
+  border-color: var(--orange);
+  box-shadow: 0 6px 18px rgba(249, 115, 22, .25);
+  transform: translateY(-3px) !important;
+}
+
+.hero-photo:hover::before { transform: scale(1.08) translateX(-1%); filter: saturate(1.08); }
+.hero-photo:hover::after { opacity: 0; }
+.hero-photo:hover .hero-voile-survol { opacity: 1; }
+.hero-photo:hover .hero-spot { opacity: 1; }
+.hero-photo:hover h1 b::after { transform: scaleX(1); }
+.hero-photo:hover .hero-content > :nth-child(1) { transform: translateX(6px); }
+.hero-photo:hover .hero-content > :nth-child(2) { transform: translateX(4px); }
+.hero-photo:hover .hero-content > :nth-child(3) { transform: translateX(2px); }
+.hero-photo:hover .pill { border-color: rgba(249, 115, 22, .45); }
+.hero-photo:hover .pill:nth-child(1) { transform: translateY(-2px); transition-delay: 0s; }
+.hero-photo:hover .pill:nth-child(2) { transform: translateY(-2px); transition-delay: .06s; }
+.hero-photo:hover .pill:nth-child(3) { transform: translateY(-2px); transition-delay: .12s; }
+.hero-photo:hover .pill:nth-child(4) { transform: translateY(-2px); transition-delay: .18s; }
+
+@media (max-width: 720px) {
+  .hero-photo { padding: 56px 0 48px; }
+  .hero-photo { --hero-voile: linear-gradient(180deg, rgba(255,255,255,.92), rgba(255,255,255,.8)); }
+  html.dark .hero-photo { --hero-voile: linear-gradient(180deg, rgba(17,19,23,.9), rgba(17,19,23,.75)); }
+  .hero-photo .hero-voile-survol { display: none; }
+  .hero-photo:hover::after { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-photo::before,
+  .hero-photo::after,
+  .hero-photo .hero-voile-survol,
+  .hero-photo .hero-spot,
+  .hero-photo .hero-content > *,
+  .hero-photo h1 b::after,
+  .hero-photo .pill { transition: none; }
+  .hero-photo:hover::before { transform: scale(1.02); }
+  .hero-photo:hover .hero-content > *,
+  .hero-photo:hover .pill { transform: none; }
+}
+
 .space { text-align: left; cursor: pointer; }
 .space h3 { margin: 14px 0 2px; letter-spacing: .03em; color: var(--ink); }
 .space .acc { color: var(--orange); font-size: 12px; margin: 0 0 10px; }

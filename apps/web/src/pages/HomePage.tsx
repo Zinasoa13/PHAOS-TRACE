@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { QrCode, Store, ShieldCheck, BarChart3, Factory, SlidersHorizontal, Landmark, ArrowRight } from "lucide-react";
 import TopBar from "../components/layout/TopBar";
@@ -36,10 +36,21 @@ export default function HomePage({ onSelect }: { onSelect?: (s: Space) => void }
     navigate("/login", { state: { authSpace: { expectedRole: destination.expectedRole } } });
   };
 
+  // Halo orange qui suit la souris : on met à jour des variables CSS
+  // directement sur l'élément, sans re-rendu React.
+  const suivreSouris = (e: MouseEvent<HTMLElement>) => {
+    const zone = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--mx", `${e.clientX - zone.left}px`);
+    e.currentTarget.style.setProperty("--my", `${e.clientY - zone.top}px`);
+  };
+
   return (
     <>
       <TopBar />
-      <section className="hero"><div className="container" style={{ maxWidth: 900 }}>
+      <section className="hero hero-photo" onMouseMove={suivreSouris}>
+        <div className="hero-voile-survol" aria-hidden="true" />
+        <div className="hero-spot" aria-hidden="true" />
+        <div className="container hero-content" style={{ maxWidth: 900 }}>
         <small style={{ color: "var(--orange)", letterSpacing: ".15em", fontWeight: 700 }}>FROM FATANA TO IMPACT</small>
         <h1>PHAOS COOK<b>TRACE</b></h1>
         <p style={{ fontSize: 16 }}>Plateforme intégrée de traçabilité et de suivi des foyers améliorés</p>
