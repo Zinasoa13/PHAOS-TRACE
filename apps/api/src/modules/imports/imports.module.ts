@@ -15,6 +15,11 @@ import { ControleConformiteService } from './controle-conformite.service';
 import { DolibarrModule } from '../dolibarr/dolibarr.module';
 import { AbonnementsModule } from '../abonnements/abonnements.module';
 import { RolesModule } from '../identity/roles/roles.module';
+import { Organization } from '../organizations/entities/organization.entity';
+import { User } from '../identity/users/entities/user.entity';
+import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
+import { ClientsAnomaliesService } from './clients-anomalies.service';
+import { ClientsInstitutionnelsService } from './clients-institutionnels.service';
 
 @Module({
   imports: [
@@ -25,6 +30,9 @@ import { RolesModule } from '../identity/roles/roles.module';
       Beneficiaire,
       Distribution,
       Projet,
+      Organization,
+      User,
+      AlerteAnomalie,
     ]),
     EventEmitterModule,
     DolibarrModule,
@@ -37,6 +45,8 @@ import { RolesModule } from '../identity/roles/roles.module';
     ExcelParserService,
     SerialLotGeneratorService,
     ControleConformiteService,
+    ClientsAnomaliesService,
+    ClientsInstitutionnelsService,
   ],
   exports: [
     TypeOrmModule,

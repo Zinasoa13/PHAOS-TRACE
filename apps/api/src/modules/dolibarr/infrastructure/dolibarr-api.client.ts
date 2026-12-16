@@ -561,6 +561,20 @@ export class DolibarrApiClient {
   }
 
   /**
+   * Supprime un tiers. Dolibarr refuse la suppression d'un tiers qui porte
+   * déjà des objets (factures, commandes, contacts…) : l'appel échoue alors.
+   * @param id - Identifiant du tiers
+   */
+  async supprimerTiers(id: string): Promise<void> {
+    const idTiers = String(id).trim();
+    if (!idTiers) {
+      throw new Error('Identifiant du tiers Dolibarr manquant');
+    }
+    this.logger.log(`Suppression du tiers Dolibarr id=${idTiers}`);
+    await this.delete(`/thirdparties/${encodeURIComponent(idTiers)}`);
+  }
+
+  /**
    * Met à jour un tiers existant dans Dolibarr
    * @param id - Identifiant du tiers
    * @param data - Champs à mettre à jour

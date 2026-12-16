@@ -32,6 +32,9 @@ export interface CreateTiersDto {
   /** Numéro de téléphone */
   phone?: string;
 
+  /** Statut du tiers : 1 = en activité, 0 = clos */
+  status?: number;
+
   /** Adresse email */
   email?: string;
 

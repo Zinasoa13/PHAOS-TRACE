@@ -16,10 +16,19 @@ const TYPE_LABEL: Record<string, string> = {
   MANQUE_PREUVE_FACTURE: 'Manque de preuves — Facture de paiement',
   DONNEES_MENAGE_MANQUANTES: 'Ménage — données manquantes',
   TELEPHONE_MENAGE_INVALIDE: 'Ménage — téléphone invalide',
+  DONNEES_CLIENT_MANQUANTES: 'Client ministère — données manquantes',
+  TELEPHONE_CLIENT_INVALIDE: 'Client ministère — contact invalide',
 };
 
-/** Anomalies de données ménage : corrigées depuis le tableau des ménages. */
+/**
+ * Anomalies de données importées : corrigées depuis le tableau des ménages
+ * ou celui des clients ministère (page Import / Export).
+ */
 function lienCorrection(anomalie: AnomalieItem): string | null {
+  if (anomalie.mouvement_type === 'CLIENT') {
+    const nom = anomalie.metadata?.client_nom;
+    return `/admin/imports?mode=clients${typeof nom === 'string' ? `&q=${encodeURIComponent(nom)}` : ''}`;
+  }
   if (anomalie.mouvement_type !== 'MENAGE') return null;
   const reference = anomalie.metadata?.menage_numero_serie ?? anomalie.metadata?.menage_nom;
   return typeof reference === 'string'
@@ -67,6 +76,12 @@ function contexte(anomalie: AnomalieItem): string {
   }
   if (anomalie.type_anomalie === 'TELEPHONE_MENAGE_INVALIDE') {
     return `Ménage ${String(metadata.menage_numero_serie ?? '')} · ${String(metadata.menage_nom ?? '')} · Téléphone saisi : ${String(metadata.telephone_saisi ?? '')}`;
+  }
+  if (anomalie.type_anomalie === 'DONNEES_CLIENT_MANQUANTES' && Array.isArray(metadata.champs_manquants)) {
+    return `Client ${String(metadata.client_nom ?? '')} · Manquant : ${metadata.champs_manquants.join(', ')}`;
+  }
+  if (anomalie.type_anomalie === 'TELEPHONE_CLIENT_INVALIDE') {
+    return `Client ${String(metadata.client_nom ?? '')} · Contact saisi : ${String(metadata.telephone_saisi ?? '')}`;
   }
   if (anomalie.numero_serie) return `Série ${anomalie.numero_serie}`;
   return anomalie.description;

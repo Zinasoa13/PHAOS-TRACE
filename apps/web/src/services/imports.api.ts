@@ -1,4 +1,4 @@
-import { authenticatedFetch } from './api-client';
+import { authenticatedFetch, readApiError } from './api-client';
 import type { AspectsTechniquesProduit } from './produits.api';
 /**
  * Service API et persistance locale pour la relecture des imports tabulaires (Tâche 2.6).
@@ -604,7 +604,8 @@ export interface ClientInstitutionnelItem {
   dolibarr_tiers_id: string | null;
   type: TypeClientInstitutionnel;
   nom: string;
-  nom_responsable: string;
+  /** null si absent : signalé « Manquant » et dans les anomalies. */
+  nom_responsable: string | null;
   contact: string | null;
   adresse: string | null;
   email: string | null;
@@ -683,6 +684,73 @@ export async function fetchClientsInstitutionnels(
     );
   }
   return Array.isArray(json.data) ? (json.data as ClientInstitutionnelItem[]) : [];
+}
+
+/** Champs modifiables d'un client ministère. '' ou null efface (sauf le nom). */
+export interface MiseAJourClientInstitutionnel {
+  nom?: string;
+  nom_responsable?: string | null;
+  contact?: string | null;
+  adresse?: string | null;
+  email?: string | null;
+}
+
+/** Répercussion d'une modification / suppression sur le tiers Dolibarr. */
+export interface ResultatDolibarrClient {
+  statut: 'MIS_A_JOUR' | 'CREE' | 'SUPPRIME' | 'CLOS' | 'SANS_TIERS' | 'NON_CONFIGURE' | 'ECHEC';
+  tiers_id?: string | null;
+  erreur?: string;
+}
+
+/** Phrase courte décrivant le résultat Dolibarr, et s'il s'agit d'un avertissement. */
+export function libelleDolibarr(resultat?: ResultatDolibarrClient): { texte: string; alerte: boolean } {
+  switch (resultat?.statut) {
+    case 'MIS_A_JOUR':
+      return { texte: 'Tiers Dolibarr mis à jour.', alerte: false };
+    case 'CREE':
+      return { texte: `Tiers Dolibarr créé / rattaché (id ${resultat.tiers_id ?? '?'}).`, alerte: false };
+    case 'SUPPRIME':
+      return { texte: 'Tiers Dolibarr supprimé.', alerte: false };
+    case 'CLOS':
+      return { texte: 'Tiers Dolibarr passé au statut « clos » (il porte déjà des documents).', alerte: false };
+    case 'SANS_TIERS':
+      return { texte: 'Aucun tiers Dolibarr lié.', alerte: false };
+    case 'ECHEC':
+      return { texte: `Dolibarr non synchronisé : ${resultat.erreur ?? 'erreur inconnue'}`, alerte: true };
+    default:
+      return { texte: 'Synchronisation Dolibarr non configurée.', alerte: true };
+  }
+}
+
+/** Superadmin : modifie un client ministère (contact mis au format 03X XX XXX XX). */
+export async function updateClientInstitutionnel(
+  id: string,
+  donnees: MiseAJourClientInstitutionnel,
+): Promise<{ dolibarr?: ResultatDolibarrClient }> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/imports/clients-institutionnels/${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'x-channel': 'WEB' },
+      body: JSON.stringify(donnees),
+    },
+  );
+  if (!res.ok) throw await readApiError(res);
+  const json = (await res.json()) as { data?: { dolibarr?: ResultatDolibarrClient } };
+  return json.data ?? {};
+}
+
+/** Superadmin : supprime un client ministère sans projet ni historique, et ses comptes. */
+export async function deleteClientInstitutionnel(
+  id: string,
+): Promise<{ dolibarr?: ResultatDolibarrClient }> {
+  const res = await authenticatedFetch(
+    `${API_BASE}/api/v1/imports/clients-institutionnels/${encodeURIComponent(id)}`,
+    { method: 'DELETE', headers: { 'x-channel': 'WEB' } },
+  );
+  if (!res.ok) throw await readApiError(res);
+  const json = (await res.json()) as { data?: { dolibarr?: ResultatDolibarrClient } };
+  return json.data ?? {};
 }
 
 export async function exportClientsInstitutionnelsExcel(

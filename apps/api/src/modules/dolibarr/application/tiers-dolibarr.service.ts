@@ -105,6 +105,25 @@ export class TiersDolibarrService implements IDolibarrGateway {
     }
   }
 
+  /**
+   * Retire un tiers de Dolibarr : suppression si Dolibarr l'accepte, sinon
+   * (tiers déjà lié à des factures, commandes…) passage au statut « clos »
+   * pour conserver l'historique comptable.
+   */
+  async supprimerOuCloreTiers(id: string): Promise<'SUPPRIME' | 'CLOS'> {
+    try {
+      await this.dolibarrClient.supprimerTiers(id);
+      return 'SUPPRIME';
+    } catch (erreurSuppression: unknown) {
+      this.logger.warn(
+        `Suppression du tiers Dolibarr id=${id} refusée (${messageErreur(erreurSuppression)}) : passage au statut clos.`,
+      );
+      // status 0 = tiers clos dans Dolibarr.
+      await this.dolibarrClient.modifierTiers(id, { status: 0 });
+      return 'CLOS';
+    }
+  }
+
   /** Champs métier à mettre à jour sur un tiers déjà présent dans Dolibarr. */
   private extraireChampsMiseAJour(
     details?: Partial<CreateTiersDto>,

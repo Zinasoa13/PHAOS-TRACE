@@ -64,6 +64,7 @@ import { PiecePreuve } from '../proofs/entities/piece-preuve.entity';
 import { LotProduit } from '../products/entities/lot-produit.entity';
 import { ENTREPOT_DEFAUT_ID } from '../entrepots/entities/entrepot.entity';
 import { OrganizationType, RoleName } from '../../common/enums';
+import { valeursClient } from './clients-anomalies.service';
 
 /**
  * Tronque une valeur texte à la longueur maximale d'une colonne PostgreSQL
@@ -1324,7 +1325,8 @@ export class ImportsService {
     aliases: string[],
   ): string {
     for (const alias of aliases) {
-      if (row[alias]?.trim()) return row[alias].trim();
+      // Espaces superflus retirés (« Ministère  de l'eau » → « Ministère de l'eau »).
+      if (row[alias]?.trim()) return row[alias].trim().replace(/\s+/g, ' ');
     }
     return '';
   }
@@ -1431,13 +1433,18 @@ export class ImportsService {
             'responsable_nom',
             'nom_du_responsable',
           ]);
-          const contact = this.extraireChampClient(row, [
-            'contact',
-            'telephone',
-            'tel',
-            'contact_responsable',
-            'phone',
-          ]);
+          // Format malgache « 03X XX XXX XX » ; un numéro non reconnu est gardé
+          // tel quel et signalé dans les anomalies (ClientsAnomaliesService).
+          const contact =
+            normaliserTelephoneMadagascar(
+              this.extraireChampClient(row, [
+                'contact',
+                'telephone',
+                'tel',
+                'contact_responsable',
+                'phone',
+              ]),
+            ).valeur ?? '';
           const adresse = this.extraireChampClient(row, [
             'adresse',
             'address',
@@ -1513,7 +1520,8 @@ export class ImportsService {
                 email: tronquer(email, 255) || email,
                 phone: tronquer(contact, 50) || undefined,
                 address: adresse || undefined,
-                responsableNom: tronquer(nomResponsable || nom, 255) || undefined,
+                // Laissé vide si absent du fichier : signalé dans les anomalies.
+                responsableNom: tronquer(nomResponsable, 255) || undefined,
                 contactResponsable: tronquer(contact, 50) || undefined,
                 isActive: true,
               }),
@@ -1627,6 +1635,12 @@ export class ImportsService {
       });
     }
 
+    // Contrôle des données importées (champs manquants, contact invalide).
+    this.eventEmitter?.emit('clients.importes', {
+      import_id: lotImport.id,
+      organisation_ids: [...new Set(comptesCrees.map((e) => e.org.id))],
+    });
+
     return {
       import_id: lotImport.id,
       nom_fichier: lotImport.nom_fichier,
@@ -1704,13 +1718,9 @@ export class ImportsService {
         emailsUtilisateurs.length > 0
           ? Array.from(new Set(emailsUtilisateurs)).join(', ')
           : org.email || null;
-      const nomResponsable =
-        org.responsableNom ||
-        [utilisateurPrincipal?.firstName, utilisateurPrincipal?.lastName]
-          .filter(Boolean)
-          .join(' ')
-          .trim() ||
-        org.name;
+      // Valeurs réelles (sans repli sur le nom de l'organisation) : un champ
+      // vide doit apparaître comme manquant dans le tableau et les anomalies.
+      const valeurs = valeursClient(org);
 
       return {
         id: org.id,
@@ -1718,9 +1728,9 @@ export class ImportsService {
         dolibarr_tiers_id: org.dolibarrTiersId ?? null,
         type: org.type === OrganizationType.BAILLEUR ? 'BAILLEUR' : 'MINISTERE',
         nom: org.name,
-        nom_responsable: nomResponsable,
-        contact: org.contactResponsable || org.phone || utilisateurPrincipal?.phoneNumber || null,
-        adresse: org.address || utilisateurPrincipal?.address || null,
+        nom_responsable: valeurs.nom_responsable,
+        contact: valeurs.contact,
+        adresse: valeurs.adresse,
         email: emailConsolidation,
         projet_ids: projetIds,
         nom_projet: nomProjet,
@@ -1764,7 +1774,7 @@ export class ImportsService {
         id_ministere: client.id_ministere,
         type: client.type === 'BAILLEUR' ? 'Bailleur' : 'Ministère',
         nom: client.nom,
-        nom_responsable: client.nom_responsable,
+        nom_responsable: client.nom_responsable ?? '',
         contact: client.contact ?? '',
         adresse: client.adresse ?? '',
         email: client.email ?? '',

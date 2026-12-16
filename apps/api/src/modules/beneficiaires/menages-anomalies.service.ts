@@ -1,19 +1,15 @@
-import {
-  Injectable,
-  Logger,
-  OnApplicationBootstrap,
-} from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { normaliserTelephoneMadagascar } from '../../common/utils/telephone-madagascar';
-import { definirGravite } from '../alertes/gravite-alerte';
 import {
-  AlerteAnomalie,
-  CouleurAlerte,
-  GraviteAlerte,
-  StatutAlerte,
-} from '../qr/entities/alerte-anomalie.entity';
+  BilanSynchronisation,
+  estVide,
+  ProblemeDonnees,
+  synchroniserAnomaliesDonnees,
+} from '../alertes/synchroniser-anomalies-donnees';
+import { AlerteAnomalie } from '../qr/entities/alerte-anomalie.entity';
 import { Beneficiaire } from './entities/beneficiaire.entity';
 
 /** Données ménage incomplètes (un ou plusieurs champs du tableau vides). */
@@ -28,11 +24,6 @@ const TYPES_ANOMALIE_MENAGE = [
   ANOMALIE_MENAGE_TELEPHONE_INVALIDE,
 ];
 
-const STATUTS_ACTIFS = new Set<string>([
-  StatutAlerte.OUVERTE,
-  StatutAlerte.EN_COURS,
-]);
-
 type Valeur = string | number | null | undefined;
 
 /**
@@ -41,29 +32,40 @@ type Valeur = string | number | null | undefined;
  * Exclus : N° d'ordre et N° de série (générés), Sonia (observations libres,
  * facultatives par nature).
  */
-const CHAMPS_CONTROLES: Array<{ libelle: string; valeur: (m: Beneficiaire) => Valeur }> = [
+const CHAMPS_CONTROLES: Array<{
+  libelle: string;
+  valeur: (m: Beneficiaire) => Valeur;
+}> = [
   {
     libelle: 'Nom et prénoms du chef de ménage',
-    valeur: (m) => m.anarana_sy_fanampiny_loham_pianakaviana ?? m.nom_chef_menage ?? m.nom,
+    valeur: (m) =>
+      m.anarana_sy_fanampiny_loham_pianakaviana ?? m.nom_chef_menage ?? m.nom,
   },
   { libelle: 'Sexe', valeur: (m) => m.lahy_vavy ?? m.sexe },
   { libelle: 'Région', valeur: (m) => m.faritra ?? m.region },
   { libelle: 'District', valeur: (m) => m.distrika ?? m.district },
   { libelle: 'Commune', valeur: (m) => m.kaominina ?? m.commune },
   { libelle: 'Fokontany', valeur: (m) => m.fokontany ?? m.village },
-  { libelle: 'Profession', valeur: (m) => m.asa_fanao ?? m.situation_professionnelle },
+  {
+    libelle: 'Profession',
+    valeur: (m) => m.asa_fanao ?? m.situation_professionnelle,
+  },
   { libelle: 'CIN', valeur: (m) => m.laharan_ny_karapanondro ?? m.cin },
-  { libelle: 'Téléphone', valeur: (m) => m.laharana_telefaonina ?? m.telephone },
-  { libelle: 'Adresse détaillée', valeur: (m) => m.adiresy_mazava ?? m.adresse },
-  { libelle: 'Nombre de personnes', valeur: (m) => m.isan_ny_ao_an_trano ?? m.nombre_personnes },
+  {
+    libelle: 'Téléphone',
+    valeur: (m) => m.laharana_telefaonina ?? m.telephone,
+  },
+  {
+    libelle: 'Adresse détaillée',
+    valeur: (m) => m.adiresy_mazava ?? m.adresse,
+  },
+  {
+    libelle: 'Nombre de personnes',
+    valeur: (m) => m.isan_ny_ao_an_trano ?? m.nombre_personnes,
+  },
   { libelle: 'Adultes', valeur: (m) => m.lehibe ?? m.nombre_adultes },
   { libelle: 'Enfants', valeur: (m) => m.ankizy ?? m.nombre_enfants },
 ];
-
-function estVide(valeur: Valeur): boolean {
-  if (valeur === null || valeur === undefined) return true;
-  return typeof valeur === 'string' && valeur.trim() === '';
-}
 
 export function champsManquantsMenage(menage: Beneficiaire): string[] {
   return CHAMPS_CONTROLES.filter((champ) => estVide(champ.valeur(menage))).map(
@@ -73,18 +75,14 @@ export function champsManquantsMenage(menage: Beneficiaire): string[] {
 
 function nomMenage(menage: Beneficiaire): string {
   return (
-    [menage.anarana_sy_fanampiny_loham_pianakaviana, menage.nom_chef_menage, menage.nom]
+    [
+      menage.anarana_sy_fanampiny_loham_pianakaviana,
+      menage.nom_chef_menage,
+      menage.nom,
+    ]
       .map((v) => v?.trim())
       .find(Boolean) ?? 'Ménage sans nom'
   );
-}
-
-interface Probleme {
-  type: string;
-  /** Empreinte du problème : une anomalie écartée n'est recréée que si elle change. */
-  signature: string;
-  description: string;
-  metadata: Record<string, unknown>;
 }
 
 /**
@@ -114,7 +112,9 @@ export class MenagesAnomaliesService implements OnApplicationBootstrap {
   onApplicationBootstrap(): void {
     // Analyse des ménages déjà en base, sans retarder le démarrage.
     void this.synchroniser().catch((erreur: unknown) =>
-      this.logger.error(`Analyse initiale des ménages impossible : ${String(erreur)}`),
+      this.logger.error(
+        `Analyse initiale des ménages impossible : ${String(erreur)}`,
+      ),
     );
   }
 
@@ -127,12 +127,14 @@ export class MenagesAnomaliesService implements OnApplicationBootstrap {
       });
       await this.synchroniser(menages.map((m) => m.id));
     } catch (erreur) {
-      this.logger.error(`Analyse des ménages importés impossible : ${String(erreur)}`);
+      this.logger.error(
+        `Analyse des ménages importés impossible : ${String(erreur)}`,
+      );
     }
   }
 
-  private problemes(menage: Beneficiaire): Map<string, Probleme | null> {
-    const resultat = new Map<string, Probleme | null>();
+  private problemes(menage: Beneficiaire): Map<string, ProblemeDonnees | null> {
+    const resultat = new Map<string, ProblemeDonnees | null>();
     const base = {
       menage_id: menage.id,
       menage_numero_serie: menage.numero_serie ?? null,
@@ -171,114 +173,28 @@ export class MenagesAnomaliesService implements OnApplicationBootstrap {
     return resultat;
   }
 
-  private nouvelleAnomalie(probleme: Probleme, menageId: string): AlerteAnomalie {
-    const gravite = definirGravite(probleme.type);
-    return this.alerteRepository.create({
-      type_anomalie: probleme.type,
-      gravite: gravite.gravite as GraviteAlerte,
-      niveau_gravite: gravite.niveau_gravite,
-      couleur: gravite.couleur as CouleurAlerte,
-      statut: StatutAlerte.OUVERTE,
-      description: probleme.description,
-      mouvement_id: menageId,
-      mouvement_type: MOUVEMENT_MENAGE,
-      metadata: {
-        ...probleme.metadata,
-        signature: probleme.signature,
-        niveau_gravite: gravite.niveau_gravite,
-        score_risque: gravite.score_risque,
-        score_risque_minimum: gravite.score_risque_minimum,
-      },
-    });
-  }
-
   /**
    * Met à jour les anomalies des ménages indiqués (tous si `ids` est absent).
    * Les identifiants qui n'existent plus voient leurs anomalies résolues.
    */
-  async synchroniser(ids?: string[]): Promise<{ creees: number; resolues: number; mises_a_jour: number }> {
-    if (ids && ids.length === 0) return { creees: 0, resolues: 0, mises_a_jour: 0 };
+  async synchroniser(ids?: string[]): Promise<BilanSynchronisation> {
+    if (ids && ids.length === 0)
+      return { creees: 0, resolues: 0, mises_a_jour: 0 };
 
     const menages = await this.menageRepository.find({
       where: ids ? { id: In(ids) } : {},
     });
-    const existantes = await this.alerteRepository.find({
-      where: {
-        mouvement_type: MOUVEMENT_MENAGE,
-        type_anomalie: In(TYPES_ANOMALIE_MENAGE),
-        ...(ids ? { mouvement_id: In(ids) } : {}),
-      },
-      order: { date_detection: 'DESC' },
+    const bilan = await synchroniserAnomaliesDonnees(this.alerteRepository, {
+      mouvementType: MOUVEMENT_MENAGE,
+      types: TYPES_ANOMALIE_MENAGE,
+      entites: menages.map((m) => ({ id: m.id, problemes: this.problemes(m) })),
+      idsDemandes: ids,
     });
-
-    const parCle = new Map<string, AlerteAnomalie[]>();
-    for (const alerte of existantes) {
-      const cle = `${alerte.type_anomalie}:${alerte.mouvement_id}`;
-      parCle.set(cle, [...(parCle.get(cle) ?? []), alerte]);
-    }
-
-    const aEnregistrer: AlerteAnomalie[] = [];
-    let creees = 0;
-    let resolues = 0;
-    let misesAJour = 0;
-    const maintenant = new Date();
-    const resoudre = (alerte: AlerteAnomalie) => {
-      alerte.statut = StatutAlerte.RESOLUE;
-      alerte.date_resolution = maintenant;
-      aEnregistrer.push(alerte);
-      resolues += 1;
-    };
-
-    const vus = new Set<string>();
-    for (const menage of menages) {
-      vus.add(menage.id);
-      for (const [type, probleme] of this.problemes(menage)) {
-        const historique = parCle.get(`${type}:${menage.id}`) ?? [];
-        const actives = historique.filter((a) => STATUTS_ACTIFS.has(a.statut));
-
-        if (!probleme) {
-          actives.forEach(resoudre);
-          continue;
-        }
-        if (actives.length > 0) {
-          const [active, ...doublons] = actives;
-          doublons.forEach(resoudre);
-          if (active.metadata?.signature !== probleme.signature) {
-            active.description = probleme.description;
-            active.metadata = {
-              ...active.metadata,
-              ...probleme.metadata,
-              signature: probleme.signature,
-            };
-            aEnregistrer.push(active);
-            misesAJour += 1;
-          }
-          continue;
-        }
-        // Problème déjà écarté (traité) à l'identique : on ne le recrée pas.
-        if (historique.some((a) => a.statut !== StatutAlerte.RESOLUE && a.metadata?.signature === probleme.signature)) {
-          continue;
-        }
-        aEnregistrer.push(this.nouvelleAnomalie(probleme, menage.id));
-        creees += 1;
-      }
-    }
-
-    // Ménages supprimés : leurs anomalies actives n'ont plus d'objet.
-    for (const alerte of existantes) {
-      if (alerte.mouvement_id && !vus.has(alerte.mouvement_id) && STATUTS_ACTIFS.has(alerte.statut)) {
-        resoudre(alerte);
-      }
-    }
-
-    if (aEnregistrer.length) {
-      await this.alerteRepository.save(aEnregistrer, { chunk: 200 });
-    }
-    if (creees || resolues || misesAJour) {
+    if (bilan.creees || bilan.resolues || bilan.mises_a_jour) {
       this.logger.log(
-        `[ANOMALIES MÉNAGES] créées=${creees} mises à jour=${misesAJour} résolues=${resolues}`,
+        `[ANOMALIES MÉNAGES] créées=${bilan.creees} mises à jour=${bilan.mises_a_jour} résolues=${bilan.resolues}`,
       );
     }
-    return { creees, resolues, mises_a_jour: misesAJour };
+    return bilan;
   }
 }

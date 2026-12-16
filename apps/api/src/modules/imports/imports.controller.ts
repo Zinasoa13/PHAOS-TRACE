@@ -27,6 +27,10 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RoleName } from '../../common/enums';
 import { ImportsService } from './imports.service';
 import { UpdateImportRowDto } from './dto/update-import-row.dto';
+import { UpdateClientInstitutionnelDto } from './dto/update-client-institutionnel.dto';
+import { ClientsInstitutionnelsService } from './clients-institutionnels.service';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { User } from '../identity/users/entities/user.entity';
 
 /** Taille maximale de fichier acceptée : 10 Mo */
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
@@ -48,7 +52,10 @@ const ALLOWED_EXTENSIONS: string[] = ['.xlsx', '.xls', '.csv'];
 export class ImportsController {
   private readonly logger = new Logger(ImportsController.name);
 
-  constructor(private readonly importsService: ImportsService) {}
+  constructor(
+    private readonly importsService: ImportsService,
+    private readonly clientsInstitutionnelsService: ClientsInstitutionnelsService,
+  ) {}
 
   /**
    * POST /api/v1/imports/excel
@@ -318,6 +325,44 @@ export class ImportsController {
       'attachment; filename="bailleurs-ministeres.xlsx"',
     );
     res.send(buffer);
+  }
+
+  /**
+   * PATCH /api/v1/imports/clients-institutionnels/:id
+   * Modifie un client ministère (colonnes du tableau) ; le contact est mis au
+   * format malgache et les anomalies de données sont recalculées.
+   */
+  @Patch('clients-institutionnels/:id')
+  @Roles(RoleName.SUPERADMIN)
+  async modifierClientInstitutionnel(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateClientInstitutionnelDto,
+    @CurrentUser() user: User,
+  ) {
+    return {
+      success: true,
+      message: 'Client ministère mis à jour.',
+      data: await this.clientsInstitutionnelsService.modifier(id, dto, user.id),
+    };
+  }
+
+  /**
+   * DELETE /api/v1/imports/clients-institutionnels/:id
+   * Supprime un client ministère et ses comptes (refusé s'il a des projets
+   * ou un historique).
+   */
+  @Delete('clients-institutionnels/:id')
+  @Roles(RoleName.SUPERADMIN)
+  @HttpCode(HttpStatus.OK)
+  async supprimerClientInstitutionnel(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: User,
+  ) {
+    return {
+      success: true,
+      message: 'Client ministère supprimé.',
+      data: await this.clientsInstitutionnelsService.supprimer(id, user.id),
+    };
   }
 
   /**

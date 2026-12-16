@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import WorkspaceLayout from '../components/layout/WorkspaceLayout';
 import SexeBadge from '../components/ui/SexeBadge';
 import QrCodesTab from '../components/importexport/QrCodesTab';
 import DistributionTab from '../components/importexport/DistributionTab';
+import ClientsMinistereTable from '../components/clients/ClientsMinistereTable';
 import {
   deleteImportFile,
   fetchImportHistory,
@@ -23,7 +24,12 @@ import { listerProjets, type Projet } from '../services/projets.api';
 export default function ImportExportPage() {
   const [history, setHistory] = useState<ImportHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [importMode, setImportMode] = useState<'produits' | 'menages' | 'clients'>('produits');
+  // `?mode=clients&q=…` : ouverture depuis le lien « Corriger » d'une anomalie client.
+  const [searchParams] = useSearchParams();
+  const [importMode, setImportMode] = useState<'produits' | 'menages' | 'clients'>(() =>
+    searchParams.get('mode') === 'clients' ? 'clients' : 'produits',
+  );
+  const [rafraichissementClients, setRafraichissementClients] = useState(0);
   const [clientTypeDefaut, setClientTypeDefaut] = useState<'' | TypeClientInstitutionnel>('');
   const [clientsSummary, setClientsSummary] = useState<ImportClientsInstitutionnelsResult | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -112,6 +118,7 @@ export default function ImportExportPage() {
           clientTypeDefaut || undefined,
         );
         setClientsSummary(result);
+        setRafraichissementClients((n) => n + 1);
         setMenagesSummary(null);
         setMessage(
           `Import des Ministères terminé : ${result.comptes_crees} compte(s) créé(s) et synchronisé(s) (${result.lignes_en_erreur} erreur(s)).`,
@@ -304,6 +311,12 @@ export default function ImportExportPage() {
           </div>
         )}
       </section>
+    )}
+    {importMode === 'clients' && (
+      <ClientsMinistereTable
+        rechercheInitiale={searchParams.get('q') ?? ''}
+        rafraichissement={rafraichissementClients}
+      />
     )}
     {menagesSummary && (
       <section className="card" style={{ padding: 20, marginBottom: 20 }} aria-label="Bilan import ménages">
