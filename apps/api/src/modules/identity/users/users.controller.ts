@@ -18,6 +18,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { CreateAgentTerrainDto } from './dto/create-agent-terrain.dto';
 import { ChangePasswordDto } from '../auth/dto/change-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateMonProfilDto } from './dto/update-mon-profil.dto';
 import { CreateMinistereDto } from './dto/create-ministere.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
@@ -127,6 +128,20 @@ export class UsersController {
       success: true,
       ...result,
     };
+  }
+
+  /**
+   * PATCH /api/v1/users/me
+   * Modification de son propre profil (prénom, nom, email, téléphone).
+   */
+  @Patch('me')
+  @HttpCode(HttpStatus.OK)
+  async modifierMonProfil(
+    @Body() dto: UpdateMonProfilDto,
+    @CurrentUser() user: User,
+  ) {
+    const result = await this.usersService.modifierMonProfil(user.id, dto);
+    return { success: true, ...result };
   }
 
   @Get()

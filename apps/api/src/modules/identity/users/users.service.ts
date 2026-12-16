@@ -17,6 +17,8 @@ import { CreateAgentTerrainDto } from './dto/create-agent-terrain.dto';
 import { CreateEnterpriseWithManagerDto } from '../auth/dto/create-enterprise-with-manager.dto';
 import { ChangePasswordDto } from '../auth/dto/change-password.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateMonProfilDto } from './dto/update-mon-profil.dto';
+import { normaliserTelephoneMadagascar } from '../../../common/utils/telephone-madagascar';
 import { CreateMinistereDto } from './dto/create-ministere.dto';
 import { UpdateRevendeurDto } from './dto/update-revendeur.dto';
 import { UpdateOrganizationDto } from '../../organizations/dto/update-organization.dto';
@@ -1495,6 +1497,144 @@ export class UsersService {
     });
 
     return { message: 'Mot de passe modifié avec succès. Veuillez vous reconnecter.' };
+  }
+
+  /**
+   * Modification de son propre profil (prénom, nom, email, téléphone).
+   * L'email et le téléphone servent d'identifiants de connexion : les changer
+   * exige le mot de passe actuel. Chaque modification est tracée (audit) et
+   * signalée aux superadmins (événement `utilisateur.profil_modifie`).
+   */
+  async modifierMonProfil(userId: string, dto: UpdateMonProfilDto) {
+    const user = await this.findById(userId);
+    const nettoyer = (valeur?: string) =>
+      valeur === undefined ? undefined : valeur.trim().replace(/\s+/g, ' ');
+
+    const prenom = nettoyer(dto.prenom);
+    const nom = nettoyer(dto.nom);
+    const email = nettoyer(dto.email)?.toLowerCase();
+    if (prenom !== undefined && !prenom) {
+      throw new BadRequestException('Le prénom est obligatoire.');
+    }
+    if (nom !== undefined && !nom) {
+      throw new BadRequestException('Le nom est obligatoire.');
+    }
+    if (email !== undefined && !email) {
+      throw new BadRequestException('L’adresse email est obligatoire.');
+    }
+
+    let telephone: string | null | undefined;
+    if (dto.telephone !== undefined) {
+      const normalise = normaliserTelephoneMadagascar(dto.telephone);
+      if (!normalise.vide && !normalise.valide) {
+        throw new BadRequestException(
+          'Numéro de téléphone invalide (format attendu : 03X XX XXX XX).',
+        );
+      }
+      telephone = normalise.valeur;
+    }
+
+    const telephoneActuel = user.telephone ?? user.phoneNumber ?? null;
+    const changements: Array<{ champ: string; avant: string; apres: string }> =
+      [];
+    const noter = (
+      champ: string,
+      avant: string | null | undefined,
+      apres: string | null | undefined,
+    ) => {
+      if (apres === undefined || (avant ?? '') === (apres ?? '')) return false;
+      changements.push({ champ, avant: avant ?? '', apres: apres ?? '' });
+      return true;
+    };
+    const prenomChange = noter('Prénom', user.firstName, prenom);
+    const nomChange = noter('Nom', user.lastName, nom);
+    const emailChange = noter('Email', user.email, email);
+    const telephoneChange = noter('Téléphone', telephoneActuel, telephone);
+
+    if (changements.length === 0) {
+      return { message: 'Aucune modification à enregistrer.', changements };
+    }
+
+    if (emailChange || telephoneChange) {
+      if (!dto.mot_de_passe_actuel) {
+        throw new BadRequestException(
+          'Saisissez votre mot de passe actuel pour modifier votre email ou votre téléphone.',
+        );
+      }
+      const valide = await this.passwordHasher.compare(
+        user.passwordHash,
+        dto.mot_de_passe_actuel,
+      );
+      if (!valide) {
+        throw new BadRequestException('Le mot de passe actuel est incorrect.');
+      }
+    }
+
+    if (emailChange && email) {
+      const existant = await this.userRepository.findOne({
+        where: { email },
+        withDeleted: true,
+      });
+      if (existant && existant.id !== user.id) {
+        throw new ConflictException(
+          `L’adresse email "${email}" est déjà utilisée.`,
+        );
+      }
+    }
+    if (telephoneChange && telephone) {
+      const existant = await this.userRepository.findOne({
+        where: [{ telephone }, { phoneNumber: telephone }],
+        withDeleted: true,
+      });
+      if (existant && existant.id !== user.id) {
+        throw new ConflictException(
+          `Le numéro de téléphone "${telephone}" est déjà utilisé.`,
+        );
+      }
+    }
+
+    const miseAJour: Partial<User> = {};
+    if (prenomChange && prenom) miseAJour.firstName = prenom;
+    if (nomChange && nom) miseAJour.lastName = nom;
+    if (emailChange && email) miseAJour.email = email;
+    if (telephoneChange) {
+      miseAJour.telephone = telephone ?? null;
+      miseAJour.phoneNumber = telephone ?? undefined;
+    }
+    await this.userRepository.update(user.id, miseAJour);
+
+    await this.auditService.log({
+      userId,
+      action: AuditAction.USER_UPDATE,
+      entity: 'User',
+      entityId: userId,
+      organizationId: user.organizationId,
+      details: { depuisProfil: true, changements },
+    });
+
+    const prenomFinal = miseAJour.firstName ?? user.firstName;
+    const nomFinal = miseAJour.lastName ?? user.lastName;
+    this.eventEmitter.emit('utilisateur.profil_modifie', {
+      utilisateur_id: user.id,
+      nom_complet: [prenomFinal, nomFinal === prenomFinal ? '' : nomFinal]
+        .filter(Boolean)
+        .join(' '),
+      email: miseAJour.email ?? user.email,
+      role: user.role?.label ?? user.role?.name ?? null,
+      organisation: user.organization?.name ?? null,
+      changements,
+    });
+
+    return {
+      message: 'Profil mis à jour.',
+      changements,
+      profil: {
+        prenom: prenomFinal,
+        nom: nomFinal,
+        email: miseAJour.email ?? user.email,
+        telephone: telephoneChange ? (telephone ?? null) : telephoneActuel,
+      },
+    };
   }
 
   async updateLastLogin(userId: string): Promise<void> {

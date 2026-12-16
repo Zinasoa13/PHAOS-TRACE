@@ -359,3 +359,25 @@ export async function deleteImportedInstitutionalUsers(): Promise<{
   };
   return body.data;
 }
+
+export interface ModificationProfil {
+  prenom?: string;
+  nom?: string;
+  email?: string;
+  telephone?: string;
+  mot_de_passe_actuel?: string;
+}
+
+export async function modifierMonProfil(payload: ModificationProfil): Promise<{
+  message: string;
+  changements: Array<{ champ: string; avant: string; apres: string }>;
+  profil?: { prenom: string; nom: string; email: string; telephone: string | null };
+}> {
+  const res = await authenticatedFetch(`${API_BASE}/api/v1/users/me`, {
+    method: 'PATCH',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await readApiError(res);
+  return res.json();
+}

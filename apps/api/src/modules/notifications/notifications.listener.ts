@@ -501,6 +501,52 @@ export class NotificationsListener {
   // ─── Comptes & abonnements ────────────────────────────────────────────────
 
   /**
+   * Un utilisateur a modifié son propre profil (section Profil) : les
+   * Superadmins sont informés de chaque champ changé (ancienne → nouvelle valeur).
+   */
+  @OnEvent('utilisateur.profil_modifie')
+  onProfilModifie(payload: {
+    utilisateur_id: string;
+    nom_complet: string;
+    email: string;
+    role: string | null;
+    organisation: string | null;
+    changements: Array<{ champ: string; avant: string; apres: string }>;
+  }) {
+    return this.executer('utilisateur.profil_modifie', async () => {
+      if (!payload?.utilisateur_id || !payload.changements?.length) return;
+      const qui = [payload.role, payload.organisation]
+        .filter(Boolean)
+        .join(', ');
+      const details = payload.changements
+        .map(
+          (c) => `${c.champ} : « ${c.avant || '—'} » → « ${c.apres || '—'} »`,
+        )
+        .join(' ; ');
+      await this.notifications.emettre(
+        { roles: [RoleName.SUPERADMIN] },
+        {
+          type: 'PROFIL_MODIFIE',
+          niveau: 'info',
+          titre:
+            `Profil modifié : ${payload.nom_complet || payload.email}`.slice(
+              0,
+              160,
+            ),
+          message: `${payload.nom_complet || payload.email}${qui ? ` (${qui})` : ''} a modifié son profil. ${details}.`,
+          liens: { defaut: '/admin/users' },
+          metadata: {
+            utilisateur_id: payload.utilisateur_id,
+            email: payload.email,
+            changements: payload.changements,
+          },
+          cleDedup: `profil:${payload.utilisateur_id}:${Date.now()}`,
+        },
+      );
+    });
+  }
+
+  /**
    * QR code activé (scan + photo du produit étiqueté, ou activation en masse) :
    * le Superadmin est informé de chaque produit qui entre en stock.
    */
