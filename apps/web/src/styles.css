@@ -909,7 +909,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--orange) 5%, transparent
 }
 
 /* Pagination des tableaux */
-.pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 4px 2px; border-top: 1px solid var(--line); margin-top: 8px; font-size: 12px; color: var(--muted); }
+.pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 4px 2px; border-top: 1px solid var(--line); margin-top: calc(8px + var(--pagination-compensation, 0px)); font-size: 12px; color: var(--muted); }
 .pagination__range strong { color: var(--ink); }
 .pagination__controls { display: inline-flex; align-items: center; gap: 6px; }
 .pagination__page { min-width: 92px; text-align: center; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
