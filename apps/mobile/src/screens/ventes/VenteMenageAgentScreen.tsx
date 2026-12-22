@@ -1,3 +1,4 @@
+import SyncStatusBanner from '../../components/SyncStatusBanner';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -21,6 +22,7 @@ import {
   type MoyenPaiementVente,
   type FichierFactureMobile,
 } from '../../services/ventes.api';
+import { estResultatEnAttente } from '../../services/mouvement-sync.service';
 import { compresserImages } from '../../utils/imageCompression';
 import { ScanProduitInline } from '../../components/produit/ScanProduitInline';
 import { FicheProduitMini } from '../../components/produit/FicheProduitMini';
@@ -146,7 +148,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
     setSubmitting(true);
     try {
       const compressees = photos.length > 0 ? await compresserImages(photos) : [];
-      await ventesApi.creerVenteMenageAgent({
+      const resultat = await ventesApi.creerVenteMenageAgent({
         menage_id: selectedMenageId,
         region,
         numeros_serie: numerosSerie.length > 0 ? numerosSerie : undefined,
@@ -158,8 +160,16 @@ export const VenteMenageAgentScreen: React.FC = () => {
         facture_paiement: facturePaiement || undefined,
       });
 
-      setSucces('Vente ménage validée avec succès.');
-      Alert.alert('Vente validée', 'Le ménage a été marqué comme validé.');
+      if (estResultatEnAttente(resultat)) {
+        setSucces(`Vente enregistrée sur le téléphone, en attente d'envoi. ${resultat.message}`);
+        Alert.alert(
+          'Vente en attente',
+          'Pas de réseau : la vente sera envoyée automatiquement au retour de la connexion.',
+        );
+      } else {
+        setSucces('Vente ménage validée avec succès.');
+        Alert.alert('Vente validée', 'Le ménage a été marqué comme validé.');
+      }
       setNumerosSerieText('');
       setPrixUnitaire('');
       setPhotos([]);
@@ -213,6 +223,8 @@ export const VenteMenageAgentScreen: React.FC = () => {
   const menageCourant = menages.find((menage) => menage.id === selectedMenageId);
 
   return (
+    <>
+      <SyncStatusBanner />
     <ScrollView
       style={styles.ecran}
       contentContainerStyle={styles.container}
@@ -460,6 +472,7 @@ export const VenteMenageAgentScreen: React.FC = () => {
         onClose={() => setCameraVisible(false)}
       />
     </ScrollView>
+    </>
   );
 };
 

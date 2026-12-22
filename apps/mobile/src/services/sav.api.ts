@@ -1,4 +1,11 @@
 import { authenticatedFetch } from './api-client';
+import { fetchAvecDelai, lireReponseApi } from './mouvement-http';
+import {
+  enregistrerGestionnaireMouvement,
+  executerOuMettreEnFile,
+  estResultatEnAttente,
+  type ResultatEnAttente,
+} from './mouvement-sync.service';
 
 import { API_BASE_URL as API_BASE } from './api-base';
 import { ajouterFichierAuFormulaire } from './form-data-file';
@@ -206,6 +213,98 @@ function messageErreur(body: { message?: string | string[] }, defaut: string): s
   return Array.isArray(body.message) ? body.message.join(' | ') : body.message || defaut;
 }
 
+/* Envois directs (utilisés aussi pour rejouer la file hors ligne). */
+
+function formulaireRetourOuRebut(
+  payload: CreateRetourPayload,
+  prefixeFichier: 'retour' | 'rebut',
+): Promise<FormData> {
+  return (async () => {
+    const formData = new FormData();
+    if (payload.produit_id) formData.append('produit_id', payload.produit_id);
+    if (payload.numero_serie?.trim()) {
+      formData.append('numero_serie', payload.numero_serie.trim());
+    }
+    formData.append('motif', payload.motif.trim());
+    formData.append('entrepot_id', payload.entrepot_id);
+    formData.append('latitude', String(payload.latitude));
+    formData.append('longitude', String(payload.longitude));
+    for (const [index, photo] of payload.photos.entries()) {
+      const mime = photo.type_mime || 'image/jpeg';
+      const ext = mime.includes('png') ? 'png' : 'jpg';
+      await ajouterFichierAuFormulaire(formData, 'photos', {
+        uri: photo.uri,
+        name: `${prefixeFichier}-${index + 1}.${ext}`,
+        type: mime,
+      });
+    }
+    return formData;
+  })();
+}
+
+async function envoyerRetour(payload: CreateRetourPayload): Promise<CreateRetourResponse> {
+  const response = await fetchAvecDelai(`${API_BASE}/api/v1/sav/retours`, {
+    method: 'POST',
+    headers: { 'x-channel': 'MOBILE' },
+    body: await formulaireRetourOuRebut(payload, 'retour'),
+  });
+  const body = await lireReponseApi(response, 'Erreur serveur');
+  return {
+    success: true,
+    message: body.message || 'Retour produit enregistré.',
+    data: body.data,
+  };
+}
+
+async function envoyerRebut(payload: CreateRetourPayload): Promise<CreateRetourResponse> {
+  const response = await fetchAvecDelai(`${API_BASE}/api/v1/sav/rebuts`, {
+    method: 'POST',
+    headers: { 'x-channel': 'MOBILE' },
+    body: await formulaireRetourOuRebut(payload, 'rebut'),
+  });
+  const body = await lireReponseApi(response, 'Erreur serveur');
+  return {
+    success: true,
+    message: body.message || 'Mise au rebut enregistrée.',
+    data: body.data,
+  };
+}
+
+async function envoyerSuiviUsage(
+  payload: CreateUsageFollowupPayload,
+): Promise<CreateRetourResponse> {
+  const response = await fetchAvecDelai(`${API_BASE}/api/v1/sav/suivi-usage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-channel': 'MOBILE' },
+    body: JSON.stringify(payload),
+  });
+  const body = await lireReponseApi(response, 'Erreur serveur');
+  return {
+    success: true,
+    message: body.message || "Suivi d'usage enregistré.",
+    data: body.data,
+  };
+}
+
+/** Convertit un mouvement mis en file en réponse affichable par les écrans SAV. */
+function versReponseMouvement(
+  resultat: CreateRetourResponse | ResultatEnAttente,
+  libelle: string,
+): CreateRetourResponse {
+  if (estResultatEnAttente(resultat)) {
+    return {
+      success: true,
+      enAttenteSync: true,
+      message: `${libelle} enregistré sur le téléphone, en attente de synchronisation réseau. ${resultat.message}`,
+    };
+  }
+  return resultat as CreateRetourResponse;
+}
+
+enregistrerGestionnaireMouvement('SAV_RETOUR', { envoyer: envoyerRetour });
+enregistrerGestionnaireMouvement('SAV_REBUT', { envoyer: envoyerRebut });
+enregistrerGestionnaireMouvement('SAV_SUIVI_USAGE', { envoyer: envoyerSuiviUsage });
+
 export const savApi = {
   /** Produits au rebut pas encore remplacés : seuls remplacements possibles. */
   async listerRebutsARemplacer(options: {
@@ -325,124 +424,20 @@ export const savApi = {
     }
   },
 
+  /** Retour produit : enregistré sur le téléphone si le réseau est indisponible. */
   async creerRetour(payload: CreateRetourPayload): Promise<CreateRetourResponse> {
-    const formData = new FormData();
-    if (payload.produit_id) {
-      formData.append('produit_id', payload.produit_id);
-    }
-    if (payload.numero_serie?.trim()) {
-      formData.append('numero_serie', payload.numero_serie.trim());
-    }
-    formData.append('motif', payload.motif.trim());
-    formData.append('entrepot_id', payload.entrepot_id);
-    formData.append('latitude', String(payload.latitude));
-    formData.append('longitude', String(payload.longitude));
-
-    for (const [index, photo] of payload.photos.entries()) {
-      const mime = photo.type_mime || 'image/jpeg';
-      const ext = mime.includes('png') ? 'png' : 'jpg';
-      await ajouterFichierAuFormulaire(formData, 'photos', {
-        uri: photo.uri,
-        name: `retour-${index + 1}.${ext}`,
-        type: mime,
-      });
-    }
-
-    try {
-      const response = await authenticatedFetch(`${API_BASE}/api/v1/sav/retours`, {
-        method: 'POST',
-        headers: { 'x-channel': 'MOBILE' },
-        body: formData,
-      });
-
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const msg = Array.isArray(body.message)
-          ? body.message.join(' | ')
-          : body.message;
-        throw new Error(msg || `Erreur serveur (${response.status}).`);
-      }
-      return {
-        success: true,
-        message: body.message || 'Retour produit enregistré.',
-        data: body.data,
-      };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const isNetworkError =
-        msg.toLowerCase().includes('network') ||
-        msg.toLowerCase().includes('fetch') ||
-        msg.toLowerCase().includes('timeout');
-      if (isNetworkError) {
-        return {
-          success: true,
-          enAttenteSync: true,
-          message:
-            'Retour enregistré localement en attente de synchronisation réseau.',
-        };
-      }
-      throw err;
-    }
+    return versReponseMouvement(
+      await executerOuMettreEnFile<CreateRetourResponse>('SAV_RETOUR', payload),
+      'Retour produit',
+    );
   },
 
+  /** Mise au rebut : enregistrée sur le téléphone si le réseau est indisponible. */
   async creerRebut(payload: CreateRetourPayload): Promise<CreateRetourResponse> {
-    const formData = new FormData();
-    if (payload.produit_id) {
-      formData.append('produit_id', payload.produit_id);
-    }
-    if (payload.numero_serie?.trim()) {
-      formData.append('numero_serie', payload.numero_serie.trim());
-    }
-    formData.append('motif', payload.motif.trim());
-    formData.append('entrepot_id', payload.entrepot_id);
-    formData.append('latitude', String(payload.latitude));
-    formData.append('longitude', String(payload.longitude));
-
-    for (const [index, photo] of payload.photos.entries()) {
-      const mime = photo.type_mime || 'image/jpeg';
-      const ext = mime.includes('png') ? 'png' : 'jpg';
-      await ajouterFichierAuFormulaire(formData, 'photos', {
-        uri: photo.uri,
-        name: `rebut-${index + 1}.${ext}`,
-        type: mime,
-      });
-    }
-
-    try {
-      const response = await authenticatedFetch(`${API_BASE}/api/v1/sav/rebuts`, {
-        method: 'POST',
-        headers: { 'x-channel': 'MOBILE' },
-        body: formData,
-      });
-
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const msg = Array.isArray(body.message)
-          ? body.message.join(' | ')
-          : body.message;
-        throw new Error(msg || `Erreur serveur (${response.status}).`);
-      }
-      return {
-        success: true,
-        message: body.message || 'Mise au rebut enregistrée.',
-        data: body.data,
-      };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const isNetworkError =
-        msg.toLowerCase().includes('network') ||
-        msg.toLowerCase().includes('fetch') ||
-        msg.toLowerCase().includes('timeout');
-      if (isNetworkError) {
-        return {
-          success: true,
-          enAttenteSync: true,
-          message:
-            'Rebut enregistré localement en attente de synchronisation réseau.',
-        };
-      }
-      throw err;
-    }
+    return versReponseMouvement(
+      await executerOuMettreEnFile<CreateRetourResponse>('SAV_REBUT', payload),
+      'Rebut',
+    );
   },
 
   /**
@@ -497,49 +492,13 @@ export const savApi = {
     }
   },
 
+  /** Suivi d'usage : enregistré sur le téléphone si le réseau est indisponible. */
   async creerSuiviUsage(
     payload: CreateUsageFollowupPayload,
   ): Promise<CreateRetourResponse> {
-    try {
-      const response = await authenticatedFetch(
-        `${API_BASE}/api/v1/sav/suivi-usage`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-channel': 'MOBILE',
-          },
-          body: JSON.stringify(payload),
-        },
-      );
-
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        const msg = Array.isArray(body.message)
-          ? body.message.join(' | ')
-          : body.message;
-        throw new Error(msg || `Erreur serveur (${response.status}).`);
-      }
-      return {
-        success: true,
-        message: body.message || "Suivi d'usage enregistré.",
-        data: body.data,
-      };
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const isNetworkError =
-        msg.toLowerCase().includes('network') ||
-        msg.toLowerCase().includes('fetch') ||
-        msg.toLowerCase().includes('timeout');
-      if (isNetworkError) {
-        return {
-          success: true,
-          enAttenteSync: true,
-          message:
-            "Suivi d'usage enregistré localement en attente de synchronisation réseau.",
-        };
-      }
-      throw err;
-    }
+    return versReponseMouvement(
+      await executerOuMettreEnFile<CreateRetourResponse>('SAV_SUIVI_USAGE', payload),
+      "Suivi d'usage",
+    );
   },
 };

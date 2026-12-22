@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { iconePin } from '../cartographie/iconePin';
 import { Lock, MapPin, Package, RefreshCw, Search, Store } from 'lucide-react';
 import { authenticatedFetch, readApiError } from '../../services/api-client';
 import { useAuthStore } from '../../store/auth.store';
@@ -207,11 +208,13 @@ export const PointsDeVenteMap: React.FC = () => {
               const stock = Number(p.stock_disponible ?? 0);
               const color = stock > 10 ? '#16a34a' : stock > 0 ? '#f59e0b' : '#dc2626';
               return (
-                <CircleMarker
+                <Marker
                   key={p.id}
-                  center={[p.latitude as number, p.longitude as number]}
-                  radius={Math.min(20, Math.max(8, 8 + Math.sqrt(stock)))}
-                  pathOptions={{ color, fillColor: color, fillOpacity: 0.45 }}
+                  position={[p.latitude as number, p.longitude as number]}
+                  icon={iconePin(color, {
+                    taille: Math.round(Math.min(44, Math.max(30, 30 + Math.sqrt(stock)))),
+                    actif: selected?.id === p.id,
+                  })}
                   eventHandlers={{ click: () => setSelected(p) }}
                 >
                   <Popup>
@@ -223,7 +226,7 @@ export const PointsDeVenteMap: React.FC = () => {
                       </div>
                     </div>
                   </Popup>
-                </CircleMarker>
+                </Marker>
               );
             })}
           </MapContainer>

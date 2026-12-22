@@ -1,3 +1,4 @@
+import SyncStatusBanner from '../../components/SyncStatusBanner';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -22,6 +23,7 @@ import {
   type MoyenPaiementVente,
   type RevendeurExistantItem,
 } from '../../services/ventes.api';
+import { estResultatEnAttente } from '../../services/mouvement-sync.service';
 import { compresserImages } from '../../utils/imageCompression';
 import { ScanProduitInline } from '../../components/produit/ScanProduitInline';
 import { FicheProduitMini } from '../../components/produit/FicheProduitMini';
@@ -126,6 +128,7 @@ export const VenteRevendeurScreen: React.FC = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [messageEnAttente, setMessageEnAttente] = useState<string | null>(null);
   const [confirmation, setConfirmation] =
     useState<CreateVenteRevendeurResponse | null>(null);
 
@@ -198,6 +201,7 @@ export const VenteRevendeurScreen: React.FC = () => {
 
   const handleSoumettre = async () => {
     setErreur(null);
+    setMessageEnAttente(null);
     if (modeRevendeur === 'existant' && !revendeurSelectionne) {
       setErreur(
         'Sélectionnez un revendeur existant ou passez en « Nouveau revendeur ».',
@@ -248,7 +252,15 @@ export const VenteRevendeurScreen: React.FC = () => {
         photos_urls: compressees.map((p) => p.uri),
       });
 
-      setConfirmation(res);
+      if (estResultatEnAttente(res)) {
+        setConfirmation(null);
+        setMessageEnAttente(
+          `Vente enregistrée sur le téléphone, en attente d'envoi. ${res.message}`,
+        );
+      } else {
+        setMessageEnAttente(null);
+        setConfirmation(res);
+      }
       setRevendeurSelectionne(null);
       setRecherche('');
       setModeRevendeur('existant');
@@ -282,6 +294,8 @@ export const VenteRevendeurScreen: React.FC = () => {
   };
 
   return (
+    <>
+      <SyncStatusBanner />
     <ScrollView
       style={styles.ecran}
       contentContainerStyle={styles.container}
@@ -294,6 +308,7 @@ export const VenteRevendeurScreen: React.FC = () => {
       />
 
       {erreur ? <Bandeau ton="danger" message={erreur} /> : null}
+      {messageEnAttente ? <Bandeau ton="info" message={messageEnAttente} /> : null}
 
       {confirmation ? (
         <Carte accent={couleurs.succes} style={styles.pinCarte}>
@@ -636,6 +651,7 @@ export const VenteRevendeurScreen: React.FC = () => {
         onClose={() => setCameraVisible(false)}
       />
     </ScrollView>
+    </>
   );
 };
 

@@ -1,4 +1,10 @@
 import { authenticatedFetch } from './api-client';
+import { fetchAvecDelai, lireReponseApi } from './mouvement-http';
+import {
+  enregistrerGestionnaireMouvement,
+  executerOuMettreEnFile,
+  type ResultatEnAttente,
+} from './mouvement-sync.service';
 import {
   filtrerElementsTraites,
   marquerElementsTraites,
@@ -156,22 +162,18 @@ async function televerserPhotosVente(photos: string[] | undefined): Promise<stri
       type: 'image/jpeg',
     });
   }
-  const response = await authenticatedFetch(`${API_BASE}/api/v1/ventes/photos`, {
+  const response = await fetchAvecDelai(`${API_BASE}/api/v1/ventes/photos`, {
     method: 'POST',
     headers: { 'x-channel': 'MOBILE' },
     body: formulaire,
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const msg = Array.isArray(payload.message) ? payload.message.join(' | ') : payload.message;
-    throw new Error(msg || `Envoi des photos impossible (${response.status}).`);
-  }
+  const payload = await lireReponseApi(response, 'Envoi des photos impossible');
   const urls: string[] = (payload.data ?? payload)?.urls ?? [];
   return [...photos.filter(estUrlServeur), ...urls];
 }
 
 async function postVente<T>(path: string, body: unknown): Promise<T> {
-  const response = await authenticatedFetch(`${API_BASE}${path}`, {
+  const response = await fetchAvecDelai(`${API_BASE}${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -180,13 +182,7 @@ async function postVente<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
 
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const msg = Array.isArray(payload.message)
-      ? payload.message.join(' | ')
-      : payload.message;
-    throw new Error(msg || `Erreur serveur (${response.status}).`);
-  }
+  const payload = await lireReponseApi(response, 'Erreur serveur');
   return (payload.data ?? payload) as T;
 }
 
@@ -212,20 +208,84 @@ async function postVenteAvecFacture<T>(
     });
   }
 
-  const response = await authenticatedFetch(`${API_BASE}${path}`, {
+  const response = await fetchAvecDelai(`${API_BASE}${path}`, {
     method: 'POST',
     headers: { 'x-channel': 'MOBILE' },
     body: formulaire,
   });
-  const payloadReponse = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const msg = Array.isArray(payloadReponse.message)
-      ? payloadReponse.message.join(' | ')
-      : payloadReponse.message;
-    throw new Error(msg || `Erreur serveur (${response.status}).`);
-  }
+  const payloadReponse = await lireReponseApi(response, 'Erreur serveur');
   return (payloadReponse.data ?? payloadReponse) as T;
 }
+
+/* Envois directs (utilisés aussi pour rejouer la file hors ligne). */
+
+async function envoyerVenteRevendeur(
+  payload: CreateVenteRevendeurPayload,
+): Promise<CreateVenteRevendeurResponse> {
+  const resultat = await postVente<CreateVenteRevendeurResponse>(
+    '/api/v1/ventes/revendeur',
+    { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
+  );
+  await marquerProduitsVendus(payload);
+  return resultat;
+}
+
+async function envoyerVenteMenageAgent(
+  payload: CreateVenteMenageAgentPayload,
+): Promise<unknown> {
+  const resultat = await postVenteAvecFacture(
+    '/api/v1/ventes/menage-agent',
+    { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
+  );
+  await Promise.all([
+    marquerElementsTraites('menage', [payload.menage_id], 'synced'),
+    marquerProduitsVendus(payload),
+  ]);
+  return resultat;
+}
+
+async function envoyerVenteMenageRevendeur(
+  payload: CreateVenteMenageRevendeurPayload,
+): Promise<unknown> {
+  const resultat = await postVente(
+    '/api/v1/ventes/menage-revendeur',
+    { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
+  );
+  await marquerProduitsVendus(payload);
+  return resultat;
+}
+
+/** Éléments à masquer des listes tant que la vente n'est pas synchronisée. */
+function elementsVendus(donnees: {
+  menage_id?: string;
+  produit_ids?: string[];
+  numeros_serie?: string[];
+  qr_code_foyer?: string;
+}) {
+  const qrCode = donnees.qr_code_foyer?.trim();
+  return [
+    ...(donnees.menage_id ? [{ type: 'menage' as const, ids: [donnees.menage_id] }] : []),
+    { type: 'produit' as const, ids: donnees.produit_ids ?? [] },
+    {
+      type: 'numero_serie' as const,
+      ids: [...(donnees.numeros_serie ?? []), ...(qrCode ? [qrCode] : [])],
+    },
+    ...(qrCode ? [{ type: 'code_qr_value' as const, ids: [qrCode] }] : []),
+  ];
+}
+
+enregistrerGestionnaireMouvement('VENTE_REVENDEUR', {
+  envoyer: envoyerVenteRevendeur,
+  elementsTraites: elementsVendus,
+});
+enregistrerGestionnaireMouvement('VENTE_MENAGE_AGENT', {
+  envoyer: envoyerVenteMenageAgent,
+  elementsTraites: elementsVendus,
+});
+enregistrerGestionnaireMouvement('VENTE_MENAGE_REVENDEUR', {
+  envoyer: envoyerVenteMenageRevendeur,
+  elementsTraites: elementsVendus,
+});
 
 export const ventesApi = {
   /** Revendeurs déjà enregistrés en base, sélectionnables pour une nouvelle vente. */
@@ -285,39 +345,27 @@ export const ventesApi = {
     }
   },
 
+  /**
+   * Vente à un revendeur. Un nouveau revendeur exige la création d'un compte et
+   * l'affichage immédiat de son code PIN : seule la vente à un revendeur déjà
+   * enregistré peut donc être mise en attente hors ligne.
+   */
   async creerVenteRevendeur(
     payload: CreateVenteRevendeurPayload,
-  ): Promise<CreateVenteRevendeurResponse> {
-    const resultat = await postVente<CreateVenteRevendeurResponse>(
-      '/api/v1/ventes/revendeur',
-      { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
-    );
-    await marquerProduitsVendus(payload);
-    return resultat;
+  ): Promise<CreateVenteRevendeurResponse | ResultatEnAttente> {
+    if (!payload.revendeur_id) return envoyerVenteRevendeur(payload);
+    return executerOuMettreEnFile<CreateVenteRevendeurResponse>('VENTE_REVENDEUR', payload);
   },
 
   async creerVenteMenageAgent(
     payload: CreateVenteMenageAgentPayload,
-  ): Promise<unknown> {
-    const resultat = await postVenteAvecFacture(
-      '/api/v1/ventes/menage-agent',
-      { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
-    );
-    await Promise.all([
-      marquerElementsTraites('menage', [payload.menage_id], 'synced'),
-      marquerProduitsVendus(payload),
-    ]);
-    return resultat;
+  ): Promise<unknown | ResultatEnAttente> {
+    return executerOuMettreEnFile('VENTE_MENAGE_AGENT', payload);
   },
 
   async creerVenteMenageRevendeur(
     payload: CreateVenteMenageRevendeurPayload,
-  ): Promise<unknown> {
-    const resultat = await postVente(
-      '/api/v1/ventes/menage-revendeur',
-      { ...payload, photos_urls: await televerserPhotosVente(payload.photos_urls) },
-    );
-    await marquerProduitsVendus(payload);
-    return resultat;
+  ): Promise<unknown | ResultatEnAttente> {
+    return executerOuMettreEnFile('VENTE_MENAGE_REVENDEUR', payload);
   },
 };

@@ -1,3 +1,4 @@
+import SyncStatusBanner from '../../components/SyncStatusBanner';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,6 +17,7 @@ import {
   ventesApi,
   type MoyenPaiementVente,
 } from '../../services/ventes.api';
+import { estResultatEnAttente } from '../../services/mouvement-sync.service';
 import { ScanProduitInline } from '../../components/produit/ScanProduitInline';
 import { FicheProduitMini } from '../../components/produit/FicheProduitMini';
 import { Bouton } from '../../components/ui/Bouton';
@@ -114,7 +116,7 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
 
     setSubmitting(true);
     try {
-      await ventesApi.creerVenteMenageRevendeur({
+      const resultat = await ventesApi.creerVenteMenageRevendeur({
         qr_code_foyer: qrCodeFoyer.trim(),
         nom_acheteur: nomAcheteur.trim(),
         telephone_acheteur: telephoneAcheteur.trim(),
@@ -130,11 +132,19 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
         longitude: coordonnees.longitude,
       });
 
-      setSucces('Vente enregistrée avec succès.');
-      Alert.alert(
-        'Vente enregistrée',
-        `Le foyer ${qrCodeFoyer.trim()} a été vendu à ${nomAcheteur.trim()}.`,
-      );
+      if (estResultatEnAttente(resultat)) {
+        setSucces(`Vente enregistrée sur le téléphone, en attente d'envoi. ${resultat.message}`);
+        Alert.alert(
+          'Vente en attente',
+          'Pas de réseau : la vente sera envoyée automatiquement au retour de la connexion.',
+        );
+      } else {
+        setSucces('Vente enregistrée avec succès.');
+        Alert.alert(
+          'Vente enregistrée',
+          `Le foyer ${qrCodeFoyer.trim()} a été vendu à ${nomAcheteur.trim()}.`,
+        );
+      }
       setQrCodeFoyer('');
       setNomAcheteur('');
       setTelephoneAcheteur('');
@@ -154,6 +164,8 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
   };
 
   return (
+    <>
+      <SyncStatusBanner />
     <ScrollView
       style={styles.ecran}
       contentContainerStyle={{ paddingBottom: insets.bottom + espace.xxxl }}
@@ -326,6 +338,7 @@ export const VenteClientFinalRevendeurScreen: React.FC = () => {
         />
       </View>
     </ScrollView>
+    </>
   );
 };
 

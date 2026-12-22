@@ -15,6 +15,10 @@ import 'react-native-reanimated';
 import { useAuthStore } from '../src/store/auth.store';
 import { getRoleInitialRoute, RoleRoutes } from '../src/navigation/roleRoutes';
 import { demarrerSynchronisationDistributions } from '../src/services/distribution-sync.service';
+import { demarrerSynchronisationMouvements } from '../src/services/mouvement-sync.service';
+// Enregistrent les gestionnaires d'envoi des mouvements hors ligne (ventes, SAV).
+import '../src/services/ventes.api';
+import '../src/services/sav.api';
 import { SplashAnimee } from '../src/components/SplashAnimee';
 import { couleurs, optionsEnTete } from '../src/theme';
 
@@ -115,6 +119,13 @@ function RootLayoutNav() {
     if (!isAuthenticated) return;
     let actif = true;
     let arreterSynchronisation: (() => void) | undefined;
+    let arreterSynchronisationMouvements: (() => void) | undefined;
+    void demarrerSynchronisationMouvements()
+      .then((desabonner) => {
+        if (!actif) desabonner();
+        else arreterSynchronisationMouvements = desabonner;
+      })
+      .catch(() => undefined);
     void demarrerSynchronisationDistributions()
       .then((desabonner) => {
         if (!actif) desabonner();
@@ -124,6 +135,7 @@ function RootLayoutNav() {
     return () => {
       actif = false;
       arreterSynchronisation?.();
+      arreterSynchronisationMouvements?.();
     };
   }, [isAuthenticated]);
 

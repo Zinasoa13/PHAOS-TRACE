@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import L from 'leaflet';
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
 import { MAP_CONFIG } from '../../config/map.config';
+import { iconePin } from '../cartographie/iconePin';
 import {
   produitsApi,
   type CartographieFiltres,
@@ -20,12 +21,7 @@ const stylesMarqueurs = {
 
 function creerIcone(nature: PointTrajetProduit['nature']) {
   const style = stylesMarqueurs[nature];
-  return L.divIcon({
-    className: 'phaos-map-marker',
-    html: `<span title="${style.nom}" style="display:flex;align-items:center;justify-content:center;width:30px;height:30px;border:3px solid white;border-radius:50%;background:${style.couleur};box-shadow:0 1px 5px #334155;color:white;font-weight:800;font-size:12px">${style.symbole}</span>`,
-    iconSize: [30, 30],
-    iconAnchor: [15, 15],
-  });
+  return iconePin(style.couleur, { taille: 40, symbole: style.symbole });
 }
 
 function AjusterCadrage({ points }: { points: PointTrajetProduit[] }) {

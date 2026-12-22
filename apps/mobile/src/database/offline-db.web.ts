@@ -24,6 +24,33 @@ export type TypeElementTraite =
   | 'activation_numero_serie';
 export type StatutElementTraite = 'pending' | 'synced';
 
+/** Mouvements terrain (hors distributions) pouvant être saisis sans réseau. */
+export type TypeMouvementFile =
+  | 'VENTE_MENAGE_AGENT'
+  | 'VENTE_MENAGE_REVENDEUR'
+  | 'VENTE_REVENDEUR'
+  | 'SAV_RETOUR'
+  | 'SAV_REBUT'
+  | 'SAV_SUIVI_USAGE';
+
+export interface MouvementQueueEntry<T = unknown> {
+  id: string;
+  type: TypeMouvementFile;
+  payload: T;
+  createdAt: string;
+  attempts: number;
+  derniereErreur: string | null;
+}
+
+interface MouvementStocke<T = unknown> {
+  id: string;
+  type: TypeMouvementFile;
+  payload: T;
+  created_at: string;
+  attempts: number;
+  last_error: string | null;
+}
+
 interface LigneStockee<T = unknown> {
   id: string;
   payload: T;
@@ -38,9 +65,11 @@ interface StockageLocal {
 
 const CLE_STOCKAGE = 'phaos_trace_distribution_queue';
 const CLE_ELEMENTS_TRAITES = 'phaos_trace_processed_items';
+const CLE_MOUVEMENTS = 'phaos_trace_mouvement_queue';
 
 let memoire: LigneStockee[] = [];
 let elementsMemoire: ElementTraiteStocke[] = [];
+let mouvementsMemoire: MouvementStocke[] = [];
 
 function stockageLocal(): StockageLocal | null {
   try {
@@ -248,4 +277,75 @@ export async function incrementerTentativeDistribution(id: string): Promise<void
 
 export async function compterDistributionsEnAttente(): Promise<number> {
   return lireLignes().length;
+}
+
+function lireMouvements<T>(): MouvementStocke<T>[] {
+  const stockage = stockageLocal();
+  if (!stockage) return mouvementsMemoire as MouvementStocke<T>[];
+  try {
+    const brut = stockage.getItem(CLE_MOUVEMENTS);
+    return brut ? (JSON.parse(brut) as MouvementStocke<T>[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function ecrireMouvements<T>(lignes: MouvementStocke<T>[]): void {
+  const stockage = stockageLocal();
+  if (!stockage) {
+    mouvementsMemoire = lignes as MouvementStocke[];
+    return;
+  }
+  stockage.setItem(CLE_MOUVEMENTS, JSON.stringify(lignes));
+}
+
+export async function ajouterMouvementEnFile<T>(
+  id: string,
+  type: TypeMouvementFile,
+  payload: T,
+): Promise<void> {
+  const lignes = lireMouvements<T>().filter((ligne) => ligne.id !== id);
+  lignes.push({
+    id,
+    type,
+    payload,
+    created_at: new Date().toISOString(),
+    attempts: 0,
+    last_error: null,
+  });
+  ecrireMouvements(lignes);
+}
+
+export async function listerMouvementsEnAttente<T>(): Promise<Array<MouvementQueueEntry<T>>> {
+  return lireMouvements<T>()
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((ligne) => ({
+      id: ligne.id,
+      type: ligne.type,
+      payload: ligne.payload,
+      createdAt: ligne.created_at,
+      attempts: ligne.attempts,
+      derniereErreur: ligne.last_error,
+    }));
+}
+
+export async function supprimerMouvementDeLaFile(id: string): Promise<void> {
+  ecrireMouvements(lireMouvements().filter((ligne) => ligne.id !== id));
+}
+
+export async function incrementerTentativeMouvement(
+  id: string,
+  erreur?: string,
+): Promise<void> {
+  ecrireMouvements(
+    lireMouvements().map((ligne) =>
+      ligne.id === id
+        ? { ...ligne, attempts: ligne.attempts + 1, last_error: erreur ?? null }
+        : ligne,
+    ),
+  );
+}
+
+export async function compterMouvementsEnAttente(): Promise<number> {
+  return lireMouvements().length;
 }

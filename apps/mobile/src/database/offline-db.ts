@@ -17,6 +17,24 @@ export type TypeElementTraite =
   | 'activation_numero_serie';
 export type StatutElementTraite = 'pending' | 'synced';
 
+/** Mouvements terrain (hors distributions) pouvant être saisis sans réseau. */
+export type TypeMouvementFile =
+  | 'VENTE_MENAGE_AGENT'
+  | 'VENTE_MENAGE_REVENDEUR'
+  | 'VENTE_REVENDEUR'
+  | 'SAV_RETOUR'
+  | 'SAV_REBUT'
+  | 'SAV_SUIVI_USAGE';
+
+export interface MouvementQueueEntry<T = unknown> {
+  id: string;
+  type: TypeMouvementFile;
+  payload: T;
+  createdAt: string;
+  attempts: number;
+  derniereErreur: string | null;
+}
+
 let databasePromise: Promise<SQLite.SQLiteDatabase> | undefined;
 
 function estObjetEnregistrement(
@@ -40,6 +58,16 @@ async function database(): Promise<SQLite.SQLiteDatabase> {
         );
         CREATE INDEX IF NOT EXISTS idx_distribution_queue_created_at
           ON distribution_queue(created_at);
+        CREATE TABLE IF NOT EXISTS mouvement_queue (
+          id TEXT PRIMARY KEY NOT NULL,
+          type TEXT NOT NULL,
+          payload TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_mouvement_queue_created_at
+          ON mouvement_queue(created_at);
         CREATE TABLE IF NOT EXISTS processed_items (
           item_type TEXT NOT NULL,
           item_id TEXT NOT NULL,
@@ -233,5 +261,66 @@ export async function incrementerTentativeDistribution(id: string): Promise<void
 export async function compterDistributionsEnAttente(): Promise<number> {
   const db = await database();
   const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM distribution_queue');
+  return row?.count ?? 0;
+}
+
+export async function ajouterMouvementEnFile<T>(
+  id: string,
+  type: TypeMouvementFile,
+  payload: T,
+): Promise<void> {
+  await avecTransactionDb(async (db) => {
+    await db.runAsync(
+      'INSERT INTO mouvement_queue (id, type, payload, created_at, attempts) VALUES (?, ?, ?, ?, 0)',
+      id,
+      type,
+      JSON.stringify(payload),
+      new Date().toISOString(),
+    );
+  });
+}
+
+export async function listerMouvementsEnAttente<T>(): Promise<Array<MouvementQueueEntry<T>>> {
+  const db = await database();
+  const rows = await db.getAllAsync<{
+    id: string;
+    type: TypeMouvementFile;
+    payload: string;
+    created_at: string;
+    attempts: number;
+    last_error: string | null;
+  }>(
+    'SELECT id, type, payload, created_at, attempts, last_error FROM mouvement_queue ORDER BY created_at ASC',
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    type: row.type,
+    payload: JSON.parse(row.payload) as T,
+    createdAt: row.created_at,
+    attempts: row.attempts,
+    derniereErreur: row.last_error,
+  }));
+}
+
+export async function supprimerMouvementDeLaFile(id: string): Promise<void> {
+  const db = await database();
+  await db.runAsync('DELETE FROM mouvement_queue WHERE id = ?', id);
+}
+
+export async function incrementerTentativeMouvement(
+  id: string,
+  erreur?: string,
+): Promise<void> {
+  const db = await database();
+  await db.runAsync(
+    'UPDATE mouvement_queue SET attempts = attempts + 1, last_error = ? WHERE id = ?',
+    erreur ?? null,
+    id,
+  );
+}
+
+export async function compterMouvementsEnAttente(): Promise<number> {
+  const db = await database();
+  const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM mouvement_queue');
   return row?.count ?? 0;
 }

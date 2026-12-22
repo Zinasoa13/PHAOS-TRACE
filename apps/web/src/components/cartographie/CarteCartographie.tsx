@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet';
+import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { iconePin } from './iconePin';
 import type {
   DonneesCartographie,
   MenageCartographie,
@@ -163,6 +164,24 @@ function calculerCentresRegions(
   return centres;
 }
 
+function PinLegende({ couleur }: { couleur: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 32"
+      width={11}
+      height={14}
+      style={{ verticalAlign: '-2px' }}
+      aria-hidden="true"
+    >
+      <path
+        d="M12 0C5.9 0 1 4.9 1 11c0 8.2 11 20 11 20s11-11.8 11-20C23 4.9 18.1 0 12 0z"
+        fill={couleur}
+      />
+      <circle cx="12" cy="11" r="4" fill="white" />
+    </svg>
+  );
+}
+
 interface CarteCartographieProps {
   donnees: DonneesCartographie;
   modeMinistere?: boolean;
@@ -219,16 +238,13 @@ export default function CarteCartographie({
             10 + Math.sqrt(centre.agregat.menages_total + centre.agregat.mouvements_total) * 1.6,
           );
           return (
-            <CircleMarker
+            <Marker
               key={`region-${centre.region}`}
-              center={[centre.latitude, centre.longitude]}
-              radius={rayon}
-              pathOptions={{
-                color: actif ? '#f97316' : centre.couleur,
-                weight: actif ? 3 : 1.5,
-                fillColor: centre.couleur,
-                fillOpacity: actif ? 0.45 : 0.22,
-              }}
+              position={[centre.latitude, centre.longitude]}
+              icon={iconePin(actif ? '#f97316' : centre.couleur, {
+                taille: Math.round(rayon + 24),
+                actif,
+              })}
               eventHandlers={{ click: () => onSelectRegion(centre.region) }}
             >
               <Popup>
@@ -258,20 +274,15 @@ export default function CarteCartographie({
                   </>
                 )}
               </Popup>
-            </CircleMarker>
+            </Marker>
           );
         })}
 
         {mouvementsPositionnes.map((mouvement) => (
-          <CircleMarker
+          <Marker
             key={`mouvement-${mouvement.id}`}
-            center={[mouvement.latitude as number, mouvement.longitude as number]}
-            radius={6}
-            pathOptions={{
-              color: couleurMouvement(typeAffiche(mouvement)),
-              fillColor: couleurMouvement(typeAffiche(mouvement)),
-              fillOpacity: 0.9,
-            }}
+            position={[mouvement.latitude as number, mouvement.longitude as number]}
+            icon={iconePin(couleurMouvement(typeAffiche(mouvement)), { taille: 30 })}
             eventHandlers={{
               click: () => {
                 if (mouvement.region) onSelectRegion(mouvement.region);
@@ -317,7 +328,7 @@ export default function CarteCartographie({
               Précision : {libellePrecision(mouvement.precision_position)}
               <InformationsAcheteur mouvement={mouvement} />
             </Popup>
-          </CircleMarker>
+          </Marker>
         ))}
       </MapContainer>
 
@@ -326,7 +337,7 @@ export default function CarteCartographie({
         style={{ flexWrap: 'wrap', gap: 14, marginTop: 10, fontSize: 12 }}
       >
         <span>
-          <span style={{ color: '#174c70' }}>●</span> Agrégat régional
+          <PinLegende couleur="#174c70" /> Agrégat régional
           (taille = volume)
         </span>
         {Object.entries(COULEURS_MOUVEMENT)
@@ -337,7 +348,7 @@ export default function CarteCartographie({
           )
           .map(([type, couleur]) => (
             <span key={type}>
-              <span style={{ color: couleur }}>●</span>{' '}
+              <PinLegende couleur={couleur} />{' '}
               {libelleTypeMouvement(type)}
             </span>
           ))}

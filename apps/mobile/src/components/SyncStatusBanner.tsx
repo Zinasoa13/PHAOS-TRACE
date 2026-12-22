@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
+  ecouterStatutMouvements,
+  lireStatutMouvements,
+  synchroniserMouvements,
+  type MouvementSyncStatus,
+} from '../services/mouvement-sync.service';
+import {
   ecouterStatutSynchronisation,
   lireStatutSynchronisation,
   synchroniserDistributions,
@@ -11,10 +17,20 @@ import { couleurs, espace, rayon, tons } from '../theme';
 export default function SyncStatusBanner() {
   const [status, setStatus] = useState<DistributionSyncStatus>(lireStatutSynchronisation());
 
+  const [mouvements, setMouvements] = useState<MouvementSyncStatus>(lireStatutMouvements());
+
   useEffect(() => {
     const unsubscribe = ecouterStatutSynchronisation(setStatus);
-    return unsubscribe;
+    const unsubscribeMouvements = ecouterStatutMouvements(setMouvements);
+    return () => {
+      unsubscribe();
+      unsubscribeMouvements();
+    };
   }, []);
+
+  const enAttente = status.enAttente + mouvements.enAttente;
+  const synchronisationEnCours = status.synchronisationEnCours || mouvements.synchronisationEnCours;
+  const dernierErreur = status.dernierErreur || mouvements.dernierErreur;
 
   // Vert = en ligne, ambre = hors ligne, neutre = vérification en cours.
   const ton = status.enLigne === null ? tons.neutre : status.enLigne ? tons.succes : tons.alerte;
@@ -27,7 +43,7 @@ export default function SyncStatusBanner() {
       style={[styles.wrapper, { backgroundColor: ton.fond, borderBottomColor: ton.bordure }]}
     >
       <View style={styles.banner}>
-        {status.synchronisationEnCours ? (
+        {synchronisationEnCours ? (
           <ActivityIndicator size="small" color={couleur} />
         ) : (
           <View style={[styles.halo, { borderColor: ton.bordure }]}>
@@ -35,17 +51,20 @@ export default function SyncStatusBanner() {
           </View>
         )}
         <Text style={[styles.network, { color: couleur }]}>{reseau}</Text>
-        {status.enAttente > 0 && (
+        {enAttente > 0 && (
           <Text style={[styles.pending, { color: couleur }]} numberOfLines={1}>
-            {status.enAttente} distribution{status.enAttente > 1 ? 's' : ''} en attente
+            {enAttente} opération{enAttente > 1 ? 's' : ''} en attente
           </Text>
         )}
-        {status.enAttente > 0 && !status.synchronisationEnCours && (
+        {enAttente > 0 && !synchronisationEnCours && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Synchroniser les distributions en attente"
+            accessibilityLabel="Synchroniser les opérations en attente"
             hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
-            onPress={() => void synchroniserDistributions(true)}
+            onPress={() => {
+              void synchroniserDistributions(true);
+              void synchroniserMouvements(true);
+            }}
             style={({ pressed }) => [
               styles.syncBtn,
               { borderColor: couleur },
@@ -55,13 +74,13 @@ export default function SyncStatusBanner() {
             <Text style={[styles.syncBtnText, { color: couleur }]}>Synchroniser</Text>
           </Pressable>
         )}
-        {status.synchronisationEnCours && (
+        {synchronisationEnCours && (
           <Text style={[styles.pending, { color: couleur }]}>Synchronisation…</Text>
         )}
       </View>
-      {!!status.dernierErreur && (
+      {!!dernierErreur && (
         <Text accessibilityRole="alert" style={styles.errorText}>
-          {status.dernierErreur}
+          {dernierErreur}
         </Text>
       )}
     </View>

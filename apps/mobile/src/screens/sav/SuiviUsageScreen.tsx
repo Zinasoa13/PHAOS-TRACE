@@ -1,3 +1,4 @@
+import SyncStatusBanner from '../../components/SyncStatusBanner';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -379,6 +380,8 @@ export const SuiviUsageScreen: React.FC = () => {
   };
 
   return (
+    <>
+      <SyncStatusBanner />
     <ScrollView
       style={styles.ecran}
       contentContainerStyle={styles.container}
@@ -616,6 +619,7 @@ export const SuiviUsageScreen: React.FC = () => {
         style={styles.submitBtn}
       />
     </ScrollView>
+    </>
   );
 };
 
